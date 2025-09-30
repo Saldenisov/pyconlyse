@@ -1,0 +1,43 @@
+{
+  "NETIO": [
+    "V0",
+    "VD2",
+    "all",
+    "ELYSE"
+  ],
+  "OWIS": [
+    "V0",
+    "VD2",
+    "all"
+  ],
+  "STANDA": [
+    "ELYSE",
+    "V0",
+    "V0_short",
+    "alignment",
+    "OPA",
+    "test"
+  ],
+  "TOPDIRECT": [
+    "all",
+    "VD2"
+  ],
+  "BASLER": [
+    "V0",
+    "all",
+    "test",
+    "Cam1",
+    "Cam2",
+    "Cam3"
+  ],
+  "LASER_POINTING": [
+    "Cam1",
+    "Cam2",
+    "Cam3"
+  ],
+  "ANDOR_CCD": [],
+  "AVANTES_CCD": [],
+  "AVANTES_SPECTRO": [],
+  "ARCHIVE": [],
+  "EXPERIMENT": []
+}
