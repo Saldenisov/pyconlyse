@@ -1,8 +1,17 @@
 """Implementation for analysis and related operations."""
 
+from avantes_data_window import archive_contains
+from avantes_fricke_view import FrickeDoseRateDialog
+
 
 def _bind_avantes_dual_viewer_methods_analysis(api):
     """Bind implementation to the owning module and its runtime state."""
+
+    def calculate_fricke_dose_rate(self):
+        if (self.data_collection_active or self.analysis_worker is not None
+                or self.current_measurement_role is not None or self.calibration_capture is not None):
+            return
+        FrickeDoseRateDialog(self, self.save_folder_input.text(), api.RunAnalysisThread).exec_()
 
     def may_open_collection(self):
         return not (self.data_collection_active or self.collection_paused
@@ -23,6 +32,8 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
             api.QMessageBox.critical(self, "Open HDF5", str(exc))
 
     def load_collection_hdf5_file(self, path, *, show_map=True):
+        if archive_contains(self, api.Path(path)):
+            raise ValueError("Close this file's Archive Analysis window before opening it to resume.")
         run = api.AvantesRun(path)
         wavelengths, serials, epoch, count = run.info()
         pending, comment = run.preparation_info()
@@ -412,11 +423,16 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
             self.statusBar().showMessage(f"OD recalculation saved: {worker.result}")
 
     def show_mcr(self):
+        if self.data_collection_active:
+            self.show_live_mcr()
+            return
         result = self.load_latest_mcr()
         if (result is None or result["stale"]) and self.can_analyze_run():
             if result is not None:
                 self.mcr_options = dict(components=len(result["spectra"]), signed_spectra=result["signed_spectra"],
-                                        signed_amplitudes=result["signed_amplitudes"])
+                                        signed_amplitudes=result["signed_amplitudes"],
+                                        subtract_first=result.get("subtract_first", False),
+                                        init_method=result.get("initialization", "svd"))
             self.run_mcr()
         elif result is not None:
             self.show_mcr_result(result)
@@ -443,10 +459,13 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
     def show_mcr_result(self, result):
         if api.show_mcr_dialog(self, result, self.can_analyze_run()):
             self.mcr_options = dict(components=len(result["spectra"]), signed_spectra=result["signed_spectra"],
-                                    signed_amplitudes=result["signed_amplitudes"])
+                                    signed_amplitudes=result["signed_amplitudes"],
+                                    subtract_first=result.get("subtract_first", False),
+                                    init_method=result.get("initialization", "svd"))
             self.run_mcr()
 
     return {
+        "calculate_fricke_dose_rate": calculate_fricke_dose_rate,
         "may_open_collection": may_open_collection,
         "load_collection_hdf5": load_collection_hdf5,
         "load_collection_hdf5_file": load_collection_hdf5_file,

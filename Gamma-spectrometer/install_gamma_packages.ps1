@@ -42,7 +42,7 @@ $EnvironmentPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPath
 $environmentPython = Join-Path $EnvironmentPath 'Scripts\python.exe'
 $pythonProbe = "import struct, sys; assert sys.version_info[:2] == (3, 11) and struct.calcsize('P') == 8"
 $venvProbe = "$pythonProbe; assert sys.prefix != sys.base_prefix"
-$dependencyProbe = "from importlib.metadata import version; from PyQt5.QtWidgets import QApplication; import h5py, numpy, scipy, pyqtgraph; from pymcr.mcr import McrAR; from msl.equipment.resources import avantes; assert version('pyMCR') == '0.3.2'"
+$dependencyProbe = "from PyQt5.QtWidgets import QApplication; import h5py, numpy, scipy, pyqtgraph, pandas; from sklearn.base import BaseEstimator; from msl.equipment.resources import avantes"
 
 function Invoke-Checked {
     param ([string]$Executable, [string[]]$Arguments)
@@ -176,7 +176,7 @@ if (-not $cached -or -not $valid) {
 }
 Invoke-Checked $environmentPython @('--version')
 Write-Host "Gamma environment: $EnvironmentPath"
-Write-Host 'Verified MCR backend: pyMCR 0.3.2 (NIST)'
+Write-Host 'MCR backend: Saldenisov/SK-Ana, SKAna-Python, ad7bba876715'
 
 if ($Launch) {
     $env:AVANTES_EMULATOR = if ($Demo) { '1' } else { '0' }

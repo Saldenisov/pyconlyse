@@ -84,7 +84,10 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
         self.collection_start_time = epoch
         self.collection_point_index = count
         self.set_open_collection_path(run.path)
-        self.reset_od_heatmap()
+        if prepared:
+            self.reset_od_heatmap()
+        else:
+            self.render_od_heatmap()
         self.collection_point_start_time = None
         event = "start" if prepared else "restart" if resume_mode == "restart" else "resume"
         details = {"previous_segment": segment, "first_row": count} if resume_mode == "restart" else {}
@@ -464,7 +467,10 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
         for action in (self.recalculate_action, self.mcr_action):
             action.setEnabled(self.can_analyze_run())
         self.calibration_history_action.setEnabled(open_run and not busy and not self.data_collection_active)
+        self.fricke_action.setEnabled(not busy and not self.data_collection_active)
         can_show_mcr = self.collection_run is not None and self.analysis_worker is None
+        self.live_mcr_action.setEnabled(can_show_mcr)
+        self.resume_hdf5_action.setEnabled(self.may_open_collection())
         self.show_mcr_action.setEnabled(can_show_mcr)
         self.show_mcr_btn.setEnabled(can_show_mcr)
         self.geometry_action.setEnabled(self.may_open_collection())
@@ -493,6 +499,7 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
             widget.connect_btn.setEnabled(not running and not busy)
             widget.integration_spin.setEnabled(not running and not busy)
             widget.trigger_combo.setEnabled(not running and not busy)
+            widget.averages_spin.setEnabled(self.calibration_capture is None and self.analysis_worker is None)
 
     def clear_zero_baseline(self):
         """Clear the stored OD zero baseline."""
@@ -506,7 +513,7 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
         self.od_heatmap_times = []
         self.od_heatmap_wavelengths = None
         if self.od_heatmap_window is not None:
-            self.od_heatmap_window.detail_range = None
+            self.od_heatmap_window.reset_view()
         self.render_od_heatmap()
 
     def render_od_heatmap(self):
@@ -530,11 +537,8 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
 
     def toggle_od_heatmap_window(self):
         """Open the floating OD time map, or close it if already visible."""
-        if self.od_heatmap_window is not None:
-            window = self.od_heatmap_window
-            self.od_heatmap_window = None
-            self.show_od_map_btn.setText("Show DC")
-            window.close()
+        if self.od_heatmap_window is not None and self.od_heatmap_window.isVisible():
+            self.od_heatmap_window.close()
             return
 
         self.show_od_heatmap_window()
@@ -543,6 +547,8 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
         """Open or raise the floating OD time map window."""
         if self.od_heatmap_window is None:
             self.od_heatmap_window = api.ODHeatmapWindow(self)
+            self.od_heatmap_window.refresh_requested.connect(self.render_od_heatmap)
+            self.od_heatmap_window.closed.connect(lambda: self.show_od_map_btn.setText("Show DC"))
         self.render_od_heatmap()
         self.od_heatmap_window.show()
         self.od_heatmap_window.raise_()

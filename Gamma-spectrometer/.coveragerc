@@ -1,0 +1,10 @@
+[run]
+source = .
+omit =
+    */tests/*
+    */.gamma-tools/*
+    */.venv/*
+
+[report]
+precision = 2
+fail_under = 95

@@ -19,7 +19,7 @@ If a previous clone stopped on a Git LFS error in `utilities/IRpy-server`, run t
 
 You can also download and extract the [Avantes ZIP](https://github.com/Saldenisov/pyconlyse/archive/refs/heads/Avantes.zip), open `Gamma-spectrometer`, and double-click `run_avantes_dual_viewer.bat`.
 
-The first launch needs internet access. The launcher checks for 64-bit Python 3.11 and Git, downloads portable copies when needed, and installs dependencies into `.gamma-tools\venv311`. It opens the viewer after checking imports, including `pyMCR 0.3.2` for MCR-ALS. A standard Windows account can run it.
+The first launch needs internet access. The launcher checks for 64-bit Python 3.11 and Git, downloads portable copies when needed, and installs dependencies into `.gamma-tools\venv311`. It opens the viewer after checking imports, including the SK-Ana numerical dependencies for MCR-ALS. A standard Windows account can run it.
 
 Use the same BAT file for later launches. It reuses the environment and displays startup errors in the console. Run `run_gamma_demo.bat` to test with two emulated spectrometers.
 
@@ -31,7 +31,7 @@ For recovery after a reboot, register the Windows sign-in task once.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\register_gamma_recovery.ps1
 ```
 
-The sign-in task opens Gamma for an interrupted active run using the installed environment. **Pause DC**, **Stop DC**, and closing the window normally clear the active-run record. To resume manually, choose **Data → Open HDF5…**, connect the original spectrometers, and select **Start DC**.
+The sign-in task opens Gamma for an interrupted active run using the installed environment. **Pause DC**, **Stop DC**, and closing the window normally clear the active-run record. To resume manually, choose **Data → Open HDF5 to Resume…**, connect the original spectrometers, and select **Start DC**.
 
 To install packages without opening the viewer, run this command from `Gamma-spectrometer`.
 
@@ -126,7 +126,7 @@ Before **Start DC**, you can repeat **Background**, **Empty**, or **Reference**.
 
 Use **Analysis → Calibration from raw data…** in a draft, a paused or stopped series, or a reopened HDF5. Select saved calibration captures, preview detector counts and OD, and choose Empty or Reference as the OD zero. **Recalculate OD** reads the archived counts of both sample channels and, when available, the raw repeat-reference counts used for drift correction. The recalculation is published as a new processing revision. **Show DC → Recalculated OD from raw** displays the result alongside the original measured OD view.
 
-After **Stop DC** or opening an HDF5 through **Data → Open HDF5…**, **Start DC** offers **Continue**, **New Segment**, and **Check Calibration**. A new segment places the completed interval under `/entry/acquisition_segments` and uses the same file and elapsed time scale. Calibration checks record Background and Empty separately while preserving the original zeros. Use **Add Reference** for a new drift anchor. The dialog shows the age of the latest reference and recommends a fresh capture at 30 minutes or if the timestamp is unavailable.
+After **Stop DC** or opening an HDF5 through **Data → Open HDF5 to Resume…**, **Start DC** offers **Continue**, **New Segment**, and **Check Calibration**. A new segment places the completed interval under `/entry/acquisition_segments` and uses the same file and elapsed time scale. Calibration checks record Background and Empty separately while preserving the original zeros. Use **Add Reference** for a new drift anchor. The dialog shows the age of the latest reference and recommends a fresh capture at 30 minutes or if the timestamp is unavailable.
 
 The HDF5 file stores every block on both native wavelength grids, with a UTC timestamp, repeat index, index within the repeat, and detector settings. With 50 repeats of three blocks, each channel has a 150-row counts matrix for that capture. Counts are the spectra returned by the SDK after its configured hardware averaging. A stopped capture retains its recorded blocks and can be repeated. Calibration can be reopened before sample acquisition.
 
@@ -163,11 +163,44 @@ Missing counts or OD are `NaN`. Detector status codes are `1` for a successful r
 
 Each blank correction version freezes its input time axis and stores a complete snapshot. Adding a blank or selecting **Analysis → Recalculate OD from blanks** publishes a new `NXprocess` group. The **Estimated blank drift** and **OD corrected for blank drift** map views show the latest version. With just the initial and final blank, the model interpolates linearly over elapsed time. An intermediate blank changes that interpolation and shortens the interval over which linearity is assumed.
 
+## Live and archive analysis
+
+The detectors default to **40 Averages**, **1 ms** integration and a **40 Hz** hardware trigger, about one second of trigger pulses per spectrum. During a run, change **Averages** in **Spectrometer Settings**. Both channels use the new value on the next spectrum, and each HDF5 row records the actual setting. The collection interval increases if the new average count needs more time.
+
+During acquisition, **Show MCR** or **Analysis → Live MCR-ALS…** refreshes component spectra and kinetics approximately every three seconds when new data is available. Fitting runs in the background on a snapshot of up to 240 sampled, committed spectra. Live fits are provisional: without a repeated reference, optical drift is included; after the latest repeat, its last measured drift is held constant. A new repeat updates the estimate. The live fit does not write into the HDF5 file. For a final fit, stop collection, capture the final reference, then use **Run MCR-ALS…**.
+
+In **Show DC**, drag the horizontal divider to resize the 2D map and profiles. Drag the lower divider to resize the kinetics and spectrum independently. Closing and reopening the map for the current run retains its data source, zoom, cursor bands and panel sizes. **Overview** returns to the full map.
+
+Use **Data → Open HDF5 for Analysis…** to open a separate window for a saved run during acquisition. It has its own OD map, **Calculate dose rate…**, and MCR-ALS controls. Archive analysis leaves the file read-only. Use **Data → Open HDF5 to Resume…** when you want to attach a file to acquisition.
+
+### Test and measure coverage
+
+From the Gamma project directory, use the installed Windows environment:
+
+```powershell
+& .\.gamma-tools\venv311\Scripts\python.exe -m pip install coverage
+$env:COVERAGE_FILE = Join-Path $env:TEMP "gamma.coverage"
+& .\.gamma-tools\venv311\Scripts\python.exe -m coverage run -m unittest discover -s tests
+& .\.gamma-tools\venv311\Scripts\python.exe -m coverage report --show-missing
+```
+
+The Qt integration test measures with the emulator at one point per second and analyses a separate synthetic Fricke archive during collection. It verifies that the source file has not changed and that the live fit refreshes when more spectra or a new reference arrive. The coverage report includes the application, demo, and bundled solver code.
+
+## Fricke dose rate
+
+Measure Background, Empty and the water Reference. Set Reference Zero, then insert the Fricke sample and record its spectra. Use the irradiation marker to log when the source is on. After irradiation, return to the same water reference and click **Add Reference**. The initial and repeated water spectra measure optical drift.
+
+Open **Analysis → Calculate dose rate…** and browse to the Gamma HDF5 file. Check the filled volume, aperture diameter, optical path and irradiated depth behind the aperture. The depth defaults to the optical path. Use the saved source-on markers or enter verified intervals as `start,end` pairs in minutes from the HDF5 run start, separated by semicolons. The calculation reads the file without changing it.
+
+The calculation removes the measured reference drift by interpolation in accumulated source-on time. The optional 790–810 nm baseline adjustment is enabled by default. Spectra after the final reference are excluded by default. The fit uses a shared slope and a separate intercept for each continuous source-on interval. It compares the corrected 304 nm slope with the slope from a one-component MCR least-squares reconstruction over 280–360 nm. The signed rank-one model is solved by SVD and evaluated at 304 nm, preserving the OD scale. The default conversion is 276 Gy/OD for a 10 mm optical path under the Fricke report's calibration conditions and is scaled inversely with path length.
+
+The **mean dose rate** is the rate inferred from the representative mixed solution. The **estimated dose rate behind the window** multiplies that rate by the filled volume divided by the cylindrical volume π × (diameter / 2)² × depth. An 8 mm window, 10 mm depth and 2 mL fill give 0.503 mL and a factor of 3.98. The estimate assumes uniform exposure within the cylinder and negligible absorbed energy outside it. The HDF5 spectra alone do not resolve leakage or dose variation within that volume.
+
 ## MCR-ALS
 
-**Show MCR** opens the latest fit. On a paused or stopped run, it offers a new fit if no result exists or a new blank has changed the correction. Choose 1–3 sample components. Blank drift is carried as a separate, measured contribution. The fit runs in the background and archives a new revision in the same file. The plots show spectra, kinetics, the reconstructed sample and blank spectra at a selected time point, and the measured blank anchors at a selected wavelength. The **Analysis** menu also provides direct access to fitting and the last saved result.
+**Show MCR** opens the latest fit. On a paused or stopped run, it offers a new fit if no result exists or a new blank has changed the correction. Choose 1–3 sample components. The measured blank drift is already subtracted from the fit input. The checked **Subtract the first corrected sample spectrum** option fits changes relative to the first available corrected sample. The fit runs in the background and archives a new revision in the same file. The plots show spectra, kinetics, the reconstructed sample and blank spectra at a selected time point, and the measured blank anchors at a selected wavelength. The **Analysis** menu also provides direct access to fitting and the last saved result.
 
-The fit uses OD from the latest blank correction. Interpolation fixes the blank contribution before fitting sample components. The fit retains rows with some valid corrected OD and uses wavelengths valid across those rows. Spectra and amplitudes are nonnegative by default. They can be independently switched to signed least squares for changes such as bleaching. Amplitudes are relative to spectra normalized to unit L2 norm. Overlap or a small residual alone does not uniquely identify chemical species. [pyMCR documentation](https://pages.nist.gov/pyMCR/usage.html).
+The fit uses OD from the latest blank correction. Gamma calls MCRALSTransformer from your [SK-Ana SKAna-Python branch](https://github.com/Saldenisov/SK-Ana/tree/SKAna-Python/python). The bundled numerical core comes from commit ad7bba876715f052869cd9bacc52e21ca43aa5d4, and is split into smaller modules. The CeCILL license is included. Each result records that commit. Interpolation removes the measured blank contribution before fitting sample components. The fit retains rows with some valid corrected OD and uses wavelengths valid across those rows. Spectra and amplitudes are nonnegative by default. They can be independently switched to signed least squares for changes such as bleaching. Kinetic amplitudes share a common L2 scale across components. Spectral plots show the OD contribution at each component's peak amplitude. A redundant component may have zero contribution. Overlap or a small residual alone does not uniquely identify chemical species. [SK-Ana Python documentation](https://github.com/Saldenisov/SK-Ana/blob/SKAna-Python/python/README.md).
 
 Set the known dose rate and sample geometry in **Experiment → Dose and sample geometry…** before a run. A circular 8 mm window and 10 mm optical path give a geometric probe volume of 0.503 mL. Enter the filled volume separately if known. Use the red **Radiation present** and green **Radiation absent** button to log the operator's observations of the external source. Pausing acquisition alone leaves the marker as recorded. When available, MCR plots can switch between elapsed minutes and the dose integrated from the rate and those markers. Raw Ch2 records the monitor spectrum for future lamp corrections.
 
@@ -181,7 +214,7 @@ python avantes_demo.py synthetic_run.h5 --fit
 python avantes_analysis.py upgrade old_v1.h5 old_v2.h5
 ```
 
-The synthetic file includes 241 spectra at 15 s intervals, two growing sample bands, wavelength-dependent fiber darkening and lamp spectral drift. It also includes five measured blank spectra and a synthetic fiber recovery profile with a three-day exponential time constant. Open the generated file with **Data → Open HDF5…**, then use **Show MCR** to inspect the two-component fit and its dose axis. The `simulation_truth` group contains the independent reference arrays used to assess the correction.
+The synthetic file includes 241 spectra at 15 s intervals, two growing sample bands, wavelength-dependent fiber darkening and lamp spectral drift. It also includes five measured blank spectra and a synthetic fiber recovery profile with a three-day exponential time constant. Open the generated file with **Data → Open HDF5 for Analysis…**, then use **Show saved MCR-ALS** to inspect the two-component fit and its dose axis. The `simulation_truth` group contains the independent reference arrays used to assess the correction.
 
 Version 1 HDF5 runs can still be viewed. When you resume, add a blank or start an analysis in the app, a version 1 run is copied into a separate v2 file.
 

@@ -78,7 +78,7 @@ from PyQt5.QtWidgets import (
     QCheckBox, QSplitter, QMenu, QDialog, QDialogButtonBox, QFormLayout,
     QSizePolicy, QInputDialog
 )
-from PyQt5.QtCore import QLockFile, QTimer, Qt, pyqtSignal, QThread, QRectF
+from PyQt5.QtCore import QLocale, QLockFile, QTimer, Qt, pyqtSignal, QThread
 from PyQt5.QtGui import QFont
 
 import pyqtgraph as pg
@@ -100,11 +100,15 @@ else:
     MSL_EQUIPMENT_API = "modern"
 from arduino_trigger_controller import ArduinoTriggerController
 from avantes_analysis import fit_mcr, read_mcr
+from avantes_analysis_task import RunAnalysisThread
+from avantes_data_window import open_archive, show_live_mcr
 from avantes_h5 import (
     QUARTZ_CELL_TYPES, SCHEMA_VERSION, missing_reference_fields, missing_sample_fields, optical_volume_ml,
 )
 from avantes_mcr_view import ask_mcr_options, show_mcr_dialog
+from avantes_od_map import ODHeatmapWindow
 from avantes_recovery import CollectionRecovery
+from avantes_viewer_menu import create_menu_bar, create_settings_menu, populate_settings_menu
 from avantes_run import AvantesRun, mean_counts, optical_density, valid_counts
 from avantes_emulator import (
     ARDUINO_TRIGGER_HZ,
@@ -124,29 +128,11 @@ _env_bool = _avantes_dual_viewer_parts_env_bool["_env_bool"]
 WavelengthTrackerWindow = _avantes_dual_viewer_parts_env_bool["WavelengthTrackerWindow"]
 
 
-ODHeatmapWindow = _avantes_dual_viewer_parts_env_bool["ODHeatmapWindow"]
-
-
 CollectionSettingsDialog = _avantes_dual_viewer_parts_env_bool["CollectionSettingsDialog"]
 
 
 MeasurementThread = _avantes_dual_viewer_parts_env_bool["MeasurementThread"]
 del _avantes_dual_viewer_parts_env_bool
-
-
-class RunAnalysisThread(QThread):
-    def __init__(self, operation):
-        super().__init__()
-        self.operation = operation
-        self.result = None
-        self.error = None
-
-    def run(self):
-        try:
-            self.result = self.operation()
-        except Exception as exc:
-            logging.getLogger(__name__).exception("Run analysis failed")
-            self.error = str(exc) or type(exc).__name__
 
 
 class SpectrometerWidget(QGroupBox):
@@ -200,7 +186,9 @@ class SpectrometerWidget(QGroupBox):
         layout.addWidget(QLabel("Averages:"), 3, 0)
         self.averages_spin = QSpinBox()
         self.averages_spin.setRange(1, 100)
-        self.averages_spin.setValue(1)
+        self.averages_spin.setValue(40)
+        self.averages_spin.setKeyboardTracking(False)
+        self.averages_spin.setToolTip("Both detectors use this average count on the next spectrum.")
         self.averages_spin.valueChanged.connect(self.on_settings_changed)
         layout.addWidget(self.averages_spin, 3, 1)
 
@@ -483,6 +471,7 @@ class AvantesDualViewer(QMainWindow):
         self.od_heatmap_times = []
         self.od_heatmap_wavelengths = None
         self.od_heatmap_window = None
+        self.live_mcr_window = None
         self.current_measurement_role = None
         self.settings_json_path = DEFAULT_SETTINGS_JSON
         self._measurement_count = 0
@@ -660,9 +649,11 @@ class AvantesDualViewer(QMainWindow):
     _avantes_dual_viewer_methods_init_ui = _bind_avantes_dual_viewer_methods_init_ui(_refactor_modules[__name__])
     init_ui = _avantes_dual_viewer_methods_init_ui["init_ui"]
     create_control_panel = _avantes_dual_viewer_methods_init_ui["create_control_panel"]
-    create_menu_bar = _avantes_dual_viewer_methods_init_ui["create_menu_bar"]
-    create_settings_menu = _avantes_dual_viewer_methods_init_ui["create_settings_menu"]
-    populate_settings_menu = _avantes_dual_viewer_methods_init_ui["populate_settings_menu"]
+    create_menu_bar = create_menu_bar
+    create_settings_menu = create_settings_menu
+    populate_settings_menu = populate_settings_menu
+    open_archive = open_archive
+    show_live_mcr = show_live_mcr
     update_od_axis_limits = _avantes_dual_viewer_methods_init_ui["update_od_axis_limits"]
     link_detector_averages = _avantes_dual_viewer_methods_init_ui["link_detector_averages"]
     get_live_preview_interval_ms = _avantes_dual_viewer_methods_init_ui["get_live_preview_interval_ms"]
@@ -762,11 +753,14 @@ class AvantesDualViewer(QMainWindow):
     load_latest_mcr = _avantes_dual_viewer_methods_analysis["load_latest_mcr"]
     show_latest_mcr = _avantes_dual_viewer_methods_analysis["show_latest_mcr"]
     show_mcr_result = _avantes_dual_viewer_methods_analysis["show_mcr_result"]
+    calculate_fricke_dose_rate = _avantes_dual_viewer_methods_analysis["calculate_fricke_dose_rate"]
     del _avantes_dual_viewer_methods_analysis
 
 
 def main():
     """Main entry point."""
+    QLocale.setDefault(QLocale(QLocale.English, QLocale.UnitedStates))
+    QApplication.setAttribute(Qt.AA_DontUseNativeDialogs)
     app = QApplication(sys.argv)
 
     # Set application style

@@ -490,42 +490,6 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         panel.setLayout(layout)
         return panel
 
-    def create_menu_bar(self):
-        """Create top-level application menus."""
-        data_menu = self.menuBar().addMenu("Data")
-        data_menu.addAction("Open HDF5…", self.load_collection_hdf5)
-        data_menu.addAction("Load DAT...", self.load_collection_dat)
-
-        analysis = self.menuBar().addMenu("Analysis")
-        self.calibration_history_action = analysis.addAction("Calibration from raw data…", self.inspect_calibration_history)
-        self.recalculate_action = analysis.addAction("Recalculate OD from blanks", self.recalculate_blank_od)
-        self.mcr_action = analysis.addAction("Run MCR-ALS…", self.run_mcr)
-        self.show_mcr_action = analysis.addAction("Show latest MCR-ALS", self.show_latest_mcr)
-        for action in (self.recalculate_action, self.mcr_action, self.show_mcr_action):
-            action.setEnabled(False)
-
-        experiment = self.menuBar().addMenu("Experiment")
-        self.geometry_action = experiment.addAction("Dose and sample geometry…", self.edit_exposure_setup)
-        self.irradiation_action = experiment.addAction("Mark irradiation on", self.toggle_irradiation_marker)
-        self.irradiation_action.setEnabled(False)
-
-        settings_menu = self.menuBar().addMenu("Settings")
-        self.populate_settings_menu(settings_menu)
-
-    def create_settings_menu(self, parent=None):
-        """Create settings menu for toolbar button."""
-        menu = api.QMenu(parent or self)
-        self.populate_settings_menu(menu)
-        return menu
-
-    def populate_settings_menu(self, menu):
-        """Populate settings actions."""
-        menu.addAction("Collection Settings...", self.open_collection_settings)
-        menu.addSeparator()
-        menu.addAction("Load JSON...", self.load_settings_json)
-        menu.addAction("Save JSON As...", self.save_settings_json_as)
-        menu.addAction("Update JSON", self.update_settings_json)
-
     def update_od_axis_limits(self):
         """Update OD plot axis limits based on auto/manual settings."""
         # Enable/disable manual controls based on auto checkboxes
@@ -556,8 +520,9 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
             self._syncing_detector_averages = True
             target.averages_spin.setValue(source.averages_spin.value())
             self._syncing_detector_averages = False
-            if self.continuous_mode:
-                self.update_live_preview_interval()
+            self.update_live_preview_interval()
+            if self.data_collection_active:
+                self.on_collection_rate_changed()
 
         def sync_trigger_mode(source, target):
             if self._syncing_detector_triggers:
@@ -621,12 +586,17 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         if current_rate_s + 1e-9 >= min_rate_s:
             return True
 
-        self.collection_rate_spin.setValue(min_rate_s)
+        # Round up to the displayed precision so the interval never rounds below the minimum.
+        scale = 10 ** self.collection_rate_spin.decimals()
+        next_rate = api.np.ceil(min_rate_s * scale - 1e-9) / scale
+        blocked = self.collection_rate_spin.blockSignals(True)
+        self.collection_rate_spin.setValue(next_rate)
+        self.collection_rate_spin.blockSignals(blocked)
         message = (
             f"Rate cannot be shorter than acquisition time.\n\n"
             f"Detector averages = {self.get_detector_average_count()}\n"
             f"Minimum rate = {min_rate_s:.3g} s\n\n"
-            f"Rate was set to {min_rate_s:.3g} s."
+            f"Rate was set to {self.collection_rate_spin.value():g} s."
         )
         self.logger.warning(f"DATA COLLECTION: {message.replace(chr(10), ' ')}")
         if show_warning:
@@ -786,9 +756,6 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
     return {
         "init_ui": init_ui,
         "create_control_panel": create_control_panel,
-        "create_menu_bar": create_menu_bar,
-        "create_settings_menu": create_settings_menu,
-        "populate_settings_menu": populate_settings_menu,
         "update_od_axis_limits": update_od_axis_limits,
         "link_detector_averages": link_detector_averages,
         "get_live_preview_interval_ms": get_live_preview_interval_ms,

@@ -91,7 +91,8 @@ def _bind_avantes_dual_viewer_methods_on_measurement_complete(api):
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 self.fail_run_write(exc)
                 return
-            if self.od_heatmap_window is not None and not self.map_refresh_timer.isActive():
+            if (self.od_heatmap_window is not None and self.od_heatmap_window.isVisible()
+                    and not self.map_refresh_timer.isActive()):
                 self.map_refresh_timer.start()
             if ch1 is None and ch2 is None and self.data_collection_active and not self.closing_requested:
                 self.pause_collection_after_error(metadata.get("error", "neither spectrometer returned a spectrum"))
