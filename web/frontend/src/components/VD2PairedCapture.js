@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API_BASE, fetchVd2, ProfilePlot, roiBounds } from '../PumpProbeVD2.API_BASE';
+import VD2FlashLamp from './VD2FlashLamp';
 
 const SPECTRAL_METHOD = 'pair_cubic_pool';
 const METHODS = [
@@ -58,7 +59,7 @@ function measurementProgress(measurement, protocol, run, pending) {
 
 export default function VD2PairedCapture({
   available, directTango = false, mode, onModeChange, run, settings, disabled, roi, preview, protocol, onUpdate, onStop, onBruit,
-  cameraIdle, live, liveBlocked, onLive, correction, correctionRange, correctionFixed,
+  cameraIdle, live, liveBlocked, onLive, flashLamp, correction, correctionRange, correctionFixed,
   referenceConfirmed, canFixCorrection, canConfirmReference,
   onChangeCorrection, onFixCorrection, onConfirmReference, onBruitFrames,
   referenceCalibrationKey, onResetReference, onInvalidateReference,
@@ -216,6 +217,8 @@ export default function VD2PairedCapture({
             disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
           <button type="button" aria-pressed={live} disabled={locked || liveBlocked || (!live && !cameraIdle)}
             onClick={onLive}>Live</button>
+          {flashLamp && <VD2FlashLamp compact disabled={locked || flashLamp.disabled}
+            enableBlocked={!live || flashLamp.enableBlocked} />}
           {directTango && <span className="vd2-measure-action">
             <button type="button" className="vd2-measure-button" disabled={cannotStart} onClick={start}>Do Measurement</button>
             {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}

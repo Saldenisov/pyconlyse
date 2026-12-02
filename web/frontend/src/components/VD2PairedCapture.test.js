@@ -134,6 +134,40 @@ test('guided fixed count requires a reference and can reuse one without Live', (
   expect(screen.getByRole('button', { name: 'Edit reference' })).toBeVisible();
 });
 
+test('the bulb beside Live can toggle the lamp during Live and locks during paired measurement', async () => {
+  const originalFetch = global.fetch;
+  let relayRequested = false;
+  const updates = [];
+  global.fetch = jest.fn(async (_url, options) => {
+    if (options?.method === 'POST') {
+      relayRequested = JSON.parse(options.body).enabled;
+      updates.push(relayRequested);
+    }
+    return { ok: true, json: async () => ({ success: true, configured: true, relay_requested: relayRequested }) };
+  });
+  const liveProps = { ...props, directTango: true, flashLamp: {} };
+  const view = render(<VD2PairedCapture {...liveProps} />);
+  try {
+    const bulb = screen.getByRole('button', { name: 'Flash Lamp' });
+    const liveButton = screen.getByRole('button', { name: 'Live' });
+    expect(liveButton.closest('.vd2-paired-live')).toContainElement(bulb);
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'false'));
+    expect(bulb).toBeDisabled();
+    view.rerender(<VD2PairedCapture {...liveProps} cameraIdle={false} live />);
+    expect(bulb).toBeEnabled();
+    fireEvent.click(bulb);
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(bulb);
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'false'));
+    view.rerender(<VD2PairedCapture {...liveProps} live protocol={{ paired_measurement: { status: 'paired' } }} />);
+    expect(bulb).toBeDisabled();
+    expect(updates).toEqual([true, false]);
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
 test('Do Measurement fills one progress bar across Bruit, Faraday confirmation, warm-up, capture and saving', () => {
   const measurement = { job_id: 'workflow', status: 'bruit', bruit_frames: 100 };
   const guided = { ...props, directTango: true, run: { active: true, mode: 'fixed', status: 'acquiring',

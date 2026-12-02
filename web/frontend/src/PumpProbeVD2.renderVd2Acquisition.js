@@ -279,7 +279,7 @@ export function renderVd2Acquisition({
               protocol={protocol} onBruit={() => prepareProtocolPhase('BRUIT')}
               onBruitFrames={value => updateProtocolSetting('framesPerHis', value)}
               disabled={!serverWorkspace.ready || busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase)}
-              cameraIdle={acquisitionIdle} live={live} liveBlocked={alignmentControlsBlocked}
+              cameraIdle={acquisitionIdle} live={live} liveBlocked={alignmentControlsBlocked} flashLamp={flashLamp}
               onLive={() => live ? runCommand('StopAcquisition') : startLive()}
               correction={pairedCorrection} correctionRange={pairedRange} correctionFixed={correctionFixed}
               referenceConfirmed={referenceConfirmed}
