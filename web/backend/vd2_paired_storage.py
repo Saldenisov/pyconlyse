@@ -26,21 +26,27 @@ class DarkReference:
     description: str
 
 
-def load_dark_reference(root, sample, reuse, roi, precision, stop, *, compatible=None):
+def select_dark_artifact(root, sample, reuse, *, compatible=None):
     try:
         data = load_manifest(root / MANIFEST_NAME)
     except FileNotFoundError as exc:
         raise BruitRequired("Record Bruit in this project before paired acquisition") from exc
     candidates = [
-        artifact for artifact in data["artifacts"].values()
+        artifact for identity, artifact in data["artifacts"].items()
         if artifact["phase"] == "BRUIT" and artifact.get("status") == "completed"
-        and (reuse == "latest" or artifact["sample"] == sample)
+        and (reuse == "latest" or (reuse == "none" and artifact["sample"] == sample) or reuse == identity)
     ]
     if compatible is not None:
         candidates = [artifact for artifact in candidates if compatible(artifact)]
     if not candidates:
+        if reuse not in ("latest", "none"):
+            raise BruitRequired("Selected Bruit is unavailable or incompatible with these camera settings")
         raise BruitRequired("Record a new Bruit for these camera settings")
-    artifact = max(candidates, key=lambda entry: entry["completed_at"])
+    return max(candidates, key=lambda entry: entry["completed_at"])
+
+
+def load_dark_reference(root, sample, reuse, roi, precision, stop, *, compatible=None):
+    artifact = select_dark_artifact(root, sample, reuse, compatible=compatible)
     path = artifact_file(root, artifact)
     blocks = []
     with h5py.File(path, "r") as file:
@@ -105,7 +111,8 @@ class PairedRecording:
                 "analysis": config.get("method", "mean_pair_od"),
                 "paired_map_analysis": "mean_pair_od",
                 "beam_state_source": "operator_first_frame",
-                "camera_sequence_source": "his_frame_index" if config.get("native_sequence") else "camera_ring",
+                "camera_sequence_source": ("dcam_framestamp" if machine.get("readout_backend") == "tango"
+                                           else "his_frame_index" if config.get("native_sequence") else "camera_ring"),
             })
             self.sequence = self.file.create_dataset("camera_sequence", (0,), maxshape=(None,), dtype="i8")
             self.times = self.file.create_dataset("camera_timestamp_ms", (0,), maxshape=(None,), dtype="f8")
@@ -146,6 +153,14 @@ class PairedRecording:
                     self.file.create_dataset("kinetics_od_mod", data=kinetics.values)
                 if kinetics.errors is not None:
                     self.file.create_dataset("kinetics_standard_error_mod", data=kinetics.errors)
+                if hasattr(kinetics, "corrected_map"):
+                    corrected = self.file.create_dataset("paired_od_spectral_corrected", data=kinetics.corrected_map())
+                    corrected.attrs.update(unit="OD", method="pair_cubic_pool")
+                    self.file.create_dataset("spectrum_wavelength_nm", data=kinetics.wavelengths)
+                    if kinetics.spectrum is not None:
+                        self.file.create_dataset("spectrum_od_mod", data=kinetics.spectrum)
+                    if kinetics.spectrum_errors is not None:
+                        self.file.create_dataset("spectrum_standard_error_mod", data=kinetics.spectrum_errors)
             self.metadata.attrs["summary"] = json.dumps(status, allow_nan=False)
             self.metadata.attrs["pair_count"] = status["pairs_recorded"]
             self.metadata.attrs["status"] = status["status"]

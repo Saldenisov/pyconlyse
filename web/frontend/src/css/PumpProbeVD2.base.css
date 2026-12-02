@@ -557,6 +557,7 @@
 
 .vd2-roi-tools button { min-width: 64px; min-height: 24px; padding: 0 5px; font-size: 10px; }
 .vd2-roi-tools button.is-active { border-color: #f1c84b; background: #4a4326; color: #ffdf65; }
+.vd2-preview .vd2-maximum-toggle[aria-pressed="true"] { border-color: #f1c84b; background: #4a4326; color: #ffdf65; }
 .vd2-roi-tools .vd2-roi-clear { margin-left: auto; min-width: 58px; }
 .vd2-roi-hint { display: none; }
 
@@ -584,6 +585,20 @@
   height: 100%;
   image-rendering: auto;
   object-fit: contain;
+}
+
+.vd2-live-maximum {
+  position: absolute;
+  inset: 8px auto auto 8px;
+  z-index: 5;
+  pointer-events: none;
+  padding: 0.16em 0.3em;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  background: #101114;
+  color: #fff04a;
+  font: 800 clamp(2.25rem, 6vw, 4.5rem)/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .vd2-roi-overlay {

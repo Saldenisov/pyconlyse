@@ -1,8 +1,10 @@
 """Record finite VD2 sequences through the synchronized Tango DCAM buffer."""
 
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime, timezone
 from functools import lru_cache
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -49,6 +51,20 @@ def recording_axes(configuration):
     machine = {"devices": {optics_device: {"values": configuration["optics"]}}}
     spectral = wavelength_calibration(header, machine, optics_device)
     return header, spectral, delays, profile
+
+
+def reference_calibration_key(axes, configuration):
+    wavelengths, spectral_id, columns = axes[1]
+    delays = axes[2]
+    timing = configuration.get("dg_delay_seconds", {})
+    signature = [spectral_id, [int(column) for column in columns], np.asarray(wavelengths).tolist(),
+                 delays.tolist(), axes[3]["id"], timing.get("a"), timing.get("e")]
+    return sha256(json.dumps(signature, allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def verify_reference_calibration(axes, configuration, expected):
+    if expected is not None and reference_calibration_key(axes, configuration) != expected:
+        raise Vd2ProtocolError("Spectral or time calibration changed. Confirm the spectral reference again in Live.")
 
 
 def _native_header(width, height, count, time_ms, comments=0):
@@ -127,7 +143,7 @@ def _machine(configuration, axes):
     delays = configuration["delays"]
     exposure = f'{camera["exposure_ms"]:.9g} ms'
     values = {"time_range": configuration["time_range"], "streak_mode": "Operate",
-              "gate_mode": "Normal", "mcp_gain": 0, "acquire_exposure_time": exposure,
+              "gate_mode": "Normal", "mcp_gain": camera.get("mcp_gain", 0), "acquire_exposure_time": exposure,
               "analog_integration_count": 1, "delay_trigger_mode": "Internal",
               "delay_a": delays["a"], "delay_e": delays["e"],
               "wavelength_nm": optics["wavelength_nm"], "grating": optics["grating"]}
@@ -135,15 +151,16 @@ def _machine(configuration, axes):
             "streak_control": {"connected": True, "application_running": True, "values": values},
             "direct_tango": configuration,
             "vd2_clock": {"trigger_source": configuration["dg_trigger_source"],
-                          "ccd_trigger": configuration["ccd_trigger"], "base_rate_hz": configuration["rate_hz"],
+                          "ccd_trigger": configuration["ccd_trigger"],
+                          "base_rate_hz": configuration.get("dg645_capture_settings", {}).get("base_rate_hz", configuration["rate_hz"]),
                           "nominal_capture_rate_hz": configuration["rate_hz"]},
             "time_calibration": {"id": axes[3]["id"], "source_sha256": axes[3]["source_sha256"]},
             "spectral_calibration": {"id": axes[1][1], "valid_columns": list(axes[1][2])}}
 
 
-def _wait_ready(coordinator, phase):
+def _wait_ready(coordinator, phase, *, dark_checkout=False):
     deadline = monotonic() + 20
-    expected = "live" if phase == "BRUIT" else "measurement_ready"
+    expected = "live" if phase == "BRUIT" or dark_checkout else "measurement_ready"
     while monotonic() < deadline:
         state = json.loads(coordinator.GetState())
         if state["state"] != "RUNNING":
@@ -154,29 +171,78 @@ def _wait_ready(coordinator, phase):
     raise Vd2ProtocolError("VD2 did not verify the synchronized trigger and warm-up")
 
 
-def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit):
+def stop_live_for_paired(coordinator):
+    state = json.loads(coordinator.GetState())
+    if not state["prepared"] or state.get("dark_checkout") or state["time_range"] != "1 us":
+        raise Vd2ProtocolError("10 Hz measurement requires standard VD2 preparation and the 1 µs range")
+    if state["state"] == "RUNNING" and state["phase"] in {"live", "waiting_for_trigger"}:
+        coordinator.StopLive()
+    elif state["state"] != "ON" or state["phase"] != "idle":
+        raise Vd2ProtocolError("Stop the current VD2 operation before starting the 10 Hz measurement")
+
+
+def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit, *, flash_lamp=None):
     if not 1 <= request.frames_per_his <= 65535:
         raise Vd2ProtocolError("Direct recording accepts 1–65535 HIS frames")
     destination = Path(request.his_path)
     staged = destination.with_name(f".vd2-direct-{uuid4().hex}.his")
+    paired_dark = request.paired_dark_trigger is not None
+    if paired_dark and (request.phase != "BRUIT" or not flash_lamp):
+        raise Vd2ProtocolError("10 Hz Bruit requires the verified flash-lamp interlock")
+    started = False
     try:
-        configuration = json.loads(coordinator.StartPhase(request.phase))
         try:
-            axes = recording_axes(configuration)
-            machine = _machine(configuration, axes)
-            verify_bruit(machine)
-            _wait_ready(coordinator, request.phase)
-            rate = configuration["rate_hz"]
-            record("acquiring", machine_before=machine)
-            update(status="acquiring", capture_rate=rate, capture_started_at=datetime.now(timezone.utc).isoformat())
-            ccd.BufferSequence(request.frames_per_his)
-            _write_sequence(staged, request.frames_per_his, axes, _sequence_frames(ccd, axes), rate)
-            update(status="saving")
-            final_configuration = json.loads(coordinator.PhaseConfiguration())
-            if final_configuration != configuration:
-                raise Vd2ProtocolError("Optical, time or trigger settings changed during VD2 recording")
+            with flash_lamp.recording() if flash_lamp else nullcontext() as lamp:
+                if paired_dark:
+                    stop_live_for_paired(coordinator)
+                    started = True
+                    response = coordinator.ArmPaired(request.paired_dark_trigger)
+                else:
+                    response = coordinator.StartPhase(request.phase)
+                started = True
+                configuration = json.loads(response)
+                axes = recording_axes(configuration)
+                verify_reference_calibration(axes, configuration, request.reference_calibration_key)
+                machine = _machine(configuration, axes)
+                verify_bruit(machine)
+                dark_checkout = configuration.get("dark_checkout", False)
+                if lamp is not None and request.phase in {"BASE", "ABSORPTION"} and not dark_checkout:
+                    lamp.enable()
+                rate = configuration["rate_hz"]
+                if paired_dark:
+                    if rate != 10 or lamp is None or lamp.check(refresh=True).relay_requested:
+                        raise Vd2ProtocolError("10 Hz clock or flash-lamp block could not be verified")
+                    read_configuration = coordinator.PairedConfiguration
+                else:
+                    _wait_ready(coordinator, request.phase, dark_checkout=dark_checkout)
+                    read_configuration = coordinator.PhaseConfiguration
+                record("acquiring", machine_before=machine)
+                update(status="acquiring", capture_rate=rate, capture_started_at=datetime.now(timezone.utc).isoformat())
+                if paired_dark:
+                    coordinator.FirePaired()
+                    if json.loads(read_configuration()) != configuration:
+                        raise Vd2ProtocolError("VD2 settings changed after arming 10 Hz Bruit")
+                else:
+                    ccd.BufferSequence(request.frames_per_his)
+                frames = _sequence_frames(ccd, axes)
+                if lamp is not None:
+                    frames = _check_lamp_frames(lamp, frames)
+                if paired_dark:
+                    frames = _track_bruit_frames(frames, update)
+                _write_sequence(staged, request.frames_per_his, axes, frames, rate)
+                if paired_dark:
+                    update(status="saving", frames_recorded=request.frames_per_his)
+                else:
+                    update(status="saving")
+                final_configuration = json.loads(read_configuration())
+                if final_configuration != configuration:
+                    raise Vd2ProtocolError("Optical, time or trigger settings changed during VD2 recording")
         finally:
-            coordinator.StopLive()
+            if started:
+                if paired_dark:
+                    coordinator.StopPaired()
+                else:
+                    coordinator.StopLive()
         if os.name == "nt":
             staged.rename(destination)
         else:
@@ -186,3 +252,15 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit)
                        spectral_valid_columns=coverage, direct_rate_hz=rate), _machine(final_configuration, axes)
     finally:
         staged.unlink(missing_ok=True)
+
+
+def _check_lamp_frames(lamp, frames):
+    for frame in frames:
+        lamp.check()
+        yield frame
+
+
+def _track_bruit_frames(frames, update):
+    for completed, frame in enumerate(frames):
+        update(frames_recorded=completed)
+        yield frame

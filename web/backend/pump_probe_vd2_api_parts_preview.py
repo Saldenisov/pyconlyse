@@ -278,6 +278,10 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
                     raise api.Vd2ProtocolError("Direct recording accepts 1–65535 HIS frames")
                 targets = [api._target(api.VD2_COORDINATOR_DEVICE, command) for command in ("StartPhase", "StopLive")]
                 targets.append(api._target(api.VD2_COORDINATOR_CCD, "BufferSequence"))
+                if api._flash_lamp.target:
+                    targets += [api._target(api._flash_lamp.target, command) for command in (
+                        ("BLOCK", "BLOCK") if request_data.phase == "BRUIT" else ("BLOCK", "ARM", "BLOCK")
+                    )]
                 args = dict(vars(request_data))
             else:
                 targets, args = api._protocol_authorization(request_data)

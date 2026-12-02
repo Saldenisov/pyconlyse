@@ -72,9 +72,6 @@ export function useVd2AcquisitionState(measurementRate) {
   returnContext.current={view:activeTab,windowId:serverWorkspace.windowId};
   const restoreJob=useRef(new URLSearchParams(window.location.search).get('restore_job'));
   const [preparedPhase, setPreparedPhase] = useState(null);
-  const [guidedRun, setGuidedRun] = useState(null);
-  const [guidedChoice, setGuidedChoice] = useState(null);
-  const [guidedMessage, setGuidedMessage] = useState('');
   const [preparationTick, setPreparationTick] = useState(Date.now());
   const [protocolStarting, setProtocolStarting] = useState(false);
   const protocolStartActive=useRef(false);
@@ -352,7 +349,7 @@ export function useVd2AcquisitionState(measurementRate) {
   const calibrationKey = previewAvailable ? preview?.calibration_key : null;
   const calibrationAvailable = Boolean(previewAvailable && preview?.calibration);
   const needsCalibration = activeTab === 'alignment' || (activeTab === 'acquisition'
-    && measurementRate === '10' && protocol?.paired_available
+    && (measurementRate === '10' || state?.values?.trigger_rate_hz === 10) && protocol?.paired_available
     && state?.acquisition_status === 'busy' && String(state?.acquisition_mode).toLowerCase() === 'live');
   useEffect(() => {
     if (!needsCalibration || !calibrationKey || calibrationAvailable
@@ -424,8 +421,7 @@ export function useVd2AcquisitionState(measurementRate) {
     selectedRoiId, setSelectedRoiId, drawingRoi, setDrawingRoi, protocol, setProtocol,
     protocolHardwareActive, protocolSaving, projectError, protocolSettings,
     setProtocolSettings, project, serverWorkspace, preparedPhase, setPreparedPhase,
-    guidedRun, setGuidedRun, guidedChoice, setGuidedChoice, guidedMessage,
-    setGuidedMessage, preparationTick, setPreparationTick, protocolStarting,
+    preparationTick, setPreparationTick, protocolStarting,
     setProtocolStarting, protocolStartActive, protocolAlive, phasePlanAbort,
     repeatConflict, setRepeatConflict, alignmentMeasurements, stateReadEpoch,
     previewPaused, previewReadComplete, previewController, previewCanvas, previewOverlay,

@@ -1,6 +1,10 @@
 """VD2 instrument access for the camera-only HPD-TA profile."""
 from contextlib import contextmanager
+from decimal import Decimal
 import math
+from pathlib import Path
+
+from DeviceServers.instruments.dg645.vd2_timing import recall9_snapshot
 
 
 VD2_GRATING_BLAZE_NM = {1: 300, 2: 800, 3: 500}
@@ -51,6 +55,19 @@ def parameter_target(api, name):
 
 def _value(proxy, attribute):
     return proxy.read_attribute(attribute).value
+
+
+def prepare_direct_shutter(kymera):
+    """Resolve the SDK's external shutter default before VD2 takes control."""
+    shutter = _value(kymera, "shutter")
+    if shutter == "External BNC":
+        kymera.write_attribute("shutter", "Closed")
+        shutter = _value(kymera, "shutter")
+        if shutter != "Closed":
+            raise RuntimeError(f"Kymera shutter did not confirm Closed after leaving External BNC: {shutter!r}")
+    if shutter not in {"Closed", "Open"}:
+        raise RuntimeError(f"Kymera shutter state is unavailable: {shutter!r}")
+    return shutter
 
 
 def _proxy(api, device):
@@ -206,6 +223,41 @@ def pause_internal_clock(dg645):
     finally:
         if burst_armed(dg645):
             _set(dg645, "BURM 0", "BURM?", 0)
+
+
+def restore_vd2_recall9_outputs(dg645):
+    """Restore the verified VD2 preset with the trigger held in standby."""
+    values = recall9_snapshot()
+
+    def numbers(reply):
+        result = tuple(Decimal(value.strip()) for value in reply.split(","))
+        if not all(value.is_finite() for value in result):
+            raise ValueError(f"Invalid DG645 readback: {reply}")
+        return result
+
+    plan = [("TRAT?", "TRAT", "5"), ("TLVL?", "TLVL", values["TLVL?"]),
+            ("HOLD?", "HOLD", values["HOLD?"])]
+    for name, indices in (("DLAY", range(2, 10)), ("PRES", range(5)), ("PHAS", range(1, 5)),
+                          ("LOFF", range(5)), ("LAMP", range(5)), ("LPOL", range(5))):
+        for index in indices:
+            query = f"{name}?{index}"
+            plan.append((query, f"{name} {index},", values[query]))
+
+    if _query(dg645, "TSRC?") != 5:
+        _set(dg645, "TSRC 5", "TSRC?", 5)
+    if burst_armed(dg645):
+        _set(dg645, "BURM 0", "BURM?", 0)
+    for query, command, expected in plan:
+        actual = str(dg645.command_inout("scpi_query", query)).strip()
+        if numbers(actual) != numbers(expected):
+            separator = "" if command.endswith(",") else " "
+            dg645.command_inout("scpi_write", command + separator + expected)
+    if _query(dg645, "*OPC?") != 1:
+        raise RuntimeError("DG645 did not confirm VD2 preset completion")
+    for query, _, expected in [*plan, ("TSRC?", "", "5"), ("BURM?", "", "0")]:
+        actual = str(dg645.command_inout("scpi_query", query)).strip()
+        if numbers(actual) != numbers(expected):
+            raise RuntimeError(f"VD2 Recall 9 profile mismatch for {query}: {actual}; expected {expected}")
 
 
 def _confirm_flash_lamp_power(api):

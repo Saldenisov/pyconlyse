@@ -1238,6 +1238,15 @@ class PumpProbeV0Controller:
 _emulator = PumpProbeV0Controller()
 
 
+def v0_uses_dg645(device):
+    with _emulator._lock:
+        return (
+            _emulator._hardware_config.get("dg645_device", "").lower() == device.lower()
+            and _emulator._control_mode_locked() == "tango"
+            and (_emulator._running or _emulator._real_time)
+        )
+
+
 def _v0_hardware_config(payload=None):
     config = _emulator.hardware_config()
     payload = payload or {}

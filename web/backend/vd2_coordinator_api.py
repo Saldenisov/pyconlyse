@@ -11,24 +11,43 @@ from time import monotonic
 from flask import jsonify, request
 import numpy as np
 
+from DeviceServers.control.vd2_lamp_gate.usb_gate import LampGateError
+
 
 LIVE_COMMANDS = {
     "/command/StartLive": "StartLive",
     "/command/StopAcquisition": "StopLive",
     "/alignment/start": "StartAlignment",
+    "/alignment/confirmed-start": "StartAlignmentWithShutters",
+    "/command/StartLiveWithShutters": "StartLiveWithShutters",
     "/coordinator/prepare-measurement": "PrepareMeasurement",
 }
+
+
+def exposure_ms(value):
+    return float(str(value).strip().removesuffix(" ms"))
+
+
 PARAMETERS = {
     "/parameter/trigger_rate_hz": ("SetRate", int),
     "/parameter/time_range": ("SetTimeRange", str),
+    "/parameter/streak_mode": ("SetStreakMode", str),
+    "/parameter/live_exposure_time": ("SetLiveExposure", exposure_ms),
+    "/parameter/delay_trigger_mode": ("SetLiveTriggerSource", str),
+    "/parameter/delay_repetition_rate": ("SetRate", int),
     "/parameter/wavelength_nm": ("SetWavelength", float),
     "/parameter/grating_index": ("SetGrating", int),
+    "/parameter/mcp_gain": ("SetMcpGain", int),
     "/parameter/streak_shutter": ("SetStreakShutter", str),
     "/parameter/spectrograph_shutter": ("SetSpectrographShutter", str),
+    **{f"/parameter/delay_{channel}": ("SetDelay", str, channel) for channel in "abcdefgh"},
 }
 PREVIEW_HEADER = struct.Struct("<qqHH")
-KYMERA_COMMANDS = {"SetWavelength", "SetGrating", "SetSpectrographShutter"}
-KYMERA_CONFLICTS = {
+PREVIEW_ADJUSTMENTS = {
+    "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetMcpGain", "SetDelay", "SetRate",
+    "SetLiveTriggerSource", "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode",
+}
+ADJUSTMENT_CONFLICTS = {
     "Finish the VD2 measurement before adjusting Kymera",
     "Kymera must be ON before adjusting its controls",
     "Cannot read the Kymera shutter. Refresh the instrument status and retry.",
@@ -37,15 +56,37 @@ KYMERA_CONFLICTS = {
     "Kymera did not confirm the new setting. Its shutter was left closed.",
     "Kymera moved, but shutter reopening is unverified. Check the shutter.",
     "Kymera settings changed. Live calibration is unavailable. Restart Live to retry.",
+    "Finish the VD2 measurement before adjusting II-Gain",
+    "Start VD2 Live before adjusting II-Gain",
+    "Wait for verified Live settings before adjusting II-Gain",
+    "II-Gain is outside the configured VD2 Live range",
+    "Finish the VD2 measurement before changing Live settings",
+    "VD2 Live is no longer active. Stop Live and retry.",
+    "DG645 delay must be between 0 and 2000 seconds",
+    "Enter a numerical DG645 delay in seconds",
+    "VD2 Live exposure must be between 1 and 25 ms",
+    "Set II-Gain to zero before opening the streak shutter",
+    "Stop Live before changing the streak camera mode",
+    "Choose 5 or 10 Hz",
+    "Select Operate before opening the shutters for Live",
+    "Stop Focus preview before changing synchronized Live settings",
+    "Switch the VD2 flashlamp supply off before dark checkout",
+    "Stop VD2 Live or finish the measurement before changing manual DG645 Output",
+    "Finish the VD2 measurement before changing manual DG645 Output",
+    "Release the retained VD2 devices before changing manual DG645 Output",
+    "Manual DG645 Output requires standard VD2 preparation",
+    "DG645 is using another trigger source",
+    "Turn off DG645 Burst before enabling manual Output",
+    "DG645 rate does not match the configured VD2 rate",
 }
 
 
-def kymera_conflict(exc):
+def adjustment_conflict(exc):
     descriptions = [str(error.desc) for error in exc.args if hasattr(error, "desc")]
     for description in descriptions or [str(exc)]:
         for line in description.splitlines():
-            message = line.strip().removeprefix("RuntimeError: ")
-            if message in KYMERA_CONFLICTS:
+            message = line.strip().removeprefix("RuntimeError: ").removeprefix("ValueError: ")
+            if message in ADJUSTMENT_CONFLICTS:
                 return message
     return None
 
@@ -159,20 +200,24 @@ def install_vd2_coordinator_routes(api):
                 "width": image.shape[1], "height": image.shape[0], "data_type": "DCAM",
                 "pixels_b64": b64encode(display).decode("ascii"), "display_rescaled": True,
                 "minimum": 0, "maximum": 255 if high > low else 0, "frame_stamp": stamp,
+                "peak_counts": high,
                 "received_at": datetime.now(timezone.utc).isoformat(),
             }
             configuration = state.get("preview_configuration")
             if configuration and (preview_axes is None or preview_axes[0] != configuration):
                 try:
-                    from vd2_direct_recording import recording_axes
-                    _, (wavelengths, spectral_id, columns), delays, time_profile = recording_axes(configuration)
+                    from vd2_direct_recording import recording_axes, reference_calibration_key
+                    axes = recording_axes(configuration)
+                    _, (wavelengths, spectral_id, columns), delays, time_profile = axes
                     key = api.alignment_calibration_key(configuration, width, height)
                     preview_axes = (configuration, {
                         "calibration_key": key, "intensity_key": key, "measurement_key": key,
                         "calibration": {"width": width, "height": height, "wavelengths": wavelengths,
                                         "timedelays": delays.tolist(), "time_unit": time_profile["unit"],
                                         "wavelength_unit": "nm", "source": "direct_tango",
-                                        "spectral_calibration": [spectral_id, columns], "calibration_key": key},
+                                        "center_wavelength_nm": configuration["optics"].get("wavelength_nm"),
+                                        "spectral_calibration": [spectral_id, columns], "calibration_key": key,
+                                        "reference_calibration_key": reference_calibration_key(axes, configuration)},
                     })
                 except (KeyError, ValueError, RuntimeError) as exc:
                     preview_axes = (configuration, {"calibration_error": str(exc)})
@@ -188,7 +233,7 @@ def install_vd2_coordinator_routes(api):
             api._preview_lock.release()
 
     @api._serialized_vd2_mutation
-    def mutate(command, converter=None):
+    def mutate(command, converter=None, channel=None):
         nonlocal cached_preview, preview_status
         if api._protocol_hardware_phase() in {"preparing", "acquiring", "saving"}:
             return jsonify(success=False, error="A VD2 measurement owns the optics and trigger"), 409
@@ -207,21 +252,24 @@ def install_vd2_coordinator_routes(api):
                                              isinstance(raw_value, str) and raw_value.isdecimal()):
                     raise ValueError("An integer parameter value is required")
                 args = [converter(raw_value)]
+                if channel is not None:
+                    args = [[channel, args[0]]]
         except (ValueError, TypeError) as exc:
             return jsonify(success=False, error=str(exc)), 400
         blocked = api._approval_or_response(
-            f"coordinator.{command}", [api._target(api.VD2_COORDINATOR_DEVICE, command)],
+            f"coordinator.{command}" if channel is None else f"coordinator.{command}.{channel.upper()}",
+            [api._target(api.VD2_COORDINATOR_DEVICE, command)],
             payload, "vd2.coordinator", fields,
         )
         if blocked is not None:
             return blocked
         coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 85000)
-        adjusts_kymera = command in KYMERA_COMMANDS
-        with api._preview_lock if adjusts_kymera else nullcontext():
+        adjusts_preview = command in PREVIEW_ADJUSTMENTS
+        with api._preview_lock if adjusts_preview else nullcontext():
             try:
                 actual = coordinator.command_inout(command, *args)
             except Exception as exc:
-                conflict = kymera_conflict(exc) if adjusts_kymera else None
+                conflict = adjustment_conflict(exc)
                 if conflict:
                     return jsonify(success=False, error=conflict), 409
                 raise
@@ -242,10 +290,26 @@ def install_vd2_coordinator_routes(api):
         if authorization_required:
             return api._exact_plan_required()
         mode = payload.get("restore_mode", "default")
-        if set(payload) - fields or mode not in ("default", "alignment") or payload.get("restore_id") is not None:
+        if set(payload) - fields or mode not in ("default", "alignment", "dark") or payload.get("restore_id") is not None:
             return jsonify(success=False, error="Choose Standard preparation or the direct 1 us Alignment setup"), 400
 
         def action(steps):
+            from pump_probe_v0_api import v0_uses_dg645
+            from v0_experiment_shutdown import SD1, power_snapshot
+
+            flash_lamp = getattr(api, "_flash_lamp", None)
+            if flash_lamp:
+                try:
+                    flash_lamp.release_manual()
+                except LampGateError as exc:
+                    if prepare:
+                        raise
+                    steps.append({"step": "VD2 flash lamp", "status": str(exc)})
+
+            v0_ids, v0_states = power_snapshot(proxy(SD1, 3000))
+            if v0_uses_dg645(api.DG645_DEVICE) or dict(zip(v0_ids, v0_states)).get(1) != 0:
+                raise RuntimeError("V0 is using DG645 or its detector is still powered; shared DG645 retained.")
+
             coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 85000)
             if not prepare:
                 def stop_optics():
@@ -257,20 +321,59 @@ def install_vd2_coordinator_routes(api):
 
             if api._protocol_hardware_phase() in {"preparing", "acquiring", "saving", "processing"}:
                 raise RuntimeError("Stop the VD2 measurement before Prepare")
-            if status(coordinator)["acquisition_status"] == "busy":
-                raise RuntimeError("Stop Live before preparing VD2")
+
+            def close_shutters():
+                api._progress(steps, "Closing both shutters before preparation")
+                for command in ("SetStreakShutter", "SetSpectrographShutter"):
+                    if coordinator.command_inout(command, "Closed") != "Closed":
+                        raise RuntimeError("VD2 did not confirm both shutters closed; preparation stopped")
+                steps.append({"step": "VD2 shutters", "status": "both verified Closed"})
+
+            def focus_camera():
+                api._progress(steps, "Switching the streak camera to Focus")
+                if coordinator.command_inout("SetStreakMode", "Focus") != "Focus":
+                    raise RuntimeError("VD2 did not confirm Focus; preparation stopped")
+                steps.append({"step": "Streak camera mode", "status": "verified Focus"})
+
+            initial = status(coordinator)
+            if initial["acquisition_status"] == "busy":
+                if initial["coordinator"].get("phase") not in {"live", "waiting_for_trigger"}:
+                    raise RuntimeError("Stop the VD2 measurement before Prepare")
+                api._progress(steps, "Stopping Live before preparation")
+                coordinator.command_inout("StopLive")
+                stopped = status(coordinator)
+                if stopped["state"] != "ON" or stopped["acquisition_status"] != "idle":
+                    raise RuntimeError("VD2 Live did not confirm stopped; preparation stopped")
+                close_shutters()
+                focus_camera()
 
             def prepare_optics():
-                coordinator.command_inout("Prepare")
+                kymera = proxy(api.KYMERA_DEVICE, 10000)
+                shutter = api.tango_optics.prepare_direct_shutter(kymera)
+                steps.append({"step": "Kymera shutter", "status": f"verified {shutter}"})
+                close_shutters()
+                if mode == "dark":
+                    coordinator.command_inout("PrepareDarkCheckout")
+                else:
+                    coordinator.command_inout("PrepareStandard")
                 if mode == "alignment":
                     coordinator.command_inout("SetTimeRange", "1 us")
+                focus_camera()
                 result = status(coordinator)
-                if not result["coordinator"]["prepared"]:
+                if result["state"] != "ON" or not result["coordinator"]["prepared"]:
                     raise RuntimeError("Direct Tango optics did not confirm preparation")
+                if (result["values"].get("streak_mode") != "Focus"
+                        or any(result["values"].get(name) != "Closed"
+                               for name in ("streak_shutter", "spectrograph_shutter"))):
+                    raise RuntimeError("VD2 preparation did not verify Focus with both shutters closed")
                 steps.append({"step": "Direct Tango optics", "status": "prepared; DG645 in standby"})
                 return result
 
-            result = api._initialize_equipment(steps, prepare_optics=prepare_optics)
+            arguments = {"prepare_optics": prepare_optics,
+                         "restore_direct_clock": not initial["coordinator"]["prepared"]}
+            if mode == "dark":
+                arguments["dark_checkout"] = True
+            result = api._initialize_equipment(steps, **arguments)
             if mode == "alignment":
                 result["restored"] = {"ui": {"tab": "alignment"}}
             return {**result, "readout_backend": "tango"}
@@ -310,11 +413,12 @@ def install_vd2_coordinator_routes(api):
                     return mutate(*PARAMETERS[path])
                 if path in {"/alignment/calibration",
                             "/alignment/open-shutters", "/alignment/flash-lamp", "/live/rolling-average"} or path.startswith(
-                    ("/command/", "/parameter/", "/runtime/remoteex/", "/dcam/", "/paired/")
+                    ("/command/", "/parameter/", "/runtime/remoteex/", "/dcam/")
                 ):
                     return jsonify(success=False, error="This operation has no direct Tango VD2 implementation"), 409
             if request.method == "GET" and path == "/recovery/options":
-                return jsonify(success=True, options={"previous": None, "alignment": None, "point": None})
+                return jsonify(success=True, options={"previous": None, "alignment": None, "point": None,
+                                                      "dark_checkout_available": True})
             if (request.method, path) in {
                 ("GET", "/state"), ("POST", "/refresh"), ("GET", "/runtime/state"), ("GET", "/preview")
             }:

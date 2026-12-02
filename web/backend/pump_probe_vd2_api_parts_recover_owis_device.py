@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from DeviceServers.instruments.dg645.vd2_timing import verify_recall9_timing
+from vd2_flash_lamp import STARTUP_WAIT_SECONDS
+
 
 def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
     """Bind implementation to the owning module and its runtime state."""
@@ -293,7 +296,7 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
             remaining = max(0.0, deadline - api.time.time()) if deadline else 0.0
             if remaining:
                 api._progress(steps, "Waiting for streak-camera / Kymera power to settle and hardware calibration before server initialization",
-                          wait_until=deadline)
+                          stage=0, wait_until=deadline)
                 # Real elapsed time, not a page timer. Reloading cannot shorten it.
                 api.time.sleep(remaining)
                 # A timer is not proof that power remained present.
@@ -309,7 +312,7 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
                 steps.append({"step": "Streak / Kymera power settling", "status": "30 s power-up delay completed; hardware readiness will be checked next"})
             if hasattr(steps, "power_ready"):
                 steps.power_ready()
-            api._progress(steps, "Power confirmed; checking dependent instrument servers")
+            api._progress(steps, "Power confirmed; checking dependent instrument servers", stage=0)
             if changed and not camera_newly_enabled and not remaining:
                 api.time.sleep(2.0)
         elif changed:
@@ -319,9 +322,10 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
     _enable_required_power.__module__ = api.__name__
     _enable_required_power.__qualname__ = "_enable_required_power"
 
-    def _disable_vd2_power(pdu: DeviceProxy, steps: list[dict[str, str]], *, retain_trigger=False) -> None:
-        # Camera-only VD2 keeps the DG645 clock available after optical shutdown.
-        for output_id in ((1,) if api.VD2_CAMERA_ONLY or retain_trigger else (2, 1)):
+    def _disable_vd2_power(pdu: DeviceProxy, steps: list[dict[str, str]], *, retain_trigger=None) -> None:
+        if retain_trigger is None:
+            retain_trigger = api.VD2_CAMERA_ONLY
+        for output_id in ((1,) if retain_trigger else (2, 1)):
             api._disable_pdu_outputs(pdu, steps, {output_id: api.VD2_SHUTDOWN_PDU_OUTPUTS[output_id]}, "SD2")
 
     _disable_vd2_power.__module__ = api.__name__
@@ -420,11 +424,12 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
             burst_mode = str(dg645.command_inout("scpi_query", "BURM?")).strip()
             if float(burst_mode) != 0.0:
                 raise RuntimeError(f"burst mode is still enabled (BURM?={burst_mode})")
+            verify_recall9_timing(dg645)
         except Exception as exc:
-            detail = f"{label} / burst-off verification failed: {exc}"
+            detail = f"{label} / timing or burst-off verification failed: {exc}"
             steps.append({"step": label, "status": "failed", "detail": detail})
             raise RuntimeError(detail) from exc
-        steps.append({"step": label, "status": "applied; verified BURM=0"})
+        steps.append({"step": label, "status": "applied; verified A/E and BURM=0"})
 
     _prepare_dg645_for_vd2.__module__ = api.__name__
     _prepare_dg645_for_vd2.__qualname__ = "_prepare_dg645_for_vd2"
@@ -567,7 +572,18 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
     _prepare_kymera_for_vd2.__module__ = api.__name__
     _prepare_kymera_for_vd2.__qualname__ = "_prepare_kymera_for_vd2"
 
-    def _initialize_equipment(steps, *, prepare_optics=None) -> dict[str, Any]:
+    def _initialize_equipment(steps, *, prepare_optics=None, dark_checkout=False,
+                              restore_direct_clock=False) -> dict[str, Any]:
+        flash_lamp = api._flash_lamp
+        lamp_step = "Arduino flash-lamp controller"
+        lamp_dependencies = (lamp_step,) if flash_lamp.target else ()
+
+        def verify_flash_lamp():
+            api._progress(steps, f"Waiting for {lamp_step} ({flash_lamp.transport})", stage=1,
+                          wait_until=api.time.time() + STARTUP_WAIT_SECONDS)
+            flash_lamp.verify_for_preparation()
+            steps.append({"step": lamp_step, "status": f"{flash_lamp.transport} ready; BLOCK verified"})
+
         if prepare_optics is None:
             api._progress(steps, "Checking whether VD2 is already running; existing settings will be retained", stage=0)
             api._assert_preparation_idle()
@@ -576,39 +592,57 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
                 # Verify readiness without resetting optical or timing settings.
                 streak = api._wait_for_device(api.STREAK_DEVICE, timeout_s=2.0)
                 api._verify_vd2_timing_ready(streak)
+                if lamp_dependencies:
+                    verify_flash_lamp()
+                    prepared = {**prepared, "steps": [*prepared["steps"], *steps]}
                 return prepared
             api._assert_preparation_idle()
         failed = {}
 
-        def attempt(label, action, dependencies=()):
+        def attempt(label, action, dependencies=(), stage=1):
+            api._progress(steps, f"Preparing {label}", stage=stage)
             blocked = [dependency for dependency in dependencies if dependency in failed]
             if blocked:
                 detail = f"Skipped {label}: unverified dependencies: {', '.join(blocked)}"
                 failed[label] = detail
                 steps.append({"step": label, "status": "skipped", "detail": detail})
                 return None
-            api._progress(steps, f"Preparing {label}")
             try:
                 value = action()
                 return value
             except Exception as exc:
                 failed[label] = str(exc)
                 steps.append({"step": label, "status": "failed", "detail": str(exc)})
-                api._progress(steps, f"{label} failed; continuing independent equipment checks")
+                api._progress(steps, f"{label} failed; continuing independent equipment checks", stage=stage)
                 return None
 
         # Check every PDU independently; only its own dependent branch is blocked.
-        sd2_pdu = attempt("SD2 PDU", lambda: api._ensure_server(api.VD2_PDU_DEVICE, steps))
-        zaber_pdu = attempt("VD2 PDU", lambda: api._ensure_server(api.ZABER_PDU_DEVICE, steps))
-        owis_pdu = attempt("OWIS PDU", lambda: api._ensure_server(api.OWIS_PDU_DEVICE, steps))
-        sd2_power_on = attempt("SD2 power", lambda: api._enable_vd2_power(sd2_pdu, steps), ("SD2 PDU",))
-        attempt("VD2 power", lambda: api._enable_required_power(zaber_pdu, steps, api.VD2_REQUIRED_PDU_OUTPUTS, "VD2"), ("VD2 PDU",))
-        attempt("OWIS power", lambda: api._enable_required_power(owis_pdu, steps, api.OWIS_REQUIRED_PDU_OUTPUTS, "OWIS"), ("OWIS PDU",))
+        sd2_pdu = attempt("SD2 PDU", lambda: api._ensure_server(api.VD2_PDU_DEVICE, steps), stage=0)
+        zaber_pdu = attempt("VD2 PDU", lambda: api._ensure_server(api.ZABER_PDU_DEVICE, steps), stage=0)
+        if dark_checkout:
+            if zaber_pdu is None:
+                raise RuntimeError("Cannot verify flashlamp power for dark checkout")
+            states = dict(zip(map(int, api._value(zaber_pdu, "ids")), map(int, api._value(zaber_pdu, "states"))))
+            if states.get(1) != 0:
+                raise RuntimeError("Switch the VD2 flashlamp supply off before dark checkout")
+        owis_pdu = attempt("OWIS PDU", lambda: api._ensure_server(api.OWIS_PDU_DEVICE, steps), stage=0)
+        sd2_power_on = attempt("SD2 power", lambda: api._enable_vd2_power(sd2_pdu, steps), ("SD2 PDU",), stage=0)
+        required = {key: label for key, label in api.VD2_REQUIRED_PDU_OUTPUTS.items()
+                    if not dark_checkout or key != 1}
+        attempt("VD2 power", lambda: api._enable_required_power(zaber_pdu, steps, required, "VD2"), ("VD2 PDU",), stage=0)
+        attempt("OWIS power", lambda: api._enable_required_power(owis_pdu, steps, api.OWIS_REQUIRED_PDU_OUTPUTS, "OWIS"), ("OWIS PDU",), stage=0)
         dg645_power_on = (sd2_power_on or {}).get(2)
         dg645_options = {}
         if dg645_power_on is not None:
             dg645_options["dg645_boot_deadline"] = dg645_power_on + api.DG645_POWER_UP_TIMEOUT_S
         dg645 = attempt("DG645 server", lambda: api._ensure_server(api.DG645_DEVICE, steps, **dg645_options), ("SD2 power",))
+        restore_clock = prepare_optics is not None and (restore_direct_clock or dg645_power_on is not None)
+        if restore_clock:
+            def restore_direct_timing():
+                api.tango_optics.restore_vd2_recall9_outputs(dg645)
+                steps.append({"step": "DG645 VD2 Recall 9 profile",
+                              "status": "delays and output levels verified; Standby, Burst off, 5 Hz"})
+            attempt("DG645 timing", restore_direct_timing, ("DG645 server",))
         if prepare_optics is None and not api.VD2_CAMERA_ONLY:
             attempt("DG645 timing", lambda: api._prepare_dg645_for_vd2(dg645, steps), ("DG645 server",))
         # VD2 uses axis 2 on the IP backend. The shared aggregator also depends on
@@ -616,13 +650,19 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
         owis = attempt("OWIS IP server", lambda: api._ensure_server(api.OWIS_SAMPLE_DEVICE, steps), ("OWIS power",))
         attempt("OWIS sample axis", lambda: api._verify_owis_sample_axis(owis, steps), ("OWIS IP server",))
         attempt("Zaber server", lambda: api._ensure_server(api.ZABER_STAGE_DEVICE, steps), ("VD2 power",))
+        if lamp_dependencies:
+            attempt(lamp_step, verify_flash_lamp, ("SD2 power", "VD2 power"))
         if prepare_optics is None:
             streak = attempt("Hamamatsu server", lambda: api._ensure_server(api.STREAK_DEVICE, steps), ("SD2 power",))
             dg645_step = "DG645 server" if api.VD2_CAMERA_ONLY else "DG645 timing"
-            optical = attempt("Streak / Kymera optical startup", lambda: api._start_vd2_optics(streak, steps), ("Hamamatsu server", dg645_step))
+            optical = attempt("Streak / Kymera optical startup", lambda: api._start_vd2_optics(streak, steps),
+                              ("Hamamatsu server", dg645_step) + lamp_dependencies)
         else:
             attempt("Kymera server", lambda: api._ensure_server(api.KYMERA_DEVICE, steps), ("SD2 power",))
-            optical = attempt("Direct Tango optics", prepare_optics, ("Kymera server", "DG645 server", "VD2 power"))
+            dependencies = ("Kymera server", "DG645 server", "VD2 power") + lamp_dependencies
+            if restore_clock:
+                dependencies += ("DG645 timing",)
+            optical = attempt("Direct Tango optics", prepare_optics, dependencies)
         if failed:
             # No global ready flag for a partially prepared rig, even if optics work.
             raise RuntimeError("VD2 preparation incomplete: " + "; ".join(f"{name}: {detail}" for name, detail in failed.items()))

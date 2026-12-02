@@ -62,23 +62,44 @@ def timing_for_range(value):
         raise ValueError(f"No VD2 DG645 timing calibration for {value}; no interpolation permitted") from None
 
 
+def recall9_snapshot():
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    filename = config["memory_programming"]["verified_snapshot_file"]
+    return json.loads(CONFIG_PATH.with_name(filename).read_text(encoding="utf-8"))
+
+
+def _verify_delay(dg645, channel, expected_ms):
+    raw = str(dg645.command_inout("scpi_query", f"DLAY? {channel}")).strip()
+    try:
+        reference, seconds = raw.split(",")
+        measured = Decimal(seconds.strip())
+        valid = int(reference.strip()) == 0 and measured.is_finite() and measured >= 0
+        if valid and expected_ms is not None:
+            valid = abs(measured - expected_ms * Decimal("0.001")) <= _READBACK_TOLERANCE_S
+    except (ValueError, InvalidOperation):
+        valid = False
+    if not valid:
+        expected = f"T0 + {expected_ms} ms" if expected_ms is not None else "a finite non-negative T0 delay"
+        raise RuntimeError(f"DG645 channel {channel} timing unverified: {raw}; expected {expected}")
+
+
+def verify_recall9_timing(dg645):
+    values = recall9_snapshot()
+    for channel in (2, 6):
+        reference, seconds = values[f"DLAY?{channel}"].split(",")
+        if int(reference) != 0:
+            raise ValueError(f"DG645 Recall 9 channel {channel} must use T0")
+        expected_ms = Decimal(seconds) * 1000
+        if not expected_ms.is_finite() or expected_ms < 0:
+            raise ValueError(f"Invalid DG645 Recall 9 channel {channel} delay")
+        _verify_delay(dg645, channel, expected_ms)
+
+
 def verify_timing(dg645, profile, *, live=False):
     # Live uses the operator's timings. A remains manual for recordings,
     # which still require the calibrated E setpoint.
-    expected_e = None if live else profile.delay_e_ms
-    for channel, expected_ms in ((2, None), (6, expected_e)):
-        raw = str(dg645.command_inout("scpi_query", f"DLAY? {channel}")).strip()
-        try:
-            reference, seconds = raw.split(",")
-            measured = Decimal(seconds.strip())
-            valid = int(reference.strip()) == 0 and measured.is_finite() and measured >= 0
-            if valid and expected_ms is not None:
-                valid = abs(measured - expected_ms * Decimal("0.001")) <= _READBACK_TOLERANCE_S
-        except (ValueError, InvalidOperation):
-            valid = False
-        if not valid:
-            expected = f"T0 + {expected_ms} ms" if expected_ms is not None else "a finite non-negative T0 delay"
-            raise RuntimeError(f"DG645 channel {channel} timing unverified: {raw}; expected {expected}")
+    _verify_delay(dg645, 2, None)
+    _verify_delay(dg645, 6, None if live else profile.delay_e_ms)
 
 
 def apply_timing(dg645, profile):

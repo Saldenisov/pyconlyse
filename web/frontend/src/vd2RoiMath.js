@@ -1,35 +1,47 @@
 const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
 
 export const DEFAULT_PAIRED_CORRECTION = {
-  center: null, bandwidth: null, monitorRows: '30', fixed: null, confirmedReference: null,
+  center: null, bandwidth: null, monitorStart: '0', monitorRows: '30', fixed: null, confirmedReference: null,
 };
+export const DEFAULT_CCD_REFERENCE_BANDWIDTH_NM = 225;
 
-export function pairedSpectralRegion(calibration, settings) {
+export function pairedSpectralRegion(calibration, settings, fullDetector = false) {
   const axis = calibration?.wavelengths;
   if (!axis || axis.length < 2) return {};
-  const [first, last] = calibration.spectral_calibration?.[1] || [0, axis.length - 1];
+  const [first, last] = (!fullDetector && calibration.spectral_calibration?.[1]) || [0, axis.length - 1];
   const min = Math.min(axis[first], axis[last]);
   const max = Math.max(axis[first], axis[last]);
   if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return {};
 
   const span = max - min;
-  const midpoint = ((min + max) / 2).toFixed(2);
-  const maxCenteredWidth = 2 * Math.min(Number(midpoint) - min, max - Number(midpoint));
-  const center = settings.center ?? midpoint;
-  const bandwidth = settings.bandwidth ?? String(Math.min(120, Math.floor(maxCenteredWidth * 10) / 10));
+  const nominal = clamp(calibration.center_wavelength_nm ?? (min + max) / 2, min, max);
+  const defaultLow = Math.max(min, nominal - 75);
+  const defaultHigh = Math.min(max, nominal + 75);
+  const defaultCenter = fullDetector ? Math.round(nominal) : (defaultLow + defaultHigh) / 2;
+  const center = settings.center ?? String(defaultCenter);
+  const capacity = 2 * Math.min(Number(center) - min, max - Number(center));
+  const defaultBandwidth = fullDetector ? DEFAULT_CCD_REFERENCE_BANDWIDTH_NM
+    : Math.max(0, Math.min(defaultHigh - defaultLow, capacity));
+  const bandwidth = settings.bandwidth ?? String(defaultBandwidth);
+  const start = Number(settings.monitorStart ?? 0);
   const rows = Number(settings.monitorRows);
-  const referenceRows = Number.isInteger(rows) && rows >= 1 && rows < calibration.height ? rows : null;
-  const spectralBand = { center_nm: Number(center), half_width_nm: Number(bandwidth) / 2 };
-  const low = spectralBand.center_nm - spectralBand.half_width_nm;
-  const high = spectralBand.center_nm + spectralBand.half_width_nm;
-  const available = { min, max, span, center, bandwidth, referenceRows };
-  if (!(low >= min && high <= max && spectralBand.half_width_nm > 0)) return available;
+  const referenceRows = Number.isInteger(start) && start >= 0 && Number.isInteger(rows)
+    && rows - start >= 2 && rows < calibration.height ? rows : null;
+  const requestedLow = Number(center) - Number(bandwidth) / 2;
+  const requestedHigh = Number(center) + Number(bandwidth) / 2;
+  const low = fullDetector ? Math.max(min, requestedLow) : requestedLow;
+  const high = fullDetector ? Math.min(max, requestedHigh) : requestedHigh;
+  const available = { min, max, span, center, bandwidth, referenceRows, referenceStart: start };
+  if (!(low >= min - 1e-8 && high <= max + 1e-8 && high > low)) return available;
+  const spectralBand = { center_nm: (low + high) / 2, half_width_nm: (high - low) / 2 };
 
   const columns = axis.flatMap((wavelength, index) =>
-    index >= first && index <= last && wavelength >= low && wavelength <= high ? [index] : []);
+    index >= first && index <= last && wavelength >= low - 1e-8 && wavelength <= high + 1e-8 ? [index] : []);
   if (!columns.length) return available;
-  return { ...available, spectralBand, band: referenceRows ? { ...spectralBand, monitor_rows: referenceRows } : undefined,
-    bounds: { x0: columns[0], x1: columns.at(-1), width: axis.length, height: calibration.height } };
+  const bounds = { x0: columns[0], x1: columns.at(-1), width: axis.length, height: calibration.height };
+  return { ...available, spectralBand,
+    band: referenceRows ? { ...spectralBand, monitor_rows: referenceRows, ...(start > 0 && { monitor_start: start }) } : undefined,
+    bounds, referenceBounds: referenceRows ? { ...bounds, y0: start, y1: referenceRows - 1 } : null };
 }
 
 // Bounds are inclusive camera-pixel indices, independent of screen scaling.

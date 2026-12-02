@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { fetchWithCsrfToken } from './api/csrfRequest';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
-import { protocolHardwareBusy } from './vd2AlignmentMath';
 import { API_BASE } from "./PumpProbeVD2.API_BASE";
 import { fetchVd2 } from "./PumpProbeVD2.API_BASE";
 import { PHASE_PROTOCOLS } from "./PumpProbeVD2.API_BASE";
@@ -14,21 +13,24 @@ export function useVd2AcquisitionActions({
   setPreviewEnabled, busy, setBusy, calibrationError, setCalibrationAttempt,
   setPreviewStream, setLutRange, roiTool, rois, setRois, setSelectedRoiId, drawingRoi,
   setDrawingRoi, protocol, setProtocol, protocolHardwareActive, protocolSettings,
-  setProtocolSettings, project, preparedPhase, setPreparedPhase, guidedRun, setGuidedRun,
-  setGuidedChoice, setGuidedMessage, preparationTick, setPreparationTick,
+  setProtocolSettings, preparedPhase, setPreparedPhase, preparationTick, setPreparationTick,
   protocolStarting, setProtocolStarting, protocolStartActive, protocolAlive,
   phasePlanAbort, setRepeatConflict, stateReadEpoch, previewPaused, previewReadComplete,
   previewController, previewOverlay, nextRoiId, phaseClickTimer, lastPollError,
-  reportError, resolveReadErrors, loadPreview,
+  reportError, resolveReadErrors, loadPreview, setMeasurementRate,
 }) {
-  const updatePairedCapture = useCallback((paired) => {
-    setProtocol(current => ({ ...current, paired, acquisition_active: paired.active,
-      acquisition_phase: paired.status }));
-    if (paired.active) {
+  const updatePairedCapture = useCallback((paired, measurement) => {
+    if (measurement) setMeasurementRate('10');
+    setProtocol(current => {
+      const active = paired?.active || ['bruit', 'awaiting_faraday', 'paired'].includes(measurement?.status);
+      return { ...current, ...(paired && { paired }), ...(measurement && { paired_measurement: measurement }),
+        acquisition_active: active, acquisition_phase: paired?.status || (active ? 'preparing' : 'idle') };
+    });
+    if (paired?.active) {
       previewPaused.current = false;
       setPreviewEnabled(true);
     }
-  }, [setProtocol, setPreviewEnabled, previewPaused]);
+  }, [setProtocol, setPreviewEnabled, previewPaused, setMeasurementRate]);
 
   const runRequest = useCallback(async (path, body) => {
     const stopping = ['/command/StopAcquisition', '/command/StopSequence', '/command/StopApplication',
@@ -74,7 +76,7 @@ export function useVd2AcquisitionActions({
       } else {
         setState(payload);
       }
-      if (['/command/StartLive', '/command/StartSequence', '/command/Acquire', '/command/AcquireSingle'].includes(path)) {
+      if (['/command/StartLive', '/command/StartLiveWithShutters', '/command/StartSequence', '/command/Acquire', '/command/AcquireSingle'].includes(path)) {
         previewPaused.current = false;
         setPreviewEnabled(true);
         setPreviewError('');
@@ -135,7 +137,11 @@ export function useVd2AcquisitionActions({
     }
   }, [loadPreview, reportError, resolveReadErrors]);
   const updateProtocolSetting = useCallback((name, value) => {
-    setProtocolSettings((current) => ({ ...current, [name]: value }));
+    setProtocolSettings(current => ({
+      ...current, [name]: value,
+      ...(name === 'outputRoot' && value !== current.outputRoot && current.reuseBruit !== 'none'
+        && { reuseBruit: 'latest' }),
+    }));
   }, []);
 
   const startProtocolPhase = useCallback(async (phase,resolution=null) => {
@@ -146,7 +152,7 @@ export function useVd2AcquisitionActions({
       const body=resolution?.body||{
         phase,frames_per_his:protocolSettings.framesPerHis,output_root:protocolSettings.outputRoot,run_name:protocolSettings.runName,
         sample_description:protocolSettings.sampleDescription||'',
-        reuse_bruit:guidedRun?.reuse ?? (protocolSettings.reuseBruit==='none'?'none':'latest'),
+        reuse_bruit:protocolSettings.reuseBruit ?? 'latest',
       };
       let choice=resolution?.choice;
       if(!choice) {
@@ -159,10 +165,7 @@ export function useVd2AcquisitionActions({
         const plan=await planned.json();
         if(!protocolAlive.current)return;
         if(!planned.ok||!plan.success)throw new Error(plan.error||'Unable to review the measurement folder');
-        if (plan.conflict && guidedRun) {
-          if (guidedRun.jobs.length || !plan.choices?.new_folder) throw new Error('This phase destination changed. Review the project before continuing.');
-          choice = plan.choices.new_folder;
-        } else if(plan.conflict) {setPreparedPhase(null);setRepeatConflict({body,plan});return;}
+        if(plan.conflict) {setPreparedPhase(null);setRepeatConflict({body,plan});return;}
         else choice=plan.choices?.record;
       }
       if(!choice?.token)throw new Error('A reviewed acquisition destination is required');
@@ -190,10 +193,6 @@ export function useVd2AcquisitionActions({
       if (!response.ok || !payload.success) throw new Error(payload.error || `Could not start ${phase}`);
       setProtocol(current => ({ ...current, ...payload }));
       setProtocolSettings(current=>({...current,runName:payload.sample_name||choice.run_name}));
-      if (guidedRun) {
-        setGuidedRun(run => run && ({ ...run, jobs: [...run.jobs, payload.job_id] }));
-        setGuidedMessage(`${PHASE_PROTOCOLS[phase].label} acquisition started.`);
-      }
       setRepeatConflict(null);
       setPreparedPhase(null);
       previewPaused.current = false;
@@ -202,58 +201,14 @@ export function useVd2AcquisitionActions({
     } catch (requestError) {
       if(!protocolAlive.current)return;
       setRepeatConflict(null);setPreparedPhase(null);
-      if (guidedRun) {setGuidedRun(null);setGuidedMessage('Measurement stopped. Check the phase status before trying again.');}
       reportError(requestError.message, `Start ${phase}`);
     } finally {
       protocolStartActive.current=false;
       if(protocolAlive.current)setProtocolStarting(false);
     }
-  }, [protocolSettings, reportError, guidedRun]);
+  }, [protocolSettings, reportError]);
 
-  const beginGuidedRun = reuse => {
-    setGuidedChoice(null);
-    setGuidedMessage('Waiting for Absorption confirmation.');
-    setGuidedRun({ reuse, phases: reuse === 'none' ? ['ABSORPTION', 'BASE', 'BRUIT'] : ['ABSORPTION', 'BASE'], jobs: [] });
-    setPreparedPhase({ phase: 'ABSORPTION', readyAt: Date.now() });
-  };
-  const chooseGuidedRun = () => {
-    if (!project) return;
-    const own = project?.samples?.find(sample => sample.name === protocolSettings.runName)?.bruit_reference;
-    const options = (project?.bruit_options || []).filter(item => item.status === 'completed');
-    const candidate = options.find(item => item.id === own) || [...options].sort((a, b) => String(b.completed_at).localeCompare(String(a.completed_at)))[0];
-    if (candidate) setGuidedChoice(candidate);
-    else beginGuidedRun('none');
-  };
-  const cancelPreparedPhase = () => {
-    setPreparedPhase(null);
-    if (guidedRun) {setGuidedRun(null);setGuidedMessage('Measurement cancelled before the next phase.');}
-  };
-  useEffect(() => {
-    if (!guidedRun?.jobs.length || !protocol) return;
-    const jobs = new Map((protocol.processing_jobs || []).map(job => [job.job_id, job]));
-    if (protocol.job_id) jobs.set(protocol.job_id, protocol);
-    const completed = guidedRun.jobs.map(id => jobs.get(id));
-    const failed = completed.find(job => job?.status === 'failed');
-    if (failed) {
-      setGuidedRun(null);
-      setPreparedPhase(null);
-      setGuidedMessage(`${failed.phase_label || failed.phase} failed. ${failed.error || 'Review the phase before retrying.'}`);
-      return;
-    }
-    if (preparedPhase || protocolStarting || protocolHardwareBusy(protocol)) return;
-    const last = completed.at(-1);
-    if (!['queued', 'processing', 'completed'].includes(last?.status)) return;
-    const phase = guidedRun.phases[guidedRun.jobs.length];
-    if (phase) {
-      setGuidedMessage(`Waiting for ${PHASE_PROTOCOLS[phase].label} confirmation.`);
-      setPreparedPhase({ phase, readyAt: Date.now() + PHASE_PROTOCOLS[phase].preparationSeconds * 1000 });
-    } else if (completed.every(job => job?.status === 'completed')) {
-      setGuidedRun(null);
-      setGuidedMessage('Measurement saved. All H5 files verified.');
-    } else {
-      setGuidedMessage('Waiting for H5 conversion and verification.');
-    }
-  }, [guidedRun, protocol, preparedPhase, protocolStarting]);
+  const cancelPreparedPhase = () => setPreparedPhase(null);
 
   const prepareProtocolPhase = useCallback((phase) => {
     window.clearTimeout(phaseClickTimer.current);
@@ -414,7 +369,7 @@ export function useVd2AcquisitionActions({
 
   return {
     writeParameter, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
-    beginGuidedRun, chooseGuidedRun, cancelPreparedPhase, prepareProtocolPhase,
+    cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
     alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,

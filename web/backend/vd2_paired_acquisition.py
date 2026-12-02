@@ -13,12 +13,13 @@ import numpy as np
 from utilities.dataio.hamamatsu_file_opener import HamamatsuFileOpener
 from utilities.dataio.hamamatsu_his_calibration import embed_his_wavelengths, relative_delays
 from vd2_measurement_protocol import Vd2MeasurementProtocol, _utc_now
-from vd2_paired_analysis import DetectorROI, ERROR_CONFIRMATIONS, PairedAnalysis
+from vd2_paired_analysis import BLOCK_PAIRS, DetectorROI, ERROR_CONFIRMATIONS, PairedAnalysis
 from vd2_paired_kinetics import KineticAnalysis, METHODS, SpectralBand
+from vd2_paired_spectral import METHOD as SPECTRAL_METHOD, PRECISION_AXES, TRACE_UPDATE_PAIRS, SpectralPairAnalysis
 from vd2_paired_sequence import frames, native_capture, sequence_header
 from vd2_paired_storage import BruitRequired, PairedRecording, load_dark_reference
 from vd2_spectral_calibration import camera_geometry, wavelength_calibration
-from vd2_project_manifest import record_paired_project_run
+from vd2_project_manifest import is_bruit_id, record_paired_project_run
 from vd2_tango_optics import paired_capture_clock
 
 
@@ -40,7 +41,7 @@ class PairedRequest:
     reuse_bruit: str
     mode: str
     first_map_with_electrons: bool
-    pair_limit: int
+    pair_limit: int | None
     target_mod: float | None
     trigger_source: str
     roi: DetectorROI | None
@@ -48,6 +49,11 @@ class PairedRequest:
     method: str = "mean_pair_od"
     sam_surface_percent: float = 3.0
     native_sequence: bool = False
+    sample_description: str = ""
+    delay_range: tuple[float, float] | None = None
+    precision_axis: str = "kinetics"
+    guided: bool = False
+    reference_calibration_key: str | None = None
 
     @classmethod
     def from_payload(cls, payload, allowed_root):
@@ -58,7 +64,7 @@ class PairedRequest:
         if type(first) is not bool:
             raise ValueError("Select whether the first frame has electrons")
         limit = payload["pair_limit"]
-        if type(limit) is not int or not 1 <= limit <= MAX_PAIRS:
+        if not (mode == "precision" and limit is None) and (type(limit) is not int or not 1 <= limit <= MAX_PAIRS):
             raise ValueError(f"Pair limit must be an integer between 1 and {MAX_PAIRS}")
         source = payload["trigger_source"]
         if source not in tuple(TRIGGER_SOURCES):
@@ -66,18 +72,33 @@ class PairedRequest:
         if type(payload["output_root"]) is not str or type(payload["sample_name"]) is not str:
             raise ValueError("Select a project folder and sample name")
         root = allowed_root(payload["output_root"])
-        run = Vd2MeasurementProtocol._build_request("ABSORPTION", 2 * limit, root, payload["sample_name"])
+        run = Vd2MeasurementProtocol._build_request("ABSORPTION", 2 * (limit or 1), root, payload["sample_name"],
+                                                   payload.get("sample_description", ""))
         folder = Path(run.output_root).resolve()
         if not folder.is_dir() or not (folder / run.run_name).resolve().is_relative_to(folder):
             raise ValueError("Sample path must be inside an existing project folder")
         noise = payload["reuse_bruit"]
-        if noise not in ("latest", "none"):
+        if noise not in ("latest", "none") and not is_bruit_id(noise):
             raise ValueError("Select a supported Noise Source")
         roi = DetectorROI.from_payload(payload["roi"]) if payload["roi"] is not None else None
-        band = SpectralBand.from_payload(payload["band"]) if payload.get("band") is not None else None
         method = payload.get("method", "mean_pair_od")
-        if method not in METHODS or (band is None and method != "mean_pair_od"):
+        band_payload = payload.get("band")
+        axis, delay = "kinetics", None
+        if method == SPECTRAL_METHOD and isinstance(band_payload, dict):
+            band_payload = band_payload.copy()
+            axis = band_payload.pop("precision_axis", axis)
+            delay = band_payload.pop("delay_range", delay)
+        band = SpectralBand.from_payload(band_payload) if band_payload is not None else None
+        if method not in (*METHODS, SPECTRAL_METHOD) or (band is None and method != "mean_pair_od"):
             raise ValueError("Choose an OD method and a calibrated spectral band")
+        if axis not in PRECISION_AXES:
+            raise ValueError("Select kinetics, spectrum, or both for the precision target")
+        if delay is not None:
+            if (not isinstance(delay, (tuple, list)) or len(delay) != 2
+                    or any(type(value) not in (int, float) or not math.isfinite(value) for value in delay)
+                    or delay[0] >= delay[1]):
+                raise ValueError("Enter an increasing, finite delay range")
+            delay = tuple(map(float, delay))
         surface = payload.get("sam_surface_percent", 3.0)
         if type(surface) not in (int, float) or not math.isfinite(surface) or not 0 < surface <= 100:
             raise ValueError("SAM surface threshold must be above 0 and at most 100%")
@@ -85,7 +106,16 @@ class PairedRequest:
             raise ValueError("Select a calibrated spectral band or a camera ROI")
         threshold = target_error(payload["target_mod"]) if mode == "precision" else None
         return cls(str(folder), run.run_name, noise, mode, first, limit, threshold, source, roi,
-                   band, method, float(surface), mode == "fixed")
+                   band, method, float(surface), mode == "fixed", run.sample_description, delay, axis)
+
+
+def _profile_analysis(request, dark, calibrated_columns=None):
+    restrict_reference = request.reference_calibration_key is not None
+    if request.method == SPECTRAL_METHOD:
+        return SpectralPairAnalysis(dark.image, dark.wavelengths, dark.timedelays, request.band,
+                                    request.delay_range, request.precision_axis, calibrated_columns, restrict_reference)
+    return KineticAnalysis(dark.image, dark.wavelengths, dark.timedelays, request.band,
+                           request.method, request.sam_surface_percent, dark.roi_blocks, restrict_reference)
 
 
 def _dark_matches(api, current, artifact, native):
@@ -146,6 +176,7 @@ class PairedAcquisition:
         self._stop = threading.Event()
         self._thread = None
         self._state = {"status": "idle", "active": False}
+        self._audit = None
         self._preview = None
 
     def status(self):
@@ -162,20 +193,32 @@ class PairedAcquisition:
     def _update(self, **fields):
         with self._lock:
             self._state.update(fields)
+            audit = self._audit if fields.get("active") is False else None
+            final = self._state.copy() if audit is not None else None
+            if audit is not None:
+                self._audit = None
+        if audit is not None:
+            audit("VD2 paired acquisition", final)
 
     def start(self, api, request):
+        from audit_log import capture_background_activity
+
+        audit = capture_background_activity()
         with self._lock:
             if self._state["active"]:
                 raise ValueError("Paired acquisition already owns the camera")
             job = uuid4().hex
             self._stop = threading.Event()
             self._preview = None
+            self._audit = audit
             self._state = {
                 "job_id": job, "status": "preparing", "active": True, "stage": "Checking Bruit and camera",
                 "sample_name": request.sample_name, "mode": request.mode,
+                "sample_description": request.sample_description, "requested_at": _utc_now(),
                 "pair_limit": request.pair_limit, "first_map_with_electrons": request.first_map_with_electrons,
                 "trigger_source": request.trigger_source, "method": request.method,
                 "band": asdict(request.band) if request.band else None,
+                "delay_range": request.delay_range, "precision_axis": request.precision_axis,
                 "capture": "sequence" if request.native_sequence else "stream", "time_scale": "",
                 "target_mod": request.target_mod, "estimate_mod": None, "error_mod": None,
                 "pairs_recorded": 0, "frames_recorded": 0, "roi_pairs": 0, "h5_path": None, "error": "",
@@ -185,6 +228,7 @@ class PairedAcquisition:
             try:
                 self._thread.start()
             except BaseException:
+                self._audit = None
                 self._state.update(status="failed", active=False)
                 raise
             return self._state.copy()
@@ -205,6 +249,7 @@ class PairedAcquisition:
             if self._state["mode"] != "precision" or self._stop.is_set():
                 raise ValueError("An active precision measurement is required")
             self._state["target_mod"] = target_error(value)
+            self._state.pop("precision_first_met_pair", None)
             return self._state.copy()
 
     def _assert_job(self, job):
@@ -212,6 +257,9 @@ class PairedAcquisition:
             raise ValueError("Paired measurement is no longer active")
 
     def _run(self, api, request, job):
+        if getattr(api, "VD2_COORDINATOR_DEVICE", None):
+            self._run_direct(api, request, job)
+            return
         recording = analysis = kinetics = None
         bruit_required = False
         stop_reason = "operator_stop"
@@ -260,8 +308,7 @@ class PairedAcquisition:
                                 or request.band.center_nm + request.band.half_width_nm > max(low, high)):
                             raise ValueError("Selected wavelength band is outside the measured wavelength span")
             if request.band:
-                kinetics = KineticAnalysis(dark.image, dark.wavelengths, dark.timedelays, request.band,
-                                           request.method, request.sam_surface_percent, dark.roi_blocks)
+                kinetics = _profile_analysis(request, dark)
             folder = (root / request.sample_name).resolve()
             if not folder.is_relative_to(root):
                 raise ValueError("Sample path is outside the project folder")
@@ -312,38 +359,216 @@ class PairedAcquisition:
         except Exception as exc:
             errors.append(str(exc))
         finally:
-            if kinetics is not None and recording is not None:
+            self._finish(root, request, recording, analysis, kinetics, errors, stop_reason, bruit_required)
+
+    def _finish(self, root, request, recording, analysis, kinetics, errors, stop_reason, bruit_required, machine=None):
+        if kinetics is not None and recording is not None:
+            try:
+                kinetics.calculate()
+                self._publish_kinetics(kinetics)
+            except Exception as exc:
+                errors.append(f"Kinetics calculation failed: {exc}")
+        final = "bruit_required" if bruit_required else "failed" if errors else "stopped" if stop_reason == "operator_stop" else "completed"
+        result = {"status": final, "stop_reason": "fault" if errors else stop_reason,
+                  "completed_at": _utc_now(), "error": " | ".join(errors)}
+        if recording:
+            self._update(status="saving", stage="Finalizing paired H5")
+            try:
+                summary = {**self.status(), **result, "active": False}
+                recording.finish(analysis, summary, kinetics)
+            except Exception as exc:
+                result.update(status="failed", stop_reason="fault",
+                              error=" | ".join(filter(None, (result["error"], f"H5 finalization failed: {exc}"))))
+            else:
+                if machine is not None:
+                    try:
+                        from vd2_paired_export import write_paired_metadata
+                        result.update(write_paired_metadata(summary["h5_path"], summary, machine))
+                    except (OSError, ValueError, RuntimeError) as exc:
+                        result["export_warning"] = f"H5 saved; JSON metadata unavailable: {exc}"
+                if summary["frames_recorded"]:
+                    try:
+                        result["manifest_path"] = self._project_writer(
+                            root, request.sample_name, Path(summary["h5_path"]), {**summary, **result})
+                    except (OSError, ValueError, KeyError) as exc:
+                        result["manifest_warning"] = f"Paired H5 saved; project history unavailable: {exc}"
+        self._update(**result, active=False, stage="")
+
+    def _run_direct(self, api, request, job):
+        from contextlib import ExitStack
+
+        from vd2_direct_recording import _machine, _sequence_frames, recording_axes, verify_reference_calibration
+
+        root = Path(request.output_root)
+        recording = analysis = kinetics = coordinator = machine = None
+        lamp_scope = ExitStack()
+        errors, stop_reason, bruit_required = [], "operator_stop", False
+        retain_lamp = False
+        flash_lamp = getattr(api, "_flash_lamp", None)
+        capture_verified = False
+        try:
+            if self._stop.is_set():
+                return
+            lamp = lamp_scope.enter_context(flash_lamp.recording(
+                **({"keep_warm": lambda: retain_lamp} if request.guided else {})
+            )) if flash_lamp else None
+            coordinator = api.DeviceProxy(api.VD2_COORDINATOR_DEVICE)
+            ccd = api.DeviceProxy(api.VD2_COORDINATOR_CCD)
+            coordinator.set_timeout_millis(30_000)
+            ccd.set_timeout_millis(5_000)
+            if self._stop.is_set():
+                return
+            configuration = json.loads(coordinator.ArmPaired(TRIGGER_SOURCES[request.trigger_source]))
+            axes = recording_axes(configuration)
+            verify_reference_calibration(axes, configuration, request.reference_calibration_key)
+            machine = _machine(configuration, axes)
+            wavelengths, calibration_id, columns = axes[1]
+            current = machine["streak_control"]["values"]
+
+            def matches(artifact):
+                snapshot = (artifact.get("machine_before") or {}).get("direct_tango", {})
+                before = snapshot.get("camera", {})
+                camera = configuration["camera"]
+                if not _dark_matches(api, current, artifact, True) or any(
+                    before.get(key) != camera[key] for key in ("model", "serial", "roi")
+                ):
+                    return False
+                if request.guided:
+                    old_optics, optics = snapshot.get("optics", {}), configuration["optics"]
+                    return all(old_optics.get(key) == optics[key] for key in ("wavelength_nm", "grating"))
+                return True
+
+            dark = self._dark_reader(root, request.sample_name, request.reuse_bruit,
+                                     None if request.band else request.roi, request.mode == "precision",
+                                     self._stop, compatible=matches)
+            if dark is None or self._stop.is_set():
+                return
+            if dark.image.shape != (len(wavelengths), len(axes[2])):
+                raise BruitRequired("Bruit geometry differs from the calibrated DCAM image")
+            machine.update(spectral_calibration_id=calibration_id, spectral_valid_columns=columns)
+            dark = replace(dark, wavelengths=wavelengths, timedelays=axes[2], time_scale="us")
+            spectral_reference = None
+            if request.band:
+                center, half_width = request.band.center_nm, request.band.half_width_nm
+                low, high = sorted(float(wavelengths[column]) for column in columns)
+                extrapolated = center - half_width < low - 1e-8 or center + half_width > high + 1e-8
+                if extrapolated and not request.reference_calibration_key:
+                    raise ValueError("Selected wavelength band is outside the measured wavelength span")
+                # The lamp ratio is measured by detector column. Allow a confirmed reference
+                # on the full CCD while keeping the measured wavelength span in the metadata.
+                reference_columns = (0, len(wavelengths) - 1) if extrapolated else columns
+                kinetics = _profile_analysis(request, dark, reference_columns)
+                if request.reference_calibration_key:
+                    first, last = sorted(reference_columns)
+                    wave = np.asarray(wavelengths)
+                    selected = np.flatnonzero(request.band.columns(wave[first:last + 1])) + first
+                    if len(selected) < 4:
+                        raise ValueError("Spectral reference needs at least four detector columns")
+                    start, stop = request.band.monitor_start, request.band.monitor_rows
+                    spectral_reference = {
+                        "start": start, "stop": stop, "column_start": int(selected[0]),
+                        "column_stop": int(selected[-1]) + 1, "time_start": float(axes[2][start]),
+                        "time_stop": float(axes[2][stop]), "time_unit": "us",
+                        "wavelength_min_nm": float(np.min(wave[selected])),
+                        "wavelength_max_nm": float(np.max(wave[selected])),
+                        "wavelength_axis_extrapolated": extrapolated,
+                        "calibration_key": request.reference_calibration_key,
+                    }
+            analysis = PairedAnalysis(dark.image, None if request.band else request.roi, dark.roi_blocks)
+            folder = (root / request.sample_name).resolve()
+            if not folder.is_relative_to(root):
+                raise ValueError("Sample path is outside the project folder")
+            folder.mkdir(exist_ok=True)
+            file = folder / (f"{request.sample_name}.h5" if request.guided else f"Absorption_Base-{job}.h5")
+            from DeviceServers.cameras.hamamatsu_streak.spectral_calibration import load_spectral_calibration
+            profiles = load_spectral_calibration()
+            spectral_profile = next(item for item in profiles.get("profiles", [profiles])
+                                    if item["id"] == calibration_id)
+            machine["spectral_profile"] = {
+                key: spectral_profile[key] for key in ("id", "source", "camera", "kymera", "validation")
+                if key in spectral_profile
+            }
+            machine["spectral_profile"]["h5_dataset"] = "/metadata/spectral_calibration_json"
+            recording = PairedRecording(file, dark, asdict(request), machine)
+            recording.metadata.create_dataset("spectral_calibration_json", data=json.dumps(spectral_profile))
+            recording.metadata.create_dataset("time_calibration_json", data=json.dumps(axes[3]))
+            if spectral_reference:
+                recording.metadata.attrs["spectral_reference"] = json.dumps(spectral_reference)
+                self._update(spectral_reference=spectral_reference)
+            warmup_frames = 0 if request.guided and flash_lamp and flash_lamp.warm_available() else 100
+            self._update(h5_path=str(file), bruit_artifact_id=dark.identity, time_scale=dark.time_scale,
+                         status="acquiring", warmup_frames=warmup_frames, warmup_frames_recorded=0,
+                         stage="Warming lamp at 10 Hz" if warmup_frames else "Recording 10 Hz pairs")
+            if self._stop.is_set():
+                return
+            if lamp is not None and not configuration.get("dark_checkout", False):
+                lamp.enable()
+            coordinator.FirePaired()
+            if json.loads(coordinator.PairedConfiguration()) != configuration:
+                raise ValueError("VD2 settings changed after arming the paired acquisition")
+            def read_frame(_sequence):
+                timestamp, stamp, pixels = next(frames)
+                if lamp is not None:
+                    lamp.check()
+                return pixels.T, stamp, timestamp / 1000
+            frames = _sequence_frames(ccd, axes)
+            stop_reason = self._read_pairs(ccd, request, recording, analysis, kinetics,
+                                           read_frame=read_frame, skip_frames=warmup_frames)
+            if json.loads(coordinator.PairedConfiguration()) != configuration:
+                raise ValueError("VD2 settings changed during paired recording")
+            if lamp is not None:
+                lamp.check(refresh=True)
+            capture_verified = recording.frame_count > 0
+        except BruitRequired as exc:
+            bruit_required = True
+            errors.append(str(exc))
+        except Exception as exc:
+            errors.append(str(exc))
+        finally:
+            if request.guided and capture_verified and coordinator is not None:
                 try:
-                    kinetics.calculate()
-                    self._publish_kinetics(kinetics)
+                    coordinator.StopPaired()
                 except Exception as exc:
-                    errors.append(f"Kinetics calculation failed: {exc}")
-            final = "bruit_required" if bruit_required else "failed" if errors else "stopped" if stop_reason == "operator_stop" else "completed"
-            result = {"status": final, "stop_reason": "fault" if errors else stop_reason,
-                      "completed_at": _utc_now(), "error": " | ".join(errors)}
-            if recording:
-                self._update(status="saving", stage="Finalizing paired H5")
-                try:
-                    summary = {**self.status(), **result, "active": False}
-                    recording.finish(analysis, summary, kinetics)
-                except Exception as exc:
-                    result.update(status="failed", stop_reason="fault",
-                                  error=" | ".join(filter(None, (result["error"], f"H5 finalization failed: {exc}"))))
+                    errors.append(f"Return to 5 Hz unverified: {exc}")
                 else:
-                    if summary["frames_recorded"]:
-                        try:
-                            result["manifest_path"] = self._project_writer(root, request.sample_name, file, summary)
-                        except (OSError, ValueError, KeyError) as exc:
-                            result["manifest_warning"] = f"Paired H5 saved; project history unavailable: {exc}"
-            self._update(**result, active=False, stage="")
+                    retain_lamp = True
+                    coordinator = None
+            try:
+                lamp_scope.close()
+            except Exception as exc:
+                errors.append(f"Flash lamp: {exc}")
+            if coordinator is not None:
+                try:
+                    coordinator.StopPaired()
+                except Exception as exc:
+                    errors.append(f"Return to 5 Hz unverified: {exc}")
+            self._finish(root, request, recording, analysis, kinetics, errors, stop_reason, bruit_required, machine)
 
     def _publish_kinetics(self, kinetics):
-        preview = None
-        if kinetics.values is not None:
-            index = np.linspace(0, len(kinetics.time) - 1, min(256, len(kinetics.time)), dtype=int)
-            preview = {"time": kinetics.time[index].tolist(), "od_mod": kinetics.values[index].tolist()}
-        self._update(estimate_mod=kinetics.estimate_mod, error_mod=kinetics.error_mod,
-                     roi_pairs=kinetics.pairs_used, kinetics=preview)
+        self._update(**self._profile_status(kinetics))
+
+    @staticmethod
+    def _profile_status(analysis):
+        def preview(axis_name, axis, values, errors):
+            if values is None:
+                return None
+            index = np.linspace(0, len(axis) - 1, min(256, len(axis)), dtype=int)
+
+            def nullable(data):
+                return [float(data[i]) if np.isfinite(data[i]) else None for i in index] if data is not None else None
+
+            return {axis_name: axis[index].tolist(), "od_mod": nullable(values), "se_mod": nullable(errors)}
+
+        status = {"estimate_mod": analysis.estimate_mod, "error_mod": analysis.error_mod,
+                  "roi_pairs": analysis.pairs_used,
+                  "kinetics": preview("time", analysis.time, analysis.values, analysis.errors)}
+        if isinstance(analysis, SpectralPairAnalysis):
+            status.update(
+                spectrum=preview("wavelength_nm", analysis.wavelengths, analysis.spectrum, analysis.spectrum_errors),
+                kinetics_error_mod=analysis.kinetics_error_mod, spectrum_error_mod=analysis.spectrum_error_mod,
+                error_reference="fixed_bruit",
+            )
+        return status
 
     def _calibrate_sequence(self, api, camera, path, request, machine, dark):
         info = HamamatsuFileOpener().read_critical_info(path)
@@ -385,29 +610,44 @@ class PairedAcquisition:
                     kinetics.add(*pair)
                 self._update(pairs_recorded=(sequence + 1) // 2)
 
-    def _read_pairs(self, camera, request, recording, analysis, kinetics=None):
+    def _read_pairs(self, camera, request, recording, analysis, kinetics=None, *, read_frame=None, skip_frames=0):
+        warmup_frames = skip_frames
         previous_sequence = None
         previous_time = None
         first_image = None
         count = 0
         next_preview = 0
         confirmations = 0
+        first_met = None
         target = request.target_mod
         deadline = time.monotonic() + FRAME_TIMEOUT_S
         while not self._stop.is_set():
             sequence_request = -1 if previous_sequence is None else previous_sequence + 1
-            data = camera.command_inout("ReadPairedLiveFrame", sequence_request)
+            data = read_frame(sequence_request) if read_frame else camera.command_inout(
+                "ReadPairedLiveFrame", sequence_request)
             if not data:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Timed out waiting for the next 10 Hz camera frame")
                 self._stop.wait(0.025)
                 continue
-            image, sequence, timestamp = _raw_frame(json.loads(data), analysis.background.shape)
+            image, sequence, timestamp = data if read_frame else _raw_frame(json.loads(data), analysis.background.shape)
             is_contiguous = sequence >= 0 and math.isfinite(timestamp) and (
                 previous_sequence is None
                 or (sequence == previous_sequence + 1 and abs(timestamp - previous_time - 100.0) <= 5.0)
             )
             is_first = recording.frame_count % 2 == 0
+            if skip_frames:
+                if not is_contiguous:
+                    raise ValueError("10 Hz frame sequence interrupted during lamp warmup")
+                previous_sequence, previous_time = sequence, timestamp
+                skip_frames -= 1
+                if request.guided:
+                    self._update(warmup_frames_recorded=warmup_frames - skip_frames)
+                if not skip_frames:
+                    self._update(stage="Recording 10 Hz pairs")
+                continue
+            if recording.frame_count == 0:
+                self._update(capture_started_at=_utc_now())
             role = int(request.first_map_with_electrons == is_first) if is_contiguous else -1
             recording.append(image, sequence, timestamp, role)
             self._update(frames_recorded=recording.frame_count)
@@ -428,25 +668,41 @@ class PairedAcquisition:
             absorption, base = (first_image, image) if request.first_map_with_electrons else (image, first_image)
             block_done = analysis.add(absorption, base)
             estimate = analysis
-            used = analysis.roi_pair_count
-            if kinetics is not None:
-                block_done = kinetics.add(absorption, base)
-                if block_done:
-                    kinetics.calculate()
-                    self._publish_kinetics(kinetics)
-                estimate = kinetics
-                used = kinetics.pairs_used
+            updates = {"estimate_mod": analysis.estimate_mod, "error_mod": analysis.error_mod,
+                       "roi_pairs": analysis.roi_pair_count}
             count += 1
-            self._update(pairs_recorded=count, estimate_mod=estimate.estimate_mod,
-                         error_mod=estimate.error_mod, roi_pairs=used)
+            if kinetics is not None:
+                try:
+                    block_done = kinetics.add(absorption, base)
+                except ValueError:
+                    self._update(pairs_recorded=count)
+                    raise
+                if block_done or (request.method == SPECTRAL_METHOD and count % TRACE_UPDATE_PAIRS == 0):
+                    kinetics.calculate()
+                    updates = self._profile_status(kinetics)
+                else:
+                    updates = {}
+                estimate = kinetics
             if request.mode == "precision":
-                current_target = self.status()["target_mod"]
-                if target != current_target or estimate.error_mod is None:
-                    target, confirmations = current_target, 0
-                if block_done:
-                    confirmations = confirmations + 1 if estimate.error_mod is not None and estimate.error_mod <= target else 0
-                    if confirmations >= ERROR_CONFIRMATIONS:
+                with self._lock:
+                    current_target = self._state["target_mod"]
+                    if target != current_target or estimate.error_mod is None:
+                        target, confirmations, first_met = current_target, 0, None
+                    if block_done and estimate.error_mod is not None:
+                        if estimate.error_mod > target:
+                            confirmations, first_met = 0, None
+                        else:
+                            first_met = count if first_met is None else first_met
+                            # Confirm with a new full 40-pair block when the SE uses both block sizes.
+                            if request.method != SPECTRAL_METHOD or count % (2 * BLOCK_PAIRS) == 0:
+                                confirmations += 1
+                    if request.method == SPECTRAL_METHOD:
+                        updates["precision_first_met_pair"] = first_met
+                    self._state.update(pairs_recorded=count, **updates)
+                    if confirmations >= ERROR_CONFIRMATIONS and not self._stop.is_set():
                         return "precision_reached"
-            if count >= request.pair_limit:
+            else:
+                self._update(pairs_recorded=count, **updates)
+            if request.pair_limit is not None and count >= request.pair_limit:
                 return "pair_limit" if request.mode == "precision" else "pair_count_reached"
         return "operator_stop"

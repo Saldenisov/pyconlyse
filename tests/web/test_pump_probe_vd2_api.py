@@ -487,6 +487,9 @@ def test_dg645_preset_is_recalled_then_burst_is_disabled_and_verified(monkeypatc
 
     def command(name, value=None):
         proxy.commands.append((name, value))
+        if value in ("DLAY? 2", "DLAY? 6"):
+            from DeviceServers.instruments.dg645.vd2_timing import recall9_snapshot
+            return recall9_snapshot()[value.replace(" ", "")]
         return readback if value == "BURM?" else "1"
 
     proxy.command_inout = command
@@ -499,9 +502,11 @@ def test_dg645_preset_is_recalled_then_burst_is_disabled_and_verified(monkeypatc
         ("scpi_write", "BURM 0"),
         ("scpi_query", "*OPC?"),
         ("scpi_query", "BURM?"),
+        ("scpi_query", "DLAY? 2"),
+        ("scpi_query", "DLAY? 6"),
     ]
     assert sleeps == [1.0]
-    assert steps == [{"step": "DG645 Recall 9", "status": "applied; verified BURM=0"}]
+    assert steps == [{"step": "DG645 Recall 9", "status": "applied; verified A/E and BURM=0"}]
 
 
 @pytest.mark.parametrize("readback", ["1", "", "nan"])

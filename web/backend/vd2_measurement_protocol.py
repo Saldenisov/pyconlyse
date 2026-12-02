@@ -44,6 +44,8 @@ class PhaseRequest:
     spectral_calibration_id: str | None = None
     spectral_valid_columns: tuple[int, int] | None = None
     direct_rate_hz: int | None = None
+    paired_dark_trigger: int | None = None
+    reference_calibration_key: str | None = None
 
 
 class Vd2MeasurementProtocol:
@@ -87,6 +89,7 @@ class Vd2MeasurementProtocol:
         self._processing_thread = None
         self._pending = deque()
         self._jobs = {}
+        self._activity_recorders = {}
         self._latest_id = None
         self._acquisition_id = None
         self._max_pending_processing = max_pending_processing
@@ -129,6 +132,9 @@ class Vd2MeasurementProtocol:
 
     def start_request(self, request: PhaseRequest) -> dict[str, Any]:
         """Start one internally validated destination, preserving its exact path."""
+        from audit_log import capture_background_activity
+
+        audit = capture_background_activity()
         if not isinstance(request, PhaseRequest):
             raise Vd2ProtocolError("A validated VD2 phase request is required")
         if not self._start_lock.acquire(blocking=False):
@@ -167,6 +173,8 @@ class Vd2MeasurementProtocol:
             }
             with self._lock:
                 self._jobs[job_id] = state
+                if audit is not None:
+                    self._activity_recorders[job_id] = audit
                 self._thread = threading.Thread(target=self._acquire, args=(request, provenance, job_id),
                                                 daemon=True, name=f"vd2-{request.phase.lower()}-his")
                 self._thread.start()
@@ -174,6 +182,7 @@ class Vd2MeasurementProtocol:
             return accepted
         except Exception as exc:
             with self._changed:
+                self._activity_recorders.pop(job_id, None)
                 if self._acquisition_id == job_id:
                     self._acquisition_id = None
                 if job_id in self._jobs:
@@ -350,6 +359,8 @@ class Vd2MeasurementProtocol:
     def _finish(self, job_id, status: str, error: str = "") -> None:
         with self._changed:
             self._jobs[job_id].update(status=status, error=error, completed_at=_utc_now())
+            audit = self._activity_recorders.pop(job_id, None)
+            final = self._jobs[job_id].copy() if audit is not None else None
             if self._acquisition_id == job_id:
                 self._acquisition_id = None
             for identity in list(self._jobs):
@@ -358,6 +369,8 @@ class Vd2MeasurementProtocol:
                 if identity != self._latest_id and self._jobs[identity]["status"] in {"completed", "failed"}:
                     del self._jobs[identity]
             self._changed.notify_all()
+        if audit is not None:
+            audit("VD2 acquisition", final)
 
     @staticmethod
     def _build_request(

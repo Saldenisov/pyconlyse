@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { DEFAULT_PAIRED_CORRECTION } from './vd2RoiMath';
+import { useEffect, useState } from "react";
+import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION } from './vd2RoiMath';
 import { useVd2AcquisitionState } from "./PumpProbeVD2.useVd2AcquisitionState";
 import { useVd2AcquisitionActions } from "./PumpProbeVD2.useVd2AcquisitionActions";
 import { renderVd2Acquisition } from "./PumpProbeVD2.renderVd2Acquisition";
@@ -7,10 +7,52 @@ import { renderVd2Acquisition } from "./PumpProbeVD2.renderVd2Acquisition";
 import VD2DcamReadout from './components/VD2DcamReadout';
 import './css/PumpProbeVD2.css';
 
+const PAIRED_REFERENCE_KEY = 'pyconlyse.vd2.pairedReference';
+const MEASUREMENT_RATE_KEY = 'pyconlyse.vd2.measurementRate';
+
+function readMeasurementRate() {
+  try {
+    const saved = window.localStorage.getItem(MEASUREMENT_RATE_KEY);
+    if (saved === '5' || saved === '10') return saved;
+  } catch { /* Use the current workflow when storage is unavailable. */ }
+  return null;
+}
+
+function readPairedReference() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PAIRED_REFERENCE_KEY));
+    if (saved?.confirmedReference?.context
+        && (saved.confirmedReference.defaultBandwidth === DEFAULT_CCD_REFERENCE_BANDWIDTH_NM
+          || (saved.center != null && saved.bandwidth != null))) {
+      return { ...DEFAULT_PAIRED_CORRECTION, ...saved };
+    }
+  } catch {
+    // The operator can fix a fresh reference if storage is unavailable.
+  }
+  return DEFAULT_PAIRED_CORRECTION;
+}
 
 function PumpProbeVD2() {
-  const [measurementRate, setMeasurementRate] = useState('5');
-  const [pairedCorrection, setPairedCorrection] = useState(DEFAULT_PAIRED_CORRECTION);
+  const [measurementRate, setMeasurementRate] = useState(readMeasurementRate);
+  useEffect(() => {
+    if (measurementRate === null) return;
+    try {
+      window.localStorage.setItem(MEASUREMENT_RATE_KEY, measurementRate);
+    } catch { /* Keep the selection in memory. */ }
+  }, [measurementRate]);
+  const [pairedStopMode, setPairedStopMode] = useState('fixed');
+  const [pairedCorrection, setPairedCorrection] = useState(readPairedReference);
+  useEffect(() => {
+    try {
+      if (pairedCorrection.confirmedReference?.context) {
+        window.localStorage.setItem(PAIRED_REFERENCE_KEY, JSON.stringify(pairedCorrection));
+      } else {
+        window.localStorage.removeItem(PAIRED_REFERENCE_KEY);
+      }
+    } catch { /* Keep the reference in memory. */ }
+  }, [pairedCorrection]);
+  const [confirmShutters, setConfirmShutters] = useState(false);
+  const [showMaximum, setShowMaximum] = useState(false);
   const {
     state, setState, preview, previewAvailable, errors, setErrors, readFailures,
     activeErrorId, setActiveErrorId, previewError, setPreviewError, setAlignmentAverage,
@@ -23,8 +65,7 @@ function PumpProbeVD2() {
     selectedRoiId, setSelectedRoiId, drawingRoi, setDrawingRoi, protocol, setProtocol,
     protocolHardwareActive, protocolSaving, projectError, protocolSettings,
     setProtocolSettings, project, serverWorkspace, preparedPhase, setPreparedPhase,
-    guidedRun, setGuidedRun, guidedChoice, setGuidedChoice, guidedMessage,
-    setGuidedMessage, preparationTick, setPreparationTick, protocolStarting,
+    preparationTick, setPreparationTick, protocolStarting,
     setProtocolStarting, protocolStartActive, protocolAlive, phasePlanAbort,
     repeatConflict, setRepeatConflict, alignmentMeasurements, stateReadEpoch,
     previewPaused, previewReadComplete, previewController, previewCanvas, previewOverlay,
@@ -33,9 +74,16 @@ function PumpProbeVD2() {
     resizeImage,
   } = useVd2AcquisitionState(measurementRate);
 
+  const currentClockIsPaired = state?.readout_backend === 'tango'
+    && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout;
+  const pairedAvailable = protocol?.paired_available;
+  useEffect(() => {
+    if (measurementRate === null && pairedAvailable && currentClockIsPaired) setMeasurementRate('10');
+  }, [measurementRate, pairedAvailable, currentClockIsPaired]);
+
   const {
     writeParameter, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
-    beginGuidedRun, chooseGuidedRun, cancelPreparedPhase, prepareProtocolPhase,
+    cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
     alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,
@@ -47,16 +95,18 @@ function PumpProbeVD2() {
     setPreviewEnabled, busy, setBusy, calibrationError, setCalibrationAttempt,
     setPreviewStream, setLutRange, roiTool, rois, setRois, setSelectedRoiId, drawingRoi,
     setDrawingRoi, protocol, setProtocol, protocolHardwareActive, protocolSettings,
-    setProtocolSettings, project, preparedPhase, setPreparedPhase, guidedRun, setGuidedRun,
-    setGuidedChoice, setGuidedMessage, preparationTick, setPreparationTick,
+    setProtocolSettings, preparedPhase, setPreparedPhase, preparationTick, setPreparationTick,
     protocolStarting, setProtocolStarting, protocolStartActive, protocolAlive,
     phasePlanAbort, setRepeatConflict, stateReadEpoch, previewPaused, previewReadComplete,
     previewController, previewOverlay, nextRoiId, phaseClickTimer, lastPollError,
-    reportError, resolveReadErrors, loadPreview,
+    reportError, resolveReadErrors, loadPreview, setMeasurementRate,
   });
 
   return renderVd2Acquisition({
+    confirmShutters, setConfirmShutters,
+    showMaximum, setShowMaximum,
     measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
+    pairedStopMode, setPairedStopMode,
     state, preview, previewAvailable, errors, activeErrorId, previewError,
     setAlignmentAverage, setLiveAverageReadError, setPreviewEnabled, busy, activeTab,
     setActiveTab, calibration, calibrationUpdating, calibrationError, previewStream,
@@ -65,12 +115,11 @@ function PumpProbeVD2() {
     lutRange, roiTool, setRoiTool, rois, setRois, roiMemoryError, linkRois, setLinkRois,
     selectedRoiId, setSelectedRoiId, drawingRoi, setDrawingRoi, protocol,
     protocolHardwareActive, protocolSaving, projectError, protocolSettings, project,
-    serverWorkspace, preparedPhase, guidedRun, guidedChoice, setGuidedChoice,
-    guidedMessage, protocolStarting, repeatConflict, setRepeatConflict,
+    serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
     alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, alignment, alignmentContext,
     resizeImage, writeParameter, runCommand, refreshAll, updateProtocolSetting,
-    startProtocolPhase, beginGuidedRun, chooseGuidedRun, cancelPreparedPhase,
+    startProtocolPhase, cancelPreparedPhase,
     prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
     updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
     removeRoi, values, alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,

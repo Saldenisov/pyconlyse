@@ -399,7 +399,8 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
     def _shutdown_equipment(steps, *, shutdown_optics=None):
         api._progress(steps, "Confirming idle acquisition, closing shutters, verifying Focus and releasing SDK owners", stage=0)
         direct_tango = shutdown_optics is not None
-        retain_trigger = direct_tango or api.VD2_CAMERA_ONLY
+        retain_trigger = api.VD2_CAMERA_ONLY and not direct_tango
+        independent_kymera = direct_tango or api.VD2_CAMERA_ONLY
         deadline = api.time.monotonic() + 600.0
         previous_phase = None
         while (phase := api._protocol_hardware_phase()) in {"preparing", "acquiring", "saving", "processing"}:
@@ -419,10 +420,10 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
         starter = api._astor(api.KYMERA_DEVICE)
         if api.VD2_SERVERS[api.KYMERA_DEVICE] in set(starter.command_inout("DevGetRunningServers", True)):
             kymera = api._wait_for_device(api.KYMERA_DEVICE, timeout_s=2.0)
-            if not retain_trigger:
+            if not independent_kymera:
                 api._assert_kymera_passive_server(kymera)
             if str(kymera.state()).split(".")[-1].upper() != "OFF":
-                if retain_trigger:
+                if independent_kymera:
                     kymera.write_attribute("shutter", "Closed")
                     if str(api._value(kymera, "shutter")).lower() != "closed":
                         raise RuntimeError("Cannot confirm Kymera shutter closed; power retained")
@@ -494,7 +495,7 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
             api._progress(steps, "Switching off dedicated camera supply" if retain_trigger
                           else "Switching off verified dedicated trigger / camera supplies", stage=2)
             if direct_tango:
-                api._disable_vd2_power(sd2_pdu, steps, retain_trigger=True)
+                api._disable_vd2_power(sd2_pdu, steps, retain_trigger=False)
             else:
                 api._disable_vd2_power(sd2_pdu, steps)
         except Exception as exc:

@@ -82,6 +82,42 @@ const CARDS = [
   },
 ];
 
+const directParameters = new Set([
+  'time_range', 'streak_mode', 'mcp_gain', 'streak_shutter', 'live_exposure_time',
+  'delay_trigger_mode', 'delay_repetition_rate', ...Array.from('abcdefgh', channel => `delay_${channel}`),
+  'wavelength_nm', 'grating', 'spectrograph_shutter',
+]);
+
+export function directVd2Card(card, values, live) {
+  return {
+    ...card,
+    subtitle: card.tone === 'camera' ? 'Hamamatsu C13410 / DCAM' : card.subtitle,
+    fields: card.fields.map(field => {
+      const readOnly = field.readOnly || !directParameters.has(field.key);
+      switch (field.key) {
+        case 'streak_mode':
+          return { ...field, readOnly: live };
+        case 'mcp_gain':
+          return { ...field, max: values.live_mcp_gain_max || 0,
+            readOnly: !live || !(values.live_mcp_gain_max > 0),
+            reason: values.live_mcp_gain_max > 0 ? 'Adjust during Live' : 'Tango II-Gain limit is 0' };
+        case 'time_range':
+          return { ...field, options: field.options.filter(value => value !== '0.5 ns') };
+        case 'live_exposure_time':
+          return { ...field, max: 25, step: 0.01 };
+        case 'delay_repetition_rate':
+          return { ...field, options: [5, 10].map(value => ({ value, label: String(value) })), fixedOptions: true };
+        case 'delay_trigger_mode':
+          return { ...field, options: [...field.options, 'Standby'], fixedOptions: true };
+        case 'spectrograph_shutter':
+          return { ...field, options: ['Closed', 'Open'] };
+        default:
+          return { ...field, readOnly };
+      }
+    }),
+  };
+}
+
 const PHASE_PROTOCOLS = {
   BRUIT: {
     label: 'Bruit',
@@ -133,7 +169,7 @@ export function EditableField({ field, value, onApply, busy }) {
 
   if (field.readOnly) {
     const readback = showDecimals ? [displayValue, field.unit].filter(Boolean).join(' ') : valueText(value);
-    return <output id={`vd2-${field.key}`} className="vd2-readonly">{readback}</output>;
+    return <output id={`vd2-${field.key}`} className="vd2-readonly" title={field.reason}>{readback}</output>;
   }
 
   const apply = () => {
@@ -194,7 +230,7 @@ export function EditableField({ field, value, onApply, busy }) {
   );
 }
 
-function ParameterCard({ card, values, onApply, busy, compact = false, disabledFields }) {
+function ParameterCard({ card, values, onApply, busy, compact = false, disabledFields, children }) {
   const fields = card.fields.map((field) => (
     field.key === 'grating' && Array.isArray(values.grating_options)
       ? { ...field, key: 'grating_index', options: values.grating_options, fixedOptions: true }
@@ -206,6 +242,7 @@ function ParameterCard({ card, values, onApply, busy, compact = false, disabledF
         <h2>{card.title}</h2>
         {!compact && card.subtitle && <p>{card.subtitle}</p>}
       </header>
+      {children}
       <div className="vd2-table" role="table" aria-label={`${card.title} parameters`}>
         {!compact && <div className="vd2-table-head" role="row">
           <span role="columnheader">Parameter</span>
@@ -410,7 +447,7 @@ export function updateRoisFromBounds(rois, id, next, linked, width, height) {
   });
 }
 
-function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLegend = false }) {
+function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLegend = false, summary }) {
   const container = useRef(null);
   const [size, setSize] = useState({ width: 600, height: 400 });
   useEffect(() => {
@@ -426,8 +463,9 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
   const { width, height } = size;
   const padding = { left: 42, right: 12, top: 14, bottom: 30 };
   const points = series.flatMap(trace => trace.points);
-  const minimum = Math.min(...points.map(p => p.y));
-  const maximum = Math.max(...points.map(p => p.y));
+  const errorAt = point => Number.isFinite(point.error) ? point.error : 0;
+  const minimum = Math.min(...points.map(p => p.y - errorAt(p)));
+  const maximum = Math.max(...points.map(p => p.y + errorAt(p)));
   const xmin = Math.min(...points.map(p => p.x));
   const xmax = Math.max(...points.map(p => p.x));
   const span = Math.max(1, maximum - minimum);
@@ -438,7 +476,7 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
 
   return (
     <section className="vd2-profile" aria-label={title}>
-      <header><strong>{title}</strong><span>{minimum.toFixed(1)} - {maximum.toFixed(1)}</span></header>
+      <header><strong>{title}</strong><span>{summary ?? `${minimum.toFixed(1)} - ${maximum.toFixed(1)}`}</span></header>
       {!hideLegend && <div className="vd2-roi-legend" aria-label={`${title} regions`}>
         {series.map(trace => <button type="button" key={trace.id} aria-pressed={trace.id === selectedId}
           style={{ color: trace.color }} onClick={() => onSelect?.(trace.id)}>ROI {trace.index + 1}</button>)}
@@ -452,11 +490,17 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
           return <g key={i}><line x1={padding.left - 4} y1={py(value)} x2={width - padding.right} y2={py(value)} className="vd2-roi-grid" />
             <text x={padding.left - 7} y={py(value) + 3} textAnchor="end">{value.toFixed(1)}</text></g>;
         })}
+        {series.filter(trace => trace.points.every(point => Number.isFinite(point.error))).map(trace =>
+          <polygon key={trace.id} aria-label="Pointwise standard error" fill={trace.color} fillOpacity={0.22}
+            points={[...trace.points.map(p => `${px(p.x)},${py(p.y + p.error)}`),
+              ...trace.points.slice().reverse().map(p => `${px(p.x)},${py(p.y - p.error)}`)].join(' ')} />)}
         {series.map(trace => <polyline key={trace.id} role="button" tabIndex="0"
           aria-label={`ROI ${trace.index + 1} ${title.toLowerCase()}`} aria-pressed={trace.id === selectedId}
           points={trace.points.map(p => `${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')}
           stroke={trace.color} style={{ strokeWidth: trace.id === selectedId ? 2.5 : 1.5 }}
           onClick={() => onSelect?.(trace.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect?.(trace.id); } }} />)}
+        {series.filter(trace => trace.points.length === 1).map(trace =>
+          <circle key={trace.id} cx={px(trace.points[0].x)} cy={py(trace.points[0].y)} r={3} fill={trace.color} />)}
         <text x={padding.left} y={height - 6}>{axis}</text>
         <text x={padding.left} y={height - 17}>{xmin}</text><text x={width - padding.right} y={height - 17} textAnchor="end">{xmax}</text>
       </svg>
@@ -497,7 +541,7 @@ function phaseProgress(job) {
   return { label: `ACQ ≈${percent}%`, percent };
 }
 
-export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol, settings, disabled, settingsDisabled=disabled, onChange, onPhaseClick, onPhaseDoubleClick, project, sampleHolder, serverWorkspace, onMeasure, measurementUnavailable, measuring, measurementMessage }) {
+export function Vd2PhaseProtocol({ pairedMode = false, showNoiseSource = true, triggerRate = 5, protocol, settings, disabled, settingsDisabled=disabled, onChange, onPhaseClick, onPhaseDoubleClick, project, flashLamp, sampleHolder, serverWorkspace }) {
   const active = protocolHardwareBusy(protocol);
   const [folderMenu, setFolderMenu] = useState(null);
   const actualFolder = protocol?.sample_folder || protocol?.his_path?.replace(/[\\/][^\\/]+$/, '') || plannedRunFolder(settings);
@@ -506,7 +550,10 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
   const sampleRecord=project?.samples?.find(sample=>sample.name===settings.runName);
   const boundBruit=sampleRecord?.bruit_reference||sampleRecord?.pending_bruit_reference;
   const boundSource = project?.bruit_options?.find(item => item.id === boundBruit);
-  const needsSampleBruit = settings.reuseBruit === 'none' && boundSource?.sample !== settings.runName;
+  const noiseSource = settings.reuseBruit || 'latest';
+  const explicitSource = noiseSource !== 'latest' && noiseSource !== 'none';
+  const selectedSource = project?.bruit_options?.find(item => item.id === noiseSource);
+  const needsSampleBruit = noiseSource === 'none' && boundSource?.sample !== settings.runName;
   useEffect(() => {
     if (!folderMenu) return undefined;
     const close = () => setFolderMenu(null);
@@ -518,6 +565,15 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
   const openFolderMenu = (event, folder) => {
     event.preventDefault();
     setFolderMenu({ x: Math.min(event.clientX, window.innerWidth - 225), y: Math.min(event.clientY, window.innerHeight - 50), folder });
+  };
+  const canUseBruit = item => item.phase === 'BRUIT' && item.status === 'completed'
+    && !settingsDisabled && !active && (pairedMode || !boundBruit || boundBruit === item.id);
+  const openBruitMenu = (event, item) => {
+    if (!canUseBruit(item)) return;
+    event.preventDefault();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setFolderMenu({ bruitId: item.id, x: Math.min(event.clientX ?? bounds.left, window.innerWidth - 225),
+      y: Math.min(event.clientY ?? bounds.bottom, window.innerHeight - 50) });
   };
   return (
     <section className="vd2-phase-protocol" aria-label="VD2 Bruit Base Absorption protocol">
@@ -546,15 +602,16 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
       <div className="vd2-protocol-settings vd2-sample-details">
         <label><span>Sample details</span><textarea rows="2" maxLength="4000" placeholder="Optional sample description" value={settings.sampleDescription || ''}
           disabled={settingsDisabled || active} onChange={event => onChange('sampleDescription', event.target.value)} /></label>
-        <label><span>Noise Source</span><select value={settings.reuseBruit === 'none' ? 'none' : 'latest'} disabled={settingsDisabled || active}
+        {showNoiseSource && <label><span>Noise Source</span><select value={noiseSource} disabled={settingsDisabled || active}
           onChange={event => onChange('reuseBruit', event.target.value)}>
           <option value="latest">Latest completed Bruit in project</option>
           <option value="none">Bruit for each sample</option>
-        </select></label>
+          {explicitSource && <option value={noiseSource}>
+            {selectedSource ? `Bruit from ${selectedSource.sample}` : 'Selected Bruit'}
+          </option>}
+        </select></label>}
       </div>
       <div className="vd2-phase-buttons">
-        {!pairedMode && onMeasure && <button type="button" className="vd2-measure-button" disabled={disabled || active || measuring || measurementUnavailable || protocol?.queue_full}
-          onClick={onMeasure}>Do Measurement</button>}
         {!pairedMode && Object.entries(PHASE_PROTOCOLS).map(([phase, definition]) => {
           const latest = protocol?.phase === phase && protocol.sample_name === settings.runName ? protocol
             : protocol?.processing_jobs?.findLast(job => job.phase === phase && job.sample_name === settings.runName);
@@ -566,7 +623,7 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
             className={`vd2-phase-button is-${definition.tone}${progress?.processing ? ' is-processing' : ''}`}
             style={progress ? { '--vd2-phase-progress': `${progress.percent}%` } : undefined}
             title={phase !== 'BRUIT' && needsSampleBruit ? 'Record Bruit for this sample first' : `${definition.label} · ${definition.file}`}
-            disabled={disabled || active || measuring || Boolean(protocol?.queue_full) || (phase !== 'BRUIT' && needsSampleBruit)}
+            disabled={disabled || active || Boolean(protocol?.queue_full) || (phase !== 'BRUIT' && needsSampleBruit)}
             onClick={() => onPhaseClick(phase)}
             onDoubleClick={() => onPhaseDoubleClick(phase)}
           >
@@ -574,9 +631,9 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
             {progress && <small>{progress.label}</small>}
           </button>
         );})}
+        {!pairedMode && flashLamp}
         {sampleHolder}
       </div>
-      {measurementMessage && <small role="status">{measurementMessage}</small>}
       <VD2ConversionQueue jobs={protocol?.processing_jobs} />
       <details className="vd2-project-history">
         <summary>Previous measurements{project?.samples?.length?` · ${project.samples.length} samples`:''}</summary>
@@ -591,7 +648,13 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
             onChange('runName',sample.name);onChange('sampleDescription',sample.description||'');
           }}>{sample.name}</button>
           <a target="_blank" rel="noopener noreferrer" href={manifestTreatmentUrl(project.manifest_path,sample.name)}>View in Data Treatment ↗</a></header>
-          {(sample.measurements||[]).map(item=><div key={item.id}>
+          {(sample.measurements||[]).map(item=><div key={item.id}
+            tabIndex={canUseBruit(item) ? 0 : undefined}
+            title={canUseBruit(item) ? 'Right-click to use this Bruit' : undefined}
+            onContextMenu={event => openBruitMenu(event, item)}
+            onKeyDown={event => {
+              if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openBruitMenu(event, item);
+            }}>
             <strong>{PHASE_PROTOCOLS[item.phase]?.label||item.phase}</strong> · {item.status} · {item.frames} frames
             {item.recorded_at&&<small> · {new Date(item.recorded_at).toLocaleString()}</small>}{!item.selected&&<small> · previous version</small>}
             {item.error&&<span role="alert"> · {item.error}</span>}
@@ -618,20 +681,23 @@ export function Vd2PhaseProtocol({ pairedMode = false, triggerRate = 5, protocol
         </footer>
       )}
       {folderMenu && <div className="vd2-folder-menu" role="menu" style={{ left: folderMenu.x, top: folderMenu.y }}>
-        <a role="menuitem" target="_blank" rel="noopener noreferrer" href={treatmentUrl(folderMenu.folder)}>Open in Data Treatment</a>
+        {folderMenu.bruitId ? <button type="button" role="menuitem" autoFocus disabled={settingsDisabled || active}
+          onClick={() => { onChange('reuseBruit', folderMenu.bruitId); setFolderMenu(null); }}>Use this Bruit</button>
+          : <a role="menuitem" target="_blank" rel="noopener noreferrer" href={treatmentUrl(folderMenu.folder)}>Open in Data Treatment</a>}
       </div>}
     </section>
   );
 }
 
-function Vd2PhaseDialog({ prepared, remaining, starting, onCancel, onStart }) {
+function Vd2PhaseDialog({ prepared, remaining, starting, automaticBruit, onCancel, onStart }) {
   if (!prepared) return null;
   const definition = PHASE_PROTOCOLS[prepared.phase];
   return (
     <div className="vd2-modal-backdrop" onClick={()=>{if(!starting)onCancel();}}>
       <section className="vd2-phase-dialog" role="dialog" aria-modal="true" tabIndex="-1" onClick={(event) => event.stopPropagation()} aria-label={`${definition.label} preparation`}>
         <header><h2>{definition.label}</h2><button type="button" disabled={starting} onClick={onCancel}>Cancel</button></header>
-        <p>{definition.instruction}</p>
+        <p>{automaticBruit && prepared.phase === 'BRUIT'
+          ? 'Flashes stop automatically when Bruit starts. Press Space to start.' : definition.instruction}</p>
         {remaining > 0 && <strong className="vd2-countdown">{remaining} s</strong>}
         <footer>
           <button type="button" disabled={starting} onClick={onCancel}>Cancel</button>

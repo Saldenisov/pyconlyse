@@ -3,14 +3,17 @@ import VD2PDUControl from './components/VD2PDUControl';
 import VD2RoiEditor from './components/VD2RoiEditor';
 import VD2LiveAverage from './components/VD2LiveAverage';
 import VD2LiveSettings from './components/VD2LiveSettings';
+import VD2Dg645Output from './components/VD2Dg645Output';
+import VD2FlashLamp from './components/VD2FlashLamp';
+import VD2ArduinoStatus from './components/VD2ArduinoStatus';
 import { hasVd2Preview } from './vd2AlignmentMath';
 import VD2PairedCapture from './components/VD2PairedCapture';
 import VD2ReadDiagnostics from './components/VD2ReadDiagnostics';
 import FrameDisplayRate from './components/FrameDisplayRate';
-import { alignmentRegionFromBounds, pairedSpectralRegion } from './vd2RoiMath';
+import { alignmentRegionFromBounds, DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION, pairedSpectralRegion } from './vd2RoiMath';
 import { AlignmentKinetics, AlignmentRegion, VD2AlignmentMagnets } from './components/VD2Alignment';
 import { CARDS } from "./PumpProbeVD2.API_BASE";
-import { ParameterCard } from "./PumpProbeVD2.API_BASE";
+import { ParameterCard, directVd2Card } from "./PumpProbeVD2.API_BASE";
 import { ROI_TOOLS } from "./PumpProbeVD2.API_BASE";
 import { clamp } from "./PumpProbeVD2.API_BASE";
 import { LutControl } from "./PumpProbeVD2.API_BASE";
@@ -25,6 +28,9 @@ import { Vd2ErrorTray } from "./PumpProbeVD2.Vd2ErrorTray";
 
 export function renderVd2Acquisition({
   measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
+  pairedStopMode, setPairedStopMode,
+  confirmShutters, setConfirmShutters,
+  showMaximum, setShowMaximum,
   state, preview, previewAvailable, errors, activeErrorId, previewError,
   setAlignmentAverage, setLiveAverageReadError, setPreviewEnabled, busy, activeTab,
   setActiveTab, calibration, calibrationUpdating, calibrationError, previewStream,
@@ -33,12 +39,11 @@ export function renderVd2Acquisition({
   lutRange, roiTool, setRoiTool, rois, setRois, roiMemoryError, linkRois, setLinkRois,
   selectedRoiId, setSelectedRoiId, drawingRoi, setDrawingRoi, protocol,
   protocolHardwareActive, protocolSaving, projectError, protocolSettings, project,
-  serverWorkspace, preparedPhase, guidedRun, guidedChoice, setGuidedChoice,
-  guidedMessage, protocolStarting, repeatConflict, setRepeatConflict,
+  serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
   alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
   previewTiming, previewFresh, previewStride, previewHz, alignment, alignmentContext,
   resizeImage, writeParameter, runCommand, refreshAll, updateProtocolSetting,
-  startProtocolPhase, beginGuidedRun, chooseGuidedRun, cancelPreparedPhase,
+  startProtocolPhase, cancelPreparedPhase,
   prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
   updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
   removeRoi, values, alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,
@@ -48,18 +53,53 @@ export function renderVd2Acquisition({
   const liveTab = activeTab === 'live';
   const directTango = state?.readout_backend === 'tango';
   const pairedActive = Boolean(protocol?.paired?.active);
-  const pairedMode = pairedActive || (protocol?.paired_available && measurementRate === '10');
+  const measurement = protocol?.paired_measurement;
+  const guidedPaired = ['bruit', 'awaiting_faraday', 'paired'].includes(measurement?.status) || measurement?.close_faraday;
+  const pairedMode = pairedActive || guidedPaired || (protocol?.paired_available && (measurementRate === '10'
+    || (directTango && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout)));
   const live = state?.acquisition_status === 'busy' && String(state?.acquisition_mode).toLowerCase() === 'live';
-  const pairedRange = pairedMode ? pairedSpectralRegion(calibration, pairedCorrection) : {};
+  const manualOutput = state?.coordinator && {
+    disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)
+      || (state.coordinator.state === 'RUNNING' && !live),
+    enableBlocked: !state.coordinator.prepared || state.coordinator.dark_checkout
+      || (state.coordinator.state !== 'ON' && !live),
+  };
+  const flashLamp = state?.coordinator && {
+    disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase),
+    enableBlocked: Boolean(state.coordinator.dark_checkout),
+  };
+  const maximum = previewFresh && Number.isFinite(preview?.peak_counts) ? preview.peak_counts : null;
+  const maximumToggle = (
+    <button type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
+      onClick={() => setShowMaximum(current => !current)}>Show maximum value</button>
+  );
+  const startLive = () => {
+    if (directTango && values.streak_mode === 'Operate') {
+      setConfirmShutters(true);
+    } else {
+      runCommand('StartLive');
+    }
+  };
   const { fixed, confirmedReference } = pairedCorrection;
   const calibrationKey = preview?.calibration_key;
+  const referenceKey = directTango ? calibration?.reference_calibration_key : calibrationKey;
+  const referenceContext = directTango && state?.coordinator?.prepared
+    ? JSON.stringify([values.wavelength_nm, values.grating_index, values.time_range, values.delay_a, values.delay_e])
+    : null;
+  const liveRange = pairedMode && calibration ? pairedSpectralRegion(calibration, pairedCorrection, directTango) : null;
+  const referenceMatches = directTango
+    ? Boolean(referenceContext && confirmedReference?.context === referenceContext
+        && (!referenceKey || confirmedReference.key === referenceKey))
+    : Boolean(calibrationKey && confirmedReference?.key === calibrationKey);
+  const pairedRange = liveRange || (referenceMatches && confirmedReference.range) || {};
   const correctionFixed = Boolean(calibrationKey && fixed?.key === calibrationKey && pairedRange.bounds);
-  const referenceConfirmed = Boolean(calibrationKey && confirmedReference?.key === calibrationKey
-    && confirmedReference.rows === pairedRange.referenceRows);
+  const referenceConfirmed = referenceMatches && Boolean(pairedRange.band)
+    && confirmedReference.rows === pairedRange.referenceRows && confirmedReference.start === pairedRange.referenceStart;
   const canReview = Boolean(live && previewFresh && calibrationKey && calibration?.calibration_key === calibrationKey);
   const canFixCorrection = canReview && Boolean(pairedRange.bounds);
-  const canConfirmReference = canReview && Boolean(pairedRange.referenceRows);
-  const correctionBounds = pairedActive ? fixed?.bounds : pairedRange.bounds;
+  const canConfirmReference = canReview && Boolean(pairedRange.band) && (!directTango
+    || Boolean(referenceContext && referenceKey && pairedRange.bounds.x1 - pairedRange.bounds.x0 + 1 >= 4));
+  const correctionBounds = pairedActive && !directTango ? fixed?.bounds : pairedRange.bounds;
   const displayedRows = pairedActive ? protocol.paired.band?.monitor_rows : pairedRange.referenceRows;
   const showCorrection = pairedMode && activeTab === 'acquisition' && preview;
   const showSpectralBounds = correctionBounds?.width === preview?.width && correctionBounds?.height === preview?.height;
@@ -74,11 +114,24 @@ export function renderVd2Acquisition({
   const confirmReference = () => {
     if (referenceConfirmed || canConfirmReference) {
       setPairedCorrection(current => ({ ...current, confirmedReference: referenceConfirmed ? null
-        : { key: calibrationKey, rows: pairedRange.referenceRows } }));
+        : { key: referenceKey, context: referenceContext, start: pairedRange.referenceStart,
+          rows: pairedRange.referenceRows, range: directTango ? pairedRange : null,
+          defaultBandwidth: directTango ? DEFAULT_CCD_REFERENCE_BANDWIDTH_NM : null } }));
     }
   };
+  const editSpectralReference = bounds => {
+    const [first, last] = (!directTango && calibration.spectral_calibration?.[1]) || [0, calibration.width - 1];
+    const x0 = clamp(bounds.x0, first, last - 3);
+    const x1 = clamp(bounds.x1, x0 + 3, last);
+    const [low, high] = [calibration.wavelengths[x0], calibration.wavelengths[x1]].sort((a, b) => a - b);
+    const stop = clamp(bounds.y1 + 1, 2, calibration.height - 1);
+    setPairedCorrection(current => ({
+      ...current, center: String((low + high) / 2), bandwidth: String(high - low),
+      monitorStart: String(clamp(bounds.y0, 0, stop - 2)), monitorRows: String(stop), confirmedReference: null,
+    }));
+  };
   const alignmentLiveControls = <>
-    <button type="button" onClick={() => runCommand('StartLive')} disabled={alignmentControlsBlocked || !acquisitionIdle}>Live</button>
+    <button type="button" onClick={startLive} disabled={alignmentControlsBlocked || !acquisitionIdle}>Live</button>
     <button type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')} disabled={alignmentControlsBlocked || acquisitionIdle}>Stop</button>
   </>;
   const framesPerHisControl = (
@@ -95,6 +148,7 @@ export function renderVd2Acquisition({
           <p className="vd2-subtitle">Streak-camera control and timing configuration</p>
         </div>
         <div className="vd2-statuses" aria-live="polite">
+          {state?.coordinator?.dark_checkout && <span className="vd2-status">Dark checkout</span>}
           {awaitingCameraState ? <span className="vd2-status">Camera status deferred</span> : <>
             <span className={`vd2-status ${statusClass}`}>Tango {state?.state || 'OFFLINE'}</span>
             {state && !directTango && <>
@@ -152,6 +206,8 @@ export function renderVd2Acquisition({
           onDrop={event => { if (dragPanel) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); setImageRight(event.clientX > box.left + box.width / 2); setDragPanel(false); } }}>
           {liveTab ? <VD2LiveSettings values={values} onApply={writeParameter} live={live}
             directTango={directTango}
+            flashLamp={flashLamp}
+            manualOutput={manualOutput}
             legacyAverage={Boolean(state && !directTango)}
             disabled={alignmentControlsBlocked || (!acquisitionIdle && !live)}
             onAverageReadError={setLiveAverageReadError} />
@@ -169,8 +225,14 @@ export function renderVd2Acquisition({
             </> : <>
             {protocol?.paired_available && <label className="vd2-control-strip">
               <span>Measurement rate</span>
-              <select value={pairedMode ? '10' : '5'} disabled={busy || protocolHardwareActive || Boolean(preparedPhase || guidedRun || guidedChoice)}
-                onChange={event => setMeasurementRate(event.target.value)}>
+              <select value={pairedMode ? '10' : '5'} disabled={busy || protocolHardwareActive || Boolean(preparedPhase)}
+                onChange={event => {
+                  const rate = event.target.value;
+                  setMeasurementRate(rate);
+                  if (directTango && rate === '5' && state.values?.trigger_rate_hz === 10) {
+                    writeParameter('trigger_rate_hz', 5);
+                  }
+                }}>
                 <option value="5">5 Hz · separate ABS and BASE</option>
                 <option value="10">10 Hz · paired ABS/BASE</option>
               </select>
@@ -179,7 +241,7 @@ export function renderVd2Acquisition({
               <div className="vd2-acquisition-actions">
                 <button
                   type="button"
-                  onClick={() => runCommand('StartLive')}
+                  onClick={startLive}
                   disabled={busy || protocolHardwareActive || !state?.application_running || state?.remoteex_status === 'starting'}
                 >
                   Live
@@ -197,33 +259,37 @@ export function renderVd2Acquisition({
             </section>}
             <Vd2PhaseProtocol
               pairedMode={pairedMode}
+              showNoiseSource={!pairedMode || !directTango}
               triggerRate={directTango ? state.values?.trigger_rate_hz : 5}
               protocol={protocol}
               project={project}
               settings={protocolSettings}
               disabled={!serverWorkspace.ready || busy || protocolStarting || Boolean(repeatConflict) || !state?.application_running || state?.remoteex_status === 'busy'}
-              settingsDisabled={!serverWorkspace.ready || busy || protocolStarting || Boolean(repeatConflict) || Boolean(preparedPhase) || Boolean(guidedRun || guidedChoice)}
+              settingsDisabled={!serverWorkspace.ready || busy || protocolStarting || Boolean(repeatConflict || preparedPhase)}
               serverWorkspace={serverWorkspace}
               onChange={updateProtocolSetting}
               onPhaseClick={prepareProtocolPhase}
               onPhaseDoubleClick={startProtocolPhaseImmediately}
-              onMeasure={chooseGuidedRun}
-              measurementUnavailable={!project}
-              measuring={Boolean(guidedRun || guidedChoice)}
-              measurementMessage={guidedMessage}
+              flashLamp={flashLamp && <VD2FlashLamp compact {...flashLamp}
+                enableBlocked={flashLamp.enableBlocked || !state.coordinator.prepared} />}
               sampleHolder={<VD2SampleHolder disabled={busy || protocolStarting || protocolHardwareActive} />}
             />
             {pairedMode && <VD2PairedCapture available={protocol?.paired_available} run={protocol?.paired} settings={protocolSettings}
+              directTango={directTango} mode={pairedStopMode} onModeChange={setPairedStopMode}
               protocol={protocol} onBruit={() => prepareProtocolPhase('BRUIT')}
-              disabled={!serverWorkspace.ready || busy || protocolStarting || protocolHardwareActive
-                || Boolean(preparedPhase || guidedRun || guidedChoice)}
+              onBruitFrames={value => updateProtocolSetting('framesPerHis', value)}
+              disabled={!serverWorkspace.ready || busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase)}
               cameraIdle={acquisitionIdle} live={live} liveBlocked={alignmentControlsBlocked}
-              onLive={() => runCommand(live ? 'StopAcquisition' : 'StartLive')}
+              onLive={() => live ? runCommand('StopAcquisition') : startLive()}
               correction={pairedCorrection} correctionRange={pairedRange} correctionFixed={correctionFixed}
               referenceConfirmed={referenceConfirmed}
+              referenceCalibrationKey={referenceConfirmed ? confirmedReference.key : null}
+              onResetReference={() => setPairedCorrection(DEFAULT_PAIRED_CORRECTION)}
+              onInvalidateReference={() => setPairedCorrection(current => ({ ...current, confirmedReference: null }))}
               canFixCorrection={canFixCorrection} canConfirmReference={canConfirmReference}
               onChangeCorrection={(key, value) => setPairedCorrection(current => ({
-                ...current, [key]: value, [key === 'monitorRows' ? 'confirmedReference' : 'fixed']: null,
+                ...current, [key]: value, ...(directTango ? { confirmedReference: null }
+                  : { [key === 'monitorRows' ? 'confirmedReference' : 'fixed']: null }),
               }))}
               onFixCorrection={fixCorrection} onConfirmReference={confirmReference}
               roi={rois.find(roi => roi.id === selectedRoiId)} preview={preview} onUpdate={updatePairedCapture}
@@ -277,7 +343,9 @@ export function renderVd2Acquisition({
                 : protocolSaving ? protocol.status
                   : preview && previewStream === 'acquiring' && !previewFresh ? 'Waiting for a new frame'
                     : state?.acquisition_status === 'busy' || previewStream === 'acquiring' ? 'Acquiring' : 'Last frame'}</span>
-              {preview && <span>{preview.minimum} - {preview.maximum}</span>}
+              {preview && (directTango && Number.isInteger(preview.peak_counts)
+                ? <span>Peak {preview.peak_counts} counts</span>
+                : <span>{preview.minimum} - {preview.maximum}</span>)}
               {directTango && <label>Trigger rate{' '}
                 <select aria-label="VD2 trigger rate" value={state.values?.trigger_rate_hz ?? 5}
                   disabled={alignmentControlsBlocked || !acquisitionIdle || live}
@@ -290,9 +358,10 @@ export function renderVd2Acquisition({
               {liveTab ? <div className="vd2-live-actions" role="group" aria-label="Live controls">
                 <button type="button" className={live ? 'is-live' : ''} aria-pressed={live}
                   disabled={alignmentControlsBlocked || !acquisitionIdle}
-                  onClick={() => runCommand('StartLive')}>Live On</button>
+                  onClick={startLive}>Live On</button>
                 <button type="button" className="vd2-stop" disabled={alignmentControlsBlocked || !live}
                   onClick={() => runCommand('StopAcquisition')}>Live Off</button>
+                {maximumToggle}
               </div> : <button type="button" onClick={() => setImageRight(current => !current)}
                 aria-label="Swap image and controls" title="Move image to the other side">↔</button>}
             </div>
@@ -316,10 +385,15 @@ export function renderVd2Acquisition({
             ))}
             <span className="vd2-roi-hint">Drag on image. Select an ROI to view its profile.</span>
             <button type="button" className="vd2-roi-clear" onClick={() => { setRois([]); setSelectedRoiId(null); }} disabled={!rois.length}>Clear</button>
+            {maximumToggle}
           </div>}
           <div className="vd2-preview-canvas-wrap">
             <div className="vd2-image-stage">
               <canvas ref={previewCanvas} className="vd2-preview-canvas" />
+              {showMaximum && live && <span className="vd2-live-maximum" role="img"
+                aria-label={maximum === null ? 'Maximum detector counts unavailable' : `Maximum detector counts ${maximum}`}>
+                {maximum ?? '—'}
+              </span>}
               <FrameDisplayRate hz={previewStride > 1 && !previewFresh ? 0 : previewHz} />
               {preview && !liveTab && (
                 <svg
@@ -331,7 +405,19 @@ export function renderVd2Acquisition({
                   onPointerUp={activeTab === 'acquisition' ? completeRoi : undefined}
                   onPointerCancel={() => setDrawingRoi(null)}
                 >
-                  {showCorrection && <g className="vd2-correction-overlay">
+                  {showCorrection && directTango && showSpectralBounds && pairedRange.referenceBounds
+                    && (canReview && !referenceConfirmed && !protocolHardwareActive && !busy
+                      ? <VD2RoiEditor bounds={pairedRange.referenceBounds} width={preview.width} height={preview.height}
+                          pointFromEvent={previewPoint} label="Spectral reference" onChange={editSpectralReference} />
+                      : <g className="vd2-correction-overlay">
+                          <rect className={referenceConfirmed ? 'is-fixed' : ''}
+                            x={pairedRange.referenceBounds.x0} y={pairedRange.referenceBounds.y0}
+                            width={pairedRange.referenceBounds.x1 - pairedRange.referenceBounds.x0 + 1}
+                            height={pairedRange.referenceBounds.y1 - pairedRange.referenceBounds.y0 + 1}>
+                            <title>Spectral reference</title>
+                          </rect>
+                        </g>)}
+                  {showCorrection && !directTango && <g className="vd2-correction-overlay">
                     {displayedRows > 0 && displayedRows < preview.height &&
                       <rect className={referenceConfirmed || pairedActive ? 'is-fixed' : ''}
                         x={0} y={0} width={preview.width} height={displayedRows}>
@@ -385,11 +471,19 @@ export function renderVd2Acquisition({
             >
               Read hardware
             </button>
+            <VD2ArduinoStatus />
           </div>
           <section className="vd2-grid" aria-label="Hardware setup">
             {CARDS.map((card) => (
-              <ParameterCard card={directTango && card.tone === 'camera' ? { ...card, subtitle: 'Hamamatsu C13410 / DCAM' } : card}
-                values={values} onApply={writeParameter} busy={busy || protocolHardwareActive} key={card.title} />
+              <ParameterCard card={directTango ? directVd2Card(card, values, live) : card}
+                values={directTango && !live && values.live_trigger_selection
+                  ? { ...values, delay_trigger_mode: values.live_trigger_selection } : values}
+                onApply={writeParameter} busy={busy || protocolHardwareActive} key={card.title}>
+                {card.tone === 'timing' && <>
+                  {manualOutput && <VD2Dg645Output {...manualOutput} />}
+                  {flashLamp && <VD2FlashLamp {...flashLamp} />}
+                </>}
+              </ParameterCard>
             ))}
           </section>
         </>
@@ -405,17 +499,19 @@ export function renderVd2Acquisition({
         prepared={preparedPhase}
         remaining={preparationRemaining}
         starting={protocolStarting}
+        automaticBruit={directTango}
         onCancel={cancelPreparedPhase}
         onStart={startProtocolPhase}
       />
-      {guidedChoice && <div className="vd2-modal-backdrop">
-        <section className="vd2-phase-dialog" role="dialog" aria-modal="true" aria-label="Choose Bruit for this measurement">
-          <header><h2>Do Measurement</h2></header>
-          <p>Reuse Bruit from {guidedChoice.sample}? Camera settings are checked before acquisition.</p>
+      {confirmShutters && <div className="vd2-modal-backdrop">
+        <section role="dialog" aria-modal="true" aria-label="Open shutters for Live" className="vd2-phase-dialog"
+          onKeyDown={event => { if (event.key === 'Escape') setConfirmShutters(false); }}>
+          <h2>Open shutters for Live?</h2>
+          <p>Confirm it is safe to expose the streak camera before opening both shutters.</p>
           <footer>
-            <button type="button" onClick={() => setGuidedChoice(null)}>Cancel</button>
-            <button type="button" onClick={() => beginGuidedRun('none')}>Record new Bruit</button>
-            <button type="button" onClick={() => beginGuidedRun(guidedChoice.id)}>Absorption + Base · reuse Bruit</button>
+            <button type="button" autoFocus onClick={() => setConfirmShutters(false)}>Cancel</button>
+            <button type="button" disabled={alignmentControlsBlocked || !acquisitionIdle || values.streak_mode !== 'Operate'}
+              onClick={() => { setConfirmShutters(false); runCommand('StartLiveWithShutters'); }}>Open shutters and start Live</button>
           </footer>
         </section>
       </div>}

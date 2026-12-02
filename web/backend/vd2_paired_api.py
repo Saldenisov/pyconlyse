@@ -1,5 +1,5 @@
 """HTTP integration for the managed VD2 paired measurement."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from flask import jsonify
 
@@ -10,11 +10,70 @@ from vd2_paired_acquisition import PairedRequest, TRIGGER_SOURCES, target_error
 START_FIELDS = {
     "output_root", "sample_name", "reuse_bruit", "mode", "first_map_with_electrons",
     "pair_limit", "target_mod", "trigger_source", "roi", "band", "method", "sam_surface_percent",
+    "sample_description",
 }
 
 
 def install_paired_routes(api):
     blueprint = api.pump_probe_vd2_api
+
+    @blueprint.post("/paired/measurement/start")
+    @api._serialized_vd2_mutation
+    def measurement_start():
+        from treatment_api import _ensure_within_allowed_root
+
+        payload, rejected = api._mutation_payload(START_FIELDS | {"bruit_frames", "measure_bruit", "reference_calibration_key"})
+        if rejected is not None:
+            return rejected
+        if api.authorization_required():
+            return api._exact_plan_required()
+        if not api.VD2_COORDINATOR_DEVICE or not api._flash_lamp.target:
+            return jsonify(success=False, error="10 Hz measurement requires Direct Tango and the flash-lamp interlock"), 409
+        try:
+            if api._protocol_hardware_phase() in {"preparing", "acquiring", "saving", "processing"}:
+                raise Vd2ProtocolError("Another VD2 acquisition owns the camera")
+            key = payload.get("reference_calibration_key")
+            if not isinstance(key, str) or len(key) != 64 or any(char not in "0123456789abcdef" for char in key):
+                raise Vd2ProtocolError("Confirm the spectral reference in Live before starting 10 Hz measurement")
+            plan = PairedRequest.from_payload(payload, _ensure_within_allowed_root)
+            if plan.band is None or plan.band.monitor_rows - plan.band.monitor_start < 2:
+                raise Vd2ProtocolError("The spectral reference needs at least two time rows")
+            if plan.trigger_source == "internal":
+                raise ValueError("Select the external 5 Hz electron trigger for paired acquisition")
+            measurement = api._paired_measurement.start(api, replace(plan, native_sequence=False, reference_calibration_key=key),
+                                                        payload.get("bruit_frames"), payload.get("measure_bruit", True))
+            return jsonify(success=True, measurement=measurement), 202
+        except (KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
+            return jsonify(success=False, error=str(exc)), 409
+
+    @blueprint.post("/paired/measurement/confirm")
+    @api._serialized_vd2_mutation
+    def measurement_confirm():
+        payload, rejected = api._mutation_payload({"job_id", "faraday_open"})
+        if rejected is not None:
+            return rejected
+        if api.authorization_required():
+            return api._exact_plan_required()
+        try:
+            if payload.get("faraday_open") is not True:
+                raise Vd2ProtocolError("Confirm that Faraday is open before starting ABS/BASE")
+            measurement, paired = api._paired_measurement.confirm(api, payload.get("job_id"))
+            return jsonify(success=True, measurement=measurement, paired=paired), 202
+        except (TypeError, ValueError, OSError, RuntimeError) as exc:
+            return jsonify(success=False, error=str(exc)), 409
+
+    @blueprint.post("/paired/measurement/acknowledge")
+    @api._serialized_vd2_mutation
+    def measurement_acknowledge():
+        payload, rejected = api._mutation_payload({"job_id", "action"})
+        if rejected is not None:
+            return rejected
+        try:
+            api._paired_measurement.status(api._measurement_protocol.status(), api._paired_acquisition.status())
+            measurement = api._paired_measurement.acknowledge(payload.get("job_id"), payload.get("action"))
+            return jsonify(success=True, measurement=measurement)
+        except (TypeError, Vd2ProtocolError) as exc:
+            return jsonify(success=False, error=str(exc)), 409
 
     @blueprint.post("/paired/start")
     @api._serialized_vd2_mutation
@@ -24,19 +83,28 @@ def install_paired_routes(api):
         payload, blocked = api._mutation_payload(START_FIELDS)
         if blocked is not None:
             return blocked
-        if not api.VD2_CAMERA_ONLY:
-            return jsonify(success=False, error="Paired acquisition requires camera-only HPD-TA"), 409
+        direct = api.VD2_COORDINATOR_DEVICE
+        if not (direct or api.VD2_CAMERA_ONLY):
+            return jsonify(success=False, error="Paired acquisition is unavailable for this camera backend"), 409
         try:
             plan = PairedRequest.from_payload(payload, _ensure_within_allowed_root)
+            if direct:
+                if plan.trigger_source == "internal":
+                    raise ValueError("Select the external 5 Hz electron trigger for paired acquisition")
+                plan = replace(plan, native_sequence=False)
             timing = {"warmup_seconds": 10, "base_rate_hz": 5,
                       "burst_period_s": 0.1, "burst_count": 2,
                       "trigger_source": TRIGGER_SOURCES[plan.trigger_source], "stop_burst": 0}
             commands = ("StartSequence", "SaveCurrentSequence", "StopSequence", "write_attribute:sequence_loops"
                         ) if plan.native_sequence else ("StartPairedLive", "StopPairedLive")
+            targets = ([api._target(direct, command) for command in ("ArmPaired", "FirePaired", "StopPaired")]
+                       if direct else [api._target(api.DG645_DEVICE, "scpi_write"),
+                                       *(api._target(api.STREAK_DEVICE, cmd) for cmd in commands)])
+            lamp = getattr(api, "_flash_lamp", None)
+            if direct and lamp and lamp.target:
+                targets += [api._target(lamp.target, command) for command in ("BLOCK", "ARM", "BLOCK")]
             blocked = api._approval_or_response(
-                "paired.start",
-                [api._target(api.DG645_DEVICE, "scpi_write"),
-                 *(api._target(api.STREAK_DEVICE, cmd) for cmd in commands)],
+                "paired.start", targets,
                 {**asdict(plan), "timing": timing}, "vd2.paired.start", START_FIELDS,
             )
             if blocked is not None:
@@ -58,11 +126,13 @@ def install_paired_routes(api):
             if type(job) is not str or len(job) != 32 or api._paired_acquisition.status().get("job_id") != job:
                 raise ValueError("Paired measurement is no longer active")
             target = target_error(payload["target_mod"]) if action == "target" else None
-            blocked = api._approval_or_response(
-                f"paired.{action}",
-                [api._target(api.DG645_DEVICE, "scpi_write"), api._target(
+            direct = api.VD2_COORDINATOR_DEVICE
+            targets = [api._target(direct, "StopPaired")] if direct else [
+                api._target(api.DG645_DEVICE, "scpi_write"), api._target(
                     api.STREAK_DEVICE, "StopSequence" if api._paired_acquisition.status().get("capture") == "sequence"
-                    else "StopPairedLive")],
+                    else "StopPairedLive")]
+            blocked = api._approval_or_response(
+                f"paired.{action}", targets,
                 {"job_id": job, **({"target_mod": target} if action == "target" else {})},
                 f"vd2.paired.{action}", fields,
             )

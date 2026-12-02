@@ -41,9 +41,11 @@ from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, inspect_proj
 from vd2_phase_destination import PhaseDestinations
 from vd2_paired_acquisition import PairedAcquisition
 from vd2_paired_api import install_paired_routes
+from vd2_paired_measurement import ACTIVE as PAIRED_MEASUREMENT_ACTIVE, PairedMeasurement
 from vd2_dcam_api import install_dcam_routes
-from vd2_coordinator_api import install_vd2_coordinator_routes
+from vd2_coordinator_api import adjustment_conflict, install_vd2_coordinator_routes
 from vd2_direct_recording import record_direct_phase
+from vd2_flash_lamp import FlashLamp, install_flash_lamp_routes
 from vd2_live_acquisition import SEQUENCE_TIMEOUT_S, SEQUENCE_WAIT_QUERY, camera_serialization_timeout, wait_for_sequence
 from vd2_alignment import read_alignment_axes, image_alignment_settings, image_intensity_settings, alignment_calibration_key, alignment_measurement_key
 from vd2_alignment_readout import AlignmentReadout, READOUT_VERSION, parse_selection
@@ -99,6 +101,11 @@ _serialized_vd2_mutation = _pump_probe_vd2_api_parts_recovery_snapshots["_serial
 
 VD2_CAMERA_ONLY = os.environ.get("PYCONLYSE_VD2_CAMERA_ONLY") == "1"
 VD2_COORDINATOR_DEVICE = os.environ.get("PYCONLYSE_VD2_TANGO_COORDINATOR", "")
+_flash_lamp = FlashLamp(
+    os.environ.get("PYCONLYSE_VD2_FLASH_LAMP_PORT", "").strip() if VD2_COORDINATOR_DEVICE else "",
+    ethernet_host=os.environ.get("PYCONLYSE_VD2_FLASH_LAMP_HOST", "").strip() if VD2_COORDINATOR_DEVICE else "",
+    ethernet_key_file=os.environ.get("PYCONLYSE_VD2_FLASH_LAMP_KEY_FILE", ""),
+)
 VD2_COORDINATOR_CCD = "vd2/camera/dcam"
 STREAK_DEVICE = "manip/camera/hamamatsu_streak_main"
 DG645_DEVICE = "manip/sync/DG645"
@@ -264,7 +271,7 @@ def _record_vd2_direct(request, update, record, verify_bruit):
     coordinator.set_timeout_millis(85000)
     ccd = DeviceProxy(VD2_COORDINATOR_CCD)
     ccd.set_timeout_millis(10000)
-    return record_direct_phase(request, coordinator, ccd, update, record, verify_bruit)
+    return record_direct_phase(request, coordinator, ccd, update, record, verify_bruit, flash_lamp=_flash_lamp)
 
 
 _measurement_protocol = Vd2MeasurementProtocol(
@@ -282,7 +289,9 @@ _measurement_protocol = Vd2MeasurementProtocol(
 )
 _phase_destinations = PhaseDestinations()
 _paired_acquisition = PairedAcquisition()
+_paired_measurement = PairedMeasurement()
 install_paired_routes(_refactor_modules[__name__])
+install_flash_lamp_routes(_refactor_modules[__name__])
 
 
 _protocol_hardware_phase = _pump_probe_vd2_api_parts_recovery_snapshots["_protocol_hardware_phase"]
@@ -524,10 +533,14 @@ protocol_project = (pump_probe_vd2_api.route("/protocol/project", methods=["GET"
 def protocol_state():
     paired = _paired_acquisition.status()
     status = _measurement_protocol.status()
+    measurement = _paired_measurement.status(status, paired)
     if paired["active"]:
         status.update(acquisition_active=True, acquisition_phase=paired["status"])
-    return jsonify({"success": True, **status, "paired_available": VD2_CAMERA_ONLY and not VD2_COORDINATOR_DEVICE,
-                    "paired": paired})
+    elif measurement["status"] in PAIRED_MEASUREMENT_ACTIVE:
+        status.update(acquisition_active=True, acquisition_phase=status["acquisition_phase"]
+                      if status["acquisition_active"] else "preparing")
+    return jsonify({"success": True, **status, "paired_available": bool(VD2_CAMERA_ONLY or VD2_COORDINATOR_DEVICE),
+                    "paired": paired, "paired_measurement": measurement})
 
 
 protocol_plan = (pump_probe_vd2_api.route("/protocol/plan", methods=["POST"]))(_pump_probe_vd2_api_parts_preview["protocol_plan"])
@@ -629,6 +642,52 @@ def _live_average_state(proxy):
         raise RuntimeError("HPD-TA Live rolling-average readback is invalid")
     _live_average_readback = {"enabled": enabled == "1", "frames": int(frames)}
     return dict(_live_average_readback)
+
+
+@pump_probe_vd2_api.route("/dg645/output", methods=["GET"])
+def dg645_output_state():
+    if not VD2_COORDINATOR_DEVICE:
+        return jsonify(success=False, error="Manual DG645 Output requires the VD2 coordinator"), 409
+    try:
+        coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
+        coordinator.set_timeout_millis(5000)
+        return jsonify(success=True, **json.loads(coordinator.command_inout("GetDg645Output")))
+    except Exception as exc:
+        return jsonify(success=False, error=_control_error(exc)), 503
+
+
+@pump_probe_vd2_api.route("/dg645/output", methods=["POST"])
+@_serialized_vd2_mutation
+def set_dg645_output():
+    if not VD2_COORDINATOR_DEVICE:
+        return jsonify(success=False, error="Manual DG645 Output requires the VD2 coordinator"), 409
+    payload, rejected = _mutation_payload({"enabled"})
+    if rejected is not None:
+        return rejected
+    enabled = payload.get("enabled")
+    if type(enabled) is not bool or set(payload) != {"enabled"}:
+        return jsonify(success=False, error="Choose enabled true or false"), 400
+    blocked = _approval_or_response(
+        "dg645.output.on" if enabled else "dg645.output.off",
+        [_target(VD2_COORDINATOR_DEVICE, "SetDg645Output")], payload, "vd2.dg645.output", {"enabled"},
+    )
+    if blocked is not None:
+        return blocked
+    from pump_probe_v0_api import v0_uses_dg645
+
+    if _protocol_hardware_phase() in {"preparing", "acquiring", "saving", "processing"}:
+        return jsonify(success=False, error="VD2 measurement owns the DG645 clock"), 409
+    if v0_uses_dg645(DG645_DEVICE):
+        return jsonify(success=False, error="DG645 is in use by Pump Probe V0"), 409
+    try:
+        coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
+        coordinator.set_timeout_millis(15000)
+        return jsonify(success=True, **json.loads(coordinator.command_inout("SetDg645Output", enabled)))
+    except Exception as exc:
+        conflict = adjustment_conflict(exc)
+        if conflict:
+            return jsonify(success=False, error=conflict), 409
+        return jsonify(success=False, error=_control_error(exc)), 503
 
 
 @pump_probe_vd2_api.route("/live/rolling-average", methods=["GET", "POST"])

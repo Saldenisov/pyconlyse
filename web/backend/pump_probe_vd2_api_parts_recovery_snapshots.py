@@ -210,6 +210,9 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
         if paired["active"]:
             return paired["status"]
         value = api._measurement_protocol.status()
+        measurement = api._paired_measurement.status(value, paired)
+        if measurement["status"] in api.PAIRED_MEASUREMENT_ACTIVE and not value.get("acquisition_active"):
+            return "preparing"
         if type(value.get("acquisition_active")) is bool:
             return value.get("acquisition_phase", "acquiring") if value["acquisition_active"] else "idle"
         # Compatibility with older protocol providers: an unqualified processing
