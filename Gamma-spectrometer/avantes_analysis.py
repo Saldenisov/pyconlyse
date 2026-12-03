@@ -1,7 +1,6 @@
 """Reprocess and fit archived Gamma runs using their stored blank measurements."""
 
 import argparse
-from importlib.metadata import version
 from pathlib import Path
 import time
 
@@ -10,35 +9,14 @@ import numpy as np
 
 from avantes_h5 import axes, field, nx, process_revision, published_processes, utc_iso
 from avantes_run import AvantesRun
+from avantes_mcr_backend import fit_matrix
 
 
-def initial_spectra(matrix, components):
-    """Use successive projections to choose independent starting spectra from observed rows."""
-    residual = matrix.copy()
-    indices = []
-    threshold = np.linalg.norm(matrix) * np.finfo(matrix.dtype).eps * max(matrix.shape)
-    for _ in range(components):
-        row = int(np.argmax(np.einsum("ij,ij->i", residual, residual)))
-        direction = residual[row]
-        length = np.linalg.norm(direction)
-        if length <= threshold:
-            raise ValueError("The requested number of components exceeds the numerical rank of corrected OD")
-        indices.append(row)
-        unit = direction / length
-        residual -= np.outer(residual @ unit, unit)
-    spectra = matrix[indices]
-    return spectra / np.linalg.norm(spectra, axis=1)[:, None], np.asarray(indices)
-
-
-def fit_mcr(run, components, max_iter=50, wavelength_range=None, *, signed_spectra=False, signed_amplitudes=False):
+def fit_mcr(run, components, max_iter=1000, wavelength_range=None, *, signed_spectra=False,
+            signed_amplitudes=False, subtract_first=False, init_method="svd", save=True):
     """Fit the sample matrix after removing the independently measured blank drift."""
     if components < 1 or max_iter < 1:
         raise ValueError("Components and iteration limit must be positive")
-    try:
-        from pymcr.mcr import McrAR
-    except ImportError as exc:
-        raise ValueError("MCR-ALS requires pyMCR. Install it with: python -m pip install pyMCR==0.3.2") from exc
-
     with h5py.File(run.path, "r") as file:
         entry = run._writable_entry(file)
         correction = next(reversed(list(published_processes(entry, "blank_correction"))), None)
@@ -48,6 +26,10 @@ def fit_mcr(run, components, max_iter=50, wavelength_range=None, *, signed_spect
         all_wavelengths = correction["data/wavelength"][:]
         all_times = correction["data/time"][:]
         all_dose = correction["data/dose"][:] if "dose" in correction["data"] else None
+        if not save:
+            anchor_time = correction["anchor_time"][:]
+            anchor_od = correction["anchor_od"][:]
+            anchor_dose = correction["anchor_dose"][:] if "anchor_dose" in correction else None
         wavelength_mask = np.ones(all_wavelengths.shape, dtype=bool)
         if wavelength_range is not None:
             lo, hi = wavelength_range
@@ -65,32 +47,26 @@ def fit_mcr(run, components, max_iter=50, wavelength_range=None, *, signed_spect
     if min(len(time_rows), len(indices)) <= components:
         raise ValueError("Too few valid time points or wavelengths. Reduce the component count or choose a wavelength range")
     od = measured[np.ix_(time_rows, np.flatnonzero(finite_columns))]
-    seed = od if signed_spectra else np.abs(od) if signed_amplitudes else np.maximum(od, 0)
-    try:
-        starting_spectra, starting_rows = initial_spectra(seed, components)
-    except ValueError as exc:
-        if not signed_spectra and not signed_amplitudes:
-            raise ValueError(f"{exc}. For bleaching bands, enable signed spectra or amplitudes.") from exc
-        raise
-    fit = McrAR(c_regr="OLS" if signed_amplitudes else "NNLS", st_regr="OLS" if signed_spectra else "NNLS",
-                c_constraints=[], st_constraints=[],
-                max_iter=max_iter, tol_increase=None, tol_err_change=1e-12)
-    fit.fit(od, ST=starting_spectra)
-    if fit.C_opt_ is None or fit.ST_opt_ is None:
-        raise ValueError("MCR-ALS failed to find a finite solution")
-    norms = np.linalg.norm(fit.ST_opt_, axis=1)
-    if np.any(norms == 0) or not np.isfinite(norms).all():
-        raise ValueError("An MCR-ALS component collapsed. Try a smaller component count")
-    amplitudes = fit.C_opt_ * norms
-    spectra = fit.ST_opt_ / norms[:, None]
-    reconstructed = amplitudes @ spectra
-    residual = od - reconstructed
-    rmse = np.linalg.norm(residual) / np.sqrt(residual.size)
-    relative_residual = np.linalg.norm(residual) / np.linalg.norm(od)
-    stop_flags = [name for name in (
-        "exit_max_iter_reached", "exit_tol_increase", "exit_tol_n_increase",
-        "exit_tol_err_change", "exit_tol_n_above_min",
-    ) if getattr(fit, name, False)]
+    baseline = od[0].copy() if subtract_first else np.zeros(od.shape[1])
+    od = od - baseline
+    fit = fit_matrix(
+        od, components, max_iter, times=all_times[time_rows],
+        wavelengths=all_wavelengths[indices],
+        signed_spectra=signed_spectra, signed_amplitudes=signed_amplitudes,
+        init_method=init_method,
+    )
+    amplitudes, spectra = fit["amplitudes"], fit["spectra"]
+    reconstructed, residual = fit["fitted"], fit["residual"]
+    stop_flags = "converged" if fit["converged"] else "iteration limit reached"
+
+    if not save:
+        return dict(
+            path="Unsaved archive fit", source=source_path, stale=False, backend="SK-Ana Python",
+            anchor_time=anchor_time, anchor_drift=(anchor_od - anchor_od[0])[:, indices], anchor_dose=anchor_dose,
+            dose=None if all_dose is None else all_dose[time_rows],
+            spectra=spectra, wavelength=all_wavelengths[indices], amplitudes=amplitudes, time=all_times[time_rows],
+            rmse=fit["rmse"], relative_residual=fit["relative_residual"], stop_flags=stop_flags,
+        )
 
     with h5py.File(run.path, "r+") as file:
         entry = run._writable_entry(file)
@@ -100,20 +76,23 @@ def fit_mcr(run, components, max_iter=50, wavelength_range=None, *, signed_spect
                       signed_amplitudes=signed_amplitudes, signed_spectra=signed_spectra,
                       amplitudes_constraint="OLS" if signed_amplitudes else "NNLS",
                       spectra_constraint="OLS" if signed_spectra else "NNLS",
-                      initialization="Successive projections of measured spectra")
+                      initialization=fit["initialization"],
+                      backend_repository=fit["repository"], backend_branch=fit["branch"],
+                      backend_commit=fit["commit"], iteration_unit="alternating half-step",
+                      subtract_first=subtract_first)
         if wavelength_range is not None:
             inputs["requested_wavelength_range_nm"] = wavelength_range
-        with process_revision(entry, "mcr_als", "pyMCR", version("pyMCR"), utc_iso(time.time()), inputs) as (result, path):
+        with process_revision(entry, "mcr_als", "SK-Ana Python", fit["commit"], utc_iso(time.time()), inputs) as (result, path):
             field(result, "source_time_index", time_rows)
             field(result, "source_wavelength_index", indices)
-            field(result, "initialization_time_index", time_rows[starting_rows])
-            field(result, "initial_spectra", starting_spectra, "1")
-            field(result, "rmse", rmse, "1")
-            field(result, "relative_residual", relative_residual, "1")
-            field(result, "iterations", fit.n_iter)
-            field(result, "best_iteration", fit.n_iter_opt)
-            field(result, "stop_flags", ", ".join(stop_flags))
-            field(result, "objective_history", fit.err, "1")
+            field(result, "baseline_od", baseline, "1")
+            field(result, "baseline_time_index", time_rows[0])
+            field(result, "rmse", fit["rmse"], "1")
+            field(result, "relative_residual", fit["relative_residual"], "1")
+            field(result, "iterations", fit["iterations"])
+            field(result, "converged", fit["converged"])
+            field(result, "stop_flags", stop_flags)
+            field(result, "contribution_norms", fit["contribution_norms"], "1")
             field(result, "components", np.arange(1, components + 1))
 
             data = nx(result, "data", "NXdata")
@@ -163,7 +142,16 @@ def read_mcr(run, path=None):
                     spectra=result["spectra/loadings"][:], wavelength=result["spectra/wavelength"][:],
                     amplitudes=result["kinetics/amplitudes"][:], time=result["kinetics/time"][:],
                     rmse=float(result["rmse"][()]), relative_residual=float(result["relative_residual"][()]),
-                    iterations=int(result["iterations"][()]), stop_flags=result["stop_flags"].asstr()[()])
+                    iterations=int(result["iterations"][()]), stop_flags=result["stop_flags"].asstr()[()],
+                    subtract_first=(bool(result["parameters/subtract_first"][()])
+                                    if "subtract_first" in result["parameters"] else False),
+                    initialization=(result["parameters/initialization"].asstr()[()]
+                                    if "initialization" in result["parameters"] else "svd"),
+                    backend=result["program"].asstr()[()],
+                    backend_commit=result["version"].asstr()[()],
+                    contribution_norms=(result["contribution_norms"][:] if "contribution_norms" in result
+                                        else np.linalg.norm(result["kinetics/amplitudes"][:], axis=0)
+                                        * np.linalg.norm(result["spectra/loadings"][:], axis=1)))
 
 
 def validate_schema(run):
@@ -208,10 +196,12 @@ def main():
             subparser.add_argument("destination", type=Path)
         if command == "mcr":
             subparser.add_argument("--components", type=int, required=True)
-            subparser.add_argument("--iterations", type=int, default=50)
+            subparser.add_argument("--iterations", type=int, default=1000)
             subparser.add_argument("--wavelength", type=float, nargs=2, metavar=("MIN_NM", "MAX_NM"))
             subparser.add_argument("--signed-spectra", action="store_true")
             subparser.add_argument("--signed-amplitudes", action="store_true")
+            subparser.add_argument("--subtract-first", action="store_true")
+            subparser.add_argument("--initialization", choices=("svd", "pca", "nmf"), default="svd")
     args = parser.parse_args()
     run = AvantesRun(args.file)
     try:
@@ -223,7 +213,8 @@ def main():
             print(run.recalculate())
         else:
             print(fit_mcr(run, args.components, args.iterations, args.wavelength,
-                          signed_spectra=args.signed_spectra, signed_amplitudes=args.signed_amplitudes))
+                          signed_spectra=args.signed_spectra, signed_amplitudes=args.signed_amplitudes,
+                          subtract_first=args.subtract_first, init_method=args.initialization))
     except (KeyError, ValueError, OSError, RuntimeError) as exc:
         parser.exit(1, f"{exc}\n")
 

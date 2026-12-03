@@ -9,7 +9,7 @@ from PyQt5.QtWidgets import (
 )
 
 
-def ask_mcr_options(parent, defaults):
+def ask_mcr_options(parent, defaults, *, live=False, on_accept=None):
     dialog = QDialog(parent)
     dialog.setWindowTitle("Fit MCR-ALS")
     layout = QFormLayout(dialog)
@@ -17,7 +17,16 @@ def ask_mcr_options(parent, defaults):
     components.setRange(1, 3)
     components.setValue(defaults.get("components", 1))
     layout.addRow("Sample components", components)
-    layout.addRow(QLabel("The measured blank drift is included separately."))
+    initialization = QComboBox()
+    for value in ("svd", "pca", "nmf"):
+        initialization.addItem(value.upper(), value)
+    initialization.setCurrentIndex(max(0, initialization.findData(defaults.get("init_method", "svd"))))
+    layout.addRow("Initialization", initialization)
+    layout.addRow(QLabel("Live fits are provisional until the final reference is measured." if live else
+                         "Measured optical drift is already subtracted from the fit input."))
+    subtract_first = QCheckBox("Subtract the first corrected sample spectrum")
+    subtract_first.setChecked(defaults.get("subtract_first", True))
+    layout.addRow(subtract_first)
     spectra = QCheckBox("Allow negative spectral bands")
     spectra.setChecked(defaults.get("signed_spectra", False))
     layout.addRow(spectra)
@@ -28,18 +37,26 @@ def ask_mcr_options(parent, defaults):
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout.addRow(buttons)
-    if dialog.exec_() != QDialog.Accepted:
-        return None
-    return dict(components=components.value(), signed_spectra=spectra.isChecked(),
-                signed_amplitudes=amplitudes.isChecked())
+    def options():
+        return dict(components=components.value(), signed_spectra=spectra.isChecked(),
+                    signed_amplitudes=amplitudes.isChecked(), subtract_first=subtract_first.isChecked(),
+                    init_method=initialization.currentData())
+
+    if on_accept is not None:
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        dialog.accepted.connect(lambda: on_accept(options()))
+        dialog.show()
+        return dialog
+    return options() if dialog.exec_() == QDialog.Accepted else None
 
 
-def show_mcr_dialog(parent, result, allow_refit):
+def show_mcr_dialog(parent, result, allow_refit, *, modeless=False):
     dialog = QDialog(parent)
     dialog.setWindowTitle("MCR-ALS")
     dialog.resize(850, 680)
     layout = QVBoxLayout(dialog)
-    summary = QLabel(f"RMSE {result['rmse']:.4g} OD  |  Relative residual {result['relative_residual']:.2%}")
+    summary = QLabel(f"{result.get('backend', 'MCR-ALS')}  |  RMSE {result['rmse']:.4g} OD"
+                     f"  |  Relative residual {result['relative_residual']:.2%}")
     if result["stale"]:
         summary.setText(summary.text() + "  |  A newer blank correction is available. Refit to use it.")
     summary.setWordWrap(True)
@@ -56,12 +73,14 @@ def show_mcr_dialog(parent, result, allow_refit):
         axis.addItem("Accumulated dose (Gy)", True)
         axis.setCurrentIndex(1)
     component_layout.addWidget(axis)
-    spectra = pg.PlotWidget(title="Sample component spectra")
+    spectra = pg.PlotWidget(title="Component spectral contributions at their peak amplitudes")
     spectra.setLabel("bottom", "Wavelength", units="nm")
-    spectra.setLabel("left", "Normalized loading")
+    spectra.getAxis("bottom").enableAutoSIPrefix(False)
+    spectra.setLabel("left", "Optical density contribution")
     spectra.addLegend()
     kinetics = pg.PlotWidget(title="Sample component kinetics")
-    kinetics.setLabel("left", "Relative amplitude")
+    kinetics.getAxis("bottom").enableAutoSIPrefix(False)
+    kinetics.setLabel("left", "L2 amplitude (OD)")
     kinetics.addLegend()
     component_layout.addWidget(spectra)
     component_layout.addWidget(kinetics)
@@ -79,6 +98,7 @@ def show_mcr_dialog(parent, result, allow_refit):
     reconstruction_layout.addLayout(selector)
     reconstructed = pg.PlotWidget(title="Reconstructed OD at the selected point")
     reconstructed.setLabel("bottom", "Wavelength", units="nm")
+    reconstructed.getAxis("bottom").enableAutoSIPrefix(False)
     reconstructed.setLabel("left", "Optical density")
     reconstructed.addLegend()
     reconstruction_layout.addWidget(reconstructed)
@@ -96,6 +116,7 @@ def show_mcr_dialog(parent, result, allow_refit):
     blank_selector.addStretch()
     blank_layout.addLayout(blank_selector)
     blank_plot = pg.PlotWidget(title="Measured blank drift at the selected wavelength")
+    blank_plot.getAxis("bottom").enableAutoSIPrefix(False)
     blank_plot.setLabel("left", "Optical density change")
     blank_points = blank_plot.plot(pen=pg.mkPen("#999999", width=2), symbol="o")
     blank_layout.addWidget(blank_plot)
@@ -105,11 +126,13 @@ def show_mcr_dialog(parent, result, allow_refit):
     for i, spectrum in enumerate(result["spectra"]):
         pen = pg.mkPen(pg.intColor(i, hues=len(result["spectra"])), width=2)
         name = f"Sample {i + 1}"
-        spectra.plot(result["wavelength"], spectrum, pen=pen, name=name)
+        peak_amplitude = np.max(np.abs(result["amplitudes"][:, i]))
+        spectra.plot(result["wavelength"], spectrum * peak_amplitude, pen=pen, name=name)
         curve_kinetics.append(kinetics.plot(pen=pen, name=name))
         curve_components.append(reconstructed.plot(pen=pen, name=name))
     sample_curve = reconstructed.plot(pen=pg.mkPen("w", width=2), name="Total sample OD")
-    blank_curve = reconstructed.plot(pen=pg.mkPen("#999999", width=2, style=Qt.DashLine), name="Blank drift")
+    blank_curve = reconstructed.plot(pen=pg.mkPen("#999999", width=2, style=Qt.DashLine),
+                                    name="Blank drift (already subtracted)")
 
     def update_kinetics():
         dose = axis.currentData()
@@ -139,8 +162,10 @@ def show_mcr_dialog(parent, result, allow_refit):
             curve.setData(wavelength, values)
         sample_curve.setData(wavelength, contributions.sum(axis=0))
         anchors = result["anchor_time"]
-        stop = int(np.searchsorted(anchors, time_s))
-        if time_s == anchors[stop]:
+        stop = min(int(np.searchsorted(anchors, time_s)), len(anchors) - 1)
+        if stop == 0:
+            drift = result["anchor_drift"][0]
+        elif time_s == anchors[stop]:
             drift = result["anchor_drift"][stop]
         else:
             fraction = (time_s - anchors[stop - 1]) / (anchors[stop] - anchors[stop - 1])
@@ -158,4 +183,8 @@ def show_mcr_dialog(parent, result, allow_refit):
         refit = buttons.addButton("Refit…", QDialogButtonBox.ActionRole)
         refit.clicked.connect(dialog.accept)
     layout.addWidget(buttons)
+    if modeless:
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        dialog.show()
+        return False
     return dialog.exec_() == QDialog.Accepted
