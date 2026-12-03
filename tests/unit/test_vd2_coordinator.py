@@ -259,6 +259,42 @@ def test_ccd_start_failure_releases_handles_without_emitting_pulses(rig):
     assert json.loads(vd2.GetState())["phase"] == "fault"
 
 
+def test_missing_optics_readback_cannot_arm_or_enable_trigger(rig, monkeypatch):
+    vd2, events, ccd, generator, kymera, _, _ = rig
+    vd2.Prepare()
+
+    def fail_read(names):
+        raise RuntimeError("Kymera readback unavailable")
+
+    monkeypatch.setattr(kymera, "read_attributes", fail_read)
+    with pytest.raises(RuntimeError, match="Kymera readback unavailable"):
+        vd2.StartLiveWithShutters()
+    assert not any(isinstance(event, tuple) and event[0].startswith("StartSynchronized") for event in events)
+    assert generator.settings["TSRC?"] == "5"
+    assert ccd.current_state.name == "OFF"
+    assert kymera.shutter == "Closed"
+
+
+def test_live_reuses_confirmed_mode_and_closed_shutter_from_preparation(rig, monkeypatch):
+    vd2, events, _, generator, _, lamp, _ = rig
+    lamp.states[0] = 0
+    vd2.PrepareDarkCheckout()
+    vd2.SetStreakMode("Operate")
+    head = vd2._proxy(vd2.head_device)
+    original = head.command_inout
+
+    def command(name, value=None):
+        if name in {"ReadMode", "SetShutter"}:
+            pytest.fail(f"Unnecessary USB action {name} during Live start")
+        return original(name, value)
+
+    monkeypatch.setattr(head, "command_inout", command)
+    vd2.StartLive()
+    assert ("StartSynchronizedLiveWithClosedShutterAt", "1 us") in events
+    assert generator.settings["TSRC?"] == "0"
+    assert "close_streak_shutter" not in json.loads(vd2.GetState())["live_start_timings_ms"]
+
+
 def test_bruit_keeps_dg_in_standby_and_leaves_shutters_and_power_alone(rig):
     vd2, events, _, generator, kymera, lamp, _ = rig
     vd2.Prepare()

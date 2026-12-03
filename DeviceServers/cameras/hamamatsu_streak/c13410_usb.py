@@ -96,8 +96,9 @@ def set_streak_shutter(head, value):
 def configure_synchronized_sweep(head, time_range, *, accept_open=False):
     """Changes to the sweep still require a closed shutter."""
     profile = timing_for_range(time_range)
-    head.read("ALL")
+    readbacks = {"ALL": head.read("ALL")}
     shutter = head.read("SHT")
+    readbacks["SHT"] = shutter
     if shutter != "SHT C" and not (accept_open and shutter == "SHT O"):
         raise RuntimeError("C13410 requires a closed shutter to configure the sweep")
     safe = {"MCP": "MCP 0", "GMD": "GMD N",
@@ -106,12 +107,20 @@ def configure_synchronized_sweep(head, time_range, *, accept_open=False):
         actual = head.read(register)
         if actual != desired:
             raise RuntimeError(f"C13410 ?{register}: expected {desired}, read {actual}")
+        readbacks[register] = actual
     sweep = profile.time_range.replace(" ", "").upper()
+    changed = False
     for register, desired in (("OPE", "OPE"), ("VSR", f"VSR {sweep}")):
-        if head.read(register) != desired:
+        actual = head.read(register)
+        if actual != desired:
             if shutter != "SHT C":
                 raise RuntimeError("Close the streak shutter before changing the sweep")
             head.write(desired)
-            if head.read(register) != desired:
+            actual = head.read(register)
+            if actual != desired:
                 raise RuntimeError(f"C13410 did not verify {desired}")
-    return profile.time_range
+            changed = True
+        readbacks[register] = actual
+    if changed:
+        readbacks["ALL"] = head.read("ALL")
+    return profile.time_range, readbacks

@@ -315,7 +315,7 @@ class DS_HAMAMATSU_DCAM(Device):
         self._sweep_vrt_count = 0
         self._sweep_head = head = C13410Usb()
         try:
-            configure_synchronized_sweep(head, time_range, accept_open=accept_open)
+            _, head_readbacks = configure_synchronized_sweep(head, time_range, accept_open=accept_open)
             self._sweep_mcp_gain = 0
             camera = self._camera
             camera.clear_acquisition()
@@ -328,19 +328,18 @@ class DS_HAMAMATSU_DCAM(Device):
                 if current != value:
                     self._prior_sweep_properties[name] = current
                     camera.set_attribute_value(name, value)
-                if camera.get_attribute_value(name) != value:
-                    raise RuntimeError(f"DCAM {name} did not verify")
+                    if camera.get_attribute_value(name) != value:
+                        raise RuntimeError(f"DCAM {name} did not verify")
             camera.start_acquisition(mode="sequence", nframes=8)
             if open_shutter:
                 self._sweep_shutter_requested = True
                 set_streak_shutter(head, "Open")
+                head_readbacks["SHT"] = "SHT O"
+                head_readbacks["ALL"] = head.read("ALL")
             self._sweep_readbacks = {
                 "ccd_trigger_mode": trigger,
                 "ccd_verified_properties": SWEEP_SENSOR_PROPERTIES,
-                "streak_head_arm_readbacks": {
-                    register: head.read(register)
-                    for register in ("ALL", "OPE", "VSR", "MCP", "GMD", "VTM", "VTS", "VTL", "SHT")
-                },
+                "streak_head_arm_readbacks": head_readbacks,
             }
             head.rearm()
             self._sweep_vrt_count = 1
@@ -538,8 +537,12 @@ class DS_HAMAMATSU_DCAM(Device):
         return self._sdk(self._apply_roi, x0, x1, y0, y1, binning)
 
     def _apply_roi(self, x0, x1, y0, y1, binning):
-        self._camera.set_roi(x0, x1, y0, y1, binning, binning)
-        self._sensor_roi = tuple(self._camera.get_roi())
+        desired = (x0, x1, y0, y1, binning, binning)
+        actual = tuple(self._camera.get_roi())
+        if actual != desired:
+            self._camera.set_roi(*desired)
+            actual = tuple(self._camera.get_roi())
+        self._sensor_roi = actual
         self._exposure_ms = self._read_exposure_ms()
         self._clear_frame_metadata()
         return self._sensor_roi
