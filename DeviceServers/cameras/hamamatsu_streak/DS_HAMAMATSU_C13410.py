@@ -32,7 +32,8 @@ class DS_HAMAMATSU_C13410(Device):
         """Set and verify Operate and the requested calibrated time range."""
         head = C13410Usb()
         try:
-            return configure_synchronized_sweep(head, time_range, accept_open=True)
+            sweep, _ = configure_synchronized_sweep(head, time_range, accept_open=True)
+            return sweep
         finally:
             head.close()
 

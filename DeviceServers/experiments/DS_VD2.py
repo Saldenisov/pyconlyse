@@ -2,10 +2,13 @@
 
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 from time import monotonic
 
+import tango
 from tango import DevState, DeviceProxy
 from tango.server import Device, command, device_property
 
@@ -54,6 +57,7 @@ class DS_VD2(Device):
         self._paired_dg_readbacks = None
         self._preview_configuration = None
         self._preview_first_frame = 0
+        self._live_start_timings_ms = None
         self._timing_values = {}
         self._camera_values = {}
         self._fault = ""
@@ -284,7 +288,10 @@ class DS_VD2(Device):
             name for name, source in LIVE_TRIGGER_SOURCES.items() if source == self._live_trigger_source
         )
         self._camera_values.setdefault("live_exposure_time", f"{self._live_exposure_ms:.9g} ms")
-        actual_mode = self._proxy(self.head_device).command_inout("ReadMode")
+        # A new ConfigureSweep verifies Operate on the USB head.
+        actual_mode = self._camera_values.get("streak_mode")
+        if actual_mode is None:
+            actual_mode = self._proxy(self.head_device).command_inout("ReadMode")
         self._camera_values.update(streak_mode=actual_mode, gate_mode="Normal", mcp_gain=0, streak_trigger_mode="Single")
         self._prepared = True
         self._fault = ""
@@ -343,6 +350,7 @@ class DS_VD2(Device):
         if profile.time_range == self._time_range:
             return self._time_range
         with self._reconfigure_preview():
+            self._optics.pop("streak_shutter", None)
             self._proxy(self.head_device).command_inout("SetShutter", "Closed")
             self._optics["streak_shutter"] = "Closed"
             actual = self._set_time_range(value)
@@ -353,6 +361,8 @@ class DS_VD2(Device):
         if self._adjusting_live():
             raise RuntimeError("Stop Live before changing the streak camera mode")
         if value == "Focus":
+            self._camera_values.pop("streak_mode", None)
+            self._optics.pop("streak_shutter", None)
             self._proxy(self.head_device).command_inout("Park")
             self._optics["streak_shutter"] = "Closed"
             self._camera_values["mcp_gain"] = 0
@@ -379,9 +389,11 @@ class DS_VD2(Device):
         dg = self._proxy(self.dg645_device)
         if dg.state() != DevState.ON or self._query(dg, "BURM?") != 0:
             raise RuntimeError("DG645 must be ON with Burst off")
+        self._camera_values.pop("streak_mode", None)
         actual = head.command_inout("ConfigureSweep", profile.time_range)
         if actual != profile.time_range:
             raise RuntimeError(f"C13410 did not verify {profile.time_range}")
+        self._camera_values["streak_mode"] = "Operate"
         apply_timing(dg, profile)
         self._timing_values["delay_e"] = float(profile.delay_e_ms) / 1000
         self._time_range = actual
@@ -497,9 +509,14 @@ class DS_VD2(Device):
         self._require_idle()
         if not self._prepared:
             raise RuntimeError("Prepare VD2 before starting Live")
-        return self._proxy(self.head_device).command_inout("ReadMode")
+        mode = self._camera_values.get("streak_mode")
+        if mode is None:
+            mode = self._proxy(self.head_device).command_inout("ReadMode")
+            self._camera_values["streak_mode"] = mode
+        return mode
 
     def _start_focus_preview(self):
+        self._live_start_timings_ms = None
         if self._dark_checkout:
             self._verify_dark_lamp()
         self._stop_manual_output()
@@ -572,8 +589,8 @@ class DS_VD2(Device):
             raise ValueError("Choose Open or Closed")
         if kymera.shutter != value:
             kymera.shutter = value
-        if kymera.shutter != value:
-            raise RuntimeError("Kymera shutter did not verify")
+            if kymera.shutter != value:
+                raise RuntimeError("Kymera shutter did not verify")
         self._optics["spectrograph_shutter"] = value
         return value
 
@@ -625,12 +642,28 @@ class DS_VD2(Device):
             except Exception as exc:
                 self._fail_live(exc)
         else:
+            self._optics.pop("streak_shutter", None)
             result = self._proxy(self.head_device).command_inout("SetShutter", value)
         self._optics["streak_shutter"] = result
         return result
 
     def _start_live(self, *, dark=False, recording=False, streak_open=True, kymera_open=True,
                     hold_clock=False):
+        timings = {}
+        self._live_start_timings_ms = timings
+        started = monotonic()
+
+        def measure(name, operation, *args, **kwargs):
+            before = monotonic()
+            try:
+                return operation(*args, **kwargs)
+            finally:
+                timings[name] = round((monotonic() - before) * 1000)
+
+        def read_in_tango_thread(name, operation, *args, **kwargs):
+            with getattr(tango, "EnsureOmniThread", nullcontext)():
+                return measure(name, operation, *args, **kwargs)
+
         self._require_idle()
         if not self._prepared:
             raise RuntimeError("Prepare VD2 before starting Live")
@@ -642,31 +675,37 @@ class DS_VD2(Device):
         if self._query(dg, "TRAT?") != self._rate_hz:
             raise RuntimeError(f"DG645 rate did not verify at {self._rate_hz} Hz")
         verified_delays = verify_timing(dg, timing_for_range(self._time_range), live=True)
-        self._read_timing_values(dg, verified_delays=verified_delays, source=5, rate=self._rate_hz, burst=False)
+        timings["standby_and_safety_checks"] = round((monotonic() - started) * 1000)
         camera = self._proxy(self.ccd_device, 30000)
         ky = self._proxy(self.kymera_device)
-        optics = self._read_optics(ky)
-        if not streak_open:
-            self._proxy(self.head_device).command_inout("SetShutter", "Closed")
+        if not streak_open and self._optics.get("streak_shutter") != "Closed":
+            measure("close_streak_shutter", self.SetStreakShutter, "Closed")
         self._camera = camera
         self._kymera = ky
         try:
-            camera.command_inout("OpenReadout")
-            roi = tuple(camera.command_inout("SetROI", SENSOR_ROI))
-            if roi != (*SENSOR_ROI, SENSOR_ROI[-1]):
-                raise RuntimeError("CCD ROI did not verify")
-            camera.ExposureMs = 10.0 if recording else self._live_exposure_ms
+            # With verified standby, independent instrument reads can run
+            # while the idle CCD opens. Join them before arming acquisition.
+            with ThreadPoolExecutor(max_workers=2) as readers:
+                timing_read = readers.submit(read_in_tango_thread, "dg645_delays", self._read_timing_values, dg,
+                                             verified_delays=verified_delays, source=5, rate=self._rate_hz, burst=False)
+                optics_read = readers.submit(read_in_tango_thread, "kymera_optics", self._read_optics, ky)
+                measure("open_dcam", camera.command_inout, "OpenReadout")
+                roi = tuple(measure("set_roi", camera.command_inout, "SetROI", SENSOR_ROI))
+                if roi != (*SENSOR_ROI, SENSOR_ROI[-1]):
+                    raise RuntimeError("CCD ROI did not verify")
+                measure("set_exposure", setattr, camera, "ExposureMs", 10.0 if recording else self._live_exposure_ms)
+                timing_read.result()
+                optics = optics_read.result()
             if dark:
-                camera.command_inout("StartSynchronizedDarkAt", [self._time_range, str(self._rate_hz),
-                                                                 "Open" if streak_open else "Closed"])
+                measure("arm_dcam", camera.command_inout, "StartSynchronizedDarkAt",
+                        [self._time_range, str(self._rate_hz), "Open" if streak_open else "Closed"])
             else:
                 command_name = ("StartSynchronizedLiveWithOpenShutterAt" if streak_open
                                 else "StartSynchronizedLiveWithClosedShutterAt")
-                camera.command_inout(command_name, self._time_range)
+                measure("arm_dcam", camera.command_inout, command_name, self._time_range)
             if camera.state() != DevState.RUNNING or not camera.AcquisitionActive:
                 raise RuntimeError("CCD did not confirm synchronized Live")
             self._optics["streak_shutter"] = "Open" if streak_open else "Closed"
-            optics["shutter"] = self._set_kymera_shutter(ky, "Open" if kymera_open else "Closed")
             self._preview_configuration = self._read_calibration_configuration(optics)
             self._camera_values.update(
                 streak_mode="Operate", gate_mode="Normal", streak_trigger_mode="Single",
@@ -676,15 +715,18 @@ class DS_VD2(Device):
                 streak_trigger_status="Software" if dark else "External")
             if not recording:
                 self._camera_values["live_exposure_time"] = f'{self._preview_configuration["camera"]["exposure_ms"]:.9g} ms'
+            optics["shutter"] = measure("kymera_shutter", self._set_kymera_shutter, ky,
+                                        "Open" if kymera_open else "Closed")
             self._clock = dg
             source = 5 if dark or hold_clock else (0 if recording else self._live_trigger_source)
             if source != 5:
-                self._set_clock(dg, source)
+                measure("enable_clock", self._set_clock, dg, source)
             mode = next(name for name, code in LIVE_TRIGGER_SOURCES.items() if code == source)
             self._timing_values.update(delay_trigger_mode=mode, dg_output="Standby" if source == 5 else "On")
         except Exception as exc:
             self._fail_live(exc)
         self._fault = ""
+        timings["total"] = round((monotonic() - started) * 1000)
         self.set_state(DevState.RUNNING)
         self.set_status("VD2 synchronized Live")
 
@@ -693,6 +735,8 @@ class DS_VD2(Device):
             self._release()
         except RuntimeError as cleanup:
             error = RuntimeError(f"{error}. {cleanup}")
+        self._camera_values.pop("streak_mode", None)
+        self._optics.pop("streak_shutter", None)
         self._fault = str(error)
         self.set_state(DevState.FAULT)
         self.set_status(self._fault)
@@ -960,7 +1004,8 @@ class DS_VD2(Device):
                            "dark_checkout": self._dark_checkout,
                            "optics": self._optics, "values": {**self._camera_values, **self._timing_values},
                            "preview_configuration": None if preview_pending else self._preview_configuration,
-                           "preview_configuration_pending": preview_pending, "error": self._fault})
+                           "preview_configuration_pending": preview_pending, "error": self._fault,
+                           "live_start_timings_ms": self._live_start_timings_ms})
 
 
 if __name__ == "__main__":

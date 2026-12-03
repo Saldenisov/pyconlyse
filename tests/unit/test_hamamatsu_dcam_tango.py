@@ -208,10 +208,12 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     head_values = {"ALL": "verified", "OPE": "OPE", "VSR": "VSR 1US", "SHT": "SHT C", "MCP": "MCP 0",
                    "GMD": "GMD N", "VTM": "VTM S", "VTS": "VTS P", "VTL": "VTL 1.0V"}
     commands = []
+    reads = []
     received = threading.Event()
 
     class Head:
         def read(self, key):
+            reads.append(key)
             return head_values[key]
 
         def write(self, value):
@@ -232,6 +234,9 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     proxy.StartSynchronizedLive()
     assert camera.trigger == "ext"
     assert camera.properties == dcam.SWEEP_SENSOR_PROPERTIES
+    armed = json.loads(proxy.ReadoutConfiguration())["streak_head_arm_readbacks"]
+    assert armed == head_values
+    assert [reads.count(key) for key in ("VSR", "GMD", "VTM", "VTS", "VTL")] == [1, 1, 1, 1, 1]
     for stamp in (7, 8):
         frame = np.ones((2, 2), dtype=np.uint16)
         camera.pending_frames.append((frame, SimpleNamespace(timestamp_us=stamp * 200_000, framestamp=stamp)))
