@@ -6,10 +6,10 @@ This subproject does not use Tango.
 
 ## Windows on the experiment laptop
 
-With Git installed, run these commands in PowerShell to check out `Gamma-spectrometer` from the [Avantes branch](https://github.com/Saldenisov/pyconlyse/tree/Avantes).
+With Git installed, run these commands in PowerShell to check out `Gamma-spectrometer` from the [develop branch](https://github.com/Saldenisov/pyconlyse/tree/develop).
 
 ```powershell
-git clone --branch Avantes --single-branch --filter=blob:none --sparse https://github.com/Saldenisov/pyconlyse.git pyconlyse-avantes-gamma
+git clone --branch develop --single-branch --filter=blob:none --sparse https://github.com/Saldenisov/pyconlyse.git pyconlyse-avantes-gamma
 git -C .\pyconlyse-avantes-gamma sparse-checkout set Gamma-spectrometer
 cd .\pyconlyse-avantes-gamma\Gamma-spectrometer
 .\run_avantes_dual_viewer.bat
@@ -17,7 +17,7 @@ cd .\pyconlyse-avantes-gamma\Gamma-spectrometer
 
 If a previous clone stopped on a Git LFS error in `utilities/IRpy-server`, run the commands in a folder where `pyconlyse-avantes-gamma` is available as a new directory name. The sparse checkout fetches the application and drivers from `Gamma-spectrometer`.
 
-You can also download and extract the [Avantes ZIP](https://github.com/Saldenisov/pyconlyse/archive/refs/heads/Avantes.zip), open `Gamma-spectrometer`, and double-click `run_avantes_dual_viewer.bat`.
+You can also download and extract the [development ZIP](https://github.com/Saldenisov/pyconlyse/archive/refs/heads/develop.zip), open `Gamma-spectrometer`, and double-click `run_avantes_dual_viewer.bat`.
 
 The first launch needs internet access. The launcher checks for 64-bit Python 3.11 and Git, downloads portable copies when needed, and installs dependencies into `.gamma-tools\venv311`. It opens the viewer after checking imports, including the SK-Ana numerical dependencies for MCR-ALS. A standard Windows account can run it.
 
