@@ -3,10 +3,41 @@ import json
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+
+
+def test_dcam_enumeration_and_camera_open_share_one_sdk_reference(monkeypatch):
+    module = importlib.import_module("DeviceServers.cameras.hamamatsu_streak.dcam_readout_probe")
+    camera = SimpleNamespace(get_device_info=lambda: SimpleNamespace(model=module.READOUT_MODEL))
+    calls = []
+
+    @contextmanager
+    def sdk_reference():
+        calls.append("retain SDK")
+        try:
+            yield
+        finally:
+            calls.append("release temporary reference")
+
+    def enumerate_devices():
+        calls.append("enumerate")
+        return 1
+
+    def open_camera(*, idx):
+        assert idx == 0
+        calls.append("open camera")
+        return camera
+
+    driver = SimpleNamespace(libctl=SimpleNamespace(temp_open=sdk_reference),
+                             get_cameras_number=enumerate_devices, DCAMCamera=open_camera)
+    monkeypatch.setitem(sys.modules, "pylablib.devices.DCAM", SimpleNamespace(DCAM=driver))
+    monkeypatch.setattr(module, "require_exclusive_readout", lambda: calls.append("verify exclusive"))
+    assert module.open_readout()[0] is camera
+    assert calls == ["verify exclusive", "retain SDK", "enumerate", "open camera", "release temporary reference"]
 
 
 class FakeCamera:

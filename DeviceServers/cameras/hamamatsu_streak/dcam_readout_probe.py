@@ -21,21 +21,24 @@ def require_exclusive_readout():
 
 
 def open_readout():
-    from pylablib.devices import DCAM
+    from pylablib.devices.DCAM import DCAM
 
     require_exclusive_readout()
-    count = DCAM.get_cameras_number()
-    if count != 1:
-        raise RuntimeError(f"Expected one DCAM readout camera, found {count}")
-    camera = DCAM.DCAMCamera(idx=0)
-    try:
-        device = camera.get_device_info()
-        if READOUT_MODEL not in device.model.upper():
-            raise RuntimeError(f"Expected {READOUT_MODEL}, found {device.model}")
-        return camera, device
-    except Exception:
-        camera.close()
-        raise
+    # Enumeration and opening normally create separate SDK lifetimes.
+    # Keep one reference until the verified camera has acquired its own.
+    with DCAM.libctl.temp_open():
+        count = DCAM.get_cameras_number()
+        if count != 1:
+            raise RuntimeError(f"Expected one DCAM readout camera, found {count}")
+        camera = DCAM.DCAMCamera(idx=0)
+        try:
+            device = camera.get_device_info()
+            if READOUT_MODEL not in device.model.upper():
+                raise RuntimeError(f"Expected {READOUT_MODEL}, found {device.model}")
+            return camera, device
+        except Exception:
+            camera.close()
+            raise
 
 
 def capture_blank(camera, device):
