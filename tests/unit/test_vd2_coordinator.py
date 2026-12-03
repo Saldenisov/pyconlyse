@@ -440,11 +440,53 @@ def test_live_dg_delay_rate_and_source_use_readback_without_reopening_camera(rig
     assert vd2.SetDelay(["b", "0.000002"]) == 0.000002
     assert vd2.SetRate(10) == 10
     assert vd2.SetLiveTriggerSource("Ext. falling") == "Ext. falling"
-    assert events == ["DLAY 3,2,0.000002", "TRAT 10", "TSRC 2"]
+    assert events == ["DLAY 3,2,0.000002", "TRAT 10", "TSRC 5", "TRAT 5",
+                      "BURC 2", "BURP 0.1", "BURM 1", "TSRC 2"]
     assert camera.AcquisitionActive
     assert generator.settings["DLAY? 3"] == "2,0.000002"
     vd2.StopLive()
     assert generator.settings["TSRC?"] == "5"
+
+
+def test_external_preview_switches_burst_on_and_off_without_reopening_readout(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetLiveTriggerSource("Ext. rising")
+    vd2.StartLiveWithShutters()
+    events.clear()
+
+    assert vd2.SetRate(10) == 10
+    assert events == ["TSRC 5", "BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
+    assert generator.settings["TRAT?"] == "5"
+    assert json.loads(vd2.GetDg645Output())["rate_hz"] == 10
+    vd2.SetDg645Output(False)
+    assert generator.settings["TSRC?"] == "5"
+    vd2.SetDg645Output(True)
+    assert generator.settings["TSRC?"] == "1"
+    assert generator.settings["BURM?"] == "1"
+
+    events.clear()
+    assert vd2.SetRate(5) == 5
+    assert events == ["TSRC 5", "BURM 0", "TSRC 1"]
+    assert camera.AcquisitionActive
+    assert json.loads(vd2.GetState())["values"]["delay_burst_mode"] == "Off"
+    vd2.StopLive()
+    assert generator.settings["TSRC?"] == "5"
+
+
+def test_external_ten_hz_preview_starts_burst_after_arming_and_cleans_up(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetLiveTriggerSource("Ext. falling")
+    vd2.SetRate(10)
+    events.clear()
+    vd2.StartLiveWithShutters()
+    assert events[-6:] == [("StartSynchronizedLiveWithOpenShutterAt", "1 us"), "TRAT 5",
+                           "BURC 2", "BURP 0.1", "BURM 1", "TSRC 2"]
+    vd2.StopLive()
+    assert generator.settings["BURM?"] == "0"
+    assert generator.settings["TSRC?"] == "5"
+    assert camera.current_state.name == "ON" and not camera.AcquisitionActive
 
 
 def test_exposure_rearms_live_and_preserves_closed_shutter(rig):

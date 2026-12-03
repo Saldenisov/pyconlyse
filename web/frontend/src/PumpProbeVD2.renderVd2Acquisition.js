@@ -58,7 +58,7 @@ export function renderVd2Acquisition({
   const measurement = protocol?.paired_measurement;
   const guidedPaired = guidedMeasurementActive(measurement?.status) || measurement?.close_faraday;
   const pairedMode = pairedActive || guidedPaired || (protocol?.paired_available && (measurementRate === '10'
-    || (directTango && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout)));
+    || (measurementRate == null && directTango && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout)));
   const live = state?.acquisition_status === 'busy' && String(state?.acquisition_mode).toLowerCase() === 'live';
   const manualOutput = state?.coordinator && {
     disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)
@@ -76,8 +76,25 @@ export function renderVd2Acquisition({
     <button type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
       onClick={() => setShowMaximum(current => !current)}>Show maximum value</button>
   );
-  const startLive = () => {
+  const setCaptureRate = async (rate, pairedTrigger) => {
+    if (rate === 10 && !state.coordinator?.dark_checkout) {
+      const current = values.live_trigger_selection || values.delay_trigger_mode;
+      const source = pairedTrigger === 'external_falling' ? 'Ext. falling'
+        : pairedTrigger === 'external_rising' ? 'Ext. rising'
+          : ['Ext. rising', 'Ext. falling'].includes(current) ? current : 'Ext. rising';
+      if (current !== source && !(await writeParameter('delay_trigger_mode', source))) return false;
+    }
+    return state.values?.trigger_rate_hz === rate || Boolean(await writeParameter('trigger_rate_hz', rate));
+  };
+  const changeMeasurementRate = async (event) => {
+    const rate = event.target.value;
+    const previous = pairedMode ? '10' : '5';
+    setMeasurementRate(rate);
+    if (directTango && !(await setCaptureRate(Number(rate)))) setMeasurementRate(previous);
+  };
+  const startLive = async (pairedTrigger) => {
     if (directTango && values.streak_mode === 'Operate') {
+      if (pairedMode && !(await setCaptureRate(10, pairedTrigger))) return;
       setConfirmShutters(true);
     } else {
       runCommand('StartLive');
@@ -234,13 +251,7 @@ export function renderVd2Acquisition({
             {protocol?.paired_available && <label className="vd2-control-strip">
               <span>Measurement rate</span>
               <select value={pairedMode ? '10' : '5'} disabled={busy || protocolHardwareActive || Boolean(preparedPhase)}
-                onChange={event => {
-                  const rate = event.target.value;
-                  setMeasurementRate(rate);
-                  if (directTango && rate === '5' && state.values?.trigger_rate_hz === 10) {
-                    writeParameter('trigger_rate_hz', 5);
-                  }
-                }}>
+                onChange={changeMeasurementRate}>
                 <option value="5">5 Hz · separate ABS and BASE</option>
                 <option value="10">10 Hz · paired ABS/BASE</option>
               </select>
@@ -288,7 +299,7 @@ export function renderVd2Acquisition({
               onBruitFrames={value => updateProtocolSetting('framesPerHis', value)}
               disabled={!serverWorkspace.ready || busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase)}
               cameraIdle={acquisitionIdle} live={live} liveStarting={liveStarting} liveBlocked={alignmentControlsBlocked} flashLamp={flashLamp}
-              onLive={() => live ? runCommand('StopAcquisition') : startLive()}
+              onLive={trigger => live ? runCommand('StopAcquisition') : startLive(trigger)}
               correction={pairedCorrection} correctionRange={pairedRange} correctionFixed={correctionFixed}
               referenceConfirmed={referenceConfirmed}
               referenceCalibrationKey={referenceConfirmed ? confirmedReference.key : null}
@@ -358,10 +369,10 @@ export function renderVd2Acquisition({
               {preview && (directTango && Number.isInteger(preview.peak_counts)
                 ? <span>Peak {preview.peak_counts} counts</span>
                 : <span>{preview.minimum} - {preview.maximum}</span>)}
-              {directTango && <label>Trigger rate{' '}
-                <select aria-label="VD2 trigger rate" value={state.values?.trigger_rate_hz ?? 5}
+              {directTango && <label>Camera rate{' '}
+                <select aria-label="VD2 camera rate" value={state.values?.trigger_rate_hz ?? 5}
                   disabled={alignmentControlsBlocked || !acquisitionIdle || live}
-                  onChange={event => writeParameter('trigger_rate_hz', Number(event.target.value))}>
+                  onChange={event => setCaptureRate(Number(event.target.value))}>
                   <option value={5}>5 Hz</option>
                   <option value={10}>10 Hz</option>
                 </select>
