@@ -7,11 +7,12 @@ import pytest
 
 
 @pytest.fixture
-def rig(monkeypatch):
+def rig(monkeypatch, tmp_path):
     tango = sys.modules["tango"]
     monkeypatch.setattr(tango.server.Device, "set_status", lambda self, status: None, raising=False)
     module = importlib.import_module("DeviceServers.experiments.DS_VD2")
     device = module.DS_VD2()
+    device.timing_database = str(tmp_path / 'vd2_timing.sqlite3')
     device.init_device()
     events = []
     now = [100.0]
@@ -68,7 +69,7 @@ def rig(monkeypatch):
                     **{key: "0" for key in ("*IDN?", "TLVL?", "ADVT?", "HOLD?", "INHB?", "TIMB?")},
                     "BURD?": "0", "BURT?": "0", "BURC?": "1", "BURP?": "0.1",
                     "TSRC?": "5", "TRAT?": "5", "BURM?": "0", "DLAY? 2": "0,+0.0020417",
-                    "DLAY? 6": "0,+0.0022065", "*OPC?": "1"}
+                    "DLAY? 6": "0,+0.0022065", "*OPC?": "1", "LERR?": "0"}
 
         def state(self):
             return tango.DevState.ON
@@ -80,6 +81,8 @@ def rig(monkeypatch):
             if value.startswith("DLAY "):
                 channel, settings = value.removeprefix("DLAY ").split(",", 1)
                 self.settings[f"DLAY? {channel}"] = settings
+            elif value == "*SAV 9":
+                pass
             elif value.startswith("TRAT "):
                 self.settings["TRAT?"] = value.removeprefix("TRAT ")
             elif value.startswith(("BURC ", "BURP ", "BURM ")):
@@ -133,6 +136,52 @@ def rig(monkeypatch):
     monkeypatch.setattr(device, "_proxy", lambda name, timeout=6000: devices[name])
     return device, events, ccd, generator, kymera, lamp, now
 
+
+
+def test_sweep_profiles_persist_and_restore_a_through_h_on_change_and_prepare(rig):
+    vd2, events, _, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    assert float(generator.settings["DLAY? 2"].split(",")[1]) == .0021887
+    vd2.SetDelay(["e", "0.002207"])
+    vd2.SetDelay(["h", "0.00006"])
+    saved_one = vd2.SaveTimingProfile("1 µs")
+    assert vd2.SetTimeRange("2 us") == "2 us"
+    assert generator.settings["DLAY? 6"] == "0,0.0022054"
+    vd2.SetDelay(["a", "0.00219"])
+    vd2.SetDelay(["e", "0.002206"])
+    vd2.SetDelay(["h", "0.00004"])
+    vd2.SaveTimingProfile("2 us")
+    with pytest.raises(RuntimeError, match="current prepared VD2 sweep"):
+        vd2.SaveTimingProfile("1 us")
+    assert vd2.SetTimeRange("1 us") == "1 us"
+    assert [float(generator.settings[f"DLAY? {channel}"].split(",")[1])
+            for channel in (2, 6, 9)] == [.0021887, .002207, .00006]
+    assert json.loads(vd2.GetState())["timing_profile"] == {
+        "ready": True, "saved_at": saved_one, "edited": False,
+    }
+    vd2.Unprepare()
+    generator.settings["DLAY? 2"] = "0,0.0020417"
+    vd2.init_device()
+    vd2.PrepareStandard()
+    assert float(generator.settings["DLAY? 2"].split(",")[1]) == .0021887
+    assert vd2.SetTimeRange("2 us") == "2 us"
+    assert [float(generator.settings[f"DLAY? {channel}"].split(",")[1])
+            for channel in (2, 6, 9)] == [.00219, .002206, .00004]
+    assert not any(isinstance(event, str) and event.startswith(("*RCL", "*SAV")) for event in events)
+
+
+def test_save_m9_is_explicit_and_does_not_create_a_sweep_profile(rig):
+    vd2, events, _, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    events.clear()
+    saved = vd2.SaveDg645M9()
+    assert events == ["*SAV 9"]
+    assert json.loads(vd2.GetState())["m9_saved_at"] == saved
+    assert vd2._timing_store.load("1 us") is None
+    generator.settings["LERR?"] = "9"
+    with pytest.raises(RuntimeError, match="did not confirm the save to M9"):
+        vd2.SaveDg645M9()
+    assert events == ["*SAV 9", "*SAV 9"]
 
 def test_range_updates_head_and_e_then_starts_clock_only_after_arming_camera(rig):
     vd2, events, ccd, generator, kymera, _, _ = rig

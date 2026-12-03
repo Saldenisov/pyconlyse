@@ -225,8 +225,8 @@ def pause_internal_clock(dg645):
             _set(dg645, "BURM 0", "BURM?", 0)
 
 
-def restore_vd2_recall9_outputs(dg645):
-    """Restore the verified VD2 preset with the trigger held in standby."""
+def restore_vd2_output_defaults(dg645):
+    """Restore VD2 output levels and prescales with the trigger held in standby."""
     values = recall9_snapshot()
 
     def numbers(reply):
@@ -236,7 +236,7 @@ def restore_vd2_recall9_outputs(dg645):
         return result
 
     plan = [("TLVL?", "TLVL", values["TLVL?"]), ("HOLD?", "HOLD", values["HOLD?"])]
-    for name, indices in (("DLAY", range(2, 10)), ("PRES", range(5)), ("PHAS", range(1, 5)),
+    for name, indices in (("PRES", range(5)), ("PHAS", range(1, 5)),
                           ("LOFF", range(5)), ("LAMP", range(5)), ("LPOL", range(5))):
         for index in indices:
             query = f"{name}?{index}"
@@ -256,7 +256,7 @@ def restore_vd2_recall9_outputs(dg645):
     for query, _, expected in [*plan, ("TSRC?", "", "5"), ("BURM?", "", "0")]:
         actual = str(dg645.command_inout("scpi_query", query)).strip()
         if numbers(actual) != numbers(expected):
-            raise RuntimeError(f"VD2 Recall 9 profile mismatch for {query}: {actual}; expected {expected}")
+            raise RuntimeError(f"VD2 output settings mismatch for {query}: {actual}; expected {expected}")
 
 
 def _confirm_flash_lamp_power(api):

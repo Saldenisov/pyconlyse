@@ -639,9 +639,9 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
         restore_clock = prepare_optics is not None and (restore_direct_clock or dg645_power_on is not None)
         if restore_clock:
             def restore_direct_timing():
-                api.tango_optics.restore_vd2_recall9_outputs(dg645)
-                steps.append({"step": "DG645 VD2 Recall 9 profile",
-                              "status": "delays and output levels verified; Standby, Burst off"})
+                api.tango_optics.restore_vd2_output_defaults(dg645)
+                steps.append({"step": "DG645 output setup",
+                              "status": "output levels verified; Standby, Burst off"})
             attempt("DG645 timing", restore_direct_timing, ("DG645 server",))
         if prepare_optics is None and not api.VD2_CAMERA_ONLY:
             attempt("DG645 timing", lambda: api._prepare_dg645_for_vd2(dg645, steps), ("DG645 server",))

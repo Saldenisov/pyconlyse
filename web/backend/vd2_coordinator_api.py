@@ -25,6 +25,7 @@ LIVE_COMMANDS = {
     "/alignment/confirmed-start": "StartAlignmentWithShutters",
     "/command/StartLiveWithShutters": "StartLiveWithShutters",
     "/coordinator/prepare-measurement": "PrepareMeasurement",
+    "/command/SaveDg645M9": "SaveDg645M9",
 }
 
 
@@ -35,6 +36,7 @@ def exposure_ms(value):
 PARAMETERS = {
     "/parameter/measurement_rate": ("SetRate", int),
     "/parameter/time_range": ("SetTimeRange", str),
+    "/parameter/save_timing_profile": ("SaveTimingProfile", str),
     "/parameter/streak_mode": ("SetStreakMode", str),
     "/parameter/live_exposure_time": ("SetLiveExposure", exposure_ms),
     "/parameter/wavelength_nm": ("SetWavelength", float),

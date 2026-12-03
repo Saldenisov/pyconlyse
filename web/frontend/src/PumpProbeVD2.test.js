@@ -108,6 +108,51 @@ test('crossing from a flash sweep asks before blocking and before moving the mir
   }
 });
 
+test('sweep timing and M9 are saved separately in DG645 hardware setup', async () => {
+  const commands = [];
+  const values = { time_range: '1 us', streak_mode: 'Operate', trigger_rate_hz: 5 };
+  const coordinator = { state: 'ON', prepared: true, timing_profile: { ready: true } };
+  const state = { success: true, connected: true, application_running: true, acquisition_status: 'idle',
+    readout_backend: 'tango', coordinator, values };
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) payload = state;
+    if (url.endsWith('/parameter/save_timing_profile')) {
+      commands.push(JSON.parse(options.body));
+      coordinator.timing_profile = { ready: true, saved_at: '2026-12-03T14:00:00+00:00' };
+      payload = { ...state };
+    }
+    if (url.endsWith('/command/SaveDg645M9')) {
+      commands.push('M9');
+      coordinator.m9_saved_at = '2026-12-03T14:00:05+00:00';
+      payload = { ...state };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const view = render(<PumpProbeVD2 />);
+  try {
+    await screen.findByText('DCAM dark readout');
+    fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
+    const sweep = await screen.findByRole('button', { name: 'Save sweep timing · 1 us' });
+    fireEvent.click(sweep);
+    await screen.findByText('Sweep timing saved');
+    const memory = screen.getByRole('button', { name: 'Save to M9' });
+    await waitFor(() => expect(memory).toBeEnabled());
+    fireEvent.click(memory);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(commands).toEqual([{ value: '1 us' }]);
+    fireEvent.click(memory);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await screen.findByText('Saved to M9');
+    expect(commands).toEqual([{ value: '1 us' }, 'M9']);
+  } finally {
+    view.unmount();
+    confirm.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
 test('DG645 Output can still be switched independently in Hardware Setup', async () => {
   const outputUrl = '/api/pump-probe-vd2/dg645/output';
   const changes = [];
