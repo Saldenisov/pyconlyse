@@ -64,6 +64,7 @@ export function useVd2AcquisitionActions({
         updatePairedCapture(payload.paired);
         return;
       }
+      if (path === '/alignment/continuous-lamp') return payload;
       if (path.startsWith('/parameter/')) {
         stateReadEpoch.current += 1;
         setState(previous => {
@@ -87,12 +88,15 @@ export function useVd2AcquisitionActions({
         setPreviewEnabled(true);
         setPreviewError('');
       }
-      if (stopping) {
+      if (stopping || (body?.deactivate_flash && payload.acquisition_status === 'idle')) {
+        previewPaused.current = true;
+        previewController.current?.abort();
         stateReadEpoch.current += 1;
         setPreviewEnabled(false);
         setPreviewStream('last_frame');
         setPreviewError('');
       }
+      return payload;
     } catch (requestError) {
       if (stopping) {
         if (requestError.scope === 'state') {
@@ -103,6 +107,7 @@ export function useVd2AcquisitionActions({
           previewPaused.current = wasPaused;
         }
       }
+      if (path === '/alignment/continuous-lamp') return { success: false, error: requestError.message };
       reportError(requestError.message, 'Control', requestError.scope || null);
     } finally {
       if (startingLive) setLiveStarting(false);
@@ -110,7 +115,10 @@ export function useVd2AcquisitionActions({
     }
   }, [reportError, updatePairedCapture]);
 
-  const writeParameter = useCallback((name, value) => runRequest(`/parameter/${name}`, { value }), [runRequest]);
+  const writeParameter = useCallback((name, value, options = {}) => (
+    runRequest(`/parameter/${name}`, { value, ...options })
+  ), [runRequest]);
+  const moveContinuousLamp = useCallback(() => runRequest('/alignment/continuous-lamp', {}), [runRequest]);
   const runCommand = useCallback((name) => {
     if (name === 'StopAcquisition' && protocol?.paired?.active) {
       return runRequest('/paired/stop', { job_id: protocol.paired.job_id });
@@ -375,7 +383,7 @@ export function useVd2AcquisitionActions({
   };
 
   return {
-    writeParameter, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,

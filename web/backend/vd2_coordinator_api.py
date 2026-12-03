@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from gzip import compress
 from io import BytesIO
 import json
+import math
 import struct
 from time import monotonic
 
@@ -266,6 +267,8 @@ def install_vd2_coordinator_routes(api):
         if api._protocol_hardware_phase() in {"preparing", "acquiring", "saving"}:
             return jsonify(success=False, error="A VD2 measurement owns the optics and trigger"), 409
         fields = set() if converter is None else {"value"}
+        if command == "SetTimeRange":
+            fields.add("deactivate_flash")
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -283,11 +286,18 @@ def install_vd2_coordinator_routes(api):
                 args = [converter(raw_value)]
                 if channel is not None:
                     args = [[channel, args[0]]]
-            block_flash = bool(command == "SetTimeRange" and not uses_flash_lamp(args[0])
-                               and flash_lamp is not None and flash_lamp.target)
+            confirm_flash_off = payload.get("deactivate_flash", False)
+            if type(confirm_flash_off) is not bool:
+                raise ValueError("deactivate_flash must be true or false")
+            continuous = command == "SetTimeRange" and not uses_flash_lamp(args[0])
+            block_flash = bool(continuous and flash_lamp is not None and flash_lamp.target)
+            if confirm_flash_off and not block_flash:
+                raise ValueError("A configured flash gate and a continuous-lamp time range are required")
         except (ValueError, TypeError) as exc:
             return jsonify(success=False, error=str(exc)), 400
         targets = [api._target(api.VD2_COORDINATOR_DEVICE, command)]
+        if confirm_flash_off:
+            targets.append(api._target(api.VD2_COORDINATOR_DEVICE, "StopLive"))
         if block_flash:
             targets.append(api._target(flash_lamp.target, "BLOCK"))
         blocked = api._approval_or_response(
@@ -301,7 +311,20 @@ def install_vd2_coordinator_routes(api):
         adjusts_preview = command in PREVIEW_ADJUSTMENTS
         with api._preview_lock if adjusts_preview else nullcontext():
             try:
-                if block_flash:
+                if confirm_flash_off:
+                    # Do not change the sweep until the explicit BLOCK has been verified.
+                    current = status(coordinator)["coordinator"]
+                    if (not current.get("prepared") or current.get("dark_checkout")
+                            or current["state"] not in {"ON", "RUNNING"}
+                            or (current["state"] == "RUNNING"
+                                and current.get("phase") not in {"live", "waiting_for_trigger"})):
+                        return jsonify(success=False, error="Switching lamps requires standard VD2 preparation or Live"), 409
+                    if current["state"] == "RUNNING":
+                        coordinator.command_inout("StopLive")
+                        if status(coordinator)["state"] != "ON":
+                            return jsonify(success=False, error="VD2 Live did not confirm stopped"), 409
+                    flash_lamp.set_manual(False)
+                elif block_flash:
                     flash_lamp.release_manual()
                 actual = coordinator.command_inout(command, *args)
             except Exception as exc:
@@ -316,6 +339,57 @@ def install_vd2_coordinator_routes(api):
         if converter is not None:
             result["value"] = actual
         return jsonify(result)
+
+    @routes.post("/alignment/continuous-lamp")
+    @api._serialized_vd2_mutation
+    def select_continuous_lamp():
+        if not api.VD2_COORDINATOR_DEVICE:
+            return jsonify(success=False, error="VD2 Tango coordinator is not selected"), 404
+        _, rejected = api._mutation_payload(set())
+        if rejected is not None:
+            return rejected
+        if api._protocol_hardware_phase() in {"preparing", "acquiring", "saving"}:
+            return jsonify(success=False, error="A VD2 measurement owns the optics"), 409
+
+        target = api.ZABER_CONTINUOUS_LAMP_MM
+        blocked = api._approval_or_response(
+            "alignment.continuous-lamp", [api._target(api.ZABER_STAGE_DEVICE, "MoveAbsoluteMm")],
+            {"target_mm": target}, "vd2.alignment.continuous-lamp", set(),
+        )
+        if blocked is not None:
+            return blocked
+        try:
+            current = status(proxy(api.VD2_COORDINATOR_DEVICE, 5000))
+            if (current["state"] != "ON" or not current["coordinator"].get("prepared")
+                    or current["coordinator"].get("dark_checkout") or uses_flash_lamp(current["values"]["time_range"])):
+                return jsonify(success=False, error="Select a continuous-lamp time range with VD2 idle"), 409
+            lamp = api._flash_lamp.status()
+            if lamp["managed"] or lamp["relay_requested"] is not False or lamp.get("error"):
+                return jsonify(success=False, error="Verify the flash lamp is deactivated before moving the mirror"), 409
+
+            def at_target(stage):
+                position = stage.get("position_mm")
+                return (stage.get("state") == "ON" and isinstance(position, (int, float))
+                        and abs(position - target) <= api.ZABER_PRESET_TOLERANCE_MM)
+
+            stage = api._zaber_stage_state()
+            if stage.get("error") or stage.get("state") != "ON":
+                return jsonify(success=False, error=stage.get("error") or "Zaber mirror must be ON"), 409
+            readings = [stage.get(key) for key in ("position_mm", "minimum_mm", "maximum_mm")]
+            if not (all(isinstance(value, (int, float)) and math.isfinite(value) for value in readings)
+                    and readings[1] <= target <= readings[2]):
+                return jsonify(success=False, error="The continuous-lamp preset is outside verified Zaber travel"), 409
+            moved = not at_target(stage)
+            if moved:
+                proxy(api.ZABER_STAGE_DEVICE, 3000).command_inout("MoveAbsoluteMm", target)
+                stage = api._zaber_stage_state()
+                if stage.get("error") or (stage.get("state") != "MOVING" and not at_target(stage)):
+                    return jsonify(success=False, error=stage.get("error") or "Zaber did not confirm the requested move"), 503
+            return jsonify(success=True, command_sent=moved, target_mm=target, zaber_mirror=stage), (
+                202 if stage.get("state") == "MOVING" else 200
+            )
+        except Exception as exc:
+            return jsonify(success=False, error=api._control_error(exc)), 503
 
     def lifecycle(prepare):
         authorization_required = api.authorization_required()

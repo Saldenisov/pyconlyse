@@ -3,6 +3,7 @@ import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION } from '.
 import { useVd2AcquisitionState } from "./PumpProbeVD2.useVd2AcquisitionState";
 import { useVd2AcquisitionActions } from "./PumpProbeVD2.useVd2AcquisitionActions";
 import { renderVd2Acquisition } from "./PumpProbeVD2.renderVd2Acquisition";
+import { usesContinuousLamp } from "./PumpProbeVD2.API_BASE";
 
 import VD2DcamReadout from './components/VD2DcamReadout';
 import './css/PumpProbeVD2.css';
@@ -52,6 +53,7 @@ function PumpProbeVD2() {
     } catch { /* Keep the reference in memory. */ }
   }, [pairedCorrection]);
   const [confirmShutters, setConfirmShutters] = useState(false);
+  const [lampSwitch, setLampSwitch] = useState(null);
   const [showMaximum, setShowMaximum] = useState(false);
   const {
     state, setState, preview, previewAvailable, errors, setErrors, readFailures,
@@ -82,7 +84,7 @@ function PumpProbeVD2() {
   }, [measurementRate, pairedAvailable, currentClockIsPaired]);
 
   const {
-    writeParameter, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
@@ -102,8 +104,38 @@ function PumpProbeVD2() {
     reportError, resolveReadErrors, loadPreview, setMeasurementRate,
   });
 
+  function requestParameter(name, value) {
+    if (name === 'time_range' && state?.readout_backend === 'tango'
+        && state.coordinator?.prepared && !state.coordinator.dark_checkout
+        && values.time_range && !usesContinuousLamp(values.time_range) && usesContinuousLamp(value)) {
+      setLampSwitch({ step: 'deactivate', value });
+      return;
+    }
+    return writeParameter(name, value);
+  }
+
+  async function confirmLampSwitch() {
+    if (lampSwitch.step === 'deactivate') {
+      const updated = await writeParameter('time_range', lampSwitch.value, { deactivate_flash: true });
+      if (usesContinuousLamp(updated?.values?.time_range)) {
+        setLampSwitch({ ...lampSwitch, step: 'move' });
+      } else {
+        setLampSwitch(null);
+      }
+    } else {
+      const moved = await moveContinuousLamp();
+      if (moved?.success) {
+        setLampSwitch(null);
+        setActiveTab('delay-lines');
+      } else {
+        setLampSwitch({ ...lampSwitch, error: moved?.error || 'Mirror move was not confirmed' });
+      }
+    }
+  }
+
   return renderVd2Acquisition({
     confirmShutters, setConfirmShutters,
+    lampSwitch, confirmLampSwitch, cancelLampSwitch: () => setLampSwitch(null),
     showMaximum, setShowMaximum,
     measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
     pairedStopMode, setPairedStopMode,
@@ -118,7 +150,7 @@ function PumpProbeVD2() {
     serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
     alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
-    resizeImage, writeParameter, runCommand, refreshAll, updateProtocolSetting,
+    resizeImage, writeParameter: requestParameter, runCommand, refreshAll, updateProtocolSetting,
     startProtocolPhase, cancelPreparedPhase,
     prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
     updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
