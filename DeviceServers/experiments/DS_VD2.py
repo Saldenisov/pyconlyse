@@ -38,6 +38,8 @@ class DS_VD2(Device):
     def init_device(self):
         super().init_device()
         self._camera = None
+        self._parked_camera = None
+        self._keep_readout_ready = False
         self._clock = None
         self._manual_clock = None
         self._kymera = None
@@ -79,8 +81,30 @@ class DS_VD2(Device):
     def _require_idle(self):
         if any(device is not None for device in (self._camera, self._clock, self._kymera)):
             raise RuntimeError("Stop the current VD2 operation first")
-        if self._proxy(self.ccd_device).state() != DevState.OFF:
+        camera = self._parked_camera
+        state = (camera if camera is not None else self._proxy(self.ccd_device)).state()
+        if state == DevState.OFF:
+            self._parked_camera = None
+        elif camera is None or state != DevState.ON or camera.AcquisitionActive:
             raise RuntimeError("The VD2 CCD is already in use")
+
+    def _claim_readout(self):
+        parked = self._parked_camera
+        self._camera = parked if parked is not None else self._proxy(self.ccd_device, 30000)
+        self._parked_camera = None
+        return self._camera, parked is not None
+
+    @staticmethod
+    def _configure_readout(camera, exposure_ms, parked, measure):
+        expected_roi = (*SENSOR_ROI, SENSOR_ROI[-1])
+        if not parked:
+            measure("open_dcam", camera.command_inout, "OpenReadout")
+        if not parked or tuple(camera.SensorROI) != expected_roi:
+            applied = measure("set_roi", camera.command_inout, "SetROI", SENSOR_ROI)
+            if tuple(applied) != expected_roi:
+                raise RuntimeError("CCD ROI did not verify")
+        if not parked or abs(camera.ExposureMs - exposure_ms) > 0.05:
+            measure("set_exposure", setattr, camera, "ExposureMs", exposure_ms)
 
     @staticmethod
     def _query(generator, name):
@@ -266,6 +290,9 @@ class DS_VD2(Device):
 
     @command
     def Prepare(self):
+        self._prepare()
+
+    def _prepare(self, *, keep_readout_ready=False):
         self._require_idle()
         self._stop_manual_output()
         dg = self._proxy(self.dg645_device)
@@ -293,6 +320,18 @@ class DS_VD2(Device):
         if actual_mode is None:
             actual_mode = self._proxy(self.head_device).command_inout("ReadMode")
         self._camera_values.update(streak_mode=actual_mode, gate_mode="Normal", mcp_gain=0, streak_trigger_mode="Single")
+        if keep_readout_ready:
+            camera, parked = self._claim_readout()
+            try:
+                self._configure_readout(camera, self._live_exposure_ms, parked,
+                                        lambda name, operation, *args: operation(*args))
+                if camera.state() != DevState.ON or camera.AcquisitionActive:
+                    raise RuntimeError("CCD did not verify idle after preparation")
+            except Exception as exc:
+                self._prepared = False
+                self._fail_live(exc)
+            self._parked_camera, self._camera = camera, None
+            self._keep_readout_ready = True
         self._prepared = True
         self._fault = ""
         self.set_state(DevState.ON)
@@ -303,13 +342,13 @@ class DS_VD2(Device):
         self._verify_dark_lamp()
         self._require_idle()
         self._proxy(self.head_device).command_inout("SetShutter", "Closed")
-        self.Prepare()
+        self._prepare(keep_readout_ready=True)
         self.SetStreakMode("Focus")
         self._dark_checkout = True
 
     @command
     def PrepareStandard(self):
-        self.Prepare()
+        self._prepare(keep_readout_ready=True)
         self._dark_checkout = False
 
     def _verify_dark_lamp(self):
@@ -320,6 +359,7 @@ class DS_VD2(Device):
     def Unprepare(self):
         self._prepared = False
         self._dark_checkout = False
+        self._keep_readout_ready = False
         self._stop_live(keep_shutters=False)
         camera = self._proxy(self.ccd_device, 30000)
         try:
@@ -526,14 +566,12 @@ class DS_VD2(Device):
         self._proxy(self.head_device).command_inout("SetShutter", "Closed")
         self._optics["streak_shutter"] = "Closed"
         self._set_kymera_shutter(ky, "Closed")
-        self._camera = camera = self._proxy(self.ccd_device, 30000)
+        camera, parked = self._claim_readout()
         self._kymera = ky
         self._clock = dg
         try:
-            camera.command_inout("OpenReadout")
-            if tuple(camera.command_inout("SetROI", SENSOR_ROI)) != (*SENSOR_ROI, SENSOR_ROI[-1]):
-                raise RuntimeError("CCD ROI did not verify")
-            camera.ExposureMs = self._live_exposure_ms
+            self._configure_readout(camera, self._live_exposure_ms, parked,
+                                    lambda name, operation, *args: operation(*args))
             camera.command_inout("StartLive")
             if camera.state() != DevState.RUNNING or not camera.AcquisitionActive:
                 raise RuntimeError("CCD did not confirm Focus preview")
@@ -676,24 +714,19 @@ class DS_VD2(Device):
             raise RuntimeError(f"DG645 rate did not verify at {self._rate_hz} Hz")
         verified_delays = verify_timing(dg, timing_for_range(self._time_range), live=True)
         timings["standby_and_safety_checks"] = round((monotonic() - started) * 1000)
-        camera = self._proxy(self.ccd_device, 30000)
         ky = self._proxy(self.kymera_device)
         if not streak_open and self._optics.get("streak_shutter") != "Closed":
             measure("close_streak_shutter", self.SetStreakShutter, "Closed")
-        self._camera = camera
+        camera, parked = self._claim_readout()
         self._kymera = ky
         try:
-            # With verified standby, independent instrument reads can run
-            # while the idle CCD opens. Join them before arming acquisition.
+            # Verify timing and optics before arming, in parallel with any readout setup.
             with ThreadPoolExecutor(max_workers=2) as readers:
                 timing_read = readers.submit(read_in_tango_thread, "dg645_delays", self._read_timing_values, dg,
                                              verified_delays=verified_delays, source=5, rate=self._rate_hz, burst=False)
                 optics_read = readers.submit(read_in_tango_thread, "kymera_optics", self._read_optics, ky)
-                measure("open_dcam", camera.command_inout, "OpenReadout")
-                roi = tuple(measure("set_roi", camera.command_inout, "SetROI", SENSOR_ROI))
-                if roi != (*SENSOR_ROI, SENSOR_ROI[-1]):
-                    raise RuntimeError("CCD ROI did not verify")
-                measure("set_exposure", setattr, camera, "ExposureMs", 10.0 if recording else self._live_exposure_ms)
+                exposure_ms = 10.0 if recording else self._live_exposure_ms
+                self._configure_readout(camera, exposure_ms, parked, measure)
                 timing_read.result()
                 optics = optics_read.result()
             if dark:
@@ -959,15 +992,10 @@ class DS_VD2(Device):
                 self._kymera = None
             except Exception as exc:
                 errors.append(f"Kymera: {exc}")
-        if self._camera is not None:
-            try:
-                self._camera.command_inout("CloseReadoutKeepShutter" if keep_shutters else "CloseReadout")
-                if self._camera.state() != DevState.OFF:
-                    raise RuntimeError("CCD did not verify OFF")
-                self._camera = None
-                self._camera_values.update(mcp_gain=0, live_mcp_gain_max=0)
-            except Exception as exc:
-                errors.append(f"DCAM: {exc}")
+        try:
+            self._release_readout(keep_shutters=keep_shutters and not errors)
+        except Exception as exc:
+            errors.append(f"DCAM: {exc}")
         self._warmup_until = None
         self._warmup_frame = None
         self._preview_configuration = None
@@ -978,6 +1006,29 @@ class DS_VD2(Device):
             self._recording_phase = None
         if errors:
             raise RuntimeError("Could not stop VD2. " + " | ".join(errors))
+
+    def _release_readout(self, *, keep_shutters):
+        if self._camera is None:
+            if not keep_shutters and self._parked_camera is not None:
+                self._close_readout(self._parked_camera, keep_shutters=False)
+                self._parked_camera = None
+            return
+        camera = self._camera
+        if keep_shutters and self._keep_readout_ready and camera.state() == DevState.RUNNING:
+            camera.command_inout("StopLiveKeepShutter")
+            if camera.state() != DevState.ON or camera.AcquisitionActive:
+                raise RuntimeError("CCD did not verify idle")
+            self._parked_camera = camera
+        else:
+            self._close_readout(camera, keep_shutters=keep_shutters)
+        self._camera = None
+        self._camera_values.update(mcp_gain=0, live_mcp_gain_max=0)
+
+    @staticmethod
+    def _close_readout(camera, *, keep_shutters):
+        camera.command_inout("CloseReadoutKeepShutter" if keep_shutters else "CloseReadout")
+        if camera.state() != DevState.OFF:
+            raise RuntimeError("CCD did not verify OFF")
 
     @command(dtype_out=str)
     def GetState(self):

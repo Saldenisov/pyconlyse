@@ -25,6 +25,7 @@ def rig(monkeypatch):
         LiveMcpGainMax = 0
         gain = 0
         ExposureMs = 10.0
+        SensorROI = ()
 
         def state(self):
             return self.current_state
@@ -37,13 +38,18 @@ def rig(monkeypatch):
             if command == "OpenReadout":
                 self.current_state = tango.DevState.ON
             elif command == "SetROI":
-                return (*value, value[-1])
+                self.SensorROI = (*value, value[-1])
+                return self.SensorROI
             elif command in {"StartSynchronizedLiveWithOpenShutterAt", "StartSynchronizedLiveWithClosedShutterAt",
                              "StartSynchronizedDarkAt", "StartLive"}:
                 if self.reject_start:
                     raise RuntimeError("Test CCD refused Live")
                 self.current_state = tango.DevState.RUNNING
                 self.AcquisitionActive = True
+            elif command == "StopLiveKeepShutter":
+                self.current_state = tango.DevState.ON
+                self.AcquisitionActive = False
+                self.gain = 0
             elif command in {"CloseReadout", "CloseReadoutKeepShutter"}:
                 self.current_state = tango.DevState.OFF
                 self.AcquisitionActive = False
@@ -273,6 +279,47 @@ def test_missing_optics_readback_cannot_arm_or_enable_trigger(rig, monkeypatch):
     assert generator.settings["TSRC?"] == "5"
     assert ccd.current_state.name == "OFF"
     assert kymera.shutter == "Closed"
+
+
+def test_standard_prepare_keeps_idle_readout_ready_until_unprepare(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    assert camera.current_state.name == "ON" and not camera.AcquisitionActive
+    assert generator.settings["TSRC?"] == "5"
+    assert not any(isinstance(event, tuple) and event[0].startswith("Start") for event in events)
+    prepared_events = len(events)
+
+    for _ in range(2):
+        vd2.StartLive()
+        assert camera.AcquisitionActive
+        timings = json.loads(vd2.GetState())["live_start_timings_ms"]
+        assert not {"open_dcam", "set_roi", "set_exposure"} & timings.keys()
+        vd2.StopLive()
+        assert camera.current_state.name == "ON" and not camera.AcquisitionActive
+        assert generator.settings["TSRC?"] == "5"
+
+    assert ("OpenReadout", None) in events[:prepared_events]
+    assert ("OpenReadout", None) not in events[prepared_events:]
+    assert events.count(("StopLiveKeepShutter", None)) == 2
+
+    vd2.Unprepare()
+    assert camera.current_state.name == "OFF"
+    assert ("CloseReadout", None) in events[prepared_events:]
+
+
+def test_warm_live_failure_releases_readout_before_retry(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    camera.reject_start = True
+    with pytest.raises(RuntimeError, match="CCD refused Live"):
+        vd2.StartLive()
+    assert camera.current_state.name == "OFF"
+    assert generator.settings["TSRC?"] == "5"
+
+    camera.reject_start = False
+    vd2.StartLive()
+    assert camera.AcquisitionActive
+    assert events.count(("OpenReadout", None)) == 2
 
 
 def test_live_reuses_confirmed_mode_and_closed_shutter_from_preparation(rig, monkeypatch):
