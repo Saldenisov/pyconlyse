@@ -5,7 +5,9 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from time import monotonic
 
 import tango
@@ -14,6 +16,9 @@ from tango.server import Device, command, device_property
 
 from DeviceServers.instruments.dg645.vd2_timing import (
     ACCELERATOR_TRIGGER_SOURCE, apply_timing, timing_for_range, uses_flash_lamp, verify_timing,
+)
+from DeviceServers.instruments.dg645.vd2_timing_profiles import (
+    Vd2TimingStore, apply_delays, default_delays, read_delays,
 )
 
 
@@ -36,6 +41,7 @@ class DS_VD2(Device):
     kymera_device = device_property(dtype=str, default_value="manip/CR/ANDOR_KYMERA1")
     camera_pdu_device = device_property(dtype=str, default_value="manip/SD2/PDU_SD2")
     lamp_pdu_device = device_property(dtype=str, default_value="manip/VD2/PDU_VD2")
+    timing_database = device_property(dtype=str, default_value="")
 
     def init_device(self):
         super().init_device()
@@ -65,6 +71,12 @@ class DS_VD2(Device):
         self._preview_first_frame = 0
         self._live_start_timings_ms = None
         self._timing_values = {}
+        timing_database = self.timing_database or Path.home() / ".pyconlyse" / "vd2_timing.sqlite3"
+        self._timing_store = Vd2TimingStore(timing_database)
+        self._timing_ready = False
+        self._saved_timing_at = None
+        self._timing_edited = False
+        self._m9_saved_at = None
         self._camera_values = {}
         self._fault = ""
         self.set_state(DevState.ON)
@@ -169,7 +181,8 @@ class DS_VD2(Device):
         live = state == DevState.RUNNING and self._adjusting_live()
         if not live and any(device is not None for device in (self._camera, self._clock, self._kymera)):
             raise RuntimeError("Release the retained VD2 devices before changing manual DG645 Output")
-        if enabled and (not self._prepared or self._dark_checkout or state not in {DevState.ON, DevState.RUNNING}):
+        if enabled and (not self._prepared or not self._timing_ready or self._dark_checkout
+                        or state not in {DevState.ON, DevState.RUNNING}):
             raise RuntimeError("Manual DG645 Output requires standard VD2 preparation")
         generator = self._clock if live else self._proxy(self.dg645_device)
         previous = self._output_state(generator, live=live)
@@ -262,6 +275,8 @@ class DS_VD2(Device):
         if int(actual_reference) != ref or abs(Decimal(actual) - seconds) > Decimal("5e-12"):
             raise RuntimeError(f"DG645 delay {name.upper()} did not verify. Check the delay readback.")
         self._timing_values[f"delay_{name}"] = float(actual)
+        if Decimal(before) != Decimal(actual):
+            self._timing_edited = True
         if live:
             if self._preview_configuration is not None:
                 self._preview_configuration["dg_delay_seconds"] = {
@@ -356,10 +371,14 @@ class DS_VD2(Device):
         self._verify_standby(dg)
         if not accelerator_sync:
             self._write_rate(dg, self._rate_hz)
-        if self._prepared:
-            verify_timing(dg, timing_for_range(self._time_range), live=True)
+        if self._prepared and self._timing_ready:
+            stored = self._timing_store.load(self._time_range)
+            if stored is None:
+                verify_timing(dg, timing_for_range(self._time_range), live=True)
+            else:
+                self._apply_stored_timing(dg, *stored)
         else:
-            self._set_time_range(self._time_range)
+            self._set_time_range(self._time_range, restore_defaults=keep_readout_ready)
         self._read_optics(ky)
         self._read_timing_values(dg)
         self._camera_values.setdefault("live_exposure_time", f"{self._live_exposure_ms:.9g} ms")
@@ -439,9 +458,39 @@ class DS_VD2(Device):
         self.set_status("VD2 unprepared")
 
     @command(dtype_in=str, dtype_out=str)
+    def SaveTimingProfile(self, time_range):
+        requested = timing_for_range(time_range).time_range
+        if not self._prepared or not self._timing_ready or requested != self._time_range:
+            raise RuntimeError("Verify the current prepared VD2 sweep before saving its timing")
+        live = self._adjusting_live()
+        dg = self._clock if live else self._proxy(self.dg645_device)
+        if dg.state() != DevState.ON:
+            raise RuntimeError("DG645 must be ON before saving timing")
+        delays = read_delays(dg)
+        self._saved_timing_at = self._timing_store.save(requested, delays)
+        self._timing_edited = False
+        self._timing_values.update({f"delay_{name}": float(delays[str(channel)].split(",")[1])
+                                    for name, channel in DG_CHANNELS.items()})
+        return self._saved_timing_at
+
+    @command(dtype_out=str)
+    def SaveDg645M9(self):
+        self._require_idle()
+        if self._prepared and not self._timing_ready:
+            raise RuntimeError("Verify the current prepared VD2 sweep before saving M9")
+        dg = self._proxy(self.dg645_device)
+        if dg.state() != DevState.ON:
+            raise RuntimeError("DG645 must be ON before saving M9")
+        dg.command_inout("scpi_write", "*SAV 9")
+        if self._query(dg, "*OPC?") != 1 or self._query(dg, "LERR?") != 0:
+            raise RuntimeError("DG645 did not confirm the save to M9")
+        self._m9_saved_at = datetime.now(timezone.utc).isoformat()
+        return self._m9_saved_at
+
+    @command(dtype_in=str, dtype_out=str)
     def SetTimeRange(self, value):
         profile = timing_for_range(value)
-        if profile.time_range == self._time_range:
+        if profile.time_range == self._time_range and self._timing_ready:
             return self._time_range
         with self._reconfigure_preview():
             self._optics.pop("streak_shutter", None)
@@ -461,7 +510,7 @@ class DS_VD2(Device):
             self._optics["streak_shutter"] = "Closed"
             self._camera_values["mcp_gain"] = 0
         elif value == "Operate":
-            self._set_time_range(self._time_range)
+            self._set_time_range(self._time_range, preserve_delays=self._timing_ready)
         else:
             raise ValueError("Choose Focus or Operate")
         self._camera_values["streak_mode"] = value
@@ -476,21 +525,41 @@ class DS_VD2(Device):
             self._camera_values["live_exposure_time"] = f"{value:.9g} ms"
         return self._camera_values["live_exposure_time"]
 
-    def _set_time_range(self, value):
+    def _apply_stored_timing(self, dg, delays, saved_at):
+        self._timing_ready = False
+        actual = apply_delays(dg, delays)
+        self._timing_values.update({f"delay_{name}": actual[channel] for name, channel in DG_CHANNELS.items()})
+        self._saved_timing_at = saved_at
+        self._timing_edited = False
+        self._timing_ready = True
+
+    def _set_time_range(self, value, *, restore_defaults=False, preserve_delays=False):
         self._require_idle()
         profile = timing_for_range(value)
+        stored = None if preserve_delays else self._timing_store.load(profile.time_range)
         head = self._proxy(self.head_device)
         dg = self._proxy(self.dg645_device)
-        if dg.state() != DevState.ON or self._query(dg, "BURM?") != 0:
-            raise RuntimeError("DG645 must be ON with Burst off")
+        self._stop_manual_output()
+        self._verify_standby(dg)
+        self._timing_ready = False
         self._camera_values.pop("streak_mode", None)
         actual = head.command_inout("ConfigureSweep", profile.time_range)
         if actual != profile.time_range:
             raise RuntimeError(f"C13410 did not verify {profile.time_range}")
-        self._camera_values["streak_mode"] = "Operate"
-        apply_timing(dg, profile)
-        self._timing_values["delay_e"] = float(profile.delay_e_ms) / 1000
+        if preserve_delays:
+            verify_timing(dg, profile, live=True)
+        elif stored is not None:
+            self._apply_stored_timing(dg, *stored)
+        elif restore_defaults or (self._accelerator_sync and profile.time_range == "1 us"):
+            self._apply_stored_timing(dg, default_delays(profile), None)
+        else:
+            apply_timing(dg, profile)
+            self._timing_values["delay_e"] = float(profile.delay_e_ms) / 1000
+            self._saved_timing_at = None
+            self._timing_edited = False
         self._time_range = actual
+        self._camera_values["streak_mode"] = "Operate"
+        self._timing_ready = True
         return actual
 
     @command(dtype_in=float, dtype_out=float)
@@ -757,8 +826,8 @@ class DS_VD2(Device):
                 return measure(name, operation, *args, **kwargs)
 
         self._require_idle()
-        if not self._prepared:
-            raise RuntimeError("Prepare VD2 before starting Live")
+        if not self._prepared or not self._timing_ready:
+            raise RuntimeError("Prepare VD2 before starting synchronized Live")
         if self._dark_checkout:
             self._verify_dark_lamp()
         self._stop_manual_output()
@@ -1133,6 +1202,9 @@ class DS_VD2(Device):
                            "frames": acquired_frames, "remaining_warmup_s": remaining,
                            "prepared": self._prepared, "trigger_rate_hz": self._rate_hz,
                            "dark_checkout": self._dark_checkout, "accelerator_sync": self._accelerator_sync,
+                           "timing_profile": {"ready": self._timing_ready, "saved_at": self._saved_timing_at,
+                                              "edited": self._timing_edited},
+                           "m9_saved_at": self._m9_saved_at,
                            "optics": self._optics, "values": {**self._camera_values, **self._timing_values},
                            "preview_configuration": None if preview_pending else self._preview_configuration,
                            "preview_configuration_pending": preview_pending, "error": self._fault,

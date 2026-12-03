@@ -71,6 +71,7 @@ export function renderVd2Acquisition({
     disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase),
     enableBlocked: Boolean(state.coordinator.dark_checkout),
   };
+  const timingProfile = state?.coordinator?.timing_profile;
   const maximum = previewFresh && Number.isFinite(preview?.peak_counts) ? preview.peak_counts : null;
   const maximumToggle = (
     <button type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
@@ -490,6 +491,22 @@ export function renderVd2Acquisition({
                 {card.tone === 'timing' && <>
                   {manualOutput && <VD2Dg645Output {...manualOutput} />}
                   {flashLamp && <VD2FlashLamp {...flashLamp} />}
+                  {directTango && <div className="vd2-control-strip">
+                    <button type="button" disabled={alignmentControlsBlocked || !timingProfile?.ready
+                        || !state.coordinator.prepared}
+                      onClick={() => writeParameter('save_timing_profile', values.time_range)}>
+                      Save sweep timing · {values.time_range}
+                    </button>
+                    <small role="status">{timingProfile?.edited ? 'Unsaved timing changes'
+                      : timingProfile?.saved_at ? 'Sweep timing saved' : 'No saved timing for this sweep'}</small>
+                    <button type="button" disabled={alignmentControlsBlocked || !acquisitionIdle}
+                      onClick={() => {
+                        if (window.confirm('Overwrite DG645 memory 9 with the current instrument settings?')) {
+                          runCommand('SaveDg645M9');
+                        }
+                      }}>Save to M9</button>
+                    {state.coordinator.m9_saved_at && <small role="status">Saved to M9</small>}
+                  </div>}
                 </>}
               </ParameterCard>
             ))}
