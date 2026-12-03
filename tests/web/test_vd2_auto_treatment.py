@@ -81,6 +81,9 @@ def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, pair
     enqueue_default_results(manifest, "Water", report, paired_run_id=job_id)
     assert finished.wait(10)
     assert outcome["treatment_status"] == "completed", outcome
+    assert Path(outcome["dat_paths"]["averaged"]) == tmp_path / "Water_average.dat"
+    assert Path(outcome["dat_paths"][SPECTRAL_SUM]) == tmp_path / "Water_spectral.dat"
+    assert not list((tmp_path / "Water").glob("*.dat"))
     averaged = np.loadtxt(outcome["dat_paths"]["averaged"])[1:, 1:]
     spectral = np.loadtxt(outcome["dat_paths"][SPECTRAL_SUM])[1:, 1:]
     np.testing.assert_allclose(averaged[:, :30], np.log10(100 / 80), atol=5e-5)

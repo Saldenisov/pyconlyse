@@ -58,10 +58,11 @@ def _process_default_results(project, sample, report):
     paths = sample["inputs"]
     role = "ABS+BASE" if paired else "ABS"
     source = Path(paths[role])
-    stem = source.stem if paired else sample["name"]
+    destination = Path(project["project_folder"])
+    stem = sample["name"]
     procedure = {
         "exp_type": "HIS+NOISE" if paired else "ABS+BASE+NOISE",
-        "paths": paths, "path_sources": paths, "save_folder": str(source.parent),
+        "paths": paths, "path_sources": paths, "save_folder": str(destination),
         "first_map_with_electrons": sample.get("first_map_with_electrons", True),
     }
     provenance = {
@@ -73,7 +74,7 @@ def _process_default_results(project, sample, report):
         _validate_axes(paths, paths[role])
         for mode, suffix in (("averaged", "average"), (SPECTRAL_SUM, "spectral")):
             existing = sample["result_paths"].get(mode)
-            if existing:
+            if existing and Path(existing).parent == destination:
                 saved_paths[mode] = existing
                 continue
             reference = None
@@ -83,7 +84,7 @@ def _process_default_results(project, sample, report):
                         reference = paired_reference(handle) if paired else default_reference(handle)
                     reference = {**reference, "source": paths[role]}
                 state = {**procedure, "calc_mode": mode, "spectral_reference": reference,
-                         "save_file_name": _available_name(source.parent, f"{stem}_{suffix}")}
+                         "save_file_name": _available_name(destination, f"{stem}_{suffix}")}
                 service.calc_abs(runtime, state)
                 saved = service.save_result(runtime, state)
                 saved_paths[mode] = saved["save_path"]
