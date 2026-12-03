@@ -1,6 +1,7 @@
 """On-disk paired VD2 stream and immutable dark-reference selection."""
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +94,11 @@ class PairedRecording:
             self.file.create_dataset("timedelays", data=dark.timedelays)
             self.file["timedelays"].attrs["unit"] = dark.time_scale
             self.file.create_dataset("background", data=dark.image)
+            # Link to the lossless raw Bruit while retaining the exact mean used in this run.
+            project_root = path.parent.parent
+            bruit = project_root / dark.artifact["h5"]["path"]
+            relative_bruit = Path(os.path.relpath(bruit, path.parent)).as_posix()
+            self.file["bruit"] = h5py.ExternalLink(relative_bruit, "/")
             self.metadata = self.file.create_group("metadata")
             if machine.get("spectral_calibration_id"):
                 self.file["wavelengths"].attrs["unit"] = "nm"

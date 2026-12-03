@@ -703,6 +703,10 @@ export function Vd2PhaseProtocol({ pairedMode = false, showNoiseSource = true, t
           <details><summary>Files</summary>{protocol.source_his_retained !== false && <span>{protocol.his_path}</span>}{protocol.h5_path && <span>{protocol.h5_path}</span>}</details>
           {protocol.error && <strong>{protocol.error}</strong>}
           {protocol.cleanup_warning && <strong role="alert">{protocol.cleanup_warning}</strong>}
+          {protocol.treatment_status === 'processing' && <span>Calculating DAT files…</span>}
+          {protocol.dat_paths?.averaged && <span title={protocol.dat_paths.averaged}>Average DAT saved</span>}
+          {protocol.dat_paths?.matched_spectral_sum && <span title={protocol.dat_paths.matched_spectral_sum}>Spectral DAT saved</span>}
+          {protocol.treatment_warning && <strong role="alert">{protocol.treatment_warning}</strong>}
         </footer>
       )}
       {folderMenu && <div className="vd2-folder-menu" role="menu" style={{ left: folderMenu.x, top: folderMenu.y }}>

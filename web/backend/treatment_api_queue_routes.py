@@ -117,7 +117,9 @@ def bind(api):
                 if not sample or not sample["ready"]:
                     raise ValueError(f"Sample is incomplete or changed: {name}")
                 paired = bool(sample.get("paired"))
-                result_path = sample["result_paths"].get(calc_mode) if paired else sample.get("result_path")
+                results = sample.get("result_paths", {})
+                # Untagged historical 5 Hz treatments retain their original skip behavior.
+                result_path = results.get(calc_mode) or (None if paired else results.get(""))
                 if mode == "new" and result_path:
                     skipped.append(name)
                     continue
@@ -146,10 +148,10 @@ def bind(api):
                     "manifest_path": plan["manifest_path"], "project_id": plan["project_id"],
                     "sample": sample["name"], "bruit_reference": sample["bruit_reference"],
                     "bruit_sample": sample["bruit_sample"], "bruit_reused": sample["bruit_reused"],
-                    "artifact_ids": sample["artifact_ids"],
+                    "artifact_ids": sample["artifact_ids"], "calc_mode": calc_mode,
                 }
                 if paired:
-                    recipe["provenance"]["vd2_project"].update(paired_run_id=sample["run_id"], calc_mode=calc_mode)
+                    recipe["provenance"]["vd2_project"].update(paired_run_id=sample["run_id"])
                 for role, identity in sample["fingerprints"].items():
                     recipe["inputs"][role]["fingerprint"]["sha256"] = identity["sha256"]
                 recipes.append(recipe)

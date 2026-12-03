@@ -169,10 +169,12 @@ def _preview(image, sequence):
 
 
 class PairedAcquisition:
-    def __init__(self, *, clock=paired_capture_clock, dark_reader=load_dark_reference, project_writer=record_paired_project_run):
+    def __init__(self, *, clock=paired_capture_clock, dark_reader=load_dark_reference,
+                 project_writer=record_paired_project_run, auto_treatment=None):
         self._clock = clock
         self._dark_reader = dark_reader
         self._project_writer = project_writer
+        self._auto_treatment = auto_treatment
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
@@ -393,7 +395,17 @@ class PairedAcquisition:
                             root, request.sample_name, Path(summary["h5_path"]), {**summary, **result})
                     except (OSError, ValueError, KeyError) as exc:
                         result["manifest_warning"] = f"Paired H5 saved; project history unavailable: {exc}"
+        # Publish capture completion first so the Faraday prompt is independent of DAT processing.
         self._update(**result, active=False, stage="")
+        if self._auto_treatment is not None and result["status"] == "completed" and result.get("manifest_path"):
+            job_id = summary["job_id"]
+
+            def report(**fields):
+                with self._lock:
+                    if self._state.get("job_id") == job_id:
+                        self._state.update(fields)
+
+            self._auto_treatment(result["manifest_path"], request.sample_name, report, paired_run_id=job_id)
 
     def _run_direct(self, api, request, job):
         from contextlib import ExitStack

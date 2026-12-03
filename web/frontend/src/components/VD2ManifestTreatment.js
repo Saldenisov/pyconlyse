@@ -119,7 +119,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
   };
   const needsReference = mode => usesReference && plan.samples.some(sample => {
     const id = sampleKey(sample);
-    const result = sample.paired ? sample.result_paths?.[calcMode] : sample.result_path;
+    const result = sample.result_paths?.[calcMode] || (!sample.paired && sample.result_paths?.[""]);
     return selected.includes(id) && !references[id] && !sample.recorded_reference && (mode === 'all' || !result);
   });
   const content = <>

@@ -38,6 +38,7 @@ from experiment_lifecycle import ExperimentLifecycle
 from vd2_measurement_protocol import PhaseRequest, Vd2MeasurementProtocol, Vd2ProtocolError
 from vd2_sequence_processing import check_new_sequence, process_saved_sequence_in_worker, retire_source_his
 from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, inspect_project
+from vd2_auto_treatment import enqueue_default_results
 from vd2_phase_destination import PhaseDestinations
 from vd2_paired_acquisition import PairedAcquisition
 from vd2_paired_api import install_paired_routes
@@ -279,6 +280,7 @@ _measurement_protocol = Vd2MeasurementProtocol(
     wait_for_idle=wait_for_sequence,
     artifact_journal=Vd2ProjectManifest(), snapshot_reader=lambda proxy: _machine_snapshot(proxy),
     artifact_finalizer=retire_source_his,
+    auto_treatment=enqueue_default_results,
     point_recorder=_remember_measurement_point,
     capture_clock=(lambda proxy, request: tango_optics.measurement_clock(_refactor_modules[__name__], proxy, request))
     if VD2_CAMERA_ONLY else None,
@@ -288,7 +290,7 @@ _measurement_protocol = Vd2MeasurementProtocol(
     direct_recording=_record_vd2_direct if VD2_COORDINATOR_DEVICE else None,
 )
 _phase_destinations = PhaseDestinations()
-_paired_acquisition = PairedAcquisition()
+_paired_acquisition = PairedAcquisition(auto_treatment=enqueue_default_results)
 _paired_measurement = PairedMeasurement()
 install_paired_routes(_refactor_modules[__name__])
 install_flash_lamp_routes(_refactor_modules[__name__])

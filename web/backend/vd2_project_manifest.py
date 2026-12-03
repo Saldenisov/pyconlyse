@@ -301,27 +301,38 @@ def _paired_treatment_rows(path, data, sample, allowed, verify_files, include_re
                               for role, artifact in (("ABS+BASE", run), ("NOISE", bruit))},
             )
             if include_results:
-                for result in reversed(sample.get("treatments") or []):
-                    if not isinstance(result, dict) or result.get("artifact_ids") != row["artifact_ids"]:
-                        continue
-                    mode = result.get("calc_mode")
-                    if not isinstance(mode, str) or mode in row["result_paths"]:
-                        continue
-                    try:
-                        row["result_paths"][mode] = artifact_file(path.parent, result, kind="dat", allowed=allowed)
-                    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                        continue
+                _treatment_results(path, sample, row, allowed)
         except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
             row.update(ready=False, error=str(exc))
         rows.append(row)
     return rows
 
 
-def inspect_project(path, allowed=None, verify_files=True, include_results=False, include_paired=False):
+def _treatment_results(path, sample, row, allowed):
+    row.update(result_paths={}, result_path=None)
+    for result in reversed(sample.get("treatments") or []):
+        if not isinstance(result, dict) or result.get("artifact_ids") != row["artifact_ids"]:
+            continue
+        mode = result.get("calc_mode") or ""
+        if mode in row["result_paths"]:
+            continue
+        try:
+            output = artifact_file(path.parent, result, kind="dat", allowed=allowed)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        row["result_paths"][mode] = output
+        if row["result_path"] is None:
+            row["result_path"] = output
+
+
+def inspect_project(path, allowed=None, verify_files=True, include_results=False, include_paired=False,
+                    sample_name=None):
     path = Path(path)
     data = load_manifest(path)
     samples = []
     for name, sample in data["samples"].items():
+        if sample_name is not None and name != sample_name:
+            continue
         row = {"name": name, "description": sample.get("description", ""), "inputs": {},
                "folder": str(path.parent / sample["folder"]),
                "measurements": [{"id": item["id"], "phase": item["phase"], "status": item.get("status"),
@@ -351,15 +362,7 @@ def inspect_project(path, allowed=None, verify_files=True, include_results=False
                     row["bruit_reused"] = artifact.get("sample") != name
             row["ready"] = True
             if include_results:
-                row["result_path"] = None
-                for result in reversed(sample.get("treatments") or []):
-                    if not isinstance(result, dict) or result.get("artifact_ids") != row["artifact_ids"]:
-                        continue
-                    try:
-                        row["result_path"] = artifact_file(path.parent, result, kind="dat", allowed=allowed)
-                    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                        continue
-                    break
+                _treatment_results(path, sample, row, allowed)
         except (ValueError, OSError, KeyError, TypeError) as exc:
             row["error"] = str(exc)
         paired = _paired_treatment_rows(path, data, sample, allowed, verify_files, include_results) if include_paired else []
@@ -407,6 +410,8 @@ def record_project_treatment(provenance, saved, preparation):
                   "cleaning": preparation.get("cleaned", {})}
         if provenance.get("calc_mode"):
             record["calc_mode"] = provenance["calc_mode"]
+        if provenance.get("spectral_reference"):
+            record["spectral_reference"] = provenance["spectral_reference"]
         sample = data["samples"][provenance["sample"]]
         sample.setdefault("treatments", []).append(record)
         _write(path, data)
