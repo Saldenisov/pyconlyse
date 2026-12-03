@@ -66,6 +66,7 @@ class Vd2MeasurementProtocol:
         capture_clock=None,
         capture_validator=None,
         direct_recording=None,
+        auto_treatment=None,
         max_pending_processing=8,
     ):
         if type(max_pending_processing) is not int or max_pending_processing < 1:
@@ -82,6 +83,7 @@ class Vd2MeasurementProtocol:
         self._capture_clock = capture_clock
         self._capture_validator = capture_validator
         self._direct_recording = direct_recording
+        self._auto_treatment = auto_treatment
         self._lock = threading.Lock()
         self._changed = threading.Condition(self._lock)
         self._start_lock = threading.Lock()
@@ -339,9 +341,19 @@ class Vd2MeasurementProtocol:
                     self._point_recorder(request, machine_after)
                 except Exception as exc:
                     self._update(job_id, recovery_warning=f"Measurement completed; camera return point was not saved: {exc}")
+            if self._auto_treatment is not None and request.paired_dark_trigger is None and provenance.get("manifest_path"):
+                self._auto_treatment(
+                    provenance["manifest_path"], request.run_name,
+                    lambda **fields: self._update_treatment(job_id, fields),
+                )
             self._finish(job_id, "completed")
         except Exception as exc:
             self._fail(request, provenance, job_id, exc)
+
+    def _update_treatment(self, job_id, fields):
+        with self._lock:
+            if job_id in self._jobs:
+                self._jobs[job_id].update(fields)
 
     def _fail(self, request, provenance, job_id, exc):
         error = str(exc)

@@ -19,7 +19,8 @@ from treatment_h5_conversion import TreatmentH5Conversion, h5py
 from treatment_od_stitching import TreatmentODStitching
 from treatment_selection import TreatmentSelection
 from treatment_spectral_od import (
-    SPECTRAL_MODES, calculate as spectral_od, maps as spectral_maps, paired_frames, reference_columns, reference_window,
+    SPECTRAL_MODES, calculate as spectral_od, has_paired_background, log10_ratio,
+    maps as spectral_maps, paired_frames, paired_od, reference_columns, reference_window,
 )
 from treatment_network_path import (
     copy_local_file_to_smb_atomic,
@@ -309,7 +310,9 @@ class TreatmentDataService(
             with (spectral_maps(abs_opener, abs_path, abs_info, h5py, include_excluded) as (a_ids, a_read, _),
                   spectral_maps(base_opener, base_path, base_info, h5py, include_excluded) as (b_ids, b_read, _)):
                 noise = self._spectral_noise(noise_path, include_excluded, abs_info)
-                result = spectral_od((a_ids, a_read), (b_ids, b_read), noise, mode, self._safe_log10_ratio, window)
+                columns = reference_columns(session_state["spectral_reference"], noise.shape[0])
+                result = spectral_od((a_ids, a_read), (b_ids, b_read), noise, mode,
+                                     self._safe_log10_ratio, window, column_window=columns)
             return result, abs_info, abs_path
 
         def average(opener, path):
@@ -367,31 +370,17 @@ class TreatmentDataService(
         mode = session_state.get("calc_mode")
         is_h5 = H5Opener is not None and isinstance(opener, H5Opener)
         include_excluded = bool(session_state.get("include_excluded_maps", False))
-        if mode == "individual" and is_h5:
+        if is_h5 and mode in ("averaged", "individual", *SPECTRAL_MODES):
             with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
-                if "beam_on" in handle and "background" in handle:
-                    noise = np.asarray(handle["background"], dtype=float)
-                    abs_ids, base_ids = paired_frames(indices, handle, True)
-                    _, abs_matches, base_matches = np.intersect1d(abs_ids // 2, base_ids // 2, return_indices=True)
-                    if not len(abs_matches):
-                        raise ValueError("No complete active ABS/BASE pairs were found in the paired H5")
-                    total = np.zeros_like(noise)
-                    counts = np.zeros(noise.shape, dtype=np.int64)
-                    for a, b in zip(abs_ids[abs_matches], base_ids[base_matches]):
-                        od = self._safe_log10_ratio(read(b) - noise, read(a) - noise)
-                        valid = np.isfinite(od)
-                        np.add(total, od, out=total, where=valid)
-                        counts += valid
-                    result = np.divide(total, counts, out=np.full_like(total, np.nan), where=counts > 0)
-                    return result, info, data_path
-        if mode in SPECTRAL_MODES or (
-            mode == "averaged" and is_h5
-        ):
+                if has_paired_background(handle):
+                    reference = session_state.get("spectral_reference")
+                    if mode in SPECTRAL_MODES and reference is not None:
+                        source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
+                        reference_window(reference, source)
+                    return paired_od(handle, indices, read, mode, reference), info, data_path
+        if mode in SPECTRAL_MODES or (mode == "averaged" and is_h5):
             with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
-                if handle is not None and "beam_on" in handle and "background" in handle:
-                    noise = np.asarray(handle["background"], dtype=float)
-                else:
-                    noise = self._spectral_noise(self._require_path(session_state, "NOISE"), include_excluded, info)
+                noise = self._spectral_noise(self._require_path(session_state, "NOISE"), include_excluded, info)
                 first_abs = bool(session_state.get("first_map_with_electrons", True))
                 abs_ids, base_ids = paired_frames(indices, handle, first_abs)
                 if mode == "averaged":
@@ -520,18 +509,7 @@ class TreatmentDataService(
             raise ValueError(f"Assigned file for '{data_type}' does not exist")
         return path
 
-    @staticmethod
-    def _safe_log10_ratio(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
-        numerator = np.asarray(numerator, dtype=float)
-        denominator = np.asarray(denominator, dtype=float)
-        if numerator.shape != denominator.shape:
-            raise ValueError("Numerator and denominator shapes do not match")
-
-        valid = (np.isfinite(numerator) & np.isfinite(denominator)
-                 & (numerator > 0) & (denominator > 0))
-        od = np.full(numerator.shape, np.nan)
-        od[valid] = np.log10(numerator[valid]) - np.log10(denominator[valid])
-        return od
+    _safe_log10_ratio = staticmethod(log10_ratio)
 
     @staticmethod
     def _finite_list(data: np.ndarray) -> list:

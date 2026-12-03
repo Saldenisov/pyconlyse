@@ -1,0 +1,103 @@
+"""Publish the default VD2 OD exports after the raw recording is committed."""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
+
+import h5py
+import numpy as np
+
+from treatment_service import TreatmentDataService
+from treatment_spectral_od import SPECTRAL_SUM, default_reference, paired_reference
+from vd2_project_manifest import inspect_project, record_project_treatment
+
+
+_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vd2-dat")
+
+
+def enqueue_default_results(manifest_path, sample_name, report, *, paired_run_id=None):
+    """Pin completed inputs before queueing file-only work outside acquisition."""
+    try:
+        project = inspect_project(manifest_path, verify_files=False, include_paired=bool(paired_run_id),
+                                  include_results=True, sample_name=sample_name)
+        sample = next((row for row in project["samples"] if row.get("run_id") == paired_run_id), None)
+        if not sample or not sample["ready"]:
+            if paired_run_id:
+                raise ValueError((sample or {}).get("error") or "Paired inputs are missing from the manifest")
+            return
+        report(treatment_status="processing")
+        _executor.submit(_process_default_results, project, sample, report)
+    except Exception as exc:
+        report(treatment_status="failed", treatment_warning=f"DAT export unavailable: {exc}")
+
+
+def _validate_axes(paths, source):
+    with h5py.File(source, "r") as handle:
+        waves, delays = handle["wavelengths"][:], handle["timedelays"][:]
+    for path in paths.values():
+        if path != source:
+            with h5py.File(path, "r") as handle:
+                if not (np.array_equal(waves, handle["wavelengths"][:])
+                        and np.array_equal(delays, handle["timedelays"][:])):
+                    raise ValueError("Bruit, Base and Absorption axes differ")
+
+
+def _available_name(folder, stem):
+    name = f"{stem}.dat"
+    suffix = 2
+    while (folder / name).exists():
+        name = f"{stem}_{suffix}.dat"
+        suffix += 1
+    return name
+
+
+def _process_default_results(project, sample, report):
+    service = TreatmentDataService()
+    runtime = uuid4().hex
+    paired = sample.get("paired", False)
+    paths = sample["inputs"]
+    role = "ABS+BASE" if paired else "ABS"
+    source = Path(paths[role])
+    stem = source.stem if paired else sample["name"]
+    procedure = {
+        "exp_type": "HIS+NOISE" if paired else "ABS+BASE+NOISE",
+        "paths": paths, "path_sources": paths, "save_folder": str(source.parent),
+        "first_map_with_electrons": sample.get("first_map_with_electrons", True),
+    }
+    provenance = {
+        "manifest_path": project["manifest_path"], "project_id": project["project_id"],
+        "sample": sample["name"], "artifact_ids": sample["artifact_ids"],
+    }
+    saved_paths, errors = {}, []
+    try:
+        _validate_axes(paths, paths[role])
+        for mode, suffix in (("averaged", "average"), (SPECTRAL_SUM, "spectral")):
+            existing = sample["result_paths"].get(mode)
+            if existing:
+                saved_paths[mode] = existing
+                continue
+            reference = None
+            try:
+                if mode == SPECTRAL_SUM:
+                    with h5py.File(source, "r") as handle:
+                        reference = paired_reference(handle) if paired else default_reference(handle)
+                    reference = {**reference, "source": paths[role]}
+                state = {**procedure, "calc_mode": mode, "spectral_reference": reference,
+                         "save_file_name": _available_name(source.parent, f"{stem}_{suffix}")}
+                service.calc_abs(runtime, state)
+                saved = service.save_result(runtime, state)
+                saved_paths[mode] = saved["save_path"]
+                record_project_treatment(
+                    {**provenance, "calc_mode": mode,
+                     "spectral_reference": {key: value for key, value in (reference or {}).items() if key != "source"}},
+                    saved, {},
+                )
+            except Exception as exc:
+                errors.append(f"{suffix}: {exc}")
+    except Exception as exc:
+        errors.append(str(exc))
+    finally:
+        service.reset_runtime(runtime)
+    status = "completed" if not errors else "partial" if saved_paths else "failed"
+    report(treatment_status=status, dat_paths=saved_paths,
+           treatment_warning=f"DAT export: {' | '.join(errors)}" if errors else "")

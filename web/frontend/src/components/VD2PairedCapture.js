@@ -371,6 +371,10 @@ export default function VD2PairedCapture({
       </small>}
       {run?.manifest_warning && <small role="alert">{run.manifest_warning}</small>}
       {run?.export_warning && <small role="alert">{run.export_warning}</small>}
+      {run?.treatment_status === 'processing' && <small role="status">Calculating DAT files…</small>}
+      {run?.dat_paths?.averaged && <small title={run.dat_paths.averaged}>Average DAT saved</small>}
+      {run?.dat_paths?.matched_spectral_sum && <small title={run.dat_paths.matched_spectral_sum}>Spectral DAT saved</small>}
+      {run?.treatment_warning && <small role="alert">{run.treatment_warning}</small>}
       {run?.h5_path && !active && <small title={run.h5_path}>{run.h5_path}</small>}
       {showOperatorPrompt && <div className="vd2-modal-backdrop">
         <section className="vd2-phase-dialog" role="dialog" aria-modal="true" aria-label={operatorTitle}>

@@ -140,6 +140,8 @@ class Ui_GraphWindow:
         self.radiobutton_individual.setChecked(True)
         self.radiobutton_averaged = QRadioButton(text="Averaged")
         self.radiobutton_averaged.setChecked(False)
+        self.radiobutton_spectral = QRadioButton(text="Spectral correction")
+        self.radiobutton_spectral.setVisible(False)
 
         # Slider
         self.data_slider = QSlider(QtCore.Qt.Horizontal, self.main_widget)
@@ -200,6 +202,7 @@ class Ui_GraphWindow:
         layout_type_exp.addWidget(self.checkbox_first_img_with_pulse)
         layout_type_exp.addWidget(self.radiobutton_individual)
         layout_type_exp.addWidget(self.radiobutton_averaged)
+        layout_type_exp.addWidget(self.radiobutton_spectral)
 
         layout_type_exp_but.addWidget(self.button_average_noise)
         layout_type_exp_but.addWidget(self.button_calc)

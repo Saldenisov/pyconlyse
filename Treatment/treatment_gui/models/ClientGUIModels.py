@@ -34,6 +34,7 @@ from utilities.datastructures.mes_independent.measurments_dataclass import (
     Cursors2D,
 )
 from utilities.myfunc import info_msg, error_logger
+from utilities.dataio.vd2_spectral_od import is_paired_h5, read_paired_od
 
 module_logger = logging.getLogger(__name__)
 
@@ -221,6 +222,16 @@ class TreatmentModel(QObject):
         self.notify_ui_observers({"progressbar_calc": (map_index, number_maps)})
 
     def calc_abs(self, exp_type: "TreatmentModel.ExpDataStruct", how: str, first_map_with_electrons: bool) -> None:
+        paired_path = self.paths.get(self.DataTypes.ABS_BASE)
+        if exp_type is self.ExpDataStruct.HIS_NOISE and paired_path and is_paired_h5(paired_path):
+            try:
+                od_data, info = read_paired_od(paired_path, how)
+            except (OSError, KeyError, ValueError) as exc:
+                self.show_error(self.calc_abs, str(exc))
+                return
+            self._publish_od(od_data, info)
+            self._callback_average(1, 1)
+            return
         res = False
         res_local = True
         if TreatmentModel.DataTypes.NOISE not in self.paths:
@@ -315,11 +326,14 @@ class TreatmentModel(QObject):
                     res = True
 
         if res:
-            self.od = Measurement(type='Pump-Probe', comments='', author='SD',
-                                  timestamp=datetime.timestamp(datetime.now()), data=od_data,
-                                  wavelengths=info.wavelengths, timedelays=info.timedelays,
-                                  time_scale=info.scaling_yunit)
-            self.notify_measurement_observers(self.od)
+            self._publish_od(od_data, info)
+
+    def _publish_od(self, od_data, info):
+        self.od = Measurement(type='Pump-Probe', comments='', author='SD',
+                              timestamp=datetime.timestamp(datetime.now()), data=od_data,
+                              wavelengths=info.wavelengths, timedelays=info.timedelays,
+                              time_scale=info.scaling_yunit)
+        self.notify_measurement_observers(self.od)
 
     def get_opener(self, file_path) -> Union[Opener, None]:
         opener = None

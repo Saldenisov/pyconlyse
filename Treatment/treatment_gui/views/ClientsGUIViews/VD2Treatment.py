@@ -21,6 +21,7 @@ from utilities.datastructures.mes_independent.measurments_dataclass import (
     Cursors2D,
 )
 from utilities.myfunc import info_msg
+from utilities.dataio.vd2_spectral_od import is_paired_h5
 from gui.views.skana_panel import SkAnaPanel
 
 module_logger = logging.getLogger(__name__)
@@ -250,6 +251,9 @@ class TreatmentView(QMainWindow):
         action_set_ABS = action_set_BASE = action_set_NOISE = action_set_DATA_HIS = action_set_DATA_NOISE_HIS = None
         action_clean_sam = None
         action_plus = menu.addAction("Add file")
+        action_paired = None
+        if is_paired_h5(file_path):
+            action_paired = menu.addAction("Set 10 Hz ABS/BASE H5")
         
         # Add SAM cleaning option for .h5 and .his/.img files
         if is_cleanable:
@@ -268,7 +272,10 @@ class TreatmentView(QMainWindow):
         action = menu.exec_(self.ui.tree.mapToGlobal(point))
 
         if action:
-            if action == action_clean_sam:
+            if action == action_paired:
+                self.ui.combobox_type_exp.setCurrentText(ExpDataStruct.HIS_NOISE.value)
+                self.controller.set_path(index, DataTypes.ABS_BASE)
+            elif action == action_clean_sam:
                 self.controller.clean_file_with_sam(index)
             elif action == action_set_NOISE:
                 self.controller.set_path(index, DataTypes.NOISE)
@@ -295,7 +302,20 @@ class TreatmentView(QMainWindow):
                     self.ui.combobox_files_selected.addItem(file_path)
                     self.ui.combobox_files_selected.setCurrentIndex(combox_l)
 
+    def update_paired_controls(self, paired):
+        self.ui.radiobutton_spectral.setVisible(paired)
+        self.ui.checkbox_first_img_with_pulse.setEnabled(not paired)
+        if paired or self.ui.radiobutton_spectral.isChecked():
+            self.ui.radiobutton_averaged.setChecked(True)
+
     def _combobox_index_change(self) -> None:
+        exp_type = ExpDataStruct(self.ui.combobox_type_exp.currentText())
+        path = self.controller.model.paths.get(DataTypes.ABS_BASE)
+        paired = bool(exp_type is ExpDataStruct.HIS_NOISE and path and is_paired_h5(path))
+        self.update_paired_controls(paired)
+        if paired:
+            self.ui.radiobutton_individual.setEnabled(True)
+            return
         if ExpDataStruct(self.ui.combobox_type_exp.currentText()) is ExpDataStruct.ABS_BASE_NOISE:
             self.ui.radiobutton_individual.setDisabled(True)
             self.ui.radiobutton_averaged.setChecked(True)

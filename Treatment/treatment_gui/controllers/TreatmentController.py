@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+
+from utilities.dataio.vd2_spectral_od import SPECTRAL_SUM, is_paired_h5
 from typing import Callable, List
 
 import h5py
@@ -76,7 +78,9 @@ class TreatmentController:
             exp = TreatmentModel.ExpDataStruct(self.view.ui.combobox_type_exp.currentText())
             module_logger.info(f"Experiment type: {exp.value}")
             
-            if self.view.ui.radiobutton_individual.isChecked():
+            if self.view.ui.radiobutton_spectral.isChecked():
+                how = SPECTRAL_SUM
+            elif self.view.ui.radiobutton_individual.isChecked():
                 how = "individual"
             elif self.view.ui.radiobutton_averaged.isChecked():
                 how = "averaged"
@@ -190,6 +194,8 @@ class TreatmentController:
             file_path = Path(self.view.ui.tree.model().filePath(index))
             if file_path.is_file() and file_path.exists():
                 self.model.add_data_path(file_path, exp_data_type)
+                if exp_data_type is TreatmentModel.DataTypes.ABS_BASE:
+                    self.view.update_paired_controls(is_paired_h5(file_path))
         except Exception as e:  # noqa: BLE001
             error_logger(self, self.set_path, f"Error in picking files from Tree: {e}")
 
