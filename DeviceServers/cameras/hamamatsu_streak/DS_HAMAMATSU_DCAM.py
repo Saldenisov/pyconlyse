@@ -452,9 +452,16 @@ class DS_HAMAMATSU_DCAM(Device):
 
     @command
     def StopLive(self):
+        self._stop_live()
+
+    @command
+    def StopLiveKeepShutter(self):
+        self._stop_live(keep_shutter=self.get_state() != DevState.FAULT)
+
+    def _stop_live(self, keep_shutter=False):
         self._sweep_token = None
         if self._camera is not None:
-            self._sdk(self._stop)
+            self._sdk(self._stop, keep_shutter)
             if self.get_state() == DevState.RUNNING:
                 self.set_state(DevState.ON)
                 self.set_status("DCAM connected. Sensor acquisition idle.")
