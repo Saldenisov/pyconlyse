@@ -57,6 +57,7 @@ class DS_VD2(Device):
         self._recording_phase = None
         self._paired_source = None
         self._paired_dg_readbacks = None
+        self._preview_burst = False
         self._preview_configuration = None
         self._preview_first_frame = 0
         self._live_start_timings_ms = None
@@ -140,7 +141,7 @@ class DS_VD2(Device):
         supported = source in (LIVE_TRIGGER_NAMES if live else {0, 5})
         return {
             "enabled": source != 5 if supported else None,
-            "rate_hz": rate,
+            "rate_hz": 10 if live and self._preview_burst else rate,
             "trigger_source": LIVE_TRIGGER_NAMES.get(source),
         }
 
@@ -168,7 +169,9 @@ class DS_VD2(Device):
         if previous["enabled"] is None:
             raise RuntimeError("DG645 is using another trigger source")
         if enabled:
-            if self._query(generator, "BURM?") != 0:
+            if live and self._preview_burst:
+                self._verify_burst(generator)
+            elif self._query(generator, "BURM?") != 0:
                 raise RuntimeError("Turn off DG645 Burst before enabling manual Output")
             if previous["rate_hz"] != self._rate_hz:
                 raise RuntimeError("DG645 rate does not match the configured VD2 rate")
@@ -207,7 +210,10 @@ class DS_VD2(Device):
             generator = self._clock if live else self._proxy(self.dg645_device)
             if not live:
                 self._verify_standby(generator)
-            self._write_rate(generator, value)
+            if live and (self._preview_burst or self._needs_preview_burst(value, self._live_trigger_source)):
+                self._change_preview_clock(generator, self._live_trigger_source, value)
+            else:
+                self._write_rate(generator, value)
         self._rate_hz = value
         self._timing_values["delay_repetition_rate"] = value
         return value
@@ -262,7 +268,10 @@ class DS_VD2(Device):
             raise ValueError("Choose Internal, Ext. rising, Ext. falling or Standby")
         source = LIVE_TRIGGER_SOURCES[value]
         if self._adjusting_live():
-            self._set_clock(self._clock, source)
+            if self._preview_burst or self._needs_preview_burst(self._rate_hz, source):
+                self._change_preview_clock(self._clock, source, self._rate_hz)
+            else:
+                self._set_clock(self._clock, source)
             self._timing_values.update(delay_trigger_mode=value, dg_output="Standby" if source == 5 else "On")
             self._mark_preview_changed()
         self._live_trigger_source = source
@@ -270,6 +279,36 @@ class DS_VD2(Device):
             self._live_output_resume_source = source
         self._timing_values["live_trigger_selection"] = value
         return value
+
+    def _needs_preview_burst(self, rate, source):
+        external = self._live_output_resume_source if source == 5 else source
+        return not self._dark_checkout and rate == 10 and external in {1, 2}
+
+    def _configure_preview_clock(self, generator, source, rate):
+        burst = self._needs_preview_burst(rate, source)
+        if self._query(generator, "TSRC?") != 5:
+            self._set_clock(generator, 5)
+        if self._preview_burst and not burst:
+            generator.command_inout("scpi_write", "BURM 0")
+            self._verify_standby(generator)
+            self._preview_burst = False
+        self._write_rate(generator, 5 if burst else rate)
+        if burst:
+            if self._preview_burst:
+                self._verify_burst(generator)
+            else:
+                # Retain cleanup ownership even if enabling Burst times out.
+                self._preview_burst = True
+                self._enable_burst(generator)
+        if source != 5:
+            self._set_clock(generator, source)
+        self._timing_values["delay_burst_mode"] = "On" if burst else "Off"
+
+    def _change_preview_clock(self, generator, source, rate):
+        try:
+            self._configure_preview_clock(generator, source, rate)
+        except Exception as exc:
+            self._fail_live(exc)
 
     def _mark_preview_changed(self):
         self._preview_first_frame = int(self._camera.SweepFrameCount) + 3
@@ -752,7 +791,9 @@ class DS_VD2(Device):
                                         "Open" if kymera_open else "Closed")
             self._clock = dg
             source = 5 if dark or hold_clock else (0 if recording else self._live_trigger_source)
-            if source != 5:
+            if not (recording or dark or hold_clock) and self._needs_preview_burst(self._rate_hz, source):
+                measure("enable_clock", self._configure_preview_clock, dg, source, self._rate_hz)
+            elif source != 5:
                 measure("enable_clock", self._set_clock, dg, source)
             mode = next(name for name, code in LIVE_TRIGGER_SOURCES.items() if code == source)
             self._timing_values.update(delay_trigger_mode=mode, dg_output="Standby" if source == 5 else "On")
@@ -874,21 +915,29 @@ class DS_VD2(Device):
                            "dg645_capture_settings": {"burst_enabled": True, "burst_count": 2,
                                                        "burst_period_s": .1, "base_rate_hz": 5}})
 
+    def _enable_burst(self, dg):
+        for query in ("BURD?", "BURT?"):
+            if self._query(dg, query) != 0:
+                raise RuntimeError("Pairing requires zero burst delay and T0 on both pulses")
+        for output in range(5):
+            if self._query(dg, f"PRES? {output}") != 1:
+                raise RuntimeError("Pairing requires DG645 output prescales of one")
+        for keyword, value in (("BURC", 2), ("BURP", .1), ("BURM", 1)):
+            dg.command_inout("scpi_write", f"{keyword} {value}")
+            if self._query(dg, f"{keyword}?") != value:
+                raise RuntimeError(f"DG645 did not verify {keyword}")
+
+    def _verify_burst(self, dg):
+        for keyword, value in (("BURM", 1), ("BURC", 2), ("BURP", .1)):
+            if self._query(dg, f"{keyword}?") != value:
+                raise RuntimeError("DG645 burst changed during VD2 acquisition")
+
     @command
     def FirePaired(self):
         self._paired_configuration(5)
         dg = self._clock
         try:
-            for query in ("BURD?", "BURT?"):
-                if self._query(dg, query) != 0:
-                    raise RuntimeError("Pairing requires zero burst delay and T0 on both pulses")
-            for output in range(5):
-                if self._query(dg, f"PRES? {output}") != 1:
-                    raise RuntimeError("Pairing requires DG645 output prescales of one")
-            for keyword, value in (("BURC", 2), ("BURP", .1), ("BURM", 1)):
-                dg.command_inout("scpi_write", f"{keyword} {value}")
-                if self._query(dg, f"{keyword}?") != value:
-                    raise RuntimeError(f"DG645 did not verify {keyword}")
+            self._enable_burst(dg)
             self._set_clock(dg, self._paired_source)
             self._timing_values.update(delay_repetition_rate=10, delay_burst_mode="On",
                                        delay_trigger_mode=next(name for name, source in LIVE_TRIGGER_SOURCES.items()
@@ -901,9 +950,7 @@ class DS_VD2(Device):
     @command(dtype_out=str)
     def PairedConfiguration(self):
         configuration = self._paired_configuration(self._paired_source)
-        for keyword, value in (("BURM", 1), ("BURC", 2), ("BURP", .1)):
-            if self._query(self._clock, f"{keyword}?") != value:
-                raise RuntimeError("DG645 burst changed during paired recording")
+        self._verify_burst(self._clock)
         return configuration
 
     @command
@@ -973,14 +1020,16 @@ class DS_VD2(Device):
             try:
                 if self._query(self._clock, "TSRC?") != 5:
                     self._set_clock(self._clock, 5)
-                if self._paired_source is not None:
+                if self._paired_source is not None or self._preview_burst:
                     if self._query(self._clock, "BURM?") != 0:
                         self._clock.command_inout("scpi_write", "BURM 0")
                     self._verify_standby(self._clock)
-                    self._write_rate(self._clock, 5)
-                    self._timing_values.update(delay_repetition_rate=5, delay_burst_mode="Off")
+                    rate = 5 if self._paired_source is not None else self._rate_hz
+                    self._write_rate(self._clock, rate)
+                    self._timing_values.update(delay_repetition_rate=rate, delay_burst_mode="Off")
                     self._paired_source = None
                     self._paired_dg_readbacks = None
+                    self._preview_burst = False
                 self._timing_values.update(delay_trigger_mode="Standby", dg_output="Standby")
                 self._clock = None
             except Exception as exc:

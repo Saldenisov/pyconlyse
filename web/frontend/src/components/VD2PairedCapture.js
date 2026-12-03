@@ -229,7 +229,7 @@ export default function VD2PairedCapture({
           <label><input type="checkbox" checked={active ? run.first_map_with_electrons : first}
             disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
           <button type="button" aria-pressed={live} disabled={locked || liveBlocked || (!live && !cameraIdle)}
-            onClick={onLive}>{liveStarting ? 'Starting Live…' : 'Live'}</button>
+            onClick={() => onLive(trigger)}>{liveStarting ? 'Starting Live…' : 'Live'}</button>
           {flashLamp && <VD2FlashLamp compact continuous={flashLamp.continuous} disabled={locked || flashLamp.disabled}
             enableBlocked={!live || flashLamp.enableBlocked} />}
           {directTango && <span className="vd2-measure-action">
