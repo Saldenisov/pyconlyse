@@ -7,7 +7,7 @@ const delays = Array.from('abcdefgh', channel => `delay_${channel}`);
 const liveFields = {
   camera: ['time_range', 'streak_mode', 'gate_mode', 'mcp_gain', 'streak_shutter',
     'streak_trigger_mode', 'streak_trigger_status', 'live_exposure_time'],
-  timing: ['delay_trigger_mode', 'delay_repetition_rate', ...delays],
+  timing: delays,
   spectrograph: ['wavelength_nm', 'grating', 'spectrograph_shutter', 'focus_mirror', 'exit_mirror', 'slit_width_um'],
 };
 
@@ -22,9 +22,6 @@ const liveCards = CARDS.map(card => ({
 export default function VD2LiveSettings({ values, onApply, disabled, live, legacyAverage, directTango,
   flashLamp, manualOutput, onAverageReadError }) {
   const liveValues = { ...values };
-  if (directTango && !live && values.live_trigger_selection) {
-    liveValues.delay_trigger_mode = values.live_trigger_selection;
-  }
   if (directTango && liveValues.slit_width_um == null) liveValues.slit_width_um = 'Readback unavailable';
   for (const key of delays) {
     const seconds = values[key];

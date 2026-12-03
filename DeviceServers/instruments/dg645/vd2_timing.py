@@ -10,6 +10,7 @@ import re
 
 CONFIG_PATH = (Path(__file__).resolve().parents[3] / "web" / "pump_probe" / "config"
                / "vd2_streak_dg645_recall9.json")
+ACCELERATOR_TRIGGER_SOURCE = 1  # DG645 external rising, wired to Elyse
 _TIME_UNITS = {"ns": Decimal("1e-9"), "us": Decimal("1e-6"), "ms": Decimal("1e-3")}
 # DG645 delay resolution is 5 ps. Never use a relative float tolerance here.
 _READBACK_TOLERANCE_S = Decimal("5e-12")

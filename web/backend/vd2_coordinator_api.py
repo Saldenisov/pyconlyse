@@ -33,12 +33,10 @@ def exposure_ms(value):
 
 
 PARAMETERS = {
-    "/parameter/trigger_rate_hz": ("SetRate", int),
+    "/parameter/measurement_rate": ("SetRate", int),
     "/parameter/time_range": ("SetTimeRange", str),
     "/parameter/streak_mode": ("SetStreakMode", str),
     "/parameter/live_exposure_time": ("SetLiveExposure", exposure_ms),
-    "/parameter/delay_trigger_mode": ("SetLiveTriggerSource", str),
-    "/parameter/delay_repetition_rate": ("SetRate", int),
     "/parameter/wavelength_nm": ("SetWavelength", float),
     "/parameter/grating_index": ("SetGrating", int),
     "/parameter/mcp_gain": ("SetMcpGain", int),
@@ -51,7 +49,7 @@ PREVIEW_MEDIA_TYPE = "application/vnd.pyconlyse.vd2-preview"
 PREVIEW_PNG_TYPE = "application/vnd.pyconlyse.vd2-preview+png"
 PREVIEW_ADJUSTMENTS = {
     "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetMcpGain", "SetDelay", "SetRate",
-    "SetLiveTriggerSource", "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode",
+    "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode",
 }
 ADJUSTMENT_CONFLICTS = {
     "Finish the VD2 measurement before adjusting Kymera",

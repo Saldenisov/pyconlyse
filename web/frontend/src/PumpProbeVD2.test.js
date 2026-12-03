@@ -123,11 +123,11 @@ test('DG645 Output can still be switched independently in Hardware Setup', async
   const view = render(<VD2Dg645Output disabled={false} enableBlocked={false} />);
   try {
     const output = within(screen.getByRole('group', { name: 'DG645 Output' }));
-    await output.findByText('Standby (Internal)');
+    await output.findByText('Standby');
     fireEvent.click(output.getByRole('button', { name: 'On' }));
     await output.findByText('On · 5 Hz');
     fireEvent.click(output.getByRole('button', { name: 'Off' }));
-    await output.findByText('Standby (Internal)');
+    await output.findByText('Standby');
     expect(changes).toEqual([true, false]);
   } finally {
     view.unmount();

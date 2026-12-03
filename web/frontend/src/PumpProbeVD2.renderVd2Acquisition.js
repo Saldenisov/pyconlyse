@@ -76,25 +76,18 @@ export function renderVd2Acquisition({
     <button type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
       onClick={() => setShowMaximum(current => !current)}>Show maximum value</button>
   );
-  const setCaptureRate = async (rate, pairedTrigger) => {
-    if (rate === 10 && !state.coordinator?.dark_checkout) {
-      const current = values.live_trigger_selection || values.delay_trigger_mode;
-      const source = pairedTrigger === 'external_falling' ? 'Ext. falling'
-        : pairedTrigger === 'external_rising' ? 'Ext. rising'
-          : ['Ext. rising', 'Ext. falling'].includes(current) ? current : 'Ext. rising';
-      if (current !== source && !(await writeParameter('delay_trigger_mode', source))) return false;
-    }
-    return state.values?.trigger_rate_hz === rate || Boolean(await writeParameter('trigger_rate_hz', rate));
-  };
+  const setCaptureRate = async rate => (
+    state.values?.trigger_rate_hz === rate || Boolean(await writeParameter('measurement_rate', rate))
+  );
   const changeMeasurementRate = async (event) => {
     const rate = event.target.value;
     const previous = pairedMode ? '10' : '5';
     setMeasurementRate(rate);
     if (directTango && !(await setCaptureRate(Number(rate)))) setMeasurementRate(previous);
   };
-  const startLive = async (pairedTrigger) => {
+  const startLive = async () => {
     if (directTango && values.streak_mode === 'Operate') {
-      if (pairedMode && !(await setCaptureRate(10, pairedTrigger))) return;
+      if (!(await setCaptureRate(pairedMode ? 10 : 5))) return;
       setConfirmShutters(true);
     } else {
       runCommand('StartLive');
@@ -299,7 +292,7 @@ export function renderVd2Acquisition({
               onBruitFrames={value => updateProtocolSetting('framesPerHis', value)}
               disabled={!serverWorkspace.ready || busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase)}
               cameraIdle={acquisitionIdle} live={live} liveStarting={liveStarting} liveBlocked={alignmentControlsBlocked} flashLamp={flashLamp}
-              onLive={trigger => live ? runCommand('StopAcquisition') : startLive(trigger)}
+              onLive={() => live ? runCommand('StopAcquisition') : startLive()}
               correction={pairedCorrection} correctionRange={pairedRange} correctionFixed={correctionFixed}
               referenceConfirmed={referenceConfirmed}
               referenceCalibrationKey={referenceConfirmed ? confirmedReference.key : null}
@@ -369,14 +362,6 @@ export function renderVd2Acquisition({
               {preview && (directTango && Number.isInteger(preview.peak_counts)
                 ? <span>Peak {preview.peak_counts} counts</span>
                 : <span>{preview.minimum} - {preview.maximum}</span>)}
-              {directTango && <label>Camera rate{' '}
-                <select aria-label="VD2 camera rate" value={state.values?.trigger_rate_hz ?? 5}
-                  disabled={alignmentControlsBlocked || !acquisitionIdle || live}
-                  onChange={event => setCaptureRate(Number(event.target.value))}>
-                  <option value={5}>5 Hz</option>
-                  <option value={10}>10 Hz</option>
-                </select>
-              </label>}
               <button type="button" onClick={() => { previewPaused.current = false; setPreviewEnabled(true); loadPreview(); }} disabled={busy}>Refresh frame</button>
               {liveTab ? <div className="vd2-live-actions" role="group" aria-label="Live controls">
                 <button type="button" className={live ? 'is-live' : ''} aria-pressed={live}
@@ -500,8 +485,7 @@ export function renderVd2Acquisition({
           <section className="vd2-grid" aria-label="Hardware setup">
             {CARDS.map((card) => (
               <ParameterCard card={directTango ? directVd2Card(card, values, live) : card}
-                values={directTango && !live && values.live_trigger_selection
-                  ? { ...values, delay_trigger_mode: values.live_trigger_selection } : values}
+                values={values}
                 onApply={writeParameter} busy={busy || protocolHardwareActive} key={card.title}>
                 {card.tone === 'timing' && <>
                   {manualOutput && <VD2Dg645Output {...manualOutput} />}

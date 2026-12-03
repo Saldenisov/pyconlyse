@@ -235,8 +235,7 @@ def restore_vd2_recall9_outputs(dg645):
             raise ValueError(f"Invalid DG645 readback: {reply}")
         return result
 
-    plan = [("TRAT?", "TRAT", "5"), ("TLVL?", "TLVL", values["TLVL?"]),
-            ("HOLD?", "HOLD", values["HOLD?"])]
+    plan = [("TLVL?", "TLVL", values["TLVL?"]), ("HOLD?", "HOLD", values["HOLD?"])]
     for name, indices in (("DLAY", range(2, 10)), ("PRES", range(5)), ("PHAS", range(1, 5)),
                           ("LOFF", range(5)), ("LAMP", range(5)), ("LPOL", range(5))):
         for index in indices:
