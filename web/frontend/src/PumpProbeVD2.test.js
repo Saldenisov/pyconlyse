@@ -64,6 +64,50 @@ test.each([['500 ns', 'Flash Lamp'], ['5 µs', 'Flash Lamp'], ['10 us', 'Continu
   },
 );
 
+test('crossing from a flash sweep asks before blocking and before moving the mirror', async () => {
+  let time_range = '5 us';
+  const actions = [];
+  const values = () => ({
+    success: true, connected: true, application_running: true, acquisition_status: 'idle',
+    state: 'ON', readout_backend: 'tango', coordinator: { state: 'ON', prepared: true },
+    values: { time_range, trigger_rate_hz: 5, streak_mode: 'Operate' },
+  });
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) payload = values();
+    if (url.endsWith('/parameter/time_range')) {
+      const body = JSON.parse(options.body);
+      actions.push(body);
+      time_range = body.value;
+      payload = values();
+    }
+    if (url.endsWith('/alignment/continuous-lamp')) actions.push('Move mirror');
+    return { ok: true, json: async () => payload };
+  });
+
+  const view = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
+    const range = await screen.findByRole('combobox', { name: 'Time range' });
+    await waitFor(() => expect(range).toHaveValue('5 us'));
+    fireEvent.change(range, { target: { value: '10 us' } });
+    const first = within(screen.getByRole('dialog', { name: 'Deactivate flash lamp?' }));
+    expect(actions).toEqual([]);
+    fireEvent.click(first.getByRole('button', { name: 'Cancel' }));
+    expect(range).toHaveValue('5 us');
+    expect(actions).toEqual([]);
+    fireEvent.change(range, { target: { value: '10 us' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate and change range' }));
+    const second = within(await screen.findByRole('dialog', { name: 'Move mirror to continuous lamp?' }));
+    expect(actions).toEqual([{ value: '10 us', deactivate_flash: true }]);
+    fireEvent.click(second.getByRole('button', { name: 'Move mirror' }));
+    await waitFor(() => expect(actions).toEqual([{ value: '10 us', deactivate_flash: true }, 'Move mirror']));
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
 test('DG645 Output can still be switched independently in Hardware Setup', async () => {
   const outputUrl = '/api/pump-probe-vd2/dg645/output';
   const changes = [];

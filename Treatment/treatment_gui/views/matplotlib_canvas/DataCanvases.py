@@ -93,6 +93,7 @@ class DataCanvas(MyMplCanvas):
         self.image.set_extent(extent=[self.measurement.wavelengths[0], self.measurement.wavelengths[-1],
                                       self.measurement.timedelays[-1], self.measurement.timedelays[0]])
         self.axis.set_title(f'Map index={map_index}', fontsize=18)
+        self.axis.set_ylabel(f'Time delay, {measurement.time_scale}', fontsize=16)
         self.draw_cursors(cursors=cursors)
         self.update_limits()
 

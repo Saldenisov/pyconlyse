@@ -31,6 +31,7 @@ export function renderVd2Acquisition({
   measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
   pairedStopMode, setPairedStopMode,
   confirmShutters, setConfirmShutters,
+  lampSwitch, confirmLampSwitch, cancelLampSwitch,
   showMaximum, setShowMaximum,
   state, preview, previewAvailable, errors, activeErrorId, previewError,
   setAlignmentAverage, setLiveAverageReadError, setPreviewEnabled, busy, liveStarting, activeTab,
@@ -524,6 +525,26 @@ export function renderVd2Acquisition({
             <button type="button" autoFocus onClick={() => setConfirmShutters(false)}>Cancel</button>
             <button type="button" disabled={alignmentControlsBlocked || !acquisitionIdle || values.streak_mode !== 'Operate'}
               onClick={() => { setConfirmShutters(false); runCommand('StartLiveWithShutters'); }}>Open shutters and start Live</button>
+          </footer>
+        </section>
+      </div>}
+      {lampSwitch && <div className="vd2-modal-backdrop">
+        <section role="dialog" aria-modal="true" aria-labelledby="vd2-lamp-switch-title"
+          className="vd2-phase-dialog"
+          onKeyDown={event => { if (event.key === 'Escape' && !busy) cancelLampSwitch(); }}>
+          <h2 id="vd2-lamp-switch-title">{lampSwitch.step === 'deactivate'
+            ? 'Deactivate flash lamp?' : 'Move mirror to continuous lamp?'}</h2>
+          {lampSwitch.step === 'deactivate'
+            ? <p>Block flash pulses and set the time range to {lampSwitch.value}.{live && ' This stops Live.'}</p>
+            : <p>The flash gate is blocked. Move the Zaber mirror to the continuous-lamp position at 50 mm.</p>}
+          {lampSwitch.error && <p role="alert">{lampSwitch.error}</p>}
+          <footer>
+            <button type="button" autoFocus disabled={busy} onClick={cancelLampSwitch}>
+              {lampSwitch.step === 'deactivate' ? 'Cancel' : 'Later'}
+            </button>
+            <button type="button" disabled={busy || protocolHardwareActive} onClick={confirmLampSwitch}>
+              {lampSwitch.step === 'deactivate' ? 'Deactivate and change range' : 'Move mirror'}
+            </button>
           </footer>
         </section>
       </div>}
