@@ -10,8 +10,9 @@ def _normalize_dll_root(path_value: str) -> str:
         return ""
 
     path = Path(raw)
-    if path.is_file():
-        return str(path.parent)
+    # pylablib accepts an explicit DLL filename. Preserve it: the legacy
+    # Shamrock I2C SDK requires the camera library's atmcd32d.dll module name
+    # even in a 64-bit process.
     return str(path)
 
 

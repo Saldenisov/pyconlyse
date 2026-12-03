@@ -23,22 +23,38 @@ def rig(monkeypatch):
     stage_state = {"position": -700.0, "status": "0", "last_error": ""}
     clock = [0.0]
     camera_connections = [0]
+    release_timeouts = []
     vd2 = dict(application_running=False, connected=False, protocol_active=False, lifecycle_active=False)
 
     class Proxy:
         def __init__(self, device):
             self.device = device
 
-        def set_timeout_millis(self, _timeout):
-            pass
+        def set_timeout_millis(self, timeout):
+            self.timeout = timeout
 
         def lock(self, _seconds):
             events.append((self.device, "lock", None))
+            if self.device == shutdown.STAGE and faults.get("stage_foreign_lock"):
+                raise RuntimeError(SimpleNamespace(reason="API_DeviceLocked"))
 
-        def unlock(self):
+        def unlock(self, force=False):
+            assert force is False
             events.append((self.device, "unlock", None))
-            if faults.get("unlock_stage") and self.device == shutdown.STAGE:
-                raise RuntimeError("Stage unlock failed")
+            if self.device == shutdown.STAGE:
+                if faults.get("stage_lock_handoff"):
+                    raise RuntimeError(SimpleNamespace(reason="API_DeviceLocked"))
+                if faults.get("unlock_stage"):
+                    raise RuntimeError("Stage unlock failed")
+
+        def is_locked_by_me(self):
+            if self.device != shutdown.STAGE:
+                return True
+            if faults.get("lock_readback_unavailable") and (self.device, "unlock", None) in events:
+                raise ConnectionError("Ownership readback unavailable")
+            if faults.get("stage_lock_lost_before_move"):
+                return False
+            return not (faults.get("stage_lock_handoff") and (self.device, "unlock", None) in events)
 
         def state(self):
             return "ON" if camera_state["sdk"] else "OFF"
@@ -95,6 +111,7 @@ def rig(monkeypatch):
                                    "acquisition_active": faults.get("still_acquiring", False),
                                    "fresh_sdk_readback": not faults.get("cached_readback", False)})
             if command == "ReleaseAfterWarmup":
+                release_timeouts.append(self.timeout)
                 camera_state["sdk"] = False
                 if faults.get("stage_drift_after_warmup"):
                     stage_state["position"] = 2.0
@@ -114,6 +131,7 @@ def rig(monkeypatch):
     return SimpleNamespace(events=events, power=power, faults=faults, temperatures=temperatures,
                            camera_state=camera_state, vd2=vd2, proxy=proxy, stage_state=stage_state,
                            camera_connections=camera_connections,
+                           release_timeouts=release_timeouts,
                            stop=lambda: events.append(("web", "stop_sequence", None)))
 
 
@@ -123,6 +141,7 @@ def run(rig, steps=None):
 
 def test_verified_shutdown_disables_exact_operator_scope_after_warmup(rig):
     result = run(rig)
+    assert rig.release_timeouts == [60000]
     writes = [(device, states) for device, command, states in rig.events if command == "set_channels_states"]
     assert writes == [(shutdown.SD2, [1, 0, 1, 0]), (shutdown.SD1, [1, 0, 1, 1]),
                       (shutdown.SD2, [1, 0, 0, 0]), (shutdown.SD2, [0, 0, 0, 0])]
@@ -267,10 +286,52 @@ def test_out_of_range_initial_position_cannot_start_automatic_return(rig, positi
 
 def test_stage_unlock_failure_does_not_leave_laser_controller_locks_unreleased(rig):
     rig.faults["unlock_stage"] = True
-    with pytest.raises(shutdown.ShutdownFailure, match="ownership-lock release unverified"):
+    with pytest.raises(shutdown.ShutdownFailure, match="ownership-lock release unverified") as exc:
         run(rig)
+    assert "translation stage not parked" not in str(exc.value)
+    assert any(s["status"] == "verified 0 mm (3 stationary readbacks)" for s in exc.value.steps)
     for name in ["manip/V0/LaserPointing-Cam1", "manip/V0/LaserPointing-Cam2"]:
         assert (name, "unlock", None) in rig.events
+
+
+def test_stage_lock_handoff_after_verified_park_is_reported_as_warning(rig):
+    rig.faults["stage_lock_handoff"] = True
+    result = run(rig)
+    assert "axis 3 verified at 0 mm" in result["message"]
+    assert len(result["warnings"]) == 1
+    assert "Web no longer owns the lock" in result["warnings"][0]
+    assert rig.power[shutdown.STAGE_POWER][2] == 1
+    assert rig.events.count((shutdown.STAGE, "unlock", None)) == 1
+
+
+def test_stage_lock_handoff_does_not_hide_later_motion(rig):
+    rig.faults.update(stage_lock_handoff=True, stage_drift_after_warmup=True)
+    with pytest.raises(shutdown.ShutdownFailure, match="Final V0 translation-stage zero unverified"):
+        run(rig)
+
+
+def test_stage_lock_readback_failure_preserves_original_move_error(rig):
+    rig.faults.update(move_rejected=True, unlock_stage=True, lock_readback_unavailable=True)
+    with pytest.raises(shutdown.ShutdownFailure, match="target rejected") as exc:
+        run(rig)
+    assert "ownership-lock release unverified" in str(exc.value)
+    assert any("Ownership readback unavailable" in s.get("detail", "") for s in exc.value.steps)
+
+
+def test_foreign_stage_lock_blocks_move_without_releasing_foreign_lock(rig):
+    rig.faults["stage_foreign_lock"] = True
+    with pytest.raises(shutdown.ShutdownFailure, match="another Tango client.*retry Unprepare V0"):
+        run(rig)
+    assert not any(cmd in {"move_axis", "stop_axis"} for _, cmd, _ in rig.events)
+    assert (shutdown.STAGE, "unlock", None) not in rig.events
+    assert rig.power[shutdown.STAGE_POWER][2] == 1
+
+
+def test_stage_lock_lost_before_return_does_not_move(rig):
+    rig.faults["stage_lock_lost_before_move"] = True
+    with pytest.raises(shutdown.ShutdownFailure, match="reservation lost"):
+        run(rig)
+    assert not any(cmd in {"move_axis", "stop_axis"} for _, cmd, _ in rig.events)
 
 
 def test_stage_drift_during_camera_warmup_cannot_report_completed_shutdown(rig):

@@ -107,6 +107,29 @@ def test_telemetry_outage_repeats_once_then_restores_without_fake_hardware_recov
     assert 'CIRCULATION_RESTORED' not in kinds
 
 
+def test_waiting_snapshot_is_one_stream_warning_and_stable_source_status_stays_in_ram(workspace):
+    payload = sample()
+    payload['quality'] = 'FRESH'
+    payload['snapshot']['source'] = 'copied_labview_telemetry'
+    workspace.store.ingest(payload)
+    waiting = deepcopy(payload)
+    waiting['quality'] = 'STALE'
+    for bank in waiting['snapshot']['publications'].values():
+        bank['error'] = dict(status=True, code=-80001, source='LABVIEW_WAITING_FOR_NEW_SNAPSHOT')
+        bank['stale'] = True
+    workspace.store.ingest(waiting)
+    workspace.clock[0] += 1
+    workspace.store.ingest(waiting)
+    result = read(workspace)
+    assert [row['kind'] for row in result['events']] == ['TELEMETRY_QUALITY_CHANGED']
+    with workspace.store.connect() as db:
+        recorded = db.execute("SELECT observed_utc FROM error_journal_sources WHERE source='receiver'").fetchone()[0]
+    live = next(row for row in result['sources'] if row.get('stream') == 'receiver')
+    assert live['last_observed_utc'] > recorded
+    workspace.store.ingest(payload)
+    assert [row['kind'] for row in read(workspace)['events']] == ['TELEMETRY_QUALITY_CHANGED'] * 2
+
+
 def test_source_journal_errors_remain_explicit_and_sources_separate(workspace):
     workspace.store.journal.observe_cooling('labview', safety(event()))
     python = safety(event())

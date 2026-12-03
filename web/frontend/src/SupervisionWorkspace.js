@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
 import { readBankField } from './elyseLiveProjection';
-import { useAcquisitionConnection } from './AcquisitionCommands';
+import { AcquisitionCommand, useAcquisitionConnection } from './AcquisitionCommands';
 import ITestBeamLinePanel from './components/ITestBeamLinePanel';
 import workspace from './elyseSupervisionWorkspace.json';
 import synoptic from './assets/elyse-synoptique-original.png';
 import './SupervisionWorkspace.css';
 
 const EMPTY = { payload: null, failure: '', elapsed: 0 };
+const LINE_ACTIONS = {
+  power: 'toggle', step_mode: 'range', coarse_decrease: 'decrease_large',
+  fine_decrease: 'decrease', fine_increase: 'increase', coarse_increase: 'increase_large',
+};
 const SHARED_CONTROLS = workspace.lines.direct.rows.filter((row) => ['Focale', 'Phase HF / Laser'].includes(row.label));
 
 export function lineValue(binding, telemetry = EMPTY) {
@@ -40,11 +44,12 @@ export function lineButtonPurpose(control) {
   return `${direction} la consigne — ${scale}${choices ? ` : ${choices} ${control.unit}` : ''}. Le pas dépend de X1/X10 ; position non transmise.`;
 }
 
-function LineCommand({ row, control }) {
+function LineCommand({ row, control, line }) {
   const name = control.role === 'power' ? 'Marche / Arrêt'
     : control.role === 'step_mode' ? 'X1 / X10' : control.label;
-  return <Command label={`${row.label} · ${name}`} purpose={lineButtonPurpose(control)}
-    nativeUid={control.native_uid} actionCode={control.action_code}>{control.label}</Command>;
+  const operation = `magnets.${row.commandLine || line}.${row.index}.${LINE_ACTIONS[control.role]}`;
+  return <AcquisitionCommand name={`${row.label} · ${name}`} title={lineButtonPurpose(control)}
+    operation={operation} data-native-uid={control.native_uid} data-action-code={control.action_code}>{control.label}</AcquisitionCommand>;
 }
 
 function LineReading({ row, field, telemetry }) {
@@ -64,7 +69,7 @@ export function BeamLinePanel({ line, telemetry = EMPTY }) {
   const { view, fresh } = useAcquisitionConnection();
   const [itestOpen, setItestOpen] = useState(false);
   const rows = line === 'direct' ? definition.rows : [...definition.rows, ...SHARED_CONTROLS.map((row) => ({
-    ...row, column: row.column + 1,
+    ...row, commandLine: 'direct', column: row.column + 1,
   }))];
   const title = line === 'direct' ? 'Voie directe' : 'Voie déviée';
   return <section className="sup-line" aria-label={title}>
@@ -75,12 +80,12 @@ export function BeamLinePanel({ line, telemetry = EMPTY }) {
         key={row.uid} aria-label={row.label}
         style={{ gridColumn: row.column, gridRow: row.row }}>
         <div className="sup-line__toolbar">
-          <LineCommand row={row} control={row.native_buttons[0]} />
+          <LineCommand row={row} control={row.native_buttons[0]} line={line} />
           <div className="sup-line__states" aria-label={`${row.label} · états non qualifiés`}>
             {['en marche', 'écart consigne / lecture', 'en défaut'].map((state) =>
               <span key={state} role="img" aria-label={`${row.label} · ${state} inconnu`} />)}
           </div>
-          <LineCommand row={row} control={row.native_buttons[1]} />
+          <LineCommand row={row} control={row.native_buttons[1]} line={line} />
         </div>
         <div className="sup-line__range" title="Libellé du VI, pas une limite matérielle vérifiée">{row.native_range_label}</div>
         <h3>{row.label}</h3>
@@ -89,7 +94,7 @@ export function BeamLinePanel({ line, telemetry = EMPTY }) {
           <LineReading row={row} field="lecture" telemetry={telemetry} />
         </div>
         <div className="sup-line__arrows">{row.native_buttons.slice(2).map((control) =>
-          <LineCommand key={control.native_uid} row={row} control={control} />)}</div>
+          <LineCommand key={control.native_uid} row={row} control={control} line={line} />)}</div>
       </section>)}
     </div></div>
     <details className="sup-line__itest" onToggle={(event) => setItestOpen(event.currentTarget.open)}>

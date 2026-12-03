@@ -76,7 +76,7 @@ const TabsControl = ({ preview = null }) => {
   const {
     handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
     handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
-    handleFolderTreeOpen, handleFileContextMenu, handleFolderContextMenu,
+    handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFileContextMenu, handleFolderContextMenu,
     handleTreeFolderClick, toggleBatchFolder, handleAverageNoise, handleCalcAbs,
     handleSave, handleCopySavedResultPath, handleCommitSaveFolder,
     handleCommitSaveFileName, formatExportRanges,
@@ -89,7 +89,7 @@ const TabsControl = ({ preview = null }) => {
     draftAllowedRoot, setDraftAllowedRoot, setError, setOperationMessage,
     setSelectionMessage, setCleaningSummary, savedResultPath, setSavedResultPath,
     setStitchFileA, setStitchFileB, setStitchPreview, setStitchSummary, isBusy, setIsBusy,
-    profilePreset, session, requireAppliedCleaningPreview, cacheFolderListing,
+    profilePreset, session, sourceFolder, requireAppliedCleaningPreview, cacheFolderListing,
     refreshFolderListing, loadFolderTreeNode, applyPayload, handleConfigChange,
   });
 
@@ -142,7 +142,7 @@ const TabsControl = ({ preview = null }) => {
     handleQueueStandardFolder, handleLoadFolderInputs, loadFileSummary,
     handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
     handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
-    handleFolderTreeOpen, handleFolderContextMenu, handleTreeFolderClick,
+    handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFolderContextMenu, handleTreeFolderClick,
     renderFolderTreeFiles, renderFolderTreeRows, explorerRoot, explorerRootListing,
     refreshVisibleFolders,
   });

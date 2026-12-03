@@ -1,6 +1,63 @@
-import { startPreviewPolling } from './vd2PreviewPolling';
+import { TextDecoder, TextEncoder } from 'util';
+import { cameraFrameRate, readPreviewResponse, startPreviewPolling, VD2_PREVIEW_TYPE,
+  VD2_PREVIEW_PNG_TYPE } from './vd2PreviewPolling';
 
 afterEach(() => jest.restoreAllMocks());
+
+test('reads lossless preview pixels without base64', async () => {
+  const savedDecoder = global.TextDecoder;
+  global.TextDecoder = TextDecoder;
+  try {
+    const metadata = new TextEncoder().encode(JSON.stringify({ width: 3, height: 1, frame_stamp: 7 }));
+    const buffer = new ArrayBuffer(4 + metadata.length + 3);
+    new DataView(buffer).setUint32(0, metadata.length, true);
+    new Uint8Array(buffer, 4).set(metadata);
+    new Uint8Array(buffer, 4 + metadata.length).set([0, 123, 255]);
+    const response = { headers: { get: () => VD2_PREVIEW_TYPE }, arrayBuffer: async () => buffer };
+    const frame = await readPreviewResponse(response);
+    expect(frame.frame_stamp).toBe(7);
+    expect(Array.from(frame.pixels)).toEqual([0, 123, 255]);
+  } finally {
+    global.TextDecoder = savedDecoder;
+  }
+});
+
+test('camera rate counts frames skipped by the browser and resets with the next acquisition', () => {
+  const samples = [];
+  expect(cameraFrameRate(samples, { frame_stamp: 7, camera_timestamp_us: 2_000_000 })).toBe(null);
+  expect(cameraFrameRate(samples, { frame_stamp: 12, camera_timestamp_us: 2_500_000 })).toBe(null);
+  expect(cameraFrameRate(samples, { frame_stamp: 17, camera_timestamp_us: 3_000_000 })).toBe(10);
+  expect(cameraFrameRate(samples, { frame_stamp: 1, camera_timestamp_us: 4_000_000 })).toBe(null);
+});
+
+test('reads grayscale PNG bytes as the same display and ROI values', async () => {
+  const savedDecoder = global.TextDecoder;
+  const savedCreateBitmap = global.createImageBitmap;
+  const bitmap = { width: 3, height: 1, close: jest.fn() };
+  global.TextDecoder = TextDecoder;
+  global.createImageBitmap = jest.fn().mockResolvedValue(bitmap);
+  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function getContext() {
+    return { canvas: this, drawImage: jest.fn(), getImageData: () => ({
+      data: new Uint8ClampedArray([0, 0, 0, 255, 123, 123, 123, 255, 255, 255, 255, 255]),
+    }) };
+  });
+  try {
+    const metadata = new TextEncoder().encode(JSON.stringify({ width: 3, height: 1, frame_stamp: 7 }));
+    const buffer = new ArrayBuffer(4 + metadata.length + 8);
+    new DataView(buffer).setUint32(0, metadata.length, true);
+    new Uint8Array(buffer, 4).set(metadata);
+    new Uint8Array(buffer, 4 + metadata.length).set([137, 80, 78, 71, 13, 10, 26, 10]);
+    const response = { headers: { get: () => VD2_PREVIEW_PNG_TYPE }, arrayBuffer: async () => buffer };
+    const frame = await readPreviewResponse(response);
+    expect(frame.frame_stamp).toBe(7);
+    expect(Array.from(frame.pixels)).toEqual([0, 123, 255]);
+    expect(global.createImageBitmap.mock.calls[0][0].type).toBe('image/png');
+    expect(bitmap.close).toHaveBeenCalled();
+  } finally {
+    global.TextDecoder = savedDecoder;
+    global.createImageBitmap = savedCreateBitmap;
+  }
+});
 
 function clock() {
   let now = 0;

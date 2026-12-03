@@ -108,6 +108,19 @@ def test_median_of_three_frames_suppresses_one_hot_pixel():
     assert measured["roundness_error_pct"] < 3
 
 
+def test_persistent_brighter_detached_glint_does_not_replace_main_beam():
+    yy, xx = np.indices((141, 141), dtype=float)
+    main = 120 * np.exp(-0.5 * (((xx - 90) / 12) ** 2 + ((yy - 80) / 12) ** 2))
+    glint = 900 * np.exp(-0.5 * (((xx - 25) / 2) ** 2 + ((yy - 30) / 2) ** 2))
+    image = main + glint
+    measured = beam_contour_symmetry([image] * 3, threshold=10)
+    assert measured['shape_centroid'] == pytest.approx((90, 80), abs=0.2)
+    assert measured['roundness_error_pct'] < 3
+    displayed = beam_threshold_contours(image, threshold=10)
+    assert len(displayed) >= 6
+    assert all(path['centre'] == pytest.approx((90, 80), abs=0.3) for path in displayed)
+
+
 def test_profile_preview_is_the_exact_median_measurement_frame():
     yy, xx = np.indices((101, 101), dtype=float)
     frame = 220 * np.exp(-0.5 * (((xx - 61) / 8) ** 2

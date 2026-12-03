@@ -1,0 +1,15 @@
+{% extends "account_page.html" %}
+{% block title %}Accounts · Pyconlyse{% endblock %}
+{% block content %}
+  <h1>Accounts</h1>
+  <p role="alert">{{ message }}</p>
+  <footer>
+    <a href="/">Home</a>
+    {% if csrf_token %}
+      <form method="post" action="{{ url_for('.sign_out') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button>Sign out</button>
+      </form>
+    {% endif %}
+  </footer>
+{% endblock %}

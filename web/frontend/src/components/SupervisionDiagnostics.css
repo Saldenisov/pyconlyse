@@ -6,10 +6,6 @@
 .supervision-diagnostics__selectors label { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 .supervision-diagnostics__selectors select { max-width: 220px; padding: 5px; }
 .supervision-diagnostics__source-note { padding: 9px 12px; border-left: 3px solid #5482ae; background: #edf4fa; margin: 14px 0; font-size: .9rem; }
-.supervision-diagnostics__layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
-.supervision-diagnostics__cameras { min-width: 0; }
-.supervision-diagnostics__cameras .acquisition-video { margin-top: 0; }
-.supervision-diagnostics__cameras--dual .acquisition-video canvas { max-height: 320px; }
 .supervision-diagnostics__panels { min-width: 0; border: 1px solid #b8c9d8; border-radius: 7px; overflow: hidden; }
 .supervision-diagnostics__tabs { display: flex; flex-wrap: wrap; background: #eaf0f5; border-bottom: 1px solid #b8c9d8; }
 .supervision-diagnostics [role=tab] { padding: 8px 11px; border: 0; border-right: 1px solid #b8c9d8; background: transparent; color: #29465f; cursor: pointer; }
@@ -35,7 +31,6 @@
 .supervision-diagnostics__profiles fieldset input { max-width: 100px; }
 .supervision-diagnostics__axis { fill: none; stroke: #6d8ba1; stroke-width: .7; }
 .supervision-diagnostics__profile figcaption, .supervision-diagnostics__profile p { font-size: .85rem; margin: 5px 0; }
-@media(max-width: 1000px) { .supervision-diagnostics__layout { grid-template-columns: 1fr; } }
 
 /* Native workspace density. Explicitly reset site-wide header/h2 styling. */
 .supervision-diagnostics { margin: 0; padding: 0; min-width: 0; color: #183047; background: #d4d7da; font: 11px/1.25 Arial, Helvetica, sans-serif; text-align: left; }
@@ -57,11 +52,10 @@
 .supervision-diagnostics__selectors { flex: 1 1 480px; justify-content: flex-end; gap: 3px 10px; }
 .supervision-diagnostics__selectors label { gap: 4px; margin: 0; font-size: 11px; line-height: 16px; }
 .supervision-diagnostics__selectors select { width: auto; max-width: 145px; height: 21px; min-height: 0; padding: 1px 3px; color: #183047; background: #f5f6f7; }
-.supervision-diagnostics__selectors input[type=checkbox] { width: 12px; height: 12px; margin: 0 2px 0 0; }
 .supervision-diagnostics .supervision-diagnostics__source-note { margin: 3px 0 5px; padding: 3px 6px; max-height: 34px; overflow: auto; border: 1px solid #acb9c5; border-left: 3px solid #5482ae; border-radius: 0; color: #29465c; background: #e3eaf0; font-size: 10px; line-height: 13px; }
-.supervision-diagnostics__layout { grid-template-columns: minmax(0, 1.06fr) minmax(270px, 1fr); gap: 7px; }
-.supervision-diagnostics__cameras .acquisition-video { margin: 0 0 6px; }
-.supervision-diagnostics__cameras--dual .acquisition-video canvas { max-height: 140px; }
+.supervision-diagnostics__reference { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 5px 0; }
+.supervision-diagnostics__reference input { width: 64px; margin-left: 4px; }
+.supervision-diagnostics__reference small { flex-basis: 100%; }
 .supervision-diagnostics__panels { border: 1px solid #8f9aa4; border-radius: 2px; background: #e0e3e6; }
 .supervision-diagnostics__tabs { background: linear-gradient(#ecf0f3, #bdc9d3); border-bottom: 1px solid #8f9aa4; }
 .supervision-diagnostics [role=tab] { min-width: 0; min-height: 23px; height: auto; padding: 3px 6px; border-right-color: #99a8b5; border-radius: 0; font-size: 11px; line-height: 16px; box-shadow: none; }
@@ -84,10 +78,6 @@
 .supervision-diagnostics__profiles fieldset input { max-width: 85px; height: 21px; padding: 1px 3px; }
 .supervision-diagnostics .supervision-diagnostics__profile figcaption, .supervision-diagnostics .supervision-diagnostics__profile p { font-size: 10px; line-height: 13px; margin: 3px 0; }
 .supervision-diagnostics small { font-size: 10px; line-height: 13px; }
-.supervision-diagnostics .acquisition-video__status--current { color: #155724; background: #d4edda; }
-.supervision-diagnostics .acquisition-video__status--stale { color: #7a4800; background: #fff3cd; }
-.supervision-diagnostics .acquisition-video__status--unavailable { color: #721c24; background: #f4dddd; }
-.supervision-diagnostics .acquisition-video__status--waiting { color: #383d41; background: #d4d9de; }
 .supervision-diagnostics__native-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 9px; margin-bottom: 4px; }
 .supervision-diagnostics__native-state { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px; align-items: center; min-width: 0; font-size: 10px; }
 .supervision-diagnostics__unknown-lamp { display: block; width: 8px; height: 8px; border: 1px solid #758493; border-radius: 1px; background: #bdc7d0; }
@@ -99,7 +89,6 @@
 .supervision-diagnostics__native-input input { width: 60px; min-width: 0; height: 21px; padding: 1px 3px; color: #40556a; background: #edf0f2; }
 .supervision-diagnostics__native-input small, .supervision-diagnostics__native-readout small { font-size: 9px; }
 @media(max-width: 760px) {
-  .supervision-diagnostics__layout { grid-template-columns: 1fr; }
   .supervision-diagnostics__selectors { flex-basis: 100%; justify-content: flex-start; }
   .supervision-diagnostics__panels > [role=tabpanel] { max-height: none; }
 }

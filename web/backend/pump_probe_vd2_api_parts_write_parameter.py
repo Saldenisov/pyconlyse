@@ -8,7 +8,7 @@ def _bind_pump_probe_vd2_api_parts_write_parameter(api):
 
     def write_parameter(name: str):
         spec = api.WRITABLE_PARAMETERS.get(name)
-        if spec is None:
+        if spec is None or (name == "grating_index" and not api.VD2_CAMERA_ONLY):
             return api.jsonify({"success": False, "error": f"Unsupported parameter: {name}"}), 404
 
         payload, rejected = api._mutation_payload({"value"})
@@ -38,14 +38,17 @@ def _bind_pump_probe_vd2_api_parts_write_parameter(api):
             if blocked is not None:
                 return blocked
             proxy = api._proxy()
-            if name in {"time_range", "grating", "wavelength_nm", "exit_mirror", "turret"}:
+            if name in {"time_range", "grating", "grating_index", "wavelength_nm", "exit_mirror", "turret"}:
                 with api._alignment_axes_lock:
                     api._alignment_axes = None
-            if timing is not None or device != api.STREAK_DEVICE:
+            live = False
+            if timing is not None:
                 api._assert_preparation_idle(proxy)
+            elif device != api.STREAK_DEVICE:
+                live = api._assert_preparation_idle(proxy, allow_live=True)
             if api.VD2_CAMERA_ONLY and not bool(api._value(proxy, "camera_only_application")):
                 raise RuntimeError("Start the camera-only HPD-TA profile before changing VD2 settings")
-            api.tango_optics.write_parameter(api, proxy, name, value)
+            api.tango_optics.write_parameter(api, proxy, name, value, live=live)
             if timing is not None:
                 raw_range = api._remoteex_readback(proxy, "DevParamGet(TD,Time Range)")
                 try:
@@ -91,14 +94,18 @@ def _bind_pump_probe_vd2_api_parts_write_parameter(api):
         if signature != api._alignment_signature(proxy):
             raise RuntimeError("Optical settings changed during calibration; refresh calibration")
         acquired = axes["acquisition_settings"]
-        acquired_wavelength = float(acquired["wavelength_nm"])
-        current_wavelength = float(signature["wavelength_nm"])
-        if (acquired["time_range"].replace(" ", "").lower() != signature["time_range"].replace(" ", "").lower()
-                or acquired["grating"].lower() != signature["grating"].lower()
-                or not acquired["wavelength_nm"]
-                or not all(map(api.math.isfinite, (acquired_wavelength, current_wavelength)))
-                or abs(acquired_wavelength - current_wavelength) > 0.001):
-            raise RuntimeError("Current image predates optical settings; refresh calibration after a new frame")
+        if acquired["time_range"].replace(" ", "").lower() != signature["time_range"].replace(" ", "").lower():
+            raise RuntimeError("Current image predates the time range; refresh calibration after a new frame")
+        if api.VD2_CAMERA_ONLY:
+            if not axes.get("spectral_calibration"):
+                raise RuntimeError("Start a fresh acquisition at the selected Kymera setting before exporting calibration")
+        else:
+            acquired_center = float(acquired["wavelength_nm"])
+            current_center = float(signature["wavelength_nm"])
+            if (acquired["grating"].lower() != signature["grating"].lower()
+                    or not all(map(api.math.isfinite, (acquired_center, current_center)))
+                    or abs(acquired_center - current_center) > 0.001):
+                raise RuntimeError("Current image predates optical settings; refresh calibration after a new frame")
         axes["settings"] = signature
         axes["calibration_key"] = api.alignment_calibration_key(signature, axes["width"], axes["height"])
         with api._alignment_axes_lock:
@@ -242,7 +249,7 @@ def _bind_pump_probe_vd2_api_parts_write_parameter(api):
             return blocked
         try:
             proxy = api._proxy()
-            api._assert_preparation_idle(proxy)
+            api._assert_preparation_idle(proxy, allow_live=api.VD2_CAMERA_ONLY)
             if api.VD2_CAMERA_ONLY and not bool(api._value(proxy, "camera_only_application")):
                 raise RuntimeError("VD2 requires the camera-only HPD-TA profile")
             for name, query in zip(names, ("DevParamGet(TD,Shutter)", "DevParamGet(Spec,Shutter)")):

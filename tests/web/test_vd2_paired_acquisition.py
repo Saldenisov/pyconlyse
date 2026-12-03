@@ -14,13 +14,263 @@ import pytest
 from tests.web.test_pump_probe_vd2_api import vd2_api_module as api
 from vd2_paired_acquisition import PairedAcquisition, PairedRequest
 from vd2_paired_analysis import DetectorROI
+from vd2_paired_kinetics import SpectralBand
+from vd2_paired_spectral import METHOD as SPECTRAL_METHOD
 from vd2_paired_storage import DarkReference
+from vd2_measurement_protocol import PhaseRequest, Vd2ProtocolError
+from vd2_paired_measurement import PairedMeasurement
 
 
 ROI = DetectorROI(0, 1, 0, 0, 2, 1)
 SETTINGS = {"time_range": "1 us", "streak_mode": "Operate", "gate_mode": "Normal",
             "mcp_gain": "20", "acquire_exposure_time": "10 ms", "live_exposure_time": "10 ms",
             "streak_shutter": "Open", "spectrograph_shutter": "Open"}
+
+def test_spectral_pair_processing_requires_a_reference_band(tmp_path):
+    payload = {"output_root": str(tmp_path), "sample_name": "sample", "reuse_bruit": "latest",
+               "mode": "fixed", "first_map_with_electrons": True, "pair_limit": 20,
+               "target_mod": None, "trigger_source": "external_rising", "roi": None,
+               "method": SPECTRAL_METHOD, "band": None}
+    with pytest.raises(ValueError, match="calibrated spectral band"):
+        PairedRequest.from_payload(payload, lambda root: root)
+
+
+def test_direct_50us_uses_its_native_time_axis_and_reference_identity(tmp_path):
+    from utilities.dataio.hamamatsu_file_opener import HamamatsuFileOpener
+    from vd2_direct_recording import _write_sequence, recording_axes, verify_reference_calibration, reference_calibration_key
+
+    configuration = {
+        "time_range": "50 us",
+        "camera": {"model": "C13440-20CU", "serial": "303256", "roi": [352, 1632, 516, 1532, 2, 2]},
+        "kymera_device": "kymera",
+        "optics": {"grating": 1, "blaze_wavelength_nm": 300, "lines_per_mm": 150,
+                   "exit_mirror": "Front", "focus_mirror": 315, "turret": 1,
+                   "side_entry_iris": 50, "wavelength_nm": 400},
+    }
+    axes = recording_axes(configuration)
+    _, spectral, delays, profile = axes
+    assert profile["id"] == "vd2-c13440-303256-hpdta-50us-20261105"
+    assert delays.shape == (508,)
+    assert delays[[0, 30, -1]] == pytest.approx([0, 2.938921, 49.519047])
+    key = reference_calibration_key(axes, configuration)
+    verify_reference_calibration(axes, configuration, key)
+
+    path = tmp_path / "sequence.his"
+    frame = np.zeros((len(delays), len(spectral[0])), dtype=np.uint16)
+    _write_sequence(path, 2, axes, iter([(0, 0, frame), (100_000, 1, frame)]), 10)
+    info = HamamatsuFileOpener().read_critical_info(path)
+    assert info.scaling_yunit == "us"
+    np.testing.assert_array_equal(info.timedelays, delays)
+
+    shorter = {**configuration, "time_range": "1 us"}
+    with pytest.raises(Vd2ProtocolError, match="calibration changed"):
+        verify_reference_calibration(recording_axes(shorter), shorter, key)
+    with pytest.raises(Vd2ProtocolError, match="No calibrated VD2 time axis for 5 ms"):
+        recording_axes({**configuration, "time_range": "5 ms"})
+
+
+def test_time_profiles_cover_every_configured_vd2_sweep():
+    from DeviceServers.instruments.dg645.vd2_timing import CONFIG_PATH
+    from vd2_direct_recording import recording_time_profile
+
+    ranges = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))["timing_calibration"]["delay_e_by_time_range"]
+    expected_units = {"ns": 0.001, "us": 1, "ms": 1000}
+    for sweep in ranges:
+        profile = recording_time_profile(sweep)
+        magnitude, unit = sweep.split()
+        nominal = float(magnitude) * expected_units[unit]
+        axis = np.asarray(profile["values_us"], dtype="<f4")
+        assert profile["unit"] == "us" and axis.shape == (508,)
+        assert axis[0] == 0 and np.isfinite(axis).all() and np.all(np.diff(axis) > 0)
+        assert axis[-1] == pytest.approx(nominal, rel=0.25)
+
+
+@pytest.mark.parametrize("measured_columns,half_width,extrapolated,time_range,warmup_frames", [
+    ((0, 6), 40., False, "1 us", 100),
+    ((2, 4), 54., True, "5 us", 100),
+    ((2, 4), 54., True, "50 us", 0),
+])
+def test_direct_fixed_count_records_resolved_band_in_h5(
+    tmp_path, monkeypatch, measured_columns, half_width, extrapolated, time_range, warmup_frames
+):
+    import vd2_direct_recording
+    import vd2_paired_export
+    from DeviceServers.cameras.hamamatsu_streak import spectral_calibration
+
+    wave, delays = np.linspace(490, 610, 7), np.linspace(0, 1, 36)
+    configuration = json.dumps({"time_range": time_range})
+    coordinator = SimpleNamespace(
+        set_timeout_millis=lambda _: None, GetState=lambda: configuration, ArmPaired=lambda _: configuration,
+        FirePaired=lambda: None, PairedConfiguration=lambda: configuration, StopPaired=lambda: None,
+    )
+    lamp_actions = []
+
+    @contextmanager
+    def flash_session(**_):
+        lamp_actions.append("BLOCK")
+        yield SimpleNamespace(enable=lambda: lamp_actions.append("ARM"), check=lambda **_: None)
+
+    control = SimpleNamespace(VD2_COORDINATOR_DEVICE="coord", VD2_COORDINATOR_CCD="ccd",
+                              DeviceProxy=lambda _: coordinator,
+                              _flash_lamp=SimpleNamespace(recording=flash_session, warm_available=lambda: False))
+    axes = ("", (tuple(wave), "mock", measured_columns), delays, {"id": "time-profile"})
+    monkeypatch.setattr(vd2_direct_recording, "recording_axes", lambda _: axes)
+    monkeypatch.setattr(vd2_direct_recording, "_machine",
+                        lambda *_: {"streak_control": {"values": {}}})
+    monkeypatch.setattr(vd2_direct_recording, "_sequence_frames", lambda *_: (
+        (100_000 * index, index, np.full((len(delays), len(wave)), 100, dtype=np.uint16))
+        for index in range(104)
+    ))
+    monkeypatch.setattr(spectral_calibration, "load_spectral_calibration", lambda: {"id": "mock"})
+    monkeypatch.setattr(vd2_paired_export, "write_paired_metadata", lambda *_: {})
+
+    dark = DarkReference("dark", {"h5": {"path": "BRUIT.h5"}}, np.zeros((len(wave), len(delays))),
+                         (), wave, delays, "us", "")
+    manifest_rows = []
+    def write_manifest(_root, _sample, _path, result):
+        manifest_rows.append(result["spectral_reference"])
+        return "manifest"
+    run = PairedAcquisition(dark_reader=lambda *_, **_options: dark, project_writer=write_manifest)
+    key = vd2_direct_recording.reference_calibration_key(axes, {})
+    request = PairedRequest(str(tmp_path), "sample", "latest", "fixed", True, 2, None, "external_rising", None,
+                            band=SpectralBand(550., half_width, 4, monitor_start=1),
+                            method=SPECTRAL_METHOD, guided=True, reference_calibration_key=key)
+    run.start(control, request)
+    run.wait(5)
+    result = run.status()
+    expected_band = {"center_nm": 550., "half_width_nm": half_width, "monitor_rows": 4, "monitor_start": 1}
+    assert result["status"] == "completed", result["error"]
+    assert result["pairs_recorded"] == 2 and result["band"] == expected_band
+    assert result["warmup_frames_recorded"] == warmup_frames
+    assert lamp_actions == (["BLOCK", "ARM"] if warmup_frames else [])
+    assert result["h5_path"].endswith("sample.h5")
+    with h5py.File(result["h5_path"]) as file:
+        assert json.loads(file["metadata"].attrs["configuration"])["band"] == expected_band
+        reference = json.loads(file["metadata"].attrs["spectral_reference"])
+        assert reference == manifest_rows[0]
+        assert (reference["start"], reference["stop"], reference["column_start"], reference["column_stop"]) == (1, 4, 1, 6)
+        assert reference["wavelength_axis_extrapolated"] is extrapolated
+    assert key != vd2_direct_recording.reference_calibration_key(axes, {"dg_delay_seconds": {"a": 0.1}})
+
+
+@pytest.mark.parametrize("record_bruit,requires_light_block", [(True, False), (True, True), (False, True)])
+def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
+    tmp_path, monkeypatch, record_bruit, requires_light_block
+):
+    import vd2_paired_measurement
+
+    workflow = PairedMeasurement()
+    request = PairedRequest(str(tmp_path), "sample", "latest", "fixed", True, 50, None, "external_rising", ROI)
+    (tmp_path / "sample").mkdir()
+    (tmp_path / "sample" / "existing.h5").write_bytes(b"untouched")
+    dark_status, paired_status, paired_requests, stopped = {}, {"active": False}, [], []
+    dark_requests = []
+
+    def dark_request(phase, frames, root, name, *_):
+        return PhaseRequest(phase, frames, root, name, str(tmp_path / name / "BRUIT.his"))
+
+    def start_dark(plan):
+        assert plan.paired_dark_trigger == 1
+        assert plan.run_name in {"sample_1", "sample_2"}
+        dark_requests.append(plan)
+        return {"job_id": "dark"}
+
+    def start_pairs(_api, plan):
+        paired_requests.append(plan)
+        paired_status.update(job_id="paired", active=True)
+        return paired_status.copy()
+
+    coordinator = SimpleNamespace(set_timeout_millis=lambda _: None, StopLive=lambda: stopped.append(True),
+                                  GetState=lambda: json.dumps(
+                                      {"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us"}))
+    control = SimpleNamespace(
+        VD2_COORDINATOR_DEVICE="coordinator",
+        DeviceProxy=lambda _: coordinator,
+        _measurement_protocol=SimpleNamespace(
+            status=lambda: dark_status, _build_request=dark_request, start_request=start_dark,
+        ),
+        _paired_acquisition=SimpleNamespace(status=lambda: paired_status, start=start_pairs),
+        _phase_destinations=SimpleNamespace(
+            review=lambda _: {"conflict": False, "choices": {"record": {"token": "fresh"}}},
+            consume=lambda token, plan: plan if token == "fresh" else None,
+        ),
+    )
+    monkeypatch.setattr(vd2_paired_measurement, "select_dark_artifact", lambda *_: {"id": "previous"})
+    def start():
+        return workflow.start(control, request, 100, record_bruit, requires_light_block=requires_light_block)
+
+    started = start()
+    job = started["job_id"]
+    expect_operator = record_bruit and requires_light_block
+    assert started["requires_light_block"] is expect_operator
+    if expect_operator:
+        assert started["status"] == "awaiting_bruit_block"
+        assert not dark_requests and not (tmp_path / "sample_1").exists()
+        with pytest.raises(Vd2ProtocolError, match="waiting for Faraday"):
+            workflow.confirm(control, job)
+        cancelled = workflow.acknowledge(job, "cancel")
+        assert cancelled["status"] == "cancelled" and not cancelled["close_faraday"]
+        assert not dark_requests and not (tmp_path / "sample_1").exists()
+        started = start()
+        with pytest.raises(Vd2ProtocolError, match="waiting for the light"):
+            workflow.confirm_bruit_block(control, job)
+        job = started["job_id"]
+        recording = workflow.confirm_bruit_block(control, job)
+        assert recording["job_id"] == job and recording["bruit_job_id"] == "dark"
+        assert recording["status"] == "bruit" and recording["sample_name"] == "sample_1"
+        with pytest.raises(Vd2ProtocolError, match="waiting for the light"):
+            workflow.confirm_bruit_block(control, job)
+    if record_bruit:
+        if not expect_operator:
+            assert started["status"] == "bruit" and started["sample_name"] == "sample_1"
+            with pytest.raises(Vd2ProtocolError, match="waiting for the light"):
+                workflow.confirm_bruit_block(control, job)
+        assert len(dark_requests) == 1
+        dark_status.update(job_id="dark", status="completed", capture_rate=10, artifact_id="fresh")
+    else:
+        assert started["sample_name"] == "sample_1"
+        assert stopped == [True]
+    assert workflow.status(dark_status, paired_status)["status"] == "awaiting_faraday"
+    assert not paired_requests
+    with pytest.raises(Vd2ProtocolError, match="waiting for Faraday"):
+        workflow.confirm(control, "stale")
+    if expect_operator:
+        with pytest.raises(Vd2ProtocolError, match="Remove the physical light block"):
+            workflow.confirm(control, job)
+        assert not paired_requests
+    workflow.confirm(control, job, light_restored=expect_operator)
+    assert paired_requests == [replace(request, sample_name="sample_1", guided=True,
+                                       reuse_bruit="fresh" if record_bruit else "latest")]
+    paired_status.update(active=False, status="completed", h5_path="Absorption_Base.h5")
+    final = workflow.status(dark_status, paired_status)
+    assert final["close_faraday"] and final["h5_path"] == "Absorption_Base.h5"
+    decision = workflow.acknowledge(job, "left_open")
+    assert decision["faraday_disposition"] == "left_open" and not decision["close_faraday"]
+    next_measurement = start()
+    if expect_operator:
+        next_measurement = workflow.confirm_bruit_block(control, next_measurement["job_id"])
+    assert next_measurement["sample_name"] == "sample_2"
+    assert (tmp_path / "sample" / "existing.h5").read_bytes() == b"untouched"
+
+
+def test_guided_bruit_requires_an_explicit_light_block_confirmation(monkeypatch):
+    app = Flask(__name__)
+    app.register_blueprint(api.pump_probe_vd2_api)
+    calls = []
+    monkeypatch.setattr(api, "authorization_required", lambda: False)
+    monkeypatch.setattr(api, "_paired_measurement", SimpleNamespace(
+        confirm_bruit_block=lambda _, job_id: calls.append(job_id) or {"status": "bruit"}
+    ))
+    client = app.test_client()
+    path = "/api/pump-probe-vd2/paired/measurement/bruit"
+    for payload in ({"job_id": "test"}, {"job_id": "test", "light_blocked": False}):
+        response = client.post(path, json=payload)
+        assert response.status_code == 409
+        assert "Physically block the light" in response.json["error"]
+    assert not calls
+    response = client.post(path, json={"job_id": "test", "light_blocked": True})
+    assert response.status_code == 202
+    assert calls == ["test"]
 
 
 @pytest.fixture
@@ -238,12 +488,21 @@ def test_native_sequence_records_exact_pairs_and_saves_after_burst_off(rig):
             if command == "SaveCurrentSequence":
                 header = bytearray(64)
                 header[:2] = b"IM"
-                struct.pack_into("<HHH", header, 2, 0, 2, 1)
+                comment = (
+                    b'ScalingXType=1,ScalingXScale=1,ScalingXUnit="",ScalingXScalingFile="Other",'
+                    b'ScalingYType=2,ScalingYScale=1,ScalingYUnit="ns",'
+                    b'ScalingYScalingFile="#%07d,0001"'
+                )
+                comment = comment % (64 + len(comment % (0,))) + struct.pack("<f", 3.5)
+                struct.pack_into("<HHH", header, 2, len(comment), 2, 1)
                 struct.pack_into("<HH", header, 12, 2, int(self.loops))
                 with Path(arg).open("wb") as stream:
                     for i in range(int(self.loops)):
                         struct.pack_into("<d", header, 22, 100.0 * i)
+                        struct.pack_into("<H", header, 2, len(comment) if not i else 0)
                         stream.write(header)
+                        if not i:
+                            stream.write(comment)
                         stream.write(np.asarray([90, 95] if i % 2 == 0 else [110, 105], dtype="<u2").tobytes())
 
     camera = NativeCamera(events)
@@ -254,7 +513,7 @@ def test_native_sequence_records_exact_pairs_and_saves_after_burst_off(rig):
     run.start(control, replace(request, native_sequence=True))
     run.wait(5)
     result = run.status()
-    assert (result["status"], result["pairs_recorded"]) == ("completed", 3)
+    assert (result["status"], result["pairs_recorded"]) == ("completed", 3), result["error"]
     assert events == [("sequence_loops", "6"), ("warm", 1), "StartSequence",
                       "pulses-paused", "SaveCurrentSequence", ("sequence_loops", "10")]
     with h5py.File(result["h5_path"]) as file:

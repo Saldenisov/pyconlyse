@@ -112,7 +112,7 @@ def configure_security(flask_app):
 
 _load_project_env(str(Path(__file__).resolve().parents[1] / ".env"))
 
-from flask import Flask, jsonify, redirect, send_from_directory  # noqa: I001
+from flask import Flask, jsonify, redirect, request, send_from_directory, url_for  # noqa: I001
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from hardware_authorization import (
@@ -128,7 +128,8 @@ from treatment_api import treatment_api  # Treatment workflow API
 from skana_api import skana_api
 from pump_probe_v0_api import pump_probe_v0_api  # Pump-probe V0 emulator API
 from pump_probe_vd2_api import pump_probe_vd2_api  # VD2 streak-camera control API
-from auth import auth, configured_users  # Authentication endpoints
+from auth import auth, browser_login, browser_session, configured_users
+from auth_account_admin import web_accounts
 from websocket_handler import init_socketio  # WebSocket support
 from audit_log import install_audit_log
 from elyse_supervision_api import elyse_supervision_api
@@ -143,8 +144,19 @@ from supervision_workspace_api import workspace_api
 FRONTEND_BUILD_DIR = str(Path(__file__).resolve().parents[1] / 'frontend' / 'build')
 app = Flask(__name__, static_folder=None)
 configure_security(app)
-if _env_bool("PYCONLYSE_PRODUCTION", False):
+app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] = _env_bool("PYCONLYSE_REQUIRE_WEB_LOGIN")
+if app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] and not (
+    os.environ.get("PYCONLYSE_AUTH_USERS", "").strip() or os.environ.get("PYCONLYSE_AUTH_USERS_FILE", "").strip()
+):
+    local_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    os.environ["PYCONLYSE_AUTH_USERS_FILE"] = str(local_data / "Pyconlyse" / "web-accounts.json")
+if _env_bool("PYCONLYSE_PRODUCTION", False) or app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]:
     configured_users(required=True)
+app.config["PYCONLYSE_WEB_ACCOUNT_ADMIN"] = bool(
+    app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]
+    and _env_bool("PYCONLYSE_WEB_ACCOUNT_ADMIN")
+    and os.environ.get("PYCONLYSE_AUTH_USERS_FILE", "").strip()
+)
 jwt = JWTManager(app)
 install_audit_log(app)
 
@@ -160,8 +172,10 @@ app.register_blueprint(elyse_supervision_api)
 app.register_blueprint(acq_telemetry_api)
 app.register_blueprint(acq_control_api)
 app.register_blueprint(workspace_api)
-if authorization_required():
+if authorization_required() or app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]:
     app.register_blueprint(auth)
+if app.config["PYCONLYSE_WEB_ACCOUNT_ADMIN"]:
+    app.register_blueprint(web_accounts)
 
 from supervision_camera_setup import configure_supervision_camera
 configure_supervision_camera(app)
@@ -231,10 +245,35 @@ def basler_camera():
     response.headers['Expires'] = '0'
     return response
 
-# Catch-all route to serve your React app.
-@app.route('/login')
-def removed_login_page():
-    return redirect('/', code=302)
+@app.before_request
+def require_browser_session():
+    if (not app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] or request.blueprint or
+            request.endpoint in {None, "login_page"} or request.path.startswith("/api/")):
+        return None
+    if request.endpoint == "serve":
+        path = request.view_args["path"]
+        if path and "." in path and not path.lower().endswith((".html", ".htm")) and os.path.isfile(
+            os.path.join(FRONTEND_BUILD_DIR, path)
+        ):
+            return None
+    claims = browser_session()
+    if claims is None:
+        target = request.full_path if request.query_string else request.path
+        response = redirect(url_for("login_page", next=target))
+        response.cache_control.no_store = True
+        return response
+    if claims.get("password_change_required"):
+        response = redirect(url_for("web_accounts.change_password"))
+        response.cache_control.no_store = True
+        return response
+    return None
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def login_page():
+    if not app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] and not authorization_required():
+        return redirect('/')
+    return browser_login()
 
 
 @app.route('/', defaults={'path': ''})

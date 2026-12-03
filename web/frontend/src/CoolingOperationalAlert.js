@@ -7,7 +7,8 @@ import { newTemperatureWatch, observeTemperature } from './coolingTemperature';
 // Same input polarity as Fluides and tools/elyse_cooling_alert.py on Everest.
 export const COOLING_220V = { CANON: 0, SECTION: 6 };
 export function newCoolingWatch() {
-  return { operating: false, armed: new Set(), faults: new Set(), recovering: {}, progress: {}, temperature: newTemperatureWatch() };
+  return { operating: false, operatingSession: null, armed: new Set(), faults: new Set(),
+    recovering: {}, progress: {}, temperature: newTemperatureWatch() };
 }
 export function observeCooling(watch, telemetry, now) {
   const { payload, elapsed = 0, failure = '' } = telemetry || {};
@@ -32,11 +33,21 @@ export function observeCooling(watch, telemetry, now) {
   if (banks?.EPS?.session_id !== banks?.C3_IN_DIO96?.session_id) {
     Object.keys(circuits).forEach((name) => { circuits[name] = null; });
   }
-  if (operating !== null) watch.operating = operating;
-  const unknown = operating === null || (watch.operating && Object.values(circuits).some((value) => value === null));
+  const c3Current = Object.values(circuits).every((value) => value !== null);
+  const epsError = banks?.EPS?.error;
+  const stageStatusUnavailable = operating === null && c3Current
+    && epsError?.status === true && epsError.code === -80001
+    && epsError.source === 'PYTHON_SOFTWARE_STATUS_UNKNOWN_OR_NOT_CURRENT'
+    && banks.EPS.sequence === banks.C3_IN_DIO96.sequence;
+  const sameOperatingSession = stageStatusUnavailable && watch.operatingSession === banks.EPS.session_id;
+  if (operating !== null) {
+    watch.operating = operating;
+    watch.operatingSession = banks.EPS.session_id;
+  }
+  const unknown = (operating === null && !sameOperatingSession) || (watch.operating && !c3Current);
   if (operating === false) {
     watch.armed.clear(); watch.faults.clear(); watch.recovering = {};
-  } else if (operating === true) {
+  } else if (operating === true || (sameOperatingSession && watch.operating)) {
     Object.entries(circuits).forEach(([name, value]) => {
       if (value !== null) watch.armed.add(name);
       if (value === false) {
@@ -65,6 +76,7 @@ export function observeCooling(watch, telemetry, now) {
   }
   const thermal = observeTemperature(watch.temperature, operating, readings, now);
   return { faults: [...watch.faults].sort(), monitoringLost: unknown && watch.operating,
+    ...(stageStatusUnavailable ? { stageStatusUnavailable: true } : {}),
     temperature: thermal.warnings };
 }
 
@@ -74,16 +86,20 @@ export default function CoolingOperationalAlert({ telemetry, onOpenJournal }) {
   useEffect(() => {
     setAlarm(observeCooling(watch.current, telemetry, performance.now() / 1000));
   }, [telemetry]);
-  if (!alarm.faults.length && !alarm.monitoringLost && !alarm.temperature.length) return null;
+  if (!alarm.faults.length && !alarm.monitoringLost && !alarm.temperature.length && !alarm.stageStatusUnavailable) return null;
   const warningOnly = !alarm.faults.length && !alarm.monitoringLost;
+  const heading = warningOnly
+    ? (alarm.temperature.length ? 'AVERTISSEMENT TEMPÉRATURE' : 'SURVEILLANCE REFROIDISSEMENT PARTIELLE')
+    : 'ALARME REFROIDISSEMENT';
   return <section className={`cooling-operational-alert${warningOnly ? ' cooling-operational-alert--warning' : ''}`} role="alert" aria-label="Alerte immédiate refroidissement">
-    <strong>{warningOnly ? 'AVERTISSEMENT TEMPÉRATURE' : 'ALARME REFROIDISSEMENT'}{alarm.faults.length ? ` — ${alarm.faults.join(' + ')}` : alarm.monitoringLost ? ' — SURVEILLANCE PERDUE' : ''}</strong>
+    <strong>{heading}{alarm.faults.length ? ` — ${alarm.faults.join(' + ')}` : alarm.monitoringLost ? ' — SURVEILLANCE PERDUE' : ''}</strong>
     {alarm.faults.length > 0 && <p>Retour Secteur 220 V rouge avec Chauffage et régulation activés.</p>}
     {alarm.monitoringLost && <p>Télémétrie indisponible : circulation non confirmée. L’alarme reste active.</p>}
+    {alarm.stageStatusUnavailable && <p>État Chauffage/régulation indisponible. Retours 220 V reçus.</p>}
     {alarm.temperature.map((t) => <p key={t.circuit}>{t.circuit} : {t.temperature_c.toFixed(2)} °C ; consigne {t.setpoint_c.toFixed(2)} °C ; écart +{t.deviation_c.toFixed(2)} °C.
       {' '}Refroidissement dégradé possible : température montée au-dessus de la consigne.
       {t.quality !== 'FRESH' && ' Lecture périmée : retour normal non confirmé.'}</p>)}
-    <p>Vérifier immédiatement le moteur et la circulation d’eau ; rétablir le refroidissement ou arrêter la machine selon la procédure locale.</p>
+    {(!warningOnly || alarm.temperature.length > 0) && <p>Vérifier immédiatement le moteur et la circulation d’eau ; rétablir le refroidissement ou arrêter la machine selon la procédure locale.</p>}
     <small>Aucune commande automatique envoyée par cette alerte.</small>
     {onOpenJournal && <button type="button" onClick={onOpenJournal}>Voir les détails</button>}
   </section>;

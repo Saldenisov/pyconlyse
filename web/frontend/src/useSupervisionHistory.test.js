@@ -32,14 +32,14 @@ test('receiver session changes and explicit gaps never draw connected segments',
 
 test('remount restores server SQLite samples, not a new empty browser curve', async () => {
   const now = Date.now();
-  const client = { history: jest.fn().mockResolvedValue({ storage: 'server_sqlite', samples: [
+  const client = { history: jest.fn().mockResolvedValue({ storage: 'server_ram', samples: [
     { time: now - 1000, session: 'a', receipt: '2', canon: 20.5, section: 21.1 }], error: '' }) };
   const telemetry = { payload: null, elapsed: 0, failure: '' };
   const first = renderHook(() => useSupervisionHistory(client, telemetry, true));
   await waitFor(() => expect(first.result.current.samples).toHaveLength(1));
   first.unmount();
   const restored = renderHook(() => useSupervisionHistory(client, telemetry, true));
-  await waitFor(() => expect(restored.result.current.storage).toBe('server_sqlite'));
+  await waitFor(() => expect(restored.result.current.storage).toBe('server_ram'));
   expect(restored.result.current.samples[0].canon).toBe(20.5);
   expect(client.history).toHaveBeenCalledTimes(2);
   restored.unmount();

@@ -14,31 +14,14 @@ function camera(overrides = {}) {
     planner: { execution_allowed: false, state: 'UNCOMMISSIONED', reason: 'Calibration moteur non raccordée.' },
     manual: { enabled: false, reason: 'Route picomoteur non raccordée.' }, ...overrides };
 }
-function video(channel = 2, sequence = 1) {
-  const frame = { source: 'python_supervision_ni1409', simulated: false, sequence,
-    sequence_interpretation: 'software grab observation, not hardware frame counter',
-    capture_session_id: CAPTURE, observed_utc: '2026-10-29T08:00:00+00:00',
-    sample_elapsed_seconds: .01, source_age_seconds: .1, width: 4, height: 3,
-    pixel_type: 'U8', encoding: 'base64_raw_row_major', data: 'AAECAwQFBgcICQoL', channel,
-    processing: 'raw_grab_before_legacy_interlace_bcg_profiles', hardware_acknowledged: false };
-  const { data, sample_elapsed_seconds, source_age_seconds, sequence_interpretation, simulated, ...metadata } = frame;
-  return { schema_version: 1, owner: 'supervision', available: true, stale: false,
-    session_id: SOURCE, age_seconds: .1, source_mode: 'PYTHON_NATIVE', ...metadata, frame };
-}
 const envelope = (row = camera()) => ({ schema_version: 1, cameras: [row], execution_allowed: false, hardware_writes: false });
-let context;
-beforeEach(() => {
-  jest.useFakeTimers();
-  context = { createImageData: jest.fn((width, height) => ({ data: new Uint8ClampedArray(width * height * 4) })),
-    putImageData: jest.fn() };
-  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
-});
+beforeEach(() => { jest.useFakeTimers(); });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 const flush = async () => { await act(async () => { await Promise.resolve(); }); };
 const advance = async (ms) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
 function mount(row = camera()) {
   const client = { snapshot: jest.fn().mockResolvedValue(envelope(row)), saveReference: jest.fn(), setMode: jest.fn() };
-  const videoClient = { video: jest.fn().mockResolvedValue(video()) };
+  const videoClient = { video: jest.fn(), subscribe: jest.fn() };
   const result = render(<SupervisionDiagnostics client={client} videoClient={videoClient} />);
   return { client, videoClient, ...result };
 }
@@ -119,7 +102,7 @@ test('Faraday EN/HORS and native horizontal slit setpoints stay distinct from un
   unmount();
 });
 
-test('save-center below image sends observed frame identity and latest reference revision, never clicked coordinates', async () => {
+test('save-center uses the latest measured centroid and its reference revision', async () => {
   const { client, unmount } = mount();
   await flush();
   const saved = { x: 1, y: 1.5, radius_px: 10, width: 4, height: 3, revision: 1, saved_utc: '2026-10-29T08:00:00+00:00',
@@ -127,15 +110,13 @@ test('save-center below image sends observed frame identity and latest reference
   client.saveReference.mockResolvedValue(envelope(camera({ reference: saved })));
   const button = screen.getByRole('button', { name: 'Enregistrer le centre' });
   expect(button).toBeEnabled();
-  expect(screen.getByRole('img', { name: 'Dernière image Canal brut 2 · NI1409' })
-    .compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(screen.getByRole('group', { name: 'Centre de référence' }))
+    .getByRole('button', { name: 'Enregistrer le centre' })).toBe(button);
   fireEvent.click(button);
   await flush();
   expect(client.saveReference).toHaveBeenCalledWith({ camera_id: id,
     frame_identity: `${SOURCE}/${CAPTURE}/1/2`, expected_revision: 0, radius_px: 10 }, expect.any(AbortSignal));
-  expect(screen.getByTestId('reference-cross')).toBeInTheDocument();
-  expect(screen.getByTestId('current-centroid')).toHaveAttribute('cx', '1');
-  expect(screen.getByTestId('reference-tolerance')).toHaveAttribute('data-inside', 'true');
+  expect(screen.getByLabelText('Position du centroïde')).toHaveTextContent('x 1.00 · y 1.50 px');
   await advance(250); // Old periodic response cannot replace a newly saved revision.
   expect(screen.getByText(/révision 1/)).toBeInTheDocument();
   unmount();
@@ -156,36 +137,29 @@ test('auto preference saves mode only and leaves uncommissioned physical correct
   unmount();
 });
 
-test('stale or mismatched image does not show a live point or allow saving while reference stays', async () => {
+test('an expired centroid disables saving and keeps the stored reference visible', async () => {
   const saved = { x: 1, y: 1, width: 4, height: 3, radius_px: 2, revision: 4,
     source_kind: 'python_supervision_ni1409', processing: 'raw_grab_before_legacy_interlace_bcg_profiles' };
-  const { videoClient, unmount } = mount(camera({ reference: saved }));
+  const { unmount } = mount(camera({ reference: saved }));
   await flush();
-  const canvas = screen.getByRole('img', { name: 'Dernière image Canal brut 2 · NI1409' });
-  expect(screen.getByTestId('current-centroid')).toBeInTheDocument();
-  videoClient.video.mockResolvedValue(video(2, 2));
-  await advance(40);
-  expect(screen.getByRole('img', { name: 'Dernière image Canal brut 2 · NI1409' })).toBe(canvas);
-  expect(screen.queryByTestId('current-centroid')).not.toBeInTheDocument();
-  expect(screen.getByTestId('reference-cross')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Enregistrer le centre' })).toBeDisabled();
+  expect(screen.getByLabelText('Position du centroïde')).toHaveTextContent('x 1.00 · y 1.50 px');
   await advance(2200);
-  expect(screen.queryByTestId('current-centroid')).not.toBeInTheDocument();
-  expect(screen.getByRole('img', { name: 'Dernière image Canal brut 2 · NI1409' })).toBe(canvas);
+  expect(screen.getByRole('button', { name: 'Enregistrer le centre' })).toBeDisabled();
+  expect(screen.getByLabelText('Position du centroïde')).toHaveTextContent('indisponible');
+  expect(screen.getByText(/Centre enregistré.*révision 4/)).toBeInTheDocument();
   unmount();
 });
 
-test('two-view selection cannot relabel one channel as a second live camera', async () => {
-  const { videoClient, unmount } = mount();
+test('NI1409 diagnostics display no duplicate image and open no camera stream', async () => {
+  const { container, videoClient, unmount } = mount();
   await flush();
-  videoClient.video.mockImplementation((signal, { channel }) => Promise.resolve(channel === 2 ? video(2)
-    : { schema_version: 1, owner: 'supervision', available: false, stale: true, frame: null }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Deux vues indépendantes' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Canal analysé' }), { target: { value: '1' } });
   await flush();
-  expect(screen.getAllByRole('img', { name: /Dernière image/ })).toHaveLength(1);
-  expect(screen.getByRole('region', { name: 'Canal brut 1 · NI1409' })).toHaveTextContent('Vidéo indisponible');
-  expect(screen.getByRole('region', { name: 'Canal brut 2 · NI1409' })).toHaveTextContent('Image récente');
-  expect(videoClient.video.mock.calls.some(([, options]) => options.channel === 1)).toBe(true);
+  expect(screen.getByRole('heading', { name: 'Centrage · Canal brut 1' })).toBeInTheDocument();
+  expect(container.querySelector('canvas')).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Cadence d’affichage' })).not.toBeInTheDocument();
+  expect(videoClient.subscribe).not.toHaveBeenCalled();
+  expect(videoClient.video).not.toHaveBeenCalled();
   unmount();
 });
 
@@ -201,13 +175,13 @@ test('profiles show measured axes and missing measurement remains unavailable', 
   unmount();
 });
 
-test('persistence rejection is visible and does not create a reference marker', async () => {
+test('persistence rejection is visible and creates no saved reference', async () => {
   const { client, unmount } = mount();
   await flush();
   client.saveReference.mockRejectedValue(new Error('PostgreSQL indisponible : centre non enregistré.'));
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le centre' }));
   await flush();
   expect(screen.getByRole('alert')).toHaveTextContent('centre non enregistré');
-  expect(screen.queryByTestId('reference-cross')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Centre enregistré.*révision/)).not.toBeInTheDocument();
   unmount();
 });

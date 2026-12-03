@@ -120,13 +120,12 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
     alignment_snapshots.__qualname__ = "alignment_snapshots"
 
     def _lifecycle():
-        global _lifecycle_instance
         with api._lifecycle_factory_lock:
             if api._lifecycle_instance is None:
                 path = api.os.environ.get("PYCONLYSE_EXPERIMENT_STATE_DB") or str(
                     api.Path.home() / ".pyconlyse" / "experiment_preparation.sqlite3"
                 )
-                _lifecycle_instance = api.ExperimentLifecycle(path)
+                api._lifecycle_instance = api.ExperimentLifecycle(path)
             return api._lifecycle_instance
 
     _lifecycle.__module__ = api.__name__
@@ -211,6 +210,9 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
         if paired["active"]:
             return paired["status"]
         value = api._measurement_protocol.status()
+        measurement = api._paired_measurement.status(value, paired)
+        if measurement["status"] in api.PAIRED_MEASUREMENT_ACTIVE and not value.get("acquisition_active"):
+            return "preparing"
         if type(value.get("acquisition_active")) is bool:
             return value.get("acquisition_phase", "acquiring") if value["acquisition_active"] else "idle"
         # Compatibility with older protocol providers: an unqualified processing
@@ -479,6 +481,10 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
         requested = [(key, attr) for key, attr in api.READ_ATTRIBUTES.items() if key not in external]
         if api.VD2_CAMERA_ONLY:
             requested.append(("camera_only_application", "camera_only_application"))
+            values["grating_options"] = [
+                {"value": index, "label": f"{index} · Blaze {blaze} nm"}
+                for index, blaze in api.tango_optics.VD2_GRATING_BLAZE_NM.items()
+            ]
         attributes = None
         read_many = getattr(proxy, "read_attributes", None)
         if callable(read_many):

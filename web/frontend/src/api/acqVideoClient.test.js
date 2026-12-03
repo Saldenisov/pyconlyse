@@ -113,3 +113,24 @@ test('SSE rejects oversized event and permits explicit25Hz without a one-second 
   expect(EventSource).toHaveBeenCalledTimes(1);
   stop();
 });
+
+test.each([[{}, ''], [{ preview_scale: 2 }, '&scale=2']])(
+  'preview negotiates one format for both fallback reads and SSE from %j',
+  async (capabilities, suffix) => {
+    let client;
+    jest.isolateModules(() => { client = require('./acqVideoClient').acqVideoClient; });
+    global.fetch = jest.fn().mockResolvedValueOnce(response(capabilities)).mockResolvedValue(response());
+    global.EventSource = jest.fn().mockImplementation(() => ({
+      addEventListener: jest.fn(), removeEventListener: jest.fn(), close: jest.fn(),
+    }));
+    const root = '/api/elyse/acquisition/telemetry/video';
+    const stop = client.subscribe({ onFrame: jest.fn(), channel: 2, preview: true });
+    await client.video(undefined, { channel: 2, preview: true });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${root}/channels`, `${root}?channel=2${suffix}`,
+    ]);
+    expect(EventSource).toHaveBeenCalledWith(`${root}/stream?fps=25&channel=2${suffix}`,
+      { withCredentials: true });
+    stop();
+  },
+);

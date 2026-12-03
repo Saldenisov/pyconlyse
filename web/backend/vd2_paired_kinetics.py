@@ -15,23 +15,28 @@ class SpectralBand:
     center_nm: float
     half_width_nm: float
     monitor_rows: int
+    monitor_start: int = 0
 
     @classmethod
     def from_payload(cls, payload):
-        if not isinstance(payload, dict) or set(payload) != set(cls.__dataclass_fields__):
+        required = {"center_nm", "half_width_nm", "monitor_rows"}
+        if not isinstance(payload, dict) or set(payload) - {"monitor_start"} != required:
             raise ValueError("Select a wavelength, half-width, and number of lamp-reference rows")
-        center, half, rows = (payload[key] for key in cls.__dataclass_fields__)
+        center, half, rows = (payload[key] for key in ("center_nm", "half_width_nm", "monitor_rows"))
+        start = payload.get("monitor_start", 0)
         if (any(type(value) not in (int, float) or not math.isfinite(value) for value in (center, half))
                 or not 0 < half < center <= 3000 or type(rows) is not int or not 1 <= rows <= 4096):
             raise ValueError("Invalid wavelength band or lamp-reference rows")
-        return cls(float(center), float(half), rows)
+        if type(start) is not int or not 0 <= start < rows:
+            raise ValueError("Invalid lamp-reference start row")
+        return cls(float(center), float(half), rows, start)
 
     def columns(self, axis):
         axis = np.asarray(axis, dtype=float)
         low, high = self.center_nm - self.half_width_nm, self.center_nm + self.half_width_nm
-        if low < axis.min() or high > axis.max():
+        if low < axis.min() - 1e-8 or high > axis.max() + 1e-8:
             raise ValueError("Selected wavelength band is outside the calibrated detector")
-        columns = (low <= axis) & (axis <= high)
+        columns = (low - 1e-8 <= axis) & (axis <= high + 1e-8)
         if not columns.any():
             raise ValueError("Selected wavelength band contains no detector columns")
         return columns
@@ -65,7 +70,8 @@ def _match(abs_ids, base_ids, probe_a, probe_b):
 class KineticAnalysis:
     """Compute one OD value per delay and stop on the largest pointwise SE."""
 
-    def __init__(self, background, wavelengths, timedelays, band, method, surface_percent, dark_blocks=()):
+    def __init__(self, background, wavelengths, timedelays, band, method, surface_percent, dark_blocks=(),
+                 restrict_reference=False):
         self.columns = band.columns(wavelengths)
         if band.monitor_rows >= background.shape[1]:
             raise ValueError("Lamp-reference rows occupy the entire camera image")
@@ -73,8 +79,9 @@ class KineticAnalysis:
         self.time = timedelays[self.rows]
         self.background = background
         self.band_background = background[self.columns, self.rows].sum(axis=0)
-        self.probe_background = background[:, :band.monitor_rows].sum()
-        self.monitor_rows = band.monitor_rows
+        self.reference_rows = slice(band.monitor_start, band.monitor_rows)
+        self.reference_columns = self.columns if restrict_reference else slice(None)
+        self.probe_background = background[self.reference_columns, self.reference_rows].sum()
         self.method = method
         self.surface_percent = surface_percent
         self.dark_blocks = tuple(dark[self.columns, self.rows].sum(axis=0) for dark in dark_blocks)
@@ -86,7 +93,7 @@ class KineticAnalysis:
 
     def _features(self, image):
         band = image[self.columns, self.rows].sum(axis=0, dtype=float) - self.band_background
-        probe = image[:, :self.monitor_rows].sum(dtype=float) - self.probe_background
+        probe = image[self.reference_columns, self.reference_rows].sum(dtype=float) - self.probe_background
         trace = image.mean(axis=0, dtype=float)
         return band, math.log(probe) if probe > 0 else np.nan, trace
 

@@ -1,8 +1,9 @@
 """V0 packet/order contracts using an indexed fake camera; no Tango or SDK."""
 
+import ast
 import hashlib
 import json
-from importlib import import_module
+from pathlib import Path
 from threading import RLock
 from types import SimpleNamespace
 import zlib
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 
 from DeviceServers.cameras.andor.v0_orders import (
-    V0Orders, config_fingerprint, sdk_configuration_mutation,
+    V0Orders, canonical_json, config_fingerprint, sdk_configuration_mutation,
 )
 
 
@@ -413,16 +414,16 @@ def test_configuration_guard_invalidates_before_sdk_write_and_holds_same_lock():
     Device().change()
 
 
-andor_device = import_module("DeviceServers.cameras.andor.DS_ANDOR_CCD")
-
-
 def device_methods(*names):
-    methods = {}
-    for name in names:
-        method = getattr(andor_device.DS_ANDOR_CCD, name)
-        methods[name] = getattr(method, "__wrapped__", method)
-    return methods
-
+    source = Path(__file__).resolve().parents[2] / "DeviceServers/cameras/andor/DS_ANDOR_CCD.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "DS_ANDOR_CCD")
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
+    for method in methods:
+        method.decorator_list = []
+    namespace = {"np": np, "canonical_json": canonical_json, "json": json, "ast": ast}
+    exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), "exec"), namespace)
+    return namespace
 
 
 def test_actual_device_hook_uses_indexed_nonblocking_reads_under_sdk_guard():
@@ -500,6 +501,26 @@ def test_sampling_fingerprint_excludes_only_transient_buffer_allocation():
     assert config_fingerprint(config) != config_fingerprint(config | {"amplifier": [0, 0, 0, 1]})
 
 
+@pytest.mark.parametrize("message,verified", [
+    ("GetPreAmpGain raised DRV_ACQUIRING", True),
+    ("SDK communication failed", False),
+])
+def test_active_camera_uses_pre_arm_amplifier_only_for_sdk_acquiring_restriction(message, verified):
+    methods = device_methods("_v0_configuration")
+    camera = Camera()
+    amplifier = list(camera.get_amp_mode())
+    camera.get_amp_mode = lambda: (_ for _ in ()).throw(RuntimeError(message))
+    device = SimpleNamespace(camera=camera, abort=False, _v0_armed_amplifier=amplifier,
+        _v0_wavelengths=np.array(configuration()["wavelengths"]), _v0_axis_source="configured_calibration")
+    if verified:
+        config, active = methods["_v0_configuration"](device)
+        assert active
+        assert config["amplifier"] == amplifier
+    else:
+        with pytest.raises(RuntimeError, match="SDK communication failed"):
+            methods["_v0_configuration"](device)
+
+
 def calibrated_device(book, camera, methods, path=""):
     device = SimpleNamespace(camera=camera, abort=False, _v0_orders=book,
                              _v0_wavelengths=np.array(configuration()["wavelengths"]),
@@ -573,7 +594,7 @@ def test_camera_axis_parser_preserves_dbl_values_without_changing_legacy_sgl_def
     assert precise[0] == precise[2]
 
 
-def test_camera_factory_binds_the_loaded_sdk_unsupported_exception_without_opening_another_camera(monkeypatch):
+def test_camera_factory_binds_the_loaded_sdk_unsupported_exception_without_opening_another_camera():
     methods = device_methods("_create_camera")
     class UnsupportedOption(Exception):
         pass
@@ -582,12 +603,8 @@ def test_camera_factory_binds_the_loaded_sdk_unsupported_exception_without_openi
     def create(**kwargs):
         calls.append(kwargs)
         return camera
-    monkeypatch.setattr(
-        andor_device, "get_andor_module",
-        lambda **kwargs: SimpleNamespace(
-            AndorNotSupportedError=UnsupportedOption, AndorSDK2Camera=create,
-        ),
-    )
+    methods["get_andor_module"] = lambda **kwargs: SimpleNamespace(
+        AndorNotSupportedError=UnsupportedOption, AndorSDK2Camera=create)
     device = SimpleNamespace(dll_path="configured-sdk", ini_path="configured-ini", camera_index=0,
                              default_temperature=-50, fan_mode="full",
                              _coerce_str=lambda v, fallback: str(v or fallback),

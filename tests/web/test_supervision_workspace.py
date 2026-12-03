@@ -34,9 +34,9 @@ def sample(receipt=1, session='one'):
     return dict(server_state='ON', snapshot=dict(receiver_session=session, received_this_process=receipt, publications=banks))
 
 
-def test_restores_curve_from_sqlite_after_store_restart(workspace):
+def test_trend_is_available_to_all_views_until_server_restart(workspace):
     workspace.store.ingest(sample())
-    restored = WorkspaceStore(workspace.store.path, clock=lambda: workspace.clock[0]).query(30)
+    restored = workspace.client.get('/api/elyse/supervision/workspace/history?minutes=30').json
     assert len(restored['samples']) == 1
     assert restored['samples'][0]['canon'] == 20.5
     assert restored['samples'][0]['section'] == 21.3
@@ -45,6 +45,8 @@ def test_restores_curve_from_sqlite_after_store_restart(workspace):
     assert restored['archive_complete'] is False
     assert restored['requested_native_source'] == 'Supervision VI'
     assert restored['native_history_available'] is False
+    assert restored['storage'] == 'server_ram'
+    assert WorkspaceStore(workspace.store.path, clock=lambda: workspace.clock[0]).query(30)['samples'] == []
 
 
 def test_same_receipt_deduplicates_and_new_session_is_retained(workspace):
@@ -91,7 +93,7 @@ def test_never_opens_an_hdf5_file(workspace, monkeypatch):
         return original(path, *args, **kwargs)
     monkeypatch.setattr(Path, 'open', checked)
     workspace.store.ingest(sample())
-    assert workspace.client.get('/api/elyse/supervision/workspace/history?minutes=30').json['storage'] == 'server_sqlite'
+    assert workspace.client.get('/api/elyse/supervision/workspace/history?minutes=30').json['storage'] == 'server_ram'
 
 
 def test_draft_persists_but_is_never_applied_and_revision_is_atomic(workspace):

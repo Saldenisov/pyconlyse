@@ -3,7 +3,7 @@ import { rememberAcquisitionApproval, prepareAcquisitionApproval, usesLocalAcqui
 
 const ROOT = '/api/elyse/supervision';
 
-async function controlRequest(path, options) {
+async function controlRequest(path, options, command) {
   const abort = new AbortController();
   const cancel = () => abort.abort();
   options?.signal?.addEventListener('abort', cancel);
@@ -15,7 +15,12 @@ async function controlRequest(path, options) {
       credentials: 'include', ...options, signal: abort.signal,
     });
     const value = await response.json();
-    if (!response.ok) throw new Error(value.error || `HTTP ${response.status}`);
+    const refusal = value.receipt;
+    const rejectedBeforeDispatch = command && refusal?.outcome === 'REJECTED' && refusal.dispatch_attempted === false
+      && ['command_id', 'session_id', 'operation'].every((field) => refusal[field] === command[field]);
+    if (!response.ok && !rejectedBeforeDispatch) {
+      throw new Error(value.error || `HTTP ${response.status}`);
+    }
     if (value.schema_version !== 1 || (path === '' && (value.mode !== 'XP_CONTROL'
       || typeof value.capabilities !== 'object'))) throw new Error('Contrat commandes Python incompatible.');
     if (path !== '' && (!value.receipt || value.receipt.hardware_acknowledged !== false)) {
@@ -68,7 +73,7 @@ export const elyseSupervisionClient = {
       if (abort.signal.aborted) throw new Error('Confirmation interrompue avant envoi.');
     }
     return controlRequest('/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command) });
+      body: JSON.stringify(command) }, command);
   },
   history: (minutes, signal) => request(`${ROOT}/workspace/history?minutes=${encodeURIComponent(minutes)}`, { signal }),
   errorJournal: ({ day = '', cursor = '' } = {}, signal) => request(

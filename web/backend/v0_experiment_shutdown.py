@@ -94,7 +94,27 @@ def _stage_readback(backend):
     return position, state
 
 
-def park_translation_stage(proxy_factory, steps):
+def _release_stage_locks(locks, steps, warnings, errors):
+    for name, device in reversed(locks):
+        try:
+            device.unlock()
+        except Exception as unlock_error:
+            detail = str(unlock_error)
+            try:
+                still_owned = device.is_locked_by_me()
+            except Exception as read_error:
+                still_owned = True  # Treat unknown ownership as unresolved.
+                detail += f" | Ownership readback failed: {read_error}"
+            check = f"{name} lock release"
+            if still_owned:
+                errors.append(f"V0 stage ownership-lock release unverified for {name}")
+                steps.append({"step": check, "status": "failed", "detail": detail})
+            else:
+                warnings.append(f"{name}: Tango reported an unlock error. Readback confirms Web no longer owns the lock.")
+                steps.append({"step": check, "status": "Web lock absent on readback", "detail": detail})
+
+
+def park_translation_stage(proxy_factory, steps, warnings, errors):
     """One absolute move to physical 0 mm; never home or redefine coordinates."""
     locks = []
     stage = None
@@ -105,8 +125,14 @@ def park_translation_stage(proxy_factory, steps):
         for name in ("manip/V0/LaserPointing-Cam1", "manip/V0/LaserPointing-Cam2", STAGE):
             device = proxy_factory(name)
             device.set_timeout_millis(5000)
-            device.lock(int(STAGE_TIMEOUT_S + 60))
-            locks.append(device)
+            try:
+                device.lock(int(STAGE_TIMEOUT_S + 60))
+            except Exception as exc:
+                if any(getattr(error, "reason", None) == "API_DeviceLocked" for error in exc.args):
+                    raise RuntimeError(f"{name} is locked by another Tango client. "
+                                       "Finish that operation, then retry Unprepare V0.") from exc
+                raise
+            locks.append((name, device))
             if name == STAGE:
                 stage = device
                 continue
@@ -131,6 +157,9 @@ def park_translation_stage(proxy_factory, steps):
         phase(steps, f"Returning V0 translation stage axis 3 from {initial:.3f} mm to 0 mm", stage=0)
         deadline = time.monotonic() + STAGE_TIMEOUT_S
         if abs(initial) > STAGE_TOLERANCE_MM:
+            for name, device in locks:
+                if not device.is_locked_by_me():
+                    raise RuntimeError(f"V0 stage reservation lost on {name}; no return move issued")
             move_issued = True  # A command timeout can still mean movement started.
             reply = stage.command_inout("move_axis", [float(STAGE_AXIS), 0.0])
             if reply not in (0, "0"):
@@ -162,14 +191,7 @@ def park_translation_stage(proxy_factory, steps):
                 raise RuntimeError(f"{exc}; stage stop unverified: {stop_error}; OWIS power retained") from exc
         raise
     finally:
-        unlock_errors = []
-        for device in reversed(locks):
-            try:
-                device.unlock()
-            except Exception as exc:
-                unlock_errors.append(str(exc))
-        if unlock_errors:
-            raise RuntimeError("V0 stage ownership-lock release unverified: " + "; ".join(unlock_errors))
+        _release_stage_locks(locks, steps, warnings, errors)
 
 
 def _camera_commands(proxy, steps):
@@ -208,6 +230,10 @@ def release_camera(proxy, steps):
                 raise RuntimeError("Andor warm-up exceeded 15 minutes; camera power retained, recheck manually")
             time.sleep(2.0)
             safety = _safety_reply(proxy.command_inout("GetPowerOffSafety"))
+        # SDK2 ShutDown can exceed the ordinary 5 s read deadline, including
+        # shared I2C-library teardown. Wait for this one release; never replay
+        # an uncertain SDK shutdown or remove camera power on a timeout.
+        proxy.set_timeout_millis(60000)
         proxy.command_inout("ReleaseAfterWarmup")
         if str(proxy.state()).rsplit(".", 1)[-1].upper() != "OFF":
             raise RuntimeError("Andor SDK release not verified; camera power retained")
@@ -219,6 +245,7 @@ def release_camera(proxy, steps):
 
 def execute_shutdown(proxy_factory, steps, stop_web_acquisition, vd2_status):
     errors = []
+    warnings = []
     pdus = {}
     def verify_shared_idle(sd2):
         ids, states = power_snapshot(sd2)
@@ -251,7 +278,7 @@ def execute_shutdown(proxy_factory, steps, stop_web_acquisition, vd2_status):
     parked = False
     try:
         verify_shared_idle(pdus[SD2])
-        park_translation_stage(proxy_factory, steps)
+        park_translation_stage(proxy_factory, steps, warnings, errors)
         parked = True
     except Exception as exc:
         errors.append(f"V0 translation stage not parked: {exc}; OWIS power retained")
@@ -304,4 +331,4 @@ def execute_shutdown(proxy_factory, steps, stop_web_acquisition, vd2_status):
             steps.append({"step": "V0 translation stage final readback", "status": "failed", "detail": str(exc)})
     if errors:
         raise ShutdownFailure("; ".join(errors), steps)
-    return {"steps": steps, "warnings": [], "message": "V0 translation stage axis 3 verified at 0 mm. V0 supplies verified OFF: Andor SD1/1, DG645 SD2/2, Power_current SD2/4, Power_control SD2/3. Other axes, shared OWIS power and Xe cooling unchanged; Tango servers retained."}
+    return {"steps": steps, "warnings": warnings, "message": "V0 translation stage axis 3 verified at 0 mm. V0 supplies verified OFF: Andor SD1/1, DG645 SD2/2, Power_current SD2/4, Power_control SD2/3. Other axes, shared OWIS power and Xe cooling unchanged; Tango servers retained."}

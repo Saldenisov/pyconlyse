@@ -316,6 +316,15 @@ def smb_listdir(folder: str) -> Iterable[Dict[str, object]]:
     return []
 
 
+def open_smb_treatment_file(path: str):
+    try:
+        server, _share, _remote_path = split_smb_path(path)
+        _register_session(server)
+        return _smbclient().open_file(smb_to_unc(path), mode="rb")
+    except Exception as exc:
+        raise OSError(f"Could not open SMB file for metadata inspection: {path}") from exc
+
+
 def copy_smb_file_to_local(smb_path: str, local_path, progress_callback=None) -> int:
     attempts = _smb_lock_retry_count()
     delay = _smb_lock_retry_delay()

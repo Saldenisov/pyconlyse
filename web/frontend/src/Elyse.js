@@ -297,7 +297,7 @@ function LegacyDiagnosticControls({ context }) {
 
 function DiagnosticControls({ context }) {
   if (!context.liveDiagnostics) return <LegacyDiagnosticControls context={context} />;
-  return <><SupervisionDiagnostics client={context.diagnosticsClient} videoClient={context.videoClient} />
+  return <><SupervisionDiagnostics client={context.diagnosticsClient} />
     <details className="elyse-diagnostic-models"><summary>Prévisualisations historiques</summary>
       <LegacyDiagnosticControls context={context} />
     </details></>;
@@ -358,7 +358,7 @@ export default function Elyse({ client = elyseSupervisionClient, persistUi = cli
     } finally { busy.current = false; if (!abort.signal.aborted) setPending(false); }
   };
   const context = { snapshot, dps, drafts, setDrafts, pending, run, attempt, history, persistUi,
-    diagnosticsClient, videoClient, liveDiagnostics: liveAvailable };
+    diagnosticsClient, liveDiagnostics: liveAvailable };
   const journalView = activeTab === 'journal';
   const telemetryView = activeTab === 'telemetry' || journalView;
   const diagnosticsView = activeTab === 'diagnostics';
@@ -386,7 +386,7 @@ export default function Elyse({ client = elyseSupervisionClient, persistUi = cli
         <CoolingAlarmView remote={cooling} telemetry={telemetry} enabled={coolingEnabled} />
       </ErrorJournal> : telemetryView ? <AcqTelemetry client={client} telemetry={liveAvailable ? telemetry : undefined}
         onRefresh={liveAvailable ? () => setTelemetryRevision((value) => value + 1) : undefined} />
-        : videoView ? <SupervisionDiagnostics client={diagnosticsClient} videoClient={videoClient} />
+        : videoView ? <SupervisionDiagnostics client={diagnosticsClient} />
         : diagnosticsView ? <DiagnosticControls context={context} />
         : liveView ? <LiveSupervision tab={activeTab} client={client} telemetry={telemetry} displayHistory={displayHistory} /> : <PrimaryPanel tab={activeTab} context={context} />}
     </section></main>

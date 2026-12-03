@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { fetchWithHardwareApproval } from './api/csrfRequest';
 import VD2PrepareChoice from './components/VD2PrepareChoice';
+import ExperimentStageProgress from './components/ExperimentStageProgress';
+import { preparationElapsed, preparationPhase } from './experimentPreparationProgress';
 import './css/ExperimentPreparation.css';
 
 const EXPERIMENTS = {
@@ -70,14 +72,15 @@ export async function prepareVD2(updateStep) {
   }
   updateStep(1, 'complete', 'Required VD2 equipment has been prepared.');
 
-  updateStep(2, 'running', 'Checking RemoteEx and HPD-TA.');
+  const directTango = preparation.readout_backend === 'tango';
+  updateStep(2, 'running', directTango ? 'Checking the VD2 Tango coordinator.' : 'Checking RemoteEx and HPD-TA.');
   const runtimeResponse = await fetch('/api/pump-probe-vd2/runtime/state', { credentials: 'include' });
   const runtime = await readJson(runtimeResponse, 'VD2 final verification failed');
-  if (!runtime.remoteex_running || !runtime.hpdta_running) {
-    updateStep(2, 'error', 'RemoteEx or HPD-TA is not ready.');
+  if (directTango ? !runtime.device?.coordinator?.prepared : !runtime.remoteex_running || !runtime.hpdta_running) {
+    updateStep(2, 'error', directTango ? 'VD2 Tango is not prepared.' : 'RemoteEx or HPD-TA is not ready.');
     throw new Error('VD2 software did not reach the ready state');
   }
-  updateStep(2, 'complete', 'RemoteEx is connected and HPD-TA is running.');
+  updateStep(2, 'complete', directTango ? 'VD2 Tango is prepared.' : 'RemoteEx is connected and HPD-TA is running.');
   return { checks: preparation.steps || [] };
 }
 
@@ -87,11 +90,13 @@ export async function shutdownVD2(updateStep) {
     method: 'POST', credentials: 'include',
   });
   const result = await readJson(response, 'VD2 safe shutdown failed');
-  updateStep(0, 'complete', 'Acquisition stopped; Focus verified, HPD-TA / RemoteEx closed and SDK ownership released.');
+  updateStep(0, 'complete', result.readout_backend === 'tango' ? 'Acquisition stopped. Focus verified and DCAM released.'
+    : 'Acquisition stopped; Focus verified, HPD-TA / RemoteEx closed and SDK ownership released.');
   const warnings = result.warnings || [];
   updateStep(1, warnings.length ? 'warning' : 'complete',
     warnings.length ? warnings.join(' ') : 'VD2 stages stopped without homing; Zaber and shared OWIS supplies retained.');
-  updateStep(2, 'complete', 'Flashlamp / camera / trigger supplies verified OFF. Xe lamp cooling power, Zaber power, control supply and unrelated outputs unchanged.');
+  updateStep(2, 'complete', result.readout_backend === 'tango' ? result.message
+    : 'Flashlamp / camera / trigger supplies verified OFF. Xe lamp cooling power, Zaber power, control supply and unrelated outputs unchanged.');
   return { checks: result.steps || [], message: result.message, warnings };
 }
 
@@ -255,10 +260,10 @@ const ExperimentPreparation = () => {
   }, [applyJob, experiment, restoring, starting]);
 
   useEffect(() => {
-    if (!job?.wait_until || !running) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 250);
+    if (!running) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [job?.wait_until, running]);
+  }, [running]);
 
   const run = useCallback(async (action, restoreChoice) => {
     if (requestActive.current || !available || latestJob.current?.status === 'running') return;
@@ -307,11 +312,12 @@ const ExperimentPreparation = () => {
     setAvailable(false);
     setSearchParams({ experiment: next });
   };
-  const remaining = Math.max(0, Math.ceil((job?.wait_until || 0) - clock.server - (now - clock.client) / 1000));
+  const serverNow = clock.server + (now - clock.client) / 1000;
+  const remaining = Math.max(0, Math.ceil((job?.wait_until || 0) - serverNow));
   const warnings = job?.result?.warnings || [];
   const message = connectionError || error || (restoring ? 'Reading saved operation…'
     : starting ? `${starting === 'shutdown' ? 'Starting safe shutdown' : 'Checking equipment'}…`
-    : job?.status === 'running' ? job.phase || 'Checking equipment…'
+    : job?.status === 'running' ? preparationPhase(job.phase)
     : job?.status === 'completed' ? [job.result?.message || job.phase || 'Operation completed.', ...warnings].join(' ')
     : 'Ready. Select Prepare or Unprepare.');
   const failed = Boolean(connectionError || error);
@@ -336,14 +342,17 @@ const ExperimentPreparation = () => {
             onClick={() => experiment === 'V0' ? setShutdownConfirmation(true) : run('shutdown')}>
             {running && operation === 'shutdown' ? `Unpreparing ${experiment}...` : `Unprepare ${experiment}`}
           </button>
+          {experiment === 'VD2' && <Link className="experiment-control-link" to="/pump-probe-vd2?readout=dcam">DCAM dark readout</Link>}
           <Link className="experiment-control-link" to={EXPERIMENTS[experiment].controlPath + (experiment === 'VD2' && job?.status === 'completed' && job.result?.restored
             ? `?tab=${job.result.restored.ui?.tab === 'alignment' ? 'alignment' : 'acquisition'}&restore_job=${encodeURIComponent(job.job_id)}` : '')}>Open {experiment} controls</Link>
         </div>
         <p className={`experiment-current-action${failed ? ' is-error' : warnings.length ? ' is-warning' : ''}`}
           role={failed ? 'alert' : 'status'} aria-live="polite" aria-atomic="true">
           {historical && <span className="experiment-history-label">Last operation · </span>}{message}
+          {job?.status === 'running' && !starting ? <span role="timer" aria-label="Operation elapsed time" aria-live="off"> · {preparationElapsed(job, serverNow)}</span> : null}
           {running && job?.wait_until && !failed ? <span role="timer" aria-label="Power-up wait"> · {remaining > 0 ? `${remaining} s remaining` : 'Checking power-up completion…'}</span> : null}
         </p>
+        <ExperimentStageProgress job={job} experiment={experiment} />
       </section>
       {shutdownConfirmation && <ShutdownConfirmation experiment={experiment} onCancel={() => setShutdownConfirmation(false)}
         onConfirm={() => { setShutdownConfirmation(false); run('shutdown'); }} />}

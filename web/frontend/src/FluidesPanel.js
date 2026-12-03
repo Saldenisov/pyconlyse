@@ -55,8 +55,10 @@ function Temperature({ name, field, rows, telemetry }) {
   const setpoint = readBankField(telemetry.payload, 'C8NI6703', index, 'number', telemetry.elapsed, telemetry.failure);
   return <div className="fluides-panel__temperature">
     <span className="fluides-panel__temperature-label">T° {name}</span>
-    <div><Command name={`Diminuer consigne ${name} · désactivé`}>◀</Command>
-      <Command name={`Augmenter consigne ${name} · désactivé`}>▶</Command></div>
+    <div><Command name={`Diminuer consigne ${name} · désactivé`}
+      operation={`cooling.${name.toLowerCase()}.decrease`}>◀</Command>
+      <Command name={`Augmenter consigne ${name} · désactivé`}
+        operation={`cooling.${name.toLowerCase()}.increase`}>▶</Command></div>
     <span className="fluides-panel__setpoint" title={`C8NI6703[${index}] · ${setpoint.quality} · Consigne transmise à Acquisition, pas température mesurée`}>
       <small>Consigne</small><output aria-label={`Consigne ${name}`}>{format(setpoint.value)}</output> °C</span>
     <span className="fluides-panel__reading" title={`${row.bank}[${row.index}] · ${row.quality}`}>

@@ -1,0 +1,44 @@
+{% extends "account_page.html" %}
+{% block title %}Activity log · Pyconlyse{% endblock %}
+{% block panel %}activity{% endblock %}
+{% block content %}
+  <h1>Activity log</h1>
+  <form method="get" style="grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); align-items: end">
+    <label>User <input name="user" value="{{ user }}" maxlength="128"></label>
+    <label>Date (UTC) <input name="day" type="date" value="{{ day }}"></label>
+    <button>Filter</button>
+  </form>
+  {% if rows %}
+    <div style="overflow: auto; margin-top: 1rem">
+      <table>
+        <thead><tr><th scope="col">Time (UTC)</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Outcome</th></tr></thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>{{ row.recorded_at[:19] | replace("T", " ") }}</td>
+              <td>{{ row.subject }}</td>
+              <td style="overflow-wrap: anywhere">
+                {{ row.command or row.path }}{% if row.command and row.path != row.command %} · {{ row.path }}{% endif %}
+                {% if row.request_json or row.response_json %}
+                  <details>
+                    <summary>Details</summary>
+                    {% if row.request_json %}<p>Request <code>{{ row.request_json }}</code></p>{% endif %}
+                    {% if row.response_json %}<p>Result <code>{{ row.response_json }}</code></p>{% endif %}
+                  </details>
+                {% endif %}
+              </td>
+              <td>{{ row.outcome }}{% if row.method != "WORKER" %} · {{ row.status_code }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No activity matches these filters.</p>
+  {% endif %}
+  <footer>
+    <a href="{{ url_for('.manage') }}">Accounts</a>
+    {% if before %}<a href="{{ url_for('.activity', user=user, day=day) }}">Latest</a>{% endif %}
+    {% if older %}<a href="{{ url_for('.activity', user=user, day=day, before=older) }}">Older</a>{% endif %}
+  </footer>
+{% endblock %}

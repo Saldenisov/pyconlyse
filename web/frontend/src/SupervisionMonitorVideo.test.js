@@ -35,8 +35,8 @@ test('permanent image uses independent live SuperVision stream even when Acquisi
   const monitor = screen.getByRole('region', { name: 'Image laser permanente' });
   expect(within(monitor).getByRole('img', { name: 'Dernière image Image laser' })).toBeInTheDocument();
   expect(within(monitor).getByRole('status')).toHaveTextContent('Image récente');
-  expect(within(monitor).getByText(/U8 brut · canal 1/)).toBeInTheDocument();
-  expect([...context.putImageData.mock.calls[0][0].data]).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
+  expect(within(monitor).getByText(/aperçu · source 2 × 1 · canal 1/)).toBeInTheDocument();
+  expect([...context.putImageData.mock.calls[0][0].data]).toEqual([128, 128, 128, 255]);
   await act(async () => callbacks.onError(new Error('Stream interrupted')));
   expect(within(monitor).getByRole('img')).toBeInTheDocument();
   expect(within(monitor).getByRole('status')).toHaveTextContent('dernière image conservée');
@@ -50,7 +50,7 @@ test('source-selected camera change displays new channel without choosing or com
   const view = render(<SupervisionMonitor telemetry={telemetry} videoClient={client} />);
   await act(async () => callbacks.onFrame(payload(2)));
   await act(async () => callbacks.onFrame(payload(1)));
-  expect(screen.getByText(/U8 brut · canal 1/)).toBeInTheDocument();
+  expect(screen.getByText(/aperçu · source 2 × 1 · canal 1/)).toBeInTheDocument();
   expect(context.putImageData).toHaveBeenCalledTimes(2);
   expect(client.subscribe).toHaveBeenCalledTimes(1);
   expect(Object.keys(client)).toEqual(['subscribe']);

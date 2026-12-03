@@ -218,9 +218,9 @@ test('countdown shares the action line and uses server clock', async () => {
   show();
   await act(async () => { await Promise.resolve(); });
   expect(screen.getByRole('status')).toHaveTextContent('Waiting for camera power');
-  expect(screen.getByRole('timer')).toHaveTextContent('30 s remaining');
+  expect(screen.getByRole('timer', {name:'Power-up wait'})).toHaveTextContent('30 s remaining');
   await act(async () => { jest.advanceTimersByTime(500); });
-  expect(screen.getByRole('timer')).toHaveTextContent('30 s remaining');
+  expect(screen.getByRole('timer', {name:'Power-up wait'})).toHaveTextContent('30 s remaining');
 });
 
 test('accepted job replaces previous result while start request is in flight', async () => {
@@ -228,9 +228,9 @@ test('accepted job replaces previous result while start request is in flight', a
   let accept;
   global.fetch.mockResolvedValueOnce(completedJob({ message: 'Previous result' }))
     .mockImplementationOnce(() => new Promise(resolve => { accept = resolve; }));
-  show();
+  show('V0');
   await act(async () => { await Promise.resolve(); });
-  fireEvent.click(screen.getByRole('button', { name: 'Prepare VD2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Prepare V0' }));
   await act(async () => { jest.advanceTimersByTime(1500); });
   expect(global.fetch).toHaveBeenCalledTimes(2);
   expect(screen.queryByText(/Previous result/)).not.toBeInTheDocument();

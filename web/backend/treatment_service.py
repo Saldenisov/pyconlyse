@@ -1,6 +1,6 @@
+import json
 import logging
 import os
-import re
 import sys
 import tempfile
 from pathlib import Path
@@ -15,8 +15,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from treatment_cleaning import TreatmentCleaning
-from treatment_conversion import TreatmentConversion, h5py
+from treatment_h5_conversion import TreatmentH5Conversion, h5py
 from treatment_od_stitching import TreatmentODStitching
+from treatment_selection import TreatmentSelection
+from treatment_spectral_od import (
+    SPECTRAL_MODES, calculate as spectral_od, maps as spectral_maps, paired_frames, reference_columns, reference_window,
+)
 from treatment_network_path import (
     copy_local_file_to_smb_atomic,
     is_smb_path,
@@ -34,7 +38,12 @@ from utilities.dataio import (
 module_logger = logging.getLogger(__name__)
 
 
-class TreatmentDataService(TreatmentCleaning, TreatmentConversion, TreatmentODStitching):
+class TreatmentDataService(
+    TreatmentODStitching,
+    TreatmentSelection,
+    TreatmentCleaning,
+    TreatmentH5Conversion,
+):
     def __init__(self):
         self.logger = module_logger
         self._lock = Lock()
@@ -165,192 +174,8 @@ class TreatmentDataService(TreatmentCleaning, TreatmentConversion, TreatmentODSt
             **self._finite_statistics(data),
         }
 
-    def get_selection_view(
-        self,
-        session_state: Dict[str, object],
-        session_id: Optional[str] = None,
-    ) -> Dict[str, object]:
-        active_data_type = str(session_state.get("active_data_type") or "").strip()
-        result_payload = None
-        if active_data_type == "OD" and session_id:
-            with self._lock:
-                runtime = self._runtimes.get(session_id)
-                if runtime and runtime["result"] is not None and runtime["result_info"] is not None:
-                    result_payload = (
-                        np.asarray(runtime["result"], dtype=float),
-                        runtime["result_info"],
-                        Path(str(runtime["result_source_path"] or "calculated_od.dat")),
-                    )
 
-        if result_payload is not None:
-            data, info, file_path = result_payload
-            map_index = 0
-            wavelengths = np.asarray(info.wavelengths, dtype=float)
-            timedelays = np.asarray(info.timedelays, dtype=float)
-            time_scale = getattr(info, "scaling_yunit", "") or ""
-            file_info = self._format_file_info(file_path, info, data.shape)
-            file_info["number_maps"] = 1
-            resolved_active_data_type = "OD"
-        else:
-            preview_state = session_state
-            if active_data_type == "DAT" and session_state.get("dat_preview_path"):
-                preview_state = {**session_state, "paths": {"DAT": session_state["dat_preview_path"]}}
-            resolved_active_data_type, file_path = self._resolve_active_path(preview_state)
-            opener, info = self._get_opener_and_info(file_path)
 
-            map_index = int(session_state.get("map_index") or 0)
-            if map_index < 0 or map_index >= int(info.number_maps):
-                raise ValueError("Selected map index is outside the available range")
-
-            measurement, comments = opener.read_map(file_path, map_index)
-            if measurement is False:
-                raise ValueError(comments or "Could not read selected map")
-
-            data = np.asarray(measurement.data, dtype=float)
-            wavelengths = np.asarray(measurement.wavelengths, dtype=float)
-            timedelays = np.asarray(measurement.timedelays, dtype=float)
-            time_scale = measurement.time_scale
-            file_info = self._format_file_info(file_path, info, data.shape)
-        cursor_state = self._normalize_selection(session_state.get("selection"), data.shape)
-
-        x1 = cursor_state["x1"]
-        x2 = cursor_state["x2"]
-        y1 = cursor_state["y1"]
-        y2 = cursor_state["y2"]
-
-        kinetics = self._finite_mean(data[x1:x2], axis=0)
-        spectrum = self._finite_mean(data[:, y1:y2], axis=1)
-        heatmap_sample, heatmap_wavelengths, heatmap_timedelays = self._downsample_heatmap(
-            data,
-            wavelengths,
-            timedelays,
-        )
-
-        assigned_data_types = [
-            data_type
-            for data_type, assigned_path in (session_state.get("paths") or {}).items()
-            if assigned_path
-        ]
-        if result_payload is not None:
-            assigned_data_types = ["OD", *assigned_data_types]
-        if session_state.get("dat_preview_path"):
-            assigned_data_types = ["DAT", *assigned_data_types]
-
-        return {
-            "selection_ready": True,
-            "active_data_type": resolved_active_data_type,
-            "assigned_data_types": assigned_data_types,
-            "map_index": map_index,
-            "file_info": file_info,
-            "heatmap": {
-                "z": self._finite_list(heatmap_sample),
-                "wavelengths": heatmap_wavelengths.tolist(),
-                "timedelays": heatmap_timedelays.tolist(),
-            },
-            "cursors": {
-                "x1": x1,
-                "x2": x2,
-                "y1": y1,
-                "y2": y2,
-                "x1_value": float(wavelengths[x1]),
-                "x2_value": float(wavelengths[min(x2, len(wavelengths) - 1)]),
-                "y1_value": float(timedelays[y1]),
-                "y2_value": float(timedelays[min(y2, len(timedelays) - 1)]),
-            },
-            "kinetics": {
-                "x": timedelays.tolist(),
-                "y": self._finite_list(kinetics),
-                "time_scale": time_scale,
-            },
-            "spectrum": {
-                "x": wavelengths.tolist(),
-                "y": self._finite_list(spectrum),
-            },
-        }
-
-    def export_selection_average(
-        self,
-        session_state: Dict[str, object],
-        user_type: str,
-        ranges_text: str,
-    ) -> Dict[str, object]:
-        preview_state = session_state
-        if session_state.get("active_data_type") == "DAT" and session_state.get("dat_preview_path"):
-            preview_state = {**session_state, "paths": {"DAT": session_state["dat_preview_path"]}}
-        active_data_type, file_path = self._resolve_active_path(preview_state)
-        opener, info = self._get_opener_and_info(file_path)
-
-        map_index = int(session_state.get("map_index") or 0)
-        if map_index < 0 or map_index >= int(info.number_maps):
-            raise ValueError("Selected map index is outside the available range")
-
-        measurement, comments = opener.read_map(file_path, map_index)
-        if measurement is False:
-            raise ValueError(comments or "Could not read selected map")
-
-        parsed_ranges = self._parse_average_ranges(ranges_text)
-        if not parsed_ranges:
-            raise ValueError(
-                'Provide at least one range using "value+-range" or "value range", '
-                'for example: "500+-10; 600+-5".'
-            )
-
-        if user_type == "kinetics":
-            variables = np.asarray(info.wavelengths, dtype=float)
-            x_values = np.asarray(info.timedelays, dtype=float)
-            axis = 0
-            output_path = file_path.parent / f"{file_path.stem}_kinetics.txt"
-        elif user_type == "spectra":
-            variables = np.asarray(info.timedelays, dtype=float)
-            x_values = np.asarray(info.wavelengths, dtype=float)
-            axis = 1
-            output_path = file_path.parent / f"{file_path.stem}_spectra.txt"
-        else:
-            raise ValueError(f"Unsupported user_type '{user_type}'")
-
-        data = np.asarray(measurement.data, dtype=float)
-        normalized_ranges: List[Dict[str, float]] = []
-        averaged_blocks = []
-
-        for center, width in parsed_ranges:
-            bounds = self._resolve_average_range_bounds(variables, center, width)
-            if bounds is None:
-                continue
-
-            lower_idx, upper_idx, normalized_width = bounds
-            if user_type == "kinetics":
-                data_cut = data[lower_idx:upper_idx, :]
-            else:
-                data_cut = data[:, lower_idx:upper_idx]
-
-            averaged = np.mean(data_cut, axis=axis)
-            averaged_blocks.append(np.insert(x_values, 0, normalized_width))
-            averaged_blocks.append(np.insert(averaged, 0, center))
-            normalized_ranges.append(
-                {
-                    "center": float(center),
-                    "width": float(normalized_width),
-                    "lower_index": int(lower_idx),
-                    "upper_index": int(upper_idx),
-                }
-            )
-
-        if not normalized_ranges:
-            raise ValueError("None of the requested ranges fit inside the selected file axes")
-
-        payload = np.asarray(averaged_blocks, dtype=float).transpose()
-        np.savetxt(str(output_path), payload, delimiter="\t", fmt="%1.3f")
-
-        return {
-            "user_type": user_type,
-            "active_data_type": active_data_type,
-            "map_index": map_index,
-            "file_path": str(file_path),
-            "output_path": str(output_path),
-            "rows": int(payload.shape[0]),
-            "cols": int(payload.shape[1]),
-            "ranges": normalized_ranges,
-        }
 
     def average_noise(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
         noise_path = self._require_path(session_state, "NOISE")
@@ -469,10 +294,23 @@ class TreatmentDataService(TreatmentCleaning, TreatmentConversion, TreatmentODSt
         noise_path = self._require_path(session_state, "NOISE")
 
         abs_opener, abs_info = self._get_opener_and_info(abs_path)
-        base_opener, _ = self._get_opener_and_info(base_path)
-        noise_opener, _ = self._get_opener_and_info(noise_path)
+        base_opener, base_info = self._get_opener_and_info(base_path)
+        noise_opener, noise_info = self._get_opener_and_info(noise_path)
 
         include_excluded = bool(session_state.get("include_excluded_maps", False))
+        mode = session_state.get("calc_mode")
+        if mode in SPECTRAL_MODES:
+            source = (session_state.get("path_sources") or {}).get("ABS") or str(abs_path)
+            window = reference_window(session_state.get("spectral_reference"), source)
+            for key in ("wavelengths", "timedelays"):
+                if any(not np.array_equal(getattr(abs_info, key), getattr(other, key))
+                       for other in (base_info, noise_info)):
+                    raise ValueError("ABS, BASE and BRUIT axes do not match")
+            with (spectral_maps(abs_opener, abs_path, abs_info, h5py, include_excluded) as (a_ids, a_read, _),
+                  spectral_maps(base_opener, base_path, base_info, h5py, include_excluded) as (b_ids, b_read, _)):
+                noise = self._spectral_noise(noise_path, include_excluded, abs_info)
+                result = spectral_od((a_ids, a_read), (b_ids, b_read), noise, mode, self._safe_log10_ratio, window)
+            return result, abs_info, abs_path
 
         def average(opener, path):
             if include_excluded and H5Opener is not None and isinstance(opener, H5Opener):
@@ -488,6 +326,23 @@ class TreatmentDataService(TreatmentCleaning, TreatmentConversion, TreatmentODSt
 
         result = self._safe_log10_ratio(base_data - noise_data, abs_data - noise_data)
         return result, abs_info, abs_path
+
+    def _spectral_noise(self, path, include_excluded, signal_info):
+        opener, info = self._get_opener_and_info(path)
+        if any(not np.array_equal(getattr(info, key), getattr(signal_info, key))
+               for key in ("wavelengths", "timedelays")):
+            raise ValueError("BRUIT axes do not match the paired data")
+        with spectral_maps(opener, path, info, h5py, include_excluded) as (indices, read, _):
+            return self._average_spectral_frames(indices, read)
+
+    @staticmethod
+    def _average_spectral_frames(indices, read):
+        if not len(indices):
+            raise ValueError("No active frames in the selected phase")
+        total = np.array(read(indices[0]), dtype=float)
+        for index in indices[1:]:
+            total += read(index)
+        return total / len(indices)
 
     def _calc_his(
         self, session_state: Dict[str, object]
@@ -509,6 +364,48 @@ class TreatmentDataService(TreatmentCleaning, TreatmentConversion, TreatmentODSt
     ) -> Tuple[np.ndarray, object, Path]:
         data_path = self._require_path(session_state, "ABS+BASE")
         opener, info = self._get_opener_and_info(data_path)
+        mode = session_state.get("calc_mode")
+        is_h5 = H5Opener is not None and isinstance(opener, H5Opener)
+        include_excluded = bool(session_state.get("include_excluded_maps", False))
+        if mode == "individual" and is_h5:
+            with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
+                if "beam_on" in handle and "background" in handle:
+                    noise = np.asarray(handle["background"], dtype=float)
+                    abs_ids, base_ids = paired_frames(indices, handle, True)
+                    _, abs_matches, base_matches = np.intersect1d(abs_ids // 2, base_ids // 2, return_indices=True)
+                    if not len(abs_matches):
+                        raise ValueError("No complete active ABS/BASE pairs were found in the paired H5")
+                    total = np.zeros_like(noise)
+                    counts = np.zeros(noise.shape, dtype=np.int64)
+                    for a, b in zip(abs_ids[abs_matches], base_ids[base_matches]):
+                        od = self._safe_log10_ratio(read(b) - noise, read(a) - noise)
+                        valid = np.isfinite(od)
+                        np.add(total, od, out=total, where=valid)
+                        counts += valid
+                    result = np.divide(total, counts, out=np.full_like(total, np.nan), where=counts > 0)
+                    return result, info, data_path
+        if mode in SPECTRAL_MODES or (
+            mode == "averaged" and is_h5
+        ):
+            with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
+                if handle is not None and "beam_on" in handle and "background" in handle:
+                    noise = np.asarray(handle["background"], dtype=float)
+                else:
+                    noise = self._spectral_noise(self._require_path(session_state, "NOISE"), include_excluded, info)
+                first_abs = bool(session_state.get("first_map_with_electrons", True))
+                abs_ids, base_ids = paired_frames(indices, handle, first_abs)
+                if mode == "averaged":
+                    absorption = self._average_spectral_frames(abs_ids, read) - noise
+                    base = self._average_spectral_frames(base_ids, read) - noise
+                    result = self._safe_log10_ratio(base, absorption)
+                else:
+                    source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
+                    reference = session_state.get("spectral_reference")
+                    window = reference_window(reference, source)
+                    result = spectral_od((abs_ids, read), (base_ids, read), noise, mode,
+                                         self._safe_log10_ratio, window, frame_stride=2,
+                                         column_window=reference_columns(reference, noise.shape[0]))
+            return result, info, data_path
         if not hasattr(opener, "give_pair_maps"):
             raise ValueError("Selected file type does not support paired HIS maps")
 
@@ -593,154 +490,12 @@ class TreatmentDataService(TreatmentCleaning, TreatmentConversion, TreatmentODSt
             raise ValueError(comments or f"Could not read file '{file_path}'")
         return opener, opener.paths[file_path]
 
-    @staticmethod
-    def _resolve_active_path(session_state: Dict[str, object]) -> Tuple[str, Path]:
-        paths = session_state.get("paths") or {}
-        active_data_type = str(session_state.get("active_data_type") or "").strip()
-        if active_data_type and paths.get(active_data_type):
-            return active_data_type, Path(str(paths[active_data_type])).expanduser()
 
-        for data_type, file_path in paths.items():
-            if file_path:
-                return str(data_type), Path(str(file_path)).expanduser()
 
-        raise ValueError("Assign at least one input file before using selection tools")
 
-    def _active_source_path(self, session_state: Dict[str, object], fallback_path: Path) -> str:
-        paths = session_state.get("paths") or {}
-        path_sources = session_state.get("path_sources") or {}
-        active_data_type = str(session_state.get("active_data_type") or "").strip()
-        if active_data_type and path_sources.get(active_data_type):
-            return str(path_sources[active_data_type])
 
-        for data_type, file_path in paths.items():
-            if file_path and Path(str(file_path)).expanduser() == fallback_path:
-                return str(path_sources.get(data_type) or fallback_path)
-        return str(fallback_path)
 
-    @staticmethod
-    def _path_stem(path: str) -> str:
-        if is_smb_path(path):
-            return Path(str(path).rstrip("/").split("/")[-1]).stem
-        return Path(path).stem
 
-    @staticmethod
-    def _join_parent(path: str, file_name: str) -> str:
-        if is_smb_path(path):
-            return smb_join(smb_parent(path), file_name)
-        return str(Path(path).expanduser().parent / file_name)
-
-    @staticmethod
-    def _parse_average_ranges(ranges_text: str) -> List[Tuple[float, float]]:
-        parsed: List[Tuple[float, float]] = []
-        for chunk in str(ranges_text or "").split(";"):
-            item = chunk.strip()
-            if not item:
-                continue
-
-            plus_minus_match = re.match(
-                r"^\s*([-+]?\d*\.?\d+)\s*\+\-\s*([-+]?\d*\.?\d+)\s*$",
-                item,
-            )
-            if plus_minus_match:
-                center = float(plus_minus_match.group(1))
-                width = abs(float(plus_minus_match.group(2)))
-                parsed.append((center, width))
-                continue
-
-            parts = item.split()
-            if len(parts) == 1:
-                center = float(parts[0])
-                parsed.append((center, 3.0))
-                continue
-            if len(parts) == 2:
-                center = float(parts[0])
-                width = abs(float(parts[1]))
-                parsed.append((center, width))
-                continue
-
-            raise ValueError(
-                f'Invalid range "{item}". Use "value+-range" or "value range".'
-            )
-
-        return parsed
-
-    @staticmethod
-    def _resolve_average_range_bounds(
-        variables: np.ndarray,
-        center: float,
-        width: float,
-    ) -> Optional[Tuple[int, int, float]]:
-        values = np.asarray(variables, dtype=float)
-        if values.size < 2:
-            return None
-
-        center_idx = int(np.searchsorted(values, center))
-        if center_idx <= 0 or center_idx >= values.size - 1:
-            return None
-
-        lower_target = center - width
-        upper_target = center + width
-        lower_idx = int(np.searchsorted(values, lower_target, side="left"))
-        upper_idx = int(np.searchsorted(values, upper_target, side="right"))
-
-        lower_idx = max(0, min(lower_idx, values.size - 2))
-        upper_idx = max(lower_idx + 1, min(upper_idx, values.size))
-
-        if upper_idx - lower_idx <= 0:
-            return None
-
-        lower_value = values[lower_idx]
-        upper_value = values[min(upper_idx - 1, values.size - 1)]
-        normalized_width = round(abs(upper_value - lower_value) / 2.0, 1)
-        return lower_idx, upper_idx, normalized_width
-
-    @classmethod
-    def _normalize_selection(
-        cls,
-        selection_state: Optional[Dict[str, object]],
-        data_shape: Tuple[int, int],
-    ) -> Dict[str, int]:
-        if len(data_shape) != 2:
-            raise ValueError("Selection tools require 2D treatment data")
-
-        selection_state = selection_state or {}
-        x1, x2 = cls._normalize_bounds(
-            selection_state.get("x1"),
-            selection_state.get("x2"),
-            int(data_shape[0]),
-        )
-        y1, y2 = cls._normalize_bounds(
-            selection_state.get("y1"),
-            selection_state.get("y2"),
-            int(data_shape[1]),
-        )
-        return {"x1": x1, "x2": x2, "y1": y1, "y2": y2}
-
-    @staticmethod
-    def _normalize_bounds(start, end, length: int) -> Tuple[int, int]:
-        if length <= 0:
-            raise ValueError("Selection cannot be created for empty data")
-
-        if length == 1:
-            return 0, 1
-
-        default_start = max(0, int(length * 0.2))
-        default_end = min(length - 1, max(default_start + 1, int(length * 0.8)))
-
-        start_idx = default_start if start is None else int(start)
-        end_idx = default_end if end is None else int(end)
-
-        start_idx = max(0, min(start_idx, length - 2))
-        end_idx = max(1, min(end_idx, length - 1))
-        if start_idx > end_idx:
-            start_idx, end_idx = end_idx, start_idx
-        if start_idx == end_idx:
-            if end_idx < length - 1:
-                end_idx += 1
-            else:
-                start_idx -= 1
-        return start_idx, end_idx
 
     def _get_opener(self, file_path: Path):
         suffix = file_path.suffix.lower()

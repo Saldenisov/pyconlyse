@@ -7,6 +7,7 @@ const SCHEMAS = {
   C5_IN_DIO96: [56, 'C5_IN_DIO96'], EPS: [77, 'EPS'], 'VAM-A': [64, 'VAM-A'],
   C1011NI6602: [33, 'C10-11 NI6602'],
   C6NI6703: [10, 'C6NI6703'], C7NI6703: [10, 'C7NI6703'], C8NI6703: [10, 'C8NI6703'],
+  C9NI6703: [10, 'C9NI6703'],
 };
 
 // No commands, cached authority, driver, PSP, or telemetry history here.

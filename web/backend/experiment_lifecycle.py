@@ -11,14 +11,62 @@ from threading import Lock, Thread
 from uuid import uuid4
 
 
+STAGE_LABELS = {
+    ('V0', 'prepare'): ('Power supplies', 'Controllers and axes', 'Newton / Shamrock and synchronization'),
+    ('VD2', 'prepare'): ('Power supplies', 'Controllers and optics', 'Camera and software readiness'),
+    ('V0', 'shutdown'): ('Stop triggers and park stage', 'Warm CCD and release SDK', 'Verify supplies OFF'),
+    ('VD2', 'shutdown'): ('Stop acquisition and release SDK', 'Verify stages stopped', 'Verify supplies OFF'),
+}
+
+
 class ProgressSteps(list):
     def __init__(self, lifecycle):
         super().__init__()
         self.lifecycle = lifecycle
+        self.stage = 0
+        self.highest_stage = 0
+        self.stage_checks = [[], [], []]
+
+    def progress(self, status='running', final_steps=None):
+        job = self.lifecycle.get('job') or {}
+        labels = STAGE_LABELS[(self.lifecycle.experiment, job.get('operation', 'prepare'))]
+        stage_checks = self.stage_checks
+        if final_steps is not None:
+            # A diagnostic may be superseded by an explicitly verified fallback
+            # (e.g. absent external pulses -> verified Internal 5 Hz). Keep the
+            # original diagnostic in events, but count the final checklist.
+            def key(check):
+                return (check.get('device', ''), check.get('step') or check.get('label', ''))
+            indices = {key(check): index for index, checks in enumerate(self.stage_checks) for check in checks}
+            stage_checks = [[], [], []]
+            for check in final_steps:
+                stage_checks[indices.get(key(check), self.stage)].append(check)
+        stages = []
+        for index, label in enumerate(labels):
+            checks = stage_checks[index]
+            failed = sum(item.get('ok') is False or item.get('status') in {'failed', 'skipped'} for item in checks)
+            unverified = sum(item.get('ok') is not False and item.get('status') not in {'failed', 'skipped'}
+                             and 'unverified' in str(item.get('status', '')).lower() for item in checks)
+            if failed:
+                state = 'failed'
+            elif unverified:
+                state = 'warning'
+            elif status == 'completed' or index < self.highest_stage:
+                state = 'completed'
+            elif index == self.stage:
+                state = 'failed' if status == 'failed' else 'running'
+            else:
+                state = 'pending'
+            stages.append(dict(index=index, label=label, status=state, checked=len(checks),
+                               passed=len(checks) - failed - unverified, failed=failed, unverified=unverified))
+        return dict(stages=stages, total=len(stages), completed=sum(s['status'] == 'completed' for s in stages),
+                    current=self.stage + 1, checked=sum(s['checked'] for s in stages),
+                    passed=sum(s['passed'] for s in stages), failed=sum(s['failed'] for s in stages))
 
     def append(self, item):
         super().append(item)
-        self.lifecycle.update(steps=list(self), event={
+        self.stage_checks[self.stage].append(item)
+        self.lifecycle.update(steps=list(self), progress=self.progress(), event={
             "kind": "error" if item.get("status") in {"failed", "skipped"}
                     else "warning" if item.get("status") == "unverified" else "check",
             "message": item.get("step", "Equipment check"),
@@ -26,7 +74,10 @@ class ProgressSteps(list):
         })
 
     def phase(self, detail, stage=1, wait_until=None):
+        self.stage = max(0, min(2, int(stage)))
+        self.highest_stage = max(self.highest_stage, self.stage)
         self.lifecycle.update(phase=detail, stage=stage, wait_until=wait_until,
+                              progress=self.progress(),
                               event={"kind": "progress", "message": detail})
 
     def power_intent(self):
@@ -59,6 +110,9 @@ class ExperimentLifecycle:
             connection.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, timestamp REAL NOT NULL, value TEXT NOT NULL)")
         previous = self.get("job")
         if previous and previous.get("status") == "running":
+            for stage in previous.get('progress', {}).get('stages', []):
+                if stage.get('status') == 'running':
+                    stage['status'] = 'interrupted'
             previous.update(
                 status="interrupted", wait_until=None, updated_at=time.time(),
                 error="Web server restarted during the operation. Hardware state is not verified. Press Prepare to recheck; saved commands are never replayed automatically.",
@@ -123,6 +177,9 @@ class ExperimentLifecycle:
                 self.record(job, {"kind": "state", "message": "Operation state updated"})
 
     def start(self, operation, action, release, intent=None):
+        from audit_log import capture_background_activity
+
+        audit = capture_background_activity()
         now = time.time()
         job = {
             "job_id": str(uuid4()), "experiment": self.experiment, "operation": operation,
@@ -134,18 +191,29 @@ class ExperimentLifecycle:
             job["intent"] = intent
         with self.lock:
             self.record(job, {"kind": "started", "message": job["phase"]})
+        self.update(progress=ProgressSteps(self).progress())
 
         def run():
             steps = ProgressSteps(self)
+            status = "failed"
             try:
                 result = action(steps)
-                self.update(status="completed", result=result, steps=result.get("steps", list(steps)),
+                final_steps = result.get("steps", list(steps))
+                self.update(status="completed", result=result, steps=final_steps,
+                            progress=steps.progress('completed', final_steps=final_steps),
                             phase=result.get("message", "Operation completed"), stage=2, wait_until=None)
+                status = "completed"
             except Exception as exc:
-                self.update(status="failed", error=str(exc), code=getattr(exc, "code", ""), steps=getattr(exc, "steps", list(steps)),
+                final_steps = getattr(exc, "steps", list(steps))
+                self.update(status="failed", error=str(exc), code=getattr(exc, "code", ""), steps=final_steps,
+                            progress=steps.progress('failed', final_steps=final_steps),
                             phase="Operation failed; correct the fault and retry", wait_until=None)
             finally:
                 release()
+                if audit is not None:
+                    audit(f"{self.experiment} {operation}", {
+                        "operation": operation, "job_id": job["job_id"], "status": status,
+                    })
 
         try:
             Thread(target=run, name=f"{self.experiment.lower()}-lifecycle", daemon=True).start()

@@ -290,6 +290,7 @@ def bind(api):
                             else:
                                 self._running = False
                                 self._run_status, self._run_error = status, error
+                                self._record_run_activity_locked()
                             if self._tango_reset_requested and status != "fault" and self._run_status != "fault":
                                 self._reset_locked()
                                 self._run_status, self._run_error = "idle", ""

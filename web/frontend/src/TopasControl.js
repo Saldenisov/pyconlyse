@@ -1,11 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { acknowledgeTopasError, readTopas, sendTopas, TOPAS_DEVICE } from './topasClient';
+import DSStandaMotorsClient from './components/DSStandaMotorsClient';
 import './css/TopasControl.css';
 
 const number = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value).toFixed(2) : '—';
 const idOf = value => JSON.stringify(value);
 const PRESETS_KEY = `topas.wavelengths.${TOPAS_DEVICE}`;
+const INPUT_OPTICS = {
+  'manip/V0/L-2_1': 'λ/2 wave plate',
+  'manip/V0/dv02': 'D2 diaphragm',
+};
+const INPUT_OPTIC_DEVICES = Object.keys(INPUT_OPTICS);
 function loadPresets() {
   try {
     const values = JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
@@ -154,6 +160,10 @@ export default function TopasControl() {
         <small>{TOPAS_DEVICE} · {age == null ? 'No telemetry' : `${age.toFixed(1)} s old`}</small>
       </section>
       <section className="topas-motors"><h2>Motors</h2><div>{(data?.motors || []).map(v => <Motor key={v.Index} motor={v} disabled={moveLocked} send={send} />)}</div></section>
+      <section className="topas-input-optics" aria-label="Input optics">
+        <h2>Input optics</h2>
+        <DSStandaMotorsClient motorOverride={INPUT_OPTIC_DEVICES} motorLabels={INPUT_OPTICS} compact />
+      </section>
     </div>
   </main>;
 }

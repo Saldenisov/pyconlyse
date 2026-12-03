@@ -1,4 +1,5 @@
 """Fake-controller integration only: no Tango device proxies are constructed."""
+from itertools import cycle
 from threading import Event
 
 import numpy as np
@@ -61,6 +62,8 @@ def test_aperture_endpoints_are_checked_even_without_a_full_sweep():
     assert position[0] == 5.
     assert c._last_beam_shape["centering_aperture_error_px"] == 5.
     assert c._last_beam_shape["centering_error_px"] == 5.
+    assert c._last_beam_shape["delta_px"] == [-5., 0.]
+    assert c._search_progress["delta_px"] == [-5., 0.]
     assert c._last_beam_shape["aperture_pair_checked"] is True
 
 
@@ -85,6 +88,8 @@ def test_worker_reports_centering_and_ellipticity_separately():
     c._capture_alignment_state = lambda: {"actuators": {}, "optics": {}}
     c._raise_if_cancelled = lambda: None
     c._validate_camera_verified_roles = lambda *_: None
+    c._prepare_search_axes = lambda *_: None
+    c._apply_point = lambda *_: None
     c._point_stages = lambda _: [("sensitive", [
         ("near", ("point1", "point3")), ("far", ("point4", "point6"))])]
     c._optimise_group = lambda *_: {}
@@ -120,13 +125,23 @@ def test_controller_retains_only_a_reconfirmed_candidate_not_cached_stage_minimu
     c._search_bounds = lambda *_: ((-1., 1.), (-1., 1.))
     c._move_pair = lambda _devices, target, _config: position.__setitem__(slice(None), target)
     c._measure_aperture_cycle = lambda *_: None
-    c._read_beam_shape = lambda: shape(.2 if tuple(position) == (.5, 0.) else 2.)
+    candidate_deltas = cycle(([-.14, .06], [-.10, .04], [-.12, .05]))
+
+    def measured_shape():
+        if tuple(position) == (.5, 0.):
+            return {**shape(.2), "delta_px": next(candidate_deltas)}
+        return {**shape(2.), "delta_px": [.5, -.8]}
+
+    c._read_beam_shape = measured_shape
     result = c._optimise_group("near", ("point1", "point3"), "sensitive", 1, .5, config(), {})
     assert result["best_position"] == [.5, 0.]
     assert result["quality"]["centering_passed"] is True
+    assert result["quality"]["delta_px"] == [-.12, .05]
     assert result["quality"]["ellipticity_passed"] is False
     assert any(v["confirmed"] and v.get("confirmation", {}).get("fresh_confirmation", {}).get("accepted")
                for v in c._search_history)
+    assert any(v["confirmed"] and v["actuator_position"] == [.5, 0.]
+               and v["delta_px"] == [-.12, .05] for v in c._search_history)
 
 
 def test_controller_cancellation_does_not_return_to_the_last_confirmed_position():
@@ -158,7 +173,8 @@ def test_controller_cancellation_does_not_return_to_the_last_confirmed_position(
 
 
 @pytest.mark.parametrize("frozen", [False, True])
-def test_repeated_camera_transfer_cannot_supply_confirmation_frames(frozen):
+@pytest.mark.parametrize("objective, mode", [("centering", "sensitive"), ("roundness", "capture_staged")])
+def test_repeated_camera_transfer_cannot_supply_confirmation_frames(frozen, objective, mode):
     yy, xx = np.indices((81, 81), dtype=float)
     gaussian = 210 * np.exp(-.5 * (((xx - 40) / 9) ** 2 + ((yy - 40) / 12) ** 2))
     frames = []
@@ -186,7 +202,7 @@ def test_repeated_camera_transfer_cannot_supply_confirmation_frames(frozen):
     c._active_point = "point3"
     c._raise_if_cancelled = lambda: None
     c._interruptible_sleep = lambda _: None
-    settings = config(samples=3, invalid_frame_retries=1)
+    settings = config(samples=3, invalid_frame_retries=1, alignment_objective=objective, mode=mode)
     if frozen:
         with pytest.raises(LaserNotVisible, match="duplicate camera frame"):
             c._measure_point("point3", settings)

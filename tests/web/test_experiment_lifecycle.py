@@ -81,6 +81,32 @@ def test_server_restart_retains_progress_but_marks_interrupted(lifecycle):
     assert "never replayed" in restarted.snapshot()["error"]
 
 
+def test_stage_checkmarks_counts_and_failures_survive_reload(lifecycle):
+    lifecycle.put('job', {'status':'running','operation':'prepare','job_id':'stages'})
+    steps = ProgressSteps(lifecycle)
+    steps.phase('Power', stage=0)
+    steps.append({'step':'PDU', 'status':'failed', 'ok':False})
+    steps.phase('Controllers', stage=1)
+    steps.append({'step':'OWIS', 'status':'verified'})
+    steps.phase('Readout', stage=2)
+    steps.append({'step':'Camera', 'status':'verified'})
+    lifecycle.update(status='failed', progress=steps.progress('failed'))
+    progress = ExperimentLifecycle(lifecycle.path).snapshot()['progress']
+    assert progress['total'] == 3 and progress['completed'] == 1
+    assert (progress['checked'],progress['passed'],progress['failed']) == (3,2,1)
+    assert [stage['status'] for stage in progress['stages']] == ['failed','completed','failed']
+
+
+def test_verified_stage_progress_and_interruption_are_distinct(lifecycle):
+    lifecycle.put('job', {'status':'running','operation':'prepare','job_id':'stages'})
+    steps = ProgressSteps(lifecycle)
+    steps.append({'step':'PDU', 'status':'verified'})
+    steps.phase('Hardware', stage=1)
+    restored = ExperimentLifecycle(lifecycle.path).snapshot()
+    assert [s['status'] for s in restored['progress']['stages']] == ['completed','interrupted','pending']
+    assert restored['progress']['completed'] == 1
+
+
 def test_failure_persists_partial_checks_and_releases_lock(client, lifecycle, monkeypatch):
     def fail(steps):
         steps.append({"step": "PDU", "status": "ON"})
@@ -234,3 +260,45 @@ def test_async_repeat_records_verified_readiness_without_a_false_failure(client,
     assert "already switched on" in restored["result"]["message"]
     assert restored["events"][-1]["kind"] == "completed"
     assert client.get('/api/pump-probe-vd2/lifecycle').get_json()["job"]["result"]["already_ready"] is True
+
+
+def test_final_progress_counts_verified_fallback_and_keeps_original_diagnostic(lifecycle):
+    lifecycle.put('job', {'status':'running', 'operation':'prepare', 'job_id':'fallback'})
+    steps = ProgressSteps(lifecycle)
+    pdu = {'step':'PDU', 'ok':True, 'status':'verified'}
+    motor = {'step':'Motor', 'ok':True, 'status':'verified'}
+    diagnostic = {'step':'External pulse counter', 'ok':False, 'status':'failed'}
+    clock = {'step':'Synchronization', 'ok':True, 'status':'verified Internal 5 Hz'}
+    steps.phase('Power', stage=0); steps.append(pdu)
+    steps.phase('Axes', stage=1); steps.append(motor)
+    steps.phase('Clock', stage=2); steps.append(diagnostic)
+    progress = steps.progress('completed', final_steps=[pdu,motor,clock])
+    assert (progress['checked'],progress['passed'],progress['failed'],progress['completed']) == (3,3,0,3)
+    assert [s['checked'] for s in progress['stages']] == [1,1,1]
+    assert any(e['kind']=='error' and e['message']=='External pulse counter' for e in lifecycle.events())
+
+
+def test_terminal_progress_does_not_hide_a_failure_still_in_final_checklist(lifecycle):
+    lifecycle.put('job', {'status':'running', 'operation':'prepare'})
+    steps = ProgressSteps(lifecycle)
+    check = {'step':'Camera', 'ok':False, 'status':'failed'}
+    steps.phase('Camera',stage=2);steps.append(check)
+    progress = steps.progress('completed', final_steps=[check])
+    assert progress['failed'] == 1
+    assert progress['stages'][2]['status'] == 'failed'
+
+
+def test_completed_job_persists_final_checklist_progress_after_clock_fallback(lifecycle):
+    def prepare(steps):
+        steps.phase('Clock', stage=2)
+        steps.append({'step':'External pulses', 'ok':False, 'status':'failed'})
+        return {'success':True, 'steps':[{'step':'Synchronization', 'ok':True, 'status':'verified Internal 5 Hz'}]}
+    lifecycle.start('prepare', prepare, lambda:None)
+    deadline = time.monotonic() + 2
+    while lifecycle.snapshot()['status'] == 'running' and time.monotonic() < deadline:
+        time.sleep(.01)
+    job = ExperimentLifecycle(lifecycle.path).snapshot()
+    assert job['status'] == 'completed'
+    assert (job['progress']['checked'],job['progress']['passed'],job['progress']['failed']) == (1,1,0)
+    assert job['progress']['completed'] == 3
+    assert any(e['message']=='External pulses' and e['kind']=='error' for e in job['events'])

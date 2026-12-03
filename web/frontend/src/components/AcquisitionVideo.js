@@ -37,7 +37,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
     const fps = targetFps === 12.5 ? 12.5 : 25;
     const accept = (payload, started = performance.now()) => {
       if (abort.signal.aborted) return;
-      const decoded = decodeSupervisionVideo(payload);
+      const decoded = decodeSupervisionVideo(payload, { preview: true });
       const completed = performance.now();
       let age = decoded.age === null ? null : decoded.age + Math.max(0, completed - started) / 1000;
       if (decoded.frame) {
@@ -74,7 +74,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
       const started = performance.now();
       let failed = false;
       try {
-        accept(await client.video(abort.signal, { channel }), started);
+        accept(await client.video(abort.signal, { channel, preview: true }), started);
       } catch (error) {
         failed = true;
         reject(error);
@@ -87,7 +87,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
     let unsubscribe;
     if (typeof client.subscribe === 'function') {
       try {
-        unsubscribe = client.subscribe({ signal: abort.signal, channel, targetFps: fps,
+        unsubscribe = client.subscribe({ signal: abort.signal, channel, targetFps: fps, preview: true,
           onFrame: (payload) => { try { accept(payload); } catch (error) { reject(error); } },
           onError: reject });
       } catch (error) { if (typeof client.video === 'function') poll(); else reject(error); }
@@ -129,7 +129,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
     try {
       const context = canvas.current.getContext('2d');
       if (!context) throw new Error('Affichage Canvas indisponible.');
-      const image = context.createImageData(retainedFrame.width, retainedFrame.height);
+      const image = context.createImageData(retainedFrame.displayWidth, retainedFrame.displayHeight);
       image.data.set(grayscaleRgba(retainedFrame.pixels));
       context.putImageData(image, 0, 0);
       frameDisplayed(retainedFrame);
@@ -139,14 +139,14 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
   }, [retainedFrame, frameDisplayed]);
 
   return <section className="acquisition-video" aria-label={title}>
-    <header><h2>{title}</h2><span>NI1409 · pixels bruts</span></header>
+    <header><h2>{title}</h2><span>NI1409 · {retainedFrame?.isPreview ? 'champ complet' : 'pixels bruts'}</span></header>
     <p className={`acquisition-video__status acquisition-video__status--${state.toLowerCase()}`}
       role="status" aria-label="État vidéo SuperVision">{LABELS[state]}
       {retainedFrame && state !== 'CURRENT' && ' · dernière image conservée'}</p>
     {view.error && <p role="alert" className="acquisition-video__error">{view.error}</p>}
     {retainedFrame ? <figure>
       <div className="acquisition-video__image">
-        <canvas ref={canvas} width={view.frame.width} height={view.frame.height}
+        <canvas ref={canvas} width={retainedFrame.displayWidth} height={retainedFrame.displayHeight}
           role="img" aria-label={`Dernière image ${title === 'Caméra SuperVision' ? 'caméra SuperVision' : title}`} />
         <FrameDisplayRate hz={hz} />
         {(reference || currentPoint) && <svg className="acquisition-video__overlay"
@@ -160,7 +160,9 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
             cx={currentPoint.x} cy={currentPoint.y} r="3" />}
         </svg>}
       </div>
-      <figcaption>{view.frame.width} × {view.frame.height} · U8 brut · canal {view.frame.channel}
+      <figcaption>{retainedFrame.isPreview
+        ? `${retainedFrame.displayWidth} × ${retainedFrame.displayHeight} aperçu · source ${retainedFrame.width} × ${retainedFrame.height}`
+        : `${retainedFrame.width} × ${retainedFrame.height} · U8 brut`} · canal {retainedFrame.channel}
         {' · '}observation {view.frame.sequence} · âge {age.toFixed(2)} s
         {' · '}{view.frame.source === 'labview_supervision_ni1409' ? 'LabVIEW' : 'Python'}
       </figcaption>

@@ -16,7 +16,19 @@ const COMMAND_OPERATIONS = {
   'Marche alimentation HT': 'alimentation_ht.start', 'Reset alimentation HT': 'alimentation_ht.reset',
   'Arrêt alimentation HT': 'alimentation_ht.stop', 'Marche impulsions modulateur': 'modulator_impulse.start',
   'Arrêt impulsions modulateur': 'modulator_impulse.stop',
+  'Marche atténuateur et déphaseur HF': 'hf.start', 'Arrêt atténuateur et déphaseur HF': 'hf.stop',
+  'Marche alimentations aimants': 'magnets.power.start', 'Arrêt alimentations aimants': 'magnets.power.stop',
+  'Zéro volt alimentations aimants': 'magnets.zero',
 };
+for (const [title, family] of [
+  ['Consigne HT', 'ht_voltage'], ['Préamplificateur HF', 'preamplifier'],
+  ['Position de l’atténuateur HF', 'hf.attenuator'], ['Position du déphaseur HF', 'hf.phase'],
+]) {
+  for (const [verb, action] of [['Diminuer rapidement', 'decrease_large'], ['Diminuer', 'decrease'],
+    ['Augmenter', 'increase'], ['Augmenter rapidement', 'increase_large']]) {
+    COMMAND_OPERATIONS[`${verb} ${title}`] = `${family}.${action}`;
+  }
+}
 function Command({ children, label }) {
   return <AcquisitionCommand name={`${label || children} · désactivé`} operation={COMMAND_OPERATIONS[label]}
     className="sup-control__command">{children}</AcquisitionCommand>;
@@ -40,14 +52,20 @@ function Reading({ row, decimals = 1, unit, label }) {
       ? '—' : r.value.toFixed(decimals).replace('.', ',')}</output> <span>{unit ?? r.unit}</span></span>;
 }
 
-function Adjuster({ title, unit, row, decimals = 1, range }) {
+function Adjuster({ title, unit, row, setpoint, decimals = 1, range }) {
   return <section className="sup-control__adjuster" aria-label={title}><h4>{title}{range && <small>{range}</small>}</h4>
     <div className="sup-control__adjuster-values"><Command label={`Diminuer rapidement ${title}`}>≪</Command>
       <Command label={`Diminuer ${title}`}>‹</Command>
-      <span className="sup-control__setpoint" title="Consigne locale au PC Supervision, non transmise">— {unit}<small>consigne non transmise</small></span>
+      <span className="sup-control__setpoint" title={source(setpoint)}>
+        <small>Consigne</small><output aria-label={`${title} · consigne`}>{setpoint.value === null
+          ? '—' : setpoint.value.toFixed(decimals).replace('.', ',')}</output> {unit}</span>
       <Reading row={row} label={`${title} · lecture`} unit={unit} decimals={decimals} />
       <Command label={`Augmenter ${title}`}>›</Command><Command label={`Augmenter rapidement ${title}`}>≫</Command></div>
   </section>;
+}
+
+function transmittedSetpoint(telemetry, bank, index) {
+  return { bank, index, ...readBankField(telemetry.payload, bank, index, 'number', telemetry.elapsed, telemetry.failure) };
 }
 
 function Panel({ name, children }) {
@@ -100,8 +118,10 @@ export function HighTensionPanel({ telemetry }) {
         </div>
       </section>
       <section className="sup-control__ht-adjustments" aria-label="Réglages HT et préampli">
-        <Adjuster title="Préamplificateur HF" unit="W" decimals={0} range="240 à 400 W" />
-        <Adjuster title="Consigne HT" unit="kV" row={rows[17]} range="0 à 20 kV" />
+        <Adjuster title="Préamplificateur HF" unit="W" decimals={0} range="240 à 400 W"
+          setpoint={transmittedSetpoint(telemetry, 'C8NI6703', 6)} />
+        <Adjuster title="Consigne HT" unit="kV" row={rows[17]} range="0 à 20 kV"
+          setpoint={transmittedSetpoint(telemetry, 'C9NI6703', 0)} />
       </section>
       <section className="sup-control__ht-pulses" aria-label="Impulsions modulateur">
         <Indicator page="ht" field={6} rows={rows} />
@@ -125,11 +145,13 @@ export function HighFrequencyPanel({ telemetry }) {
         <div className="sup-control__commands"><Command label="Marche atténuateur et déphaseur HF">MARCHE</Command><Command label="Arrêt atténuateur et déphaseur HF">ARRET</Command></div>
       </section>
       <section aria-label="Atténuateur HF"><div className="sup-control__endstops">{[18, 19].map((field) => <Indicator key={field} page="hf" field={field} rows={rows} />)}</div>
-        <Adjuster title="Position de l’atténuateur HF" unit="dB" row={rows[0]} decimals={2} />
+        <Adjuster title="Position de l’atténuateur HF" unit="dB" row={rows[0]} decimals={2}
+          setpoint={transmittedSetpoint(telemetry, 'C8NI6703', 4)} />
       </section>
       <section aria-label="Déphaseur HF"><div className="sup-control__endstops">{[21, 20].map((field) => <Indicator key={field} page="hf" field={field} rows={rows} />)}</div>
         <div className="sup-control__manual-phase">Position du déphaseur manuel : <Reading row={rows[22]} unit="°" /></div>
-        <Adjuster title="Position du déphaseur HF" unit="°" row={rows[12]} />
+        <Adjuster title="Position du déphaseur HF" unit="°" row={rows[12]}
+          setpoint={transmittedSetpoint(telemetry, 'C8NI6703', 3)} />
       </section>
     </div>
   </Panel>;

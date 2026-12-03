@@ -1,0 +1,444 @@
+import importlib
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture
+def rig(monkeypatch):
+    tango = sys.modules["tango"]
+    monkeypatch.setattr(tango.server.Device, "set_status", lambda self, status: None, raising=False)
+    module = importlib.import_module("DeviceServers.experiments.DS_VD2")
+    device = module.DS_VD2()
+    device.init_device()
+    events = []
+    now = [100.0]
+    monkeypatch.setattr(module, "monotonic", lambda: now[0])
+
+    class Camera:
+        current_state = tango.DevState.OFF
+        SweepFrameCount = 0
+        AcquisitionActive = False
+        reject_start = False
+        LiveMcpGainMax = 0
+        gain = 0
+        ExposureMs = 10.0
+
+        def state(self):
+            return self.current_state
+
+        def ReadoutConfiguration(self):
+            return json.dumps({"exposure_ms": self.ExposureMs, "mcp_gain": self.gain})
+
+        def command_inout(self, command, value=None):
+            events.append((command, value))
+            if command == "OpenReadout":
+                self.current_state = tango.DevState.ON
+            elif command == "SetROI":
+                return (*value, value[-1])
+            elif command in {"StartSynchronizedLiveWithOpenShutterAt", "StartSynchronizedLiveWithClosedShutterAt",
+                             "StartSynchronizedDarkAt", "StartLive"}:
+                if self.reject_start:
+                    raise RuntimeError("Test CCD refused Live")
+                self.current_state = tango.DevState.RUNNING
+                self.AcquisitionActive = True
+            elif command in {"CloseReadout", "CloseReadoutKeepShutter"}:
+                self.current_state = tango.DevState.OFF
+                self.AcquisitionActive = False
+                self.gain = 0
+            elif command == "SetLiveStreakShutter":
+                return value
+            elif command == "SetLiveMcpGain":
+                self.gain = value
+                return value
+
+    class Generator:
+        settings = {**{f"DLAY? {i}": "0,+0.0" for i in range(3,10)},
+                    **{f"PRES? {i}": "1" for i in range(5)},
+                    **{f"{key}? {i}": "0" for key in ("LAMP", "LOFF", "LPOL") for i in range(5)},
+                    **{f"PHAS? {i}": "0" for i in range(1, 5)},
+                    **{key: "0" for key in ("*IDN?", "TLVL?", "ADVT?", "HOLD?", "INHB?", "TIMB?")},
+                    "BURD?": "0", "BURT?": "0", "BURC?": "1", "BURP?": "0.1",
+                    "TSRC?": "5", "TRAT?": "5", "BURM?": "0", "DLAY? 2": "0,+0.0020417",
+                    "DLAY? 6": "0,+0.0022065", "*OPC?": "1"}
+
+        def state(self):
+            return tango.DevState.ON
+
+        def command_inout(self, method, value):
+            if method == "scpi_query":
+                return self.settings[value]
+            events.append(value)
+            if value.startswith("DLAY "):
+                channel, settings = value.removeprefix("DLAY ").split(",", 1)
+                self.settings[f"DLAY? {channel}"] = settings
+            elif value.startswith("TRAT "):
+                self.settings["TRAT?"] = value.removeprefix("TRAT ")
+            elif value.startswith(("BURC ", "BURP ", "BURM ")):
+                register, setting = value.split()
+                self.settings[f"{register}?"] = setting
+            else:
+                self.settings["TSRC?"] = value.removeprefix("TSRC ")
+
+    head_mode = ["Focus"]
+
+    def head_readback(command, value=None):
+        if command == "ReadMode":
+            return head_mode[0]
+        if command == "ConfigureSweep":
+            head_mode[0] = "Operate"
+        elif command == "Park":
+            head_mode[0] = "Focus"
+        events.append((command, value))
+        return value
+
+    ccd, generator = Camera(), Generator()
+    lamp = SimpleNamespace(ids=[1, 2, 3, 4], names=["Flash Lamp", "Xe-lamp-CW", "Zaber", "NO plug"], states=[1, 1, 1, 0])
+    def write_lamp(command, actions):
+        assert command == "set_channels_states"
+        events.append(tuple(actions))
+        lamp.states[0] = actions[0]
+    lamp.command_inout = write_lamp
+    class Kymera(SimpleNamespace):
+        def __setattr__(self, name, value):
+            if name in {"shutter", "wavelength_nm", "grating"}:
+                self.writes.append((name, value))
+            if name == "grating":
+                assert self.shutter == "Closed"
+                self.blaze_wavelength_nm = module.GRATING_BLAZE_NM[value]
+            if name == "wavelength_nm":
+                assert self.shutter == "Closed"
+                if self.reject_wavelength:
+                    raise RuntimeError("Kymera motion timed out")
+            if name == "shutter" and value == "Open" and self.reject_reopen:
+                raise RuntimeError("Kymera shutter write timed out")
+            super().__setattr__(name, value)
+
+    kymera = Kymera(state=lambda: tango.DevState.ON, shutter="Closed", wavelength_nm=550.,
+                    grating=3, blaze_wavelength_nm=500., writes=[],
+                    reject_wavelength=False, reject_reopen=False)
+    kymera.read_attributes = lambda names: [SimpleNamespace(name=name, value=getattr(kymera, name, 0)) for name in names]
+    devices = {device.ccd_device: ccd, device.dg645_device: generator,
+               device.kymera_device: kymera, device.lamp_pdu_device: lamp,
+               device.camera_pdu_device: SimpleNamespace(ids=[1, 2], states=[1, 1]),
+               device.head_device: SimpleNamespace(command_inout=head_readback)}
+    monkeypatch.setattr(device, "_proxy", lambda name, timeout=6000: devices[name])
+    return device, events, ccd, generator, kymera, lamp, now
+
+
+def test_range_updates_head_and_e_then_starts_clock_only_after_arming_camera(rig):
+    vd2, events, ccd, generator, kymera, _, _ = rig
+    vd2.Prepare()
+    events.clear()
+    assert vd2.SetTimeRange("2 µs") == "2 us"
+    assert events == [("SetShutter", "Closed"), ("ConfigureSweep", "2 us"), "DLAY 6,0,0.0022054"]
+    assert generator.settings["DLAY? 2"] == "0,+0.0020417"
+    vd2.StartLiveWithShutters()
+    assert events[-2:] == [("StartSynchronizedLiveWithOpenShutterAt", "2 us"), "TSRC 0"]
+    assert ccd.ExposureMs == 10.0
+    assert kymera.shutter == "Open"
+    events.clear()
+    assert vd2.SetTimeRange("1 us") == "1 us"
+    assert events[:4] == ["TSRC 5", ("CloseReadoutKeepShutter", None),
+                          ("SetShutter", "Closed"), ("ConfigureSweep", "1 us")]
+    assert events[-2:] == [("StartSynchronizedLiveWithOpenShutterAt", "1 us"), "TSRC 0"]
+    vd2.StopLive()
+    assert events[-2:] == ["TSRC 5", ("CloseReadoutKeepShutter", None)]
+    assert kymera.shutter == "Open"
+    assert json.loads(vd2.GetState())["phase"] == "idle"
+
+
+@pytest.mark.parametrize(("mode", "source"), [("Internal", "0"), ("Ext. rising", "1"), ("Ext. falling", "2")])
+def test_output_pauses_live_trigger_and_restores_the_selected_source(rig, mode, source):
+    vd2, events, ccd, generator, _, _, _ = rig
+    vd2.Prepare()
+    vd2.SetLiveTriggerSource(mode)
+    vd2.StartLiveWithShutters()
+    events.clear()
+
+    assert json.loads(vd2.GetDg645Output())["trigger_source"] == mode
+    assert json.loads(vd2.SetDg645Output(False))["enabled"] is False
+    assert generator.settings["TSRC?"] == "5"
+    assert ccd.AcquisitionActive
+    assert json.loads(vd2.GetState())["values"]["dg_output"] == "Standby"
+    assert json.loads(vd2.SetDg645Output(True))["trigger_source"] == mode
+    assert generator.settings["TSRC?"] == source
+    assert events == ["TSRC 5", f"TSRC {source}"]
+    assert ccd.AcquisitionActive
+
+
+def test_manual_output_cannot_change_the_source_owned_by_a_recording(rig):
+    vd2, events, _, generator, _, _, _ = rig
+    vd2.Prepare()
+    vd2.StartPhase("BASE")
+    events.clear()
+    source = generator.settings["TSRC?"]
+    with pytest.raises(RuntimeError, match="Finish the VD2 measurement"):
+        vd2.SetDg645Output(False)
+    assert generator.settings["TSRC?"] == source
+    assert events == []
+
+
+@pytest.mark.parametrize("sweep", ["1 us", "10 us", "50 us", "2 ms"])
+def test_paired_mode_arms_before_the_first_burst_and_returns_to_five_hz(rig, sweep):
+    vd2, events, ccd, generator, _, lamp, _ = rig
+    vd2.Prepare()
+    vd2.SetTimeRange(sweep)
+    lamp.states[0] = int(sweep == "1 us")
+    vd2.SetRate(10)
+    with pytest.raises(RuntimeError, match="together"):
+        vd2.StartPhase("ABSORPTION")
+    armed = json.loads(vd2.ArmPaired(1))
+    assert armed["rate_hz"] == 10 and armed["time_range"] == sweep
+    assert ("StartSynchronizedLiveWithOpenShutterAt", sweep) in events
+    assert generator.settings["TSRC?"] == "5" and generator.settings["BURM?"] == "0"
+    assert ("BufferContinuousSequence", None) in events
+    vd2.FirePaired()
+    assert events[-4:] == ["BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
+    assert json.loads(vd2.PairedConfiguration())["dg_trigger_source"] == 1
+    vd2.StopPaired()
+    assert events[-3:] == ["TSRC 5", "BURM 0", ("CloseReadoutKeepShutter", None)]
+    assert generator.settings["TRAT?"] == "5"
+    assert not ccd.AcquisitionActive and lamp.states[0] == int(sweep == "1 us")
+
+
+def test_50us_bruit_and_base_keep_the_sweep_without_flash_power(rig):
+    vd2, events, _, generator, _, lamp, _ = rig
+    vd2.Prepare()
+    vd2.SetTimeRange("50 us")
+    lamp.states[0] = 0
+
+    dark = json.loads(vd2.StartPhase("BRUIT"))
+    assert (dark["time_range"], dark["ccd_trigger"]) == ("50 us", "software")
+    assert ("StartSynchronizedDarkAt", ["50 us", "5", "Open"]) in events
+    assert generator.settings["TSRC?"] == "5"
+    vd2.StopLive()
+
+    base = json.loads(vd2.StartPhase("BASE"))
+    assert (base["time_range"], base["ccd_trigger"]) == ("50 us", "external")
+    assert ("StartSynchronizedLiveWithOpenShutterAt", "50 us") in events
+    vd2.StopLive()
+
+
+@pytest.mark.parametrize("rate", [5, 10])
+def test_internal_trigger_and_warmup_follow_selected_rate(rig, rate):
+    vd2, events, ccd, generator, _, lamp, now = rig
+    generator.settings["TSRC?"] = "1"
+    lamp.states[0] = 0
+    with pytest.raises(RuntimeError, match="flashlamp"):
+        vd2.PrepareMeasurement()
+    assert events == []
+    lamp.states[0] = 1
+    assert vd2.SetRate(rate) == rate
+    vd2.Prepare()
+    vd2.PrepareMeasurement()
+    assert json.loads(vd2.GetState())["phase"] == "warming"
+    now[0] += 10
+    ccd.SweepFrameCount = rate * 10 - 1
+    assert json.loads(vd2.GetState())["phase"] == "waiting_for_trigger"
+    ccd.SweepFrameCount = rate * 10
+    assert json.loads(vd2.GetState())["phase"] == "measurement_ready"
+    vd2.Unprepare()
+    assert generator.settings["TSRC?"] == "5"
+    assert int(generator.settings["TRAT?"]) == rate
+    assert events[-3:] == ["TSRC 5", ("CloseReadout", None), ("Park", None)]
+    assert not json.loads(vd2.GetState())["prepared"]
+
+
+def test_ccd_start_failure_releases_handles_without_emitting_pulses(rig):
+    vd2, events, ccd, _, kymera, _, _ = rig
+    vd2.Prepare()
+    ccd.reject_start = True
+    with pytest.raises(RuntimeError, match="refused Live"):
+        vd2.StartLiveWithShutters()
+    assert events[-1] == ("CloseReadout", None)
+    assert "TSRC 0" not in events
+    assert kymera.shutter == "Closed"
+    assert json.loads(vd2.GetState())["phase"] == "fault"
+
+
+def test_bruit_keeps_dg_in_standby_and_leaves_shutters_and_power_alone(rig):
+    vd2, events, _, generator, kymera, lamp, _ = rig
+    vd2.Prepare()
+    config = json.loads(vd2.StartPhase("BRUIT"))
+    assert config["dg_trigger_source"] == 5 and config["ccd_trigger"] == "software"
+    assert lamp.states == [1, 1, 1, 0] and kymera.shutter == "Open"
+    assert ("StartSynchronizedDarkAt", ["1 us", "5", "Open"]) in events and "TSRC 0" not in events
+    vd2.StopLive()
+    assert lamp.states[0] == 1 and kymera.shutter == "Open" and generator.settings["TSRC?"] == "5"
+    assert json.loads(vd2.StartPhase("BASE"))["dg_trigger_source"] == 0
+
+
+def test_live_kymera_changes_restore_open_shutter_and_wait_for_new_calibrated_frames(rig):
+    vd2, events, ccd, generator, kymera, _, _ = rig
+    vd2.Prepare()
+    vd2.StartLiveWithShutters()
+    ccd.SweepFrameCount = 20
+    events.clear()
+    kymera.writes.clear()
+
+    assert vd2.SetGrating(2) == 2
+    assert vd2.SetWavelength(600.) == 600.
+
+    assert kymera.writes == [
+        ("shutter", "Closed"), ("grating", 2), ("shutter", "Open"),
+        ("shutter", "Closed"), ("wavelength_nm", 600.), ("shutter", "Open"),
+    ]
+    assert events == []
+    assert generator.settings["TSRC?"] == "0"
+    assert json.loads(vd2.GetState())["optics"]["blaze"] == 800.
+    ccd.SweepFrameCount = 22
+    state = json.loads(vd2.GetState())
+    assert state["preview_configuration_pending"] and state["preview_configuration"] is None
+    ccd.SweepFrameCount = 23
+    state = json.loads(vd2.GetState())
+    assert not state["preview_configuration_pending"]
+    assert state["preview_configuration"]["optics"]["wavelength_nm"] == 600.
+    assert state["preview_configuration"]["optics"]["shutter"] == "Open"
+
+
+def test_idle_kymera_keeps_an_initially_closed_shutter_closed(rig):
+    vd2, _, _, _, kymera, _, _ = rig
+    vd2.Prepare()
+    assert vd2.SetWavelength(600.) == 600.
+    assert kymera.writes == [("wavelength_nm", 600.)]
+
+
+def test_unconfirmed_kymera_motion_leaves_shutter_closed_and_invalidates_preview(rig):
+    vd2, _, ccd, _, kymera, _, _ = rig
+    vd2.Prepare()
+    vd2.StartLiveWithShutters()
+    kymera.reject_wavelength = True
+    with pytest.raises(RuntimeError, match="shutter was left closed"):
+        vd2.SetWavelength(600.)
+    assert kymera.shutter == "Closed"
+    ccd.SweepFrameCount = 100
+    state = json.loads(vd2.GetState())
+    assert state["preview_configuration_pending"] and state["preview_configuration"] is None
+    assert "wavelength_nm" not in state["optics"]
+
+
+def test_unconfirmed_shutter_reopening_preserves_verified_spectral_position(rig):
+    vd2, _, _, _, kymera, _, _ = rig
+    vd2.Prepare()
+    vd2.StartLiveWithShutters()
+    kymera.reject_reopen = True
+    with pytest.raises(RuntimeError, match="shutter reopening is unverified"):
+        vd2.SetGrating(2)
+    state = json.loads(vd2.GetState())
+    assert state["optics"]["grating_index"] == 2
+    assert "spectrograph_shutter" not in state["optics"]
+    assert state["preview_configuration_pending"]
+
+
+@pytest.mark.parametrize("command", ["PrepareMeasurement", "StartPhase"])
+def test_measurement_blocks_all_kymera_adjustments_before_shutter_changes(rig, command):
+    vd2, _, _, _, kymera, _, _ = rig
+    vd2.Prepare()
+    if command == "StartPhase":
+        vd2.StartPhase("BRUIT")
+    else:
+        vd2.PrepareMeasurement()
+    kymera.writes.clear()
+    for change, value in ((vd2.SetGrating, 2), (vd2.SetWavelength, 600.), (vd2.SetSpectrographShutter, "Closed")):
+        with pytest.raises(RuntimeError, match="Finish the VD2 measurement"):
+            change(value)
+    assert kymera.writes == []
+
+
+def test_live_dg_delay_rate_and_source_use_readback_without_reopening_camera(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.Prepare()
+    vd2.StartLiveWithShutters()
+    events.clear()
+    generator.settings["DLAY? 3"] = "2,+0.000001"
+    assert vd2.SetDelay(["b", "0.000002"]) == 0.000002
+    assert vd2.SetRate(10) == 10
+    assert vd2.SetLiveTriggerSource("Ext. falling") == "Ext. falling"
+    assert events == ["DLAY 3,2,0.000002", "TRAT 10", "TSRC 2"]
+    assert camera.AcquisitionActive
+    assert generator.settings["DLAY? 3"] == "2,0.000002"
+    vd2.StopLive()
+    assert generator.settings["TSRC?"] == "5"
+
+
+def test_exposure_rearms_live_and_preserves_closed_shutter(rig):
+    vd2, events, camera, _, _, _, _ = rig
+    vd2.Prepare()
+    vd2.StartLiveWithShutters()
+    assert vd2.SetStreakShutter("Closed") == "Closed"
+    assert vd2.SetLiveExposure(18.25) == "18.25 ms"
+    assert camera.ExposureMs == 18.25
+    assert ("StartSynchronizedLiveWithClosedShutterAt", "1 us") in events
+    assert json.loads(vd2.GetState())["optics"]["streak_shutter"] == "Closed"
+
+
+def test_unprepare_releases_camera_opened_without_coordinator_reference(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.Prepare()
+    camera.command_inout("OpenReadout")
+    events.clear()
+    generator.settings["TSRC?"] = "0"
+    vd2.Unprepare()
+    assert not json.loads(vd2.GetState())["prepared"]
+    assert camera.state() == sys.modules["tango"].DevState.OFF
+    assert events == ["TSRC 5", ("CloseReadout", None), ("Park", None)]
+
+
+def test_unprepare_releases_dcam_even_if_powered_dg645_does_not_reply(rig, monkeypatch):
+    vd2, events, camera, generator, _, _, _ = rig
+    camera.command_inout("OpenReadout")
+    events.clear()
+
+    def unavailable(*args):
+        raise RuntimeError("DG645 timeout")
+
+    monkeypatch.setattr(generator, "command_inout", unavailable)
+    with pytest.raises(RuntimeError, match="DG645 timeout"):
+        vd2.Unprepare()
+    assert camera.state() == sys.modules["tango"].DevState.OFF
+    assert events == [("CloseReadout", None)]
+
+
+def test_mode_change_requires_idle_and_focus_parks_head(rig):
+    vd2, events, _, _, _, _, _ = rig
+    vd2.Prepare()
+    vd2.StartLiveWithShutters()
+    with pytest.raises(RuntimeError, match="Stop Live"):
+        vd2.SetStreakMode("Focus")
+    vd2.StopLive()
+    assert vd2.SetStreakMode("Focus") == "Focus"
+    assert events[-1] == ("Park", None)
+    state = json.loads(vd2.GetState())
+    assert state["values"]["streak_mode"] == "Focus"
+    assert state["optics"]["streak_shutter"] == "Closed"
+
+
+def test_dark_checkout_disables_light_during_focus_preview_and_recording(rig):
+    vd2, events, camera, generator, kymera, lamp, _ = rig
+    with pytest.raises(RuntimeError, match="flashlamp supply off"):
+        vd2.PrepareDarkCheckout()
+    assert not events
+    lamp.states[0] = 0
+    vd2.PrepareDarkCheckout()
+    vd2.SetRate(10)
+    with pytest.raises(RuntimeError, match="Select Operate"):
+        vd2.StartLiveWithShutters()
+    vd2.StartLive()
+    focus = json.loads(vd2.GetState())
+    assert focus["values"]["streak_mode"] == "Focus"
+    assert focus["optics"]["streak_shutter"] == kymera.shutter == "Closed"
+    assert camera.AcquisitionActive and generator.settings["TSRC?"] == "5"
+    vd2.StopLive()
+    vd2.SetStreakMode("Operate")
+    vd2.StartLive()
+    assert json.loads(vd2.GetState())["optics"]["streak_shutter"] == "Closed"
+    vd2.StopLive()
+    vd2.StartLiveWithShutters()
+    assert json.loads(vd2.GetState())["optics"]["streak_shutter"] == "Open"
+    configuration = json.loads(vd2.StartPhase("BASE"))
+    assert configuration["dark_checkout"] and configuration["ccd_trigger"] == "software"
+    assert configuration["optics"]["shutter"] == "Closed" and configuration["rate_hz"] == 10
+    assert ("StartSynchronizedDarkAt", ["1 us", "10", "Closed"]) in events and generator.settings["TSRC?"] == "5"

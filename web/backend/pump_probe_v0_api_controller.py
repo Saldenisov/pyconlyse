@@ -4,6 +4,7 @@
 from pump_probe_v0_api_emulator import bind as _bind_emulator
 from pump_probe_v0_api_tango_run import bind as _bind_tango_run
 from pump_probe_v0_api_preflight import bind as _bind_preflight
+from audit_log import capture_background_activity
 
 
 def bind(api):
@@ -27,6 +28,7 @@ def bind(api):
             self._run_output_dir = ""
             self._run_sample_name = ""
             self._run_thread = None
+            self._run_activity = None
             self._scan_plan = None
             self._resume_source = None
             self._tango_run_plan = None
@@ -108,6 +110,7 @@ def bind(api):
             if writer is None:
                 self._run_status = status
                 self._run_error = str(error)
+                self._record_run_activity_locked()
                 return
             try:
                 staged = writer.finalize(status=status, error=error)
@@ -153,6 +156,16 @@ def bind(api):
                     self._run_error += f"; HDF5 close failed: {close_error}"
             finally:
                 self._run_writer = None
+                self._record_run_activity_locked()
+
+        def _record_run_activity_locked(self):
+            audit, self._run_activity = self._run_activity, None
+            if audit is not None:
+                audit("V0 acquisition", {
+                    "run_id": self._run_artifacts.get("run_id") or getattr(self, "_tango_context_id", None),
+                    "status": self._run_status, "sample_name": self._run_sample_name,
+                    "h5_path": self._run_artifacts.get("h5") or self._run_artifacts.get("retained_h5_path"),
+                })
 
 
         def configure(self, payload):
@@ -215,12 +228,12 @@ def bind(api):
                     return self.state()
                 if next_running and self._control_mode_locked() == "emulator":
                     if self._run_writer is None:
-                        self._start_emulator_run_locked(payload)
+                        self._start_audited_run(self._start_emulator_run_locked, payload)
                     return self.state()
                 if next_running and self._control_mode_locked() == "tango":
                     if tango_plan is None:
                         raise ValueError("A precomputed authorized Tango RAW plan is required")
-                    self._start_tango_run_locked(payload, tango_plan)
+                    self._start_audited_run(self._start_tango_run_locked, payload, tango_plan)
                     return self.state()
                 self._running = next_running
                 if next_running:
@@ -231,6 +244,14 @@ def bind(api):
                     self._real_time = False
                 self._last_pulse_update = api.time.monotonic()
                 return self.state()
+
+        def _start_audited_run(self, start, *args):
+            self._run_activity = capture_background_activity()
+            try:
+                start(*args)
+            except BaseException:
+                self._run_activity = None
+                raise
 
         def set_real_time(self, enabled):
             with self._lock:

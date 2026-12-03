@@ -46,6 +46,17 @@ def score_summary(scores):
     }
 
 
+def median_aperture_delta(measurements):
+    """Return the signed median of measured open-to-closed image shifts."""
+    deltas = [m.get("delta_px") for m in measurements]
+    if not deltas or any(not isinstance(delta, (list, tuple)) or len(delta) != 2 for delta in deltas):
+        return None
+    values = np.asarray(deltas, dtype=float)
+    if values.shape != (len(deltas), 2) or not np.isfinite(values).all():
+        return None
+    return np.median(values, axis=0).tolist()
+
+
 def confirm_improvement(reference, candidate, minimum_improvement=0.1, noise_multiplier=2.0):
     """Reject isolated lucky measurements and gains smaller than repeat scatter."""
     if len(reference) < 3 or len(candidate) < 3:
@@ -65,15 +76,17 @@ def confirm_improvement(reference, candidate, minimum_improvement=0.1, noise_mul
     }
 
 
-def centering_verification(measurements, tolerance_px, ellipticity_tolerance_pct=7.0):
+def centering_verification(measurements, tolerance_px, ellipticity_tolerance_pct=7.0, *, minimum_repetitions=3):
     """Every repeat must satisfy centering; ellipse shape is a separate result."""
-    if len(measurements) < 3:
-        raise ValueError("verification requires at least three independent measurements")
+    if minimum_repetitions not in (1, 3):
+        raise ValueError("minimum_repetitions must be 1 or 3")
+    if len(measurements) < minimum_repetitions:
+        raise ValueError(f"verification requires at least {minimum_repetitions} independent measurements")
     tolerance = finite_nonnegative(tolerance_px, "centering tolerance")
     ellipse_tolerance = finite_nonnegative(ellipticity_tolerance_pct, "ellipticity tolerance")
     scores = [finite_nonnegative(m["centering_error_px"], "centering error") for m in measurements]
     ellipses = [finite_nonnegative(m["ellipticity_error_pct"], "ellipticity error") for m in measurements]
-    return {
+    result = {
         "centering_passed": all(value <= tolerance for value in scores),
         "centering_error_px": float(np.median(scores)),
         "centering_worst_px": max(scores), "centering_tolerance_px": tolerance,
@@ -84,3 +97,7 @@ def centering_verification(measurements, tolerance_px, ellipticity_tolerance_pct
         "measurement_repetitions": len(measurements),
         "score_metric": "centering_error_px",
     }
+    delta = median_aperture_delta(measurements)
+    if delta is not None:
+        result["delta_px"] = delta
+    return result

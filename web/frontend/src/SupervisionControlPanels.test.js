@@ -6,7 +6,7 @@ import palettes from './elyseControlPanels.json';
 import { DISPLAY_RULES } from './elyseLiveProjection';
 
 function telemetry() {
-  const specs = [['C1NI6071E', 64, 'DBL'], ['C2NI6071E', 64, 'DBL'], ['C3_IN_DIO96', 56, 'Boolean'], ['C4_IN_DIO96', 64, 'Boolean'], ['EPS', 77, 'Boolean'], ['VAM-A', 64, 'DBL']];
+  const specs = [['C1NI6071E', 64, 'DBL'], ['C2NI6071E', 64, 'DBL'], ['C3_IN_DIO96', 56, 'Boolean'], ['C4_IN_DIO96', 64, 'Boolean'], ['EPS', 77, 'Boolean'], ['VAM-A', 64, 'DBL'], ['C8NI6703', 10, 'DBL'], ['C9NI6703', 10, 'DBL']];
   return { elapsed: 0, failure: '', payload: { observed_utc: '2026-10-16T16:00:00Z', stale_after_seconds: 2,
     snapshot: { receiver_session: 'test', publications: Object.fromEntries(specs.map(([name, size, type]) => [name, {
       data: Array(size).fill(type === 'DBL' ? 0 : false), stale: false, age_seconds: 0.1,
@@ -55,17 +55,22 @@ test('radio chain retains both native columns and all twelve per-field TRUE/FALS
   expect(screen.queryByRole('heading', { name: /Journal|Fiches/ })).not.toBeInTheDocument();
 });
 
-test('HT reproduces seven independent C4 states and measured readouts, not local saved setpoints', () => {
+test('HT shows transmitted setpoints separately from measured voltage and current', () => {
   const t = telemetry();
   t.payload.snapshot.publications.C2NI6071E.data[7] = 12.73;
   t.payload.snapshot.publications.C2NI6071E.data[15] = 0.27;
+  t.payload.snapshot.publications.C8NI6703.data[6] = 360;
+  const c9 = t.payload.snapshot.publications.C9NI6703;
+  c9.data[0] = 6.5;
+  c9.lv_type = { type: 'LvVariant', contained_type: c9.lv_type };
   render(<HighTensionPanel telemetry={t} />);
   expect(screen.getByLabelText('Mesure V HT')).toHaveTextContent('12,7');
   expect(screen.getByLabelText('Mesure I HT')).toHaveTextContent('0,3');
   expect(screen.getByLabelText('HT en marche · false')).toHaveStyle({ backgroundColor: '#00C82D' });
   expect(screen.getByLabelText('Consigne HT · lecture')).toHaveTextContent('12,7');
   expect(screen.getByLabelText('Préamplificateur HF · lecture')).toHaveTextContent('—');
-  expect(screen.getAllByText('consigne non transmise')).toHaveLength(2);
+  expect(screen.getByLabelText('Consigne HT · consigne')).toHaveTextContent('6,5');
+  expect(screen.getByLabelText('Préamplificateur HF · consigne')).toHaveTextContent('360');
   expect(screen.getAllByRole('button')).toHaveLength(13);
   screen.getAllByRole('button').forEach((b) => expect(b).toBeDisabled());
 });
@@ -76,12 +81,15 @@ test('HF shows both power levels, actual phases and converted attenuation, never
   t.payload.snapshot.publications.C2NI6071E.data[26] = 0.04;
   t.payload.snapshot.publications.C1NI6071E.data[44] = 3.6;
   t.payload.snapshot.publications.C1NI6071E.data[36] = 3.6;
+  t.payload.snapshot.publications.C8NI6703.data[3] = -12;
+  t.payload.snapshot.publications.C8NI6703.data[4] = 4.75;
   render(<HighFrequencyPanel telemetry={t} />);
   expect(screen.getByLabelText('Niveau HF du CANON')).toHaveTextContent('-0,01');
   expect(screen.getByLabelText('Niveau HF de la SECTION')).toHaveTextContent('0,04');
   expect(screen.getByLabelText('Position de l’atténuateur HF · lecture')).not.toHaveTextContent('—');
   expect(screen.getAllByText('INCONNU', { exact: true })).toHaveLength(9);
-  expect(screen.getAllByText('consigne non transmise')).toHaveLength(2);
+  expect(screen.getByLabelText('Position du déphaseur HF · consigne')).toHaveTextContent('-12,0');
+  expect(screen.getByLabelText('Position de l’atténuateur HF · consigne')).toHaveTextContent('4,75');
   screen.getAllByRole('button').forEach((b) => expect(b).toBeDisabled());
 });
 
@@ -125,6 +133,7 @@ test.each(['stale', 'http', 'read', 'schema'])('no stale/failing green states or
   expect(screen.getByLabelText('Alimentations · défaut inconnu')).toHaveStyle({ backgroundColor: '#88939e' });
   const ht = screen.getByRole('region', { name: 'HT · lecture seule' });
   expect(within(ht).getByLabelText('Mesure V HT')).toHaveTextContent('—');
+  expect(within(ht).getByLabelText('Consigne HT · consigne')).toHaveTextContent('—');
   expect(within(ht).getByLabelText('HT en défaut · inconnu')).not.toHaveTextContent('AUCUN DEFAUT');
   expect(within(ht).getByLabelText('Relais 1 HT · inconnu')).not.toHaveTextContent('FERME');
   expect(screen.getByLabelText('Porte lourde · inconnu')).not.toHaveTextContent('OUVERTE');

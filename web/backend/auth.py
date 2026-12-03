@@ -5,9 +5,13 @@ import threading
 import time
 from collections import OrderedDict, deque
 from dataclasses import dataclass
+from functools import lru_cache
+from hashlib import sha256
+from ipaddress import ip_address
 from math import ceil
+from urllib.parse import unquote, urlsplit
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request, url_for
 from flask_jwt_extended import (
     create_access_token,
     get_jwt,
@@ -15,12 +19,16 @@ from flask_jwt_extended import (
     jwt_required,
     set_access_cookies,
     unset_jwt_cookies,
+    verify_jwt_in_request,
 )
+from flask_jwt_extended.exceptions import JWTExtendedException
+from jwt.exceptions import PyJWTError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 auth = Blueprint("auth", __name__)
 _REPOSITORY_ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 _MAX_AUTH_USERS_BYTES = 1024 * 1024
+account_file_lock = threading.RLock()
 
 
 @dataclass(frozen=True)
@@ -157,12 +165,21 @@ def _is_supported_password_hash(password_hash):
 
 def _normalise_account(username, value):
     """Return one validated account while accepting the legacy hash format."""
+    web_admin = must_change = False
     if isinstance(value, str):
         password_hash = value
         roles = []
-    elif isinstance(value, dict) and set(value) == {"password_hash", "roles"}:
+    elif (
+        isinstance(value, dict)
+        and {"password_hash", "roles"} <= value.keys()
+        and value.keys() <= {"password_hash", "roles", "web_admin", "must_change_password"}
+    ):
         password_hash = value.get("password_hash")
         roles = value.get("roles")
+        web_admin = value.get("web_admin", False)
+        must_change = value.get("must_change_password", False)
+        if type(web_admin) is not bool or type(must_change) is not bool:
+            raise RuntimeError("Web account flags must be booleans")
         if (
             not isinstance(roles, list)
             or not all(isinstance(role, str) and role.strip() for role in roles)
@@ -187,7 +204,12 @@ def _normalise_account(username, value):
         raise RuntimeError(
             "PYCONLYSE_AUTH_USERS must contain Werkzeug password hashes"
         ) from exc
-    return {"password_hash": password_hash, "roles": roles}
+    return {
+        "password_hash": password_hash,
+        "roles": roles,
+        "web_admin": web_admin,
+        "must_change_password": must_change,
+    }
 
 
 def _configured_accounts_json():
@@ -230,21 +252,14 @@ def _configured_accounts_json():
         size = os.path.getsize(path)
         if size > _MAX_AUTH_USERS_BYTES:
             raise RuntimeError("PYCONLYSE_AUTH_USERS_FILE is too large")
-        with open(path, "r", encoding="utf-8") as handle:
+        with account_file_lock, open(path, "r", encoding="utf-8") as handle:
             return handle.read(_MAX_AUTH_USERS_BYTES + 1)
     except OSError as exc:
         raise RuntimeError("PYCONLYSE_AUTH_USERS_FILE cannot be read") from exc
 
 
-def configured_accounts(required=False):
-    """Return validated accounts configured through PYCONLYSE_AUTH_USERS."""
-    login_rate_limit_configuration()
-    raw_users = _configured_accounts_json().strip()
-    if not raw_users:
-        if required:
-            raise RuntimeError("PYCONLYSE_AUTH_USERS must define at least one user")
-        return {}
-
+@lru_cache(maxsize=1)
+def _parse_accounts(raw_users):
     try:
         users = json.loads(raw_users)
     except json.JSONDecodeError as exc:
@@ -260,6 +275,20 @@ def configured_accounts(required=False):
     }
 
 
+def configured_accounts(required=False):
+    """Return validated accounts configured through the environment or users file."""
+    login_rate_limit_configuration()
+    raw_users = _configured_accounts_json().strip()
+    if not raw_users:
+        if required:
+            raise RuntimeError("PYCONLYSE_AUTH_USERS must define at least one user")
+        return {}
+    return {
+        name: {**account, "roles": list(account["roles"])}
+        for name, account in _parse_accounts(raw_users).items()
+    }
+
+
 def configured_users(required=False):
     """Return the legacy username-to-password-hash view used by callers."""
     return {
@@ -268,15 +297,111 @@ def configured_users(required=False):
     }
 
 
+def is_local_web_request():
+    try:
+        return (
+            ip_address(request.remote_addr).is_loopback
+            and urlsplit(request.host_url).hostname in {"localhost", "127.0.0.1", "::1"}
+        )
+    except ValueError:
+        return False
+
+
+def _account_revision(account):
+    return sha256(account["password_hash"].encode("utf-8")).hexdigest()
+
+
+def browser_session():
+    try:
+        result = verify_jwt_in_request(optional=True)
+    except (JWTExtendedException, PyJWTError):
+        return None
+    if result is None:
+        return None
+    _, claims = result
+    if current_app.config.get("PYCONLYSE_WEB_ACCOUNT_ADMIN"):
+        account = configured_accounts().get(get_jwt_identity())
+        if (
+            account is None
+            or claims.get("account_revision") != _account_revision(account)
+            or (account["web_admin"] and not is_local_web_request())
+        ):
+            return None
+    return claims
+
+
+def _browser_return_path(value):
+    path = unquote(value.split("?", 1)[0].split("#", 1)[0])
+    if (
+        not value.startswith("/")
+        or path.startswith("//")
+        or "\\" in path
+        or any(ord(char) < 32 for char in path + value)
+        or path.rstrip("/").lower() == "/login"
+    ):
+        return "/"
+    return value
+
+
+def browser_login():
+    target = _browser_return_path(request.values.get("next", "/"))
+    if request.method in {"GET", "HEAD"}:
+        claims = browser_session()
+        if claims and claims.get("password_change_required"):
+            response = redirect(url_for("web_accounts.change_password"))
+        elif claims:
+            response = redirect(target)
+        else:
+            response = make_response(render_template(
+                "login.html", next_path=target,
+                password_changed=request.args.get("password_changed") == "1",
+                show_admin=current_app.config.get("PYCONLYSE_WEB_ACCOUNT_ADMIN") and is_local_web_request(),
+            ))
+    else:
+        origin = request.headers.get("Origin")
+        if origin and origin != request.host_url.rstrip("/"):
+            response = make_response(
+                render_template(
+                    "login.html", next_path=target,
+                    error="Open the Pyconlyse sign-in page again.",
+                ),
+                403,
+            )
+        else:
+            result = make_response(login())
+            if result.status_code == 200:
+                if result.get_json().get("password_change_required"):
+                    target = url_for("web_accounts.change_password")
+                response = redirect(target, code=303)
+                for cookie in result.headers.getlist("Set-Cookie"):
+                    response.headers.add("Set-Cookie", cookie)
+            else:
+                response = make_response(
+                    render_template(
+                        "login.html", next_path=target,
+                        username=request.form.get("username", ""),
+                        error=result.get_json()["msg"],
+                    ),
+                    result.status_code,
+                )
+                if "Retry-After" in result.headers:
+                    response.headers["Retry-After"] = result.headers["Retry-After"]
+    response.cache_control.no_store = True
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+    return response
+
+
 @auth.route("/api/login", methods=["POST"])
 def login():
     # Support JSON or form-data input.
     if request.is_json:
-        username = request.json.get("username", None)
-        password = request.json.get("password", None)
+        credentials = request.get_json(silent=True)
+        if not isinstance(credentials, dict):
+            return jsonify({"msg": "Missing username or password"}), 400
     else:
-        username = request.form.get("username", None)
-        password = request.form.get("password", None)
+        credentials = request.form
+    username = credentials.get("username")
+    password = credentials.get("password")
 
     if (
         not isinstance(username, str)
@@ -300,6 +425,9 @@ def login():
         return _rate_limited_response(retry_after)
 
     account = accounts.get(username)
+    managed_accounts = current_app.config.get("PYCONLYSE_WEB_ACCOUNT_ADMIN")
+    if managed_accounts and account and account["web_admin"] and not is_local_web_request():
+        account = None
     password_hash = (
         account["password_hash"] if account is not None else _DUMMY_PASSWORD_HASH
     )
@@ -307,19 +435,28 @@ def login():
         valid_password = check_password_hash(password_hash, password)
     except (TypeError, ValueError):
         return jsonify({"msg": "Authentication is not configured"}), 503
-    if not valid_password:
+    if account is None or not valid_password:
         retry_after = _record_login_failure(client_key, configuration)
         if retry_after is not None:
             return _rate_limited_response(retry_after)
         return jsonify({"msg": "Bad username or password"}), 401
 
     _clear_login_failures(client_key)
-    roles = account["roles"]
+    password_change_required = bool(managed_accounts and account["must_change_password"])
+    claims = {"roles": [] if password_change_required else account["roles"]}
+    if managed_accounts:
+        claims.update(
+            account_revision=_account_revision(account),
+            password_change_required=password_change_required,
+        )
     access_token = create_access_token(
         identity=username,
-        additional_claims={"roles": roles},
+        additional_claims=claims,
     )
-    response = jsonify({"login": True})
+    result = {"login": True}
+    if password_change_required:
+        result["password_change_required"] = True
+    response = jsonify(result)
     set_access_cookies(response, access_token)
     return response
 
@@ -334,6 +471,13 @@ def logout():
 @auth.route("/api/status", methods=["GET"])
 @jwt_required()
 def status():
+    if current_app.config.get("PYCONLYSE_WEB_ACCOUNT_ADMIN") and not browser_session():
+        return jsonify({"authenticated": False}), 401
+    if get_jwt().get("password_change_required"):
+        return jsonify({"authenticated": False, "password_change_required": True}), 403
     current_user = get_jwt_identity()
     roles = get_jwt().get("roles", [])
-    return jsonify({"authenticated": True, "username": current_user, "roles": roles})
+    result = {"authenticated": True, "username": current_user, "roles": roles}
+    if current_app.config.get("PYCONLYSE_WEB_ACCOUNT_ADMIN"):
+        result["account_url"] = url_for("web_accounts.change_password")
+    return jsonify(result)

@@ -53,6 +53,24 @@ test('frozen sequence with fake age zero and mixed owner replies are not healthy
   expect(observeCooling(w, mixed, 2.5).monitoringLost).toBe(true);
 });
 
+test('fault diagnostic inputs keep reporting actual cooling feedback when EPS is unavailable', () => {
+  const w = newCoolingWatch();
+  observeCooling(w, sample(), 0);
+  const diagnostic = (sequence, canon = false) => {
+    const s = sample({ sequence, canon });
+    s.payload.snapshot.publications.EPS.data = null;
+    s.payload.snapshot.publications.EPS.error = {
+      status: true, code: -80001, source: 'PYTHON_SOFTWARE_STATUS_UNKNOWN_OR_NOT_CURRENT',
+    };
+    return s;
+  };
+  expect(observeCooling(w, diagnostic(2), 1)).toEqual({
+    faults: [], monitoringLost: false, stageStatusUnavailable: true, temperature: [],
+  });
+  expect(observeCooling(w, diagnostic(3, true), 1.5).faults).toEqual(['CANON']);
+  expect(observeCooling(w, { failure: 'timeout' }, 2).monitoringLost).toBe(true);
+});
+
 test('global alert offers details without a hardware dispatch or dismiss action', () => {
   const open = jest.fn();
   const { rerender } = render(<CoolingOperationalAlert telemetry={sample()} onOpenJournal={open} />);
@@ -72,7 +90,7 @@ test('green 220V with rising measured temperatures renders a distinct temperatur
     const numberBank = (name, data) => ({ ...banks.EPS, data,
       lv_type: { type: 'Cluster', name, fields: data.map(() => ({ type: 'DBL' })) } });
     const c1 = Array(64).fill(0); const c8 = Array(10).fill(0);
-    c1[0] = t <= 30 ? 21.3 : 22.5; c1[8] = 28.3; c8[1] = 21.1; c8[2] = 28.2;
+    c1[0] = t <= 30 ? 21.3 : 24.5; c1[8] = 28.3; c8[1] = 21.1; c8[2] = 28.2;
     banks.C1NI6071E = numberBank('C1NI6071E', c1);
     banks.C8NI6703 = numberBank('C8NI6703', c8);
     return s;

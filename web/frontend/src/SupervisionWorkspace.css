@@ -20,6 +20,9 @@
 .sup-line__value > span { font-size: 10px; }
 .sup-line__arrows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 5px; }
 .sup-line__arrows button { font-size: 14px; font-weight: 700; padding: 2px; height: 25px; }
+.sup-line__card button:enabled { cursor: pointer; }
+.sup-line__itest { margin-top: 12px; }
+.sup-line__itest > summary { cursor: pointer; font-weight: 600; }
 .sup-workspace__details { margin-top: 18px; padding: 9px; background: #e3e9ef; font-size: 12px; color: #344c65; }
 .sup-workspace__details summary { cursor: pointer; }
 .sup-workspace__details table { width: 100%; border-collapse: collapse; margin-top: 12px; }

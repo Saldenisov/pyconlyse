@@ -31,6 +31,7 @@
     "reference": "T0",
     "delay_unit": "ms",
     "delay_a": "2.0417",
+    "operating_delay_a": "2.1914",
     "delay_e_by_time_range": {
       "1 ns": "2.2077265",
       "2 ns": "2.2077259",
@@ -55,5 +56,19 @@
     },
     "gates": "not supplied; preserve existing settings"
   },
-  "note": "Operator-supplied A/E calibration and output roles, 2026-10-09. Delays are milliseconds; time-range labels use ns/us/ms. A is fixed. Preserve B, C, D, F, G, H and all output levels until operator parameters are supplied. No interpolation or automatic persistent *SAV command. Recall 9 stores one baseline setup, not the 20-entry calibration table. Physical pulse timing verification remains pending."
+  "operating_delay_a_check": {
+    "date": "2026-11-25",
+    "source": "VD2 synchronized DCAM Live, external rising trigger at 5 Hz, II-Gain 0",
+    "delay_e_adjustment_transferred_to_a_us": "146.7",
+    "additional_lamp_delay_us": "3.0",
+    "frames_per_range": 6,
+    "reference_rows": 30,
+    "reference_metric": "Maximum row-wise 95th percentile in the first 30 rows of the median 8-bit preview",
+    "ranges": {
+      "50 us": { "delay_e_ms": "2.15", "reference_metric_counts_8bit": 2, "flash_peak_row_1based": 98, "detector_saturated": true },
+      "20 us": { "delay_e_ms": "2.185", "reference_metric_counts_8bit": 2, "flash_peak_row_1based": 126, "detector_saturated": false },
+      "10 us": { "delay_e_ms": "2.197", "reference_metric_counts_8bit": 0, "flash_peak_row_1based": 249, "detector_saturated": false }
+    }
+  },
+  "note": "Delays are milliseconds. delay_a is the October 9 Recall 9 baseline. operating_delay_a is the November 25 live setpoint checked on 50, 20 and 10 us. During operation A is manual and the sweep range sets E. Preserve B, C, D, F, G, H and output levels. Physical waveform checks on the other ranges remain pending."
 }

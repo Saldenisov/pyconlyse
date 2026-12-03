@@ -3,6 +3,10 @@ import { fetchTreatmentQueue, postTreatment } from '../api/treatmentClient';
 import { namespaceToken } from '../browserWorkspaceIdentity';
 import { cleanServerPath } from '../serverPaths';
 import VD2FolderPicker from './VD2FolderPicker';
+import { spectralSum, spectralIndividual, vd2OdLabels } from '../treatmentOdModes';
+import { SelectionHeatmap } from '../TopSection';
+
+const sampleKey = sample => sample.selection_id ?? sample.name;
 
 export default function VD2ManifestTreatment({ initialManifest = '', initialSample='', sessionId: suppliedSession, onLoaded, dialog = false, onClose }) {
   const [fallbackSession] = useState(()=>`manifest-${namespaceToken()}`);
@@ -16,6 +20,10 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
   const [queueError,setQueueError]=useState('');
   const [notice, setNotice] = useState('');
   const [clean, setClean] = useState(true);
+  const [calcMode, setCalcMode] = useState(spectralSum);
+  const [references, setReferences] = useState({});
+  const [absPreview, setAbsPreview] = useState(null);
+  const usesReference = calcMode !== 'averaged';
   const alive=useRef(true),sequence=useRef(0),loadedPath=useRef('');
   const dialogNode = useRef(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -28,7 +36,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
   const dialogKeys = event => {
     if (event.key === 'Escape' && !busy) { event.preventDefault(); onClose?.(); }
     if (event.key !== 'Tab') return;
-    const controls = [...dialogNode.current.querySelectorAll('button:not(:disabled),input:not(:disabled),summary')]
+    const controls = [...dialogNode.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary')]
       .filter(element => element.getClientRects().length);
     const first = controls[0], last = controls[controls.length - 1];
     if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogNode.current)) {
@@ -42,13 +50,14 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
     const cleanPath=cleanServerPath(manifestPath),epoch=++sequence.current;
     setPath(cleanPath);
     setBusy(true); setError(''); setNotice(''); setPlan(null); setSelected([]);
+    setReferences({}); setAbsPreview(null);
     try {
       const response = await postTreatment(sessionId, '/api/treatment/manifest/vd2', { manifest_path: cleanPath });
       if(!alive.current||epoch!==sequence.current)return;
       setPlan(response.manifest);
       const canonical=cleanServerPath(response.manifest.manifest_path||cleanPath);
       loadedPath.current=canonical;setPath(canonical);
-      setSelected(response.manifest.samples.filter(sample => sample.ready&&(!initialSample||sample.name===initialSample)).map(sample => sample.name));
+      setSelected(response.manifest.samples.filter(sample => sample.ready&&(!initialSample||sample.name===initialSample)).map(sampleKey));
       onLoaded?.(response.manifest);
     } catch (cause) { if(alive.current&&epoch===sequence.current)setError(cause.message); }
     finally { if(alive.current&&epoch===sequence.current)setBusy(false); }
@@ -79,7 +88,8 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await postTreatment(sessionId, '/api/treatment/manifest/vd2/queue', {
-        manifest_path: plan.manifest_path, samples: selected, mode, clean,
+        manifest_path: plan.manifest_path, samples: selected, mode, clean, calc_mode: calcMode,
+        ...(usesReference ? { spectral_references: references } : {}),
         angle_threshold: Number(thresholds.angle), surface_threshold: Number(thresholds.surface),
       });
       if (alive.current) {
@@ -90,6 +100,28 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
     } catch (cause) { if (alive.current) setError(cause.message); }
     finally { if (alive.current) setBusy(false); }
   };
+  const previewAbs = async row => {
+    const sample = sampleKey(row);
+    setBusy(true); setError(''); setAbsPreview(null);
+    try {
+      const response = await postTreatment(sessionId, '/api/treatment/manifest/vd2/abs-preview', {
+        manifest_path: plan.manifest_path, sample,
+      });
+      if (alive.current) setAbsPreview({
+        sample, label: row.label || row.name, selection: response.selection,
+        reference: references[sample] || row.recorded_reference,
+      });
+    } catch (cause) {
+      if (alive.current) setError(cause.message);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+  const needsReference = mode => usesReference && plan.samples.some(sample => {
+    const id = sampleKey(sample);
+    const result = sample.paired ? sample.result_paths?.[calcMode] : sample.result_path;
+    return selected.includes(id) && !references[id] && !sample.recorded_reference && (mode === 'all' || !result);
+  });
   const content = <>
     {(!plan || !dialog) && <div role="group" aria-label="Load VD2 manifest" className="vd2-manifest-path">
       <div><span>Manifest JSON path</span><VD2FolderPicker kind="manifest" value={path} disabled={busy}
@@ -101,22 +133,51 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
     {notice && <p role="status">{notice}</p>}
     {plan && <>
       <div className="vd2-manifest-samples">
-        {plan.samples.map(sample => <label key={sample.name}>
-          <input type="checkbox" disabled={busy || !sample.ready} checked={selected.includes(sample.name)}
-            onChange={event => setSelected(current => event.target.checked ? [...current, sample.name] : current.filter(name => name !== sample.name))} />
-          <strong>{sample.name}</strong>{!sample.ready && ` · ${sample.error}`}
-          {sample.description && <small>{sample.description}</small>}
-        </label>)}
+        {plan.samples.map(sample => {
+          const id = sampleKey(sample);
+          const label = sample.label || sample.name;
+          const reference = references[id] || sample.recorded_reference;
+          return <div key={id}><label>
+            <input type="checkbox" disabled={busy || !sample.ready} checked={selected.includes(id)}
+              onChange={event => setSelected(current => event.target.checked ? [...current, id] : current.filter(name => name !== id))} />
+            <strong>{label}</strong>{!sample.ready && ` · ${sample.error}`}
+            {sample.description && <small>{sample.description}</small>}
+          </label>
+            {usesReference && sample.ready && selected.includes(id) && <button type="button"
+              disabled={busy || queue?.running} onClick={() => previewAbs(sample)}>
+              {reference ? 'Edit ABS window' : 'Draw ABS window'} · {label}
+            </button>}
+            {usesReference && reference && <small>Rows {reference.start + 1}–{reference.stop}</small>}
+          </div>;
+        })}
       </div>
+      {usesReference && absPreview && <section className="manifest-abs-reference">
+        <p>Drag along the time axis to mark the pre-pulse window for {absPreview.label}.</p>
+        <SelectionHeatmap selection={absPreview.selection} fillPanel drawingReference
+          reference={absPreview.reference} onReference={range => {
+            setReferences(current => ({ ...current, [absPreview.sample]: {
+              ...range, source: absPreview.selection.spectral_reference_source,
+            } }));
+            setAbsPreview(null);
+          }} />
+      </section>}
       <div className="vd2-manifest-actions">
-        <button type="button" disabled={busy || !selected.length || queue?.running} onClick={() => calculate('new')}>Calculate new only</button>
-        <button type="button" disabled={busy || !selected.length || queue?.running} onClick={() => calculate('all')}>Recalculate all</button>
-        <label><input type="checkbox" checked={clean} onChange={event => setClean(event.target.checked)} disabled={busy || queue?.running} /> SAM cleaning</label>
+        <label>Calculation mode
+          <select value={calcMode} disabled={busy || queue?.running} onChange={event => setCalcMode(event.target.value)}>
+            {[spectralSum, spectralIndividual, 'averaged'].map(mode => (
+              <option key={mode} value={mode}>{vd2OdLabels[mode]}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" disabled={busy || !selected.length || queue?.running || needsReference('new')} onClick={() => calculate('new')}>Calculate new only</button>
+        <button type="button" disabled={busy || !selected.length || queue?.running || needsReference('all')} onClick={() => calculate('all')}>Recalculate all</button>
+        <label><input type="checkbox" checked={clean} onChange={event => setClean(event.target.checked)} disabled={busy || queue?.running || !plan.samples.some(sample => !sample.paired && selected.includes(sampleKey(sample)))} /> SAM cleaning for separate ABS/BASE</label>
         <details className="treatment-advanced-settings">
         <summary>Cleaning settings</summary>
         <div className="treatment-settings-fields">
-        <label>SAM angle<input type="number" min="0.001" step="any" value={thresholds.angle} onChange={event => setThresholds(current => ({ ...current, angle: event.target.value }))} /></label>
-        <label>SAM surface<input type="number" min="0.001" step="any" value={thresholds.surface} onChange={event => setThresholds(current => ({ ...current, surface: event.target.value }))} /></label>
+        <label>SAM angle (°)<input aria-label="SAM angle" type="number" min="0.001" step="any" value={thresholds.angle} onChange={event => setThresholds(current => ({ ...current, angle: event.target.value }))} /></label>
+        <label>SAM surface (%)<input aria-label="SAM surface" type="number" min="0.001" step="any" value={thresholds.surface} onChange={event => setThresholds(current => ({ ...current, surface: event.target.value }))} /></label>
+        <button type="button" onClick={() => setThresholds({ angle: '1', surface: '1' })}>Reset SAM defaults</button>
         </div>
         </details>
       </div>
@@ -125,6 +186,9 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
       {queue.jobs.map(job => <li key={job.job_id}>{job.label || job.recipe?.label} · {job.status} · {job.phase}
         {job.error && <strong role="alert"> · {job.error}</strong>}
         {job.saved?.save_path && <span> · {job.saved.save_path}</span>}
+        {Object.entries(job.preparation?.cleaned || {}).map(([role, summary]) => (
+          <small key={role}> · {role}: {summary.cleaned_measurements}/{summary.source_measurements} kept</small>
+        ))}
       </li>)}
     </ul>}
   </>;

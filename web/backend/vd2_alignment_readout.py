@@ -166,9 +166,12 @@ class _Frame:
     captured: float
     generation: int
     context: tuple
+    raw_pixels: np.ndarray | None = None
 
     @cached_property
     def pixels(self):
+        if self.raw_pixels is not None:
+            return self.raw_pixels.ravel()
         return np.frombuffer(base64.b64decode(self.payload["pixels_b64"], validate=True), dtype=np.uint8)
 
 
@@ -185,11 +188,10 @@ class AlignmentReadout:
                 self._generation += 1
                 self._available = False
 
-    def observe(self, payload, captured):
-        # Payload bytes/axes are shared by reference with preview; never copied
-        # or decoded under the native camera lock.
+    def observe(self, payload, captured, raw_pixels=None):
+        # Direct DCAM provides 16-bit samples. Legacy preview carries base64.
         encoded = payload.get("pixels_b64")
-        if not payload.get("calibration") or not encoded or len(encoded) > 6_000_000:
+        if not payload.get("calibration") or (raw_pixels is None and (not encoded or len(encoded) > 6_000_000)):
             self.unavailable()
             return
         context = (payload.get("calibration_key"), payload.get("measurement_key"),
@@ -200,7 +202,7 @@ class AlignmentReadout:
                 return
             if last and (last.context != context or captured - last.captured >= FRESH_SECONDS):
                 self._generation += 1
-            self._frames.append(_Frame(payload, captured, self._generation, context))
+            self._frames.append(_Frame(payload, captured, self._generation, context, raw_pixels))
             self._available = True
 
     def read(self, frame_id, region, windows):

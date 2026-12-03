@@ -87,6 +87,7 @@ def native_release(camera):
     exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), "exec"), namespace)
     lock = RLock()
     device = SimpleNamespace(camera=camera, _get_lifecycle_lock=lambda: lock,
+                             _close_i2c_spectrograph=lambda: None,
                              set_state=lambda state: setattr(device, "state", state))
     device.state = "ON"
     return namespace["ReleaseAfterWarmup"], device
@@ -119,3 +120,12 @@ def test_sdk_close_error_is_not_swallowed_or_misreported_as_off():
     with pytest.raises(RuntimeError, match="SDK close failed"):
         method(device)
     assert device.camera is camera and device.state == "ON"
+
+
+def test_i2c_owner_closes_before_camera_sdk_after_verified_warmup():
+    camera = Camera(1)
+    camera.cooler = camera.acquiring = False
+    method, device = native_release(camera)
+    device._close_i2c_spectrograph = lambda: camera.calls.append('i2c_close')
+    method(device)
+    assert camera.calls == ['i2c_close', 'close']

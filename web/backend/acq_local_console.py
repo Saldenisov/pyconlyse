@@ -125,10 +125,15 @@ def _canonical_intent(intent):
         raise LocalConsoleError(400, "local_console_intent_invalid", "Exact normalized local console intent required") from None
 
 
-def _settings(settings, subject, clock):
-    if settings.get("ACQ_LOCAL_CONSOLE_ENABLED") is not True or subject != SUBJECT:
-        raise _forbidden("Explicit local console context required")
-    _origin(settings)
+def _settings(settings, subject, clock, *, supervision_remote=False):
+    if supervision_remote:
+        prefix = "supervision-remote:"
+        if not subject.startswith(prefix) or _HEX64.fullmatch(subject[len(prefix):]) is None:
+            raise _forbidden("Authenticated remote SuperVision session required")
+    else:
+        if settings.get("ACQ_LOCAL_CONSOLE_ENABLED") is not True or subject != SUBJECT:
+            raise _forbidden("Explicit local console context required")
+        _origin(settings)
     try:
         ttl = settings.get("ACQ_LOCAL_CONSOLE_TTL_SECONDS", 30)
         now = clock()
@@ -182,9 +187,9 @@ def _database(path):
         raise LocalConsoleError(503, "local_console_unavailable", "Local console approval storage unavailable") from None
 
 
-def issue_approval(intent, subject, settings, clock=time.time):
+def issue_approval(intent, subject, settings, clock=time.time, *, supervision_remote=False):
     canonical = _canonical_intent(intent)
-    key, path, now, ttl = _settings(settings, subject, clock)
+    key, path, now, ttl = _settings(settings, subject, clock, supervision_remote=supervision_remote)
     nonce = secrets.token_hex(32)
     row = (hashlib.sha256(nonce.encode("ascii")).hexdigest(), subject, canonical, now, now + ttl, 0, None)
     db = _database(path)
@@ -199,9 +204,9 @@ def issue_approval(intent, subject, settings, clock=time.time):
     return nonce
 
 
-def consume_approval(intent, subject, nonce, settings, clock=time.time):
+def consume_approval(intent, subject, nonce, settings, clock=time.time, *, supervision_remote=False):
     canonical = _canonical_intent(intent)
-    key, path, now, ttl = _settings(settings, subject, clock)
+    key, path, now, ttl = _settings(settings, subject, clock, supervision_remote=supervision_remote)
     if nonce is None:
         raise LocalConsoleError(428, "hardware_approval_required", "Local console approval required")
     if type(nonce) is not str or _HEX64.fullmatch(nonce) is None:

@@ -538,15 +538,18 @@ def init_socketio(app):
     @socketio.on('execute_command')
     def handle_execute_command(data):
         """Execute device command via WebSocket"""
+        from audit_log import websocket_browser_actor
+
         device_name = 'unknown'
         command_name = 'unknown'
+        audit_subject, audit_roles = None, []
         started_monotonic = time.monotonic()
         try:
             # A Socket.IO connection can outlive cookie expiry/revocation.  In
             # enforced mode, decode the current request cookie before looking
             # at client-controlled command fields or acquiring a proxy.
             subject = _socket_subject()
-            roles = _socket_roles()
+            audit_subject, audit_roles = (subject, _socket_roles()) if subject else websocket_browser_actor()
             if not isinstance(data, dict):
                 raise AuthorizationError(409, 'hardware_approval_invalid', 'Hardware request is invalid')
             # Local opt-out bypasses cookie/approval enforcement only.  It
@@ -588,8 +591,8 @@ def init_socketio(app):
                 'timestamp': datetime.now().isoformat()
             })
             _record_websocket_mutation(
-                subject=subject,
-                roles=roles,
+                subject=audit_subject,
+                roles=audit_roles,
                 device=device_name,
                 command=command_name,
                 args=args,
@@ -609,10 +612,10 @@ def init_socketio(app):
                 'command': command_name,
                 **websocket_authorization_error(exc),
             })
-            if isinstance(locals().get('subject'), str) and subject:
+            if audit_subject:
                 _record_websocket_mutation(
-                    subject=subject,
-                    roles=locals().get('roles', []),
+                    subject=audit_subject,
+                    roles=audit_roles,
                     device=device_name,
                     command=command_name,
                     args=data.get('args') if isinstance(data, dict) else None,
@@ -628,10 +631,10 @@ def init_socketio(app):
                 'error': str(e),
                 'success': False
             })
-            if isinstance(locals().get('subject'), str) and subject:
+            if audit_subject:
                 _record_websocket_mutation(
-                    subject=subject,
-                    roles=locals().get('roles', []),
+                    subject=audit_subject,
+                    roles=audit_roles,
                     device=device_name,
                     command=command_name,
                     args=data.get('args') if isinstance(data, dict) else None,

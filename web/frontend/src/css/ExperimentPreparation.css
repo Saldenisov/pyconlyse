@@ -14,6 +14,23 @@
 .experiment-current-action.is-error { border-color: #e87979; color: #ffc1b5; }
 .experiment-current-action.is-warning { border-color: #e1b84f; color: #ffe3a3; }
 .experiment-history-label { color: #c4ccd6; }
+.experiment-stage-progress { margin-top: 12px; font-size: 13px; }
+.experiment-progress-counts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 8px; }
+.experiment-progress-counts > span { color: #b8c6d8; }
+.experiment-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
+.experiment-stages li { display: flex; align-items: center; gap: 9px; padding: 9px; border: 1px solid #526170; border-radius: 4px; background: #252c35; color: #aab5c4; }
+.experiment-stage-symbol { flex-shrink: 0; font-size: 18px; }
+.experiment-stages small { display: block; margin-bottom: 3px; font-size: 11px; opacity: .8; }
+.experiment-stages .is-completed { color: #97ddb2; border-color: #46775a; }
+.experiment-stages .is-running { color: #d5e9ff; border-color: #76b8ff; }
+.experiment-stages .is-failed { color: #ffc1b5; border-color: #e87979; }
+.experiment-stages .is-interrupted { color: #ffe3a3; border-color: #e1b84f; }
+.experiment-stages .is-warning { color: #ffe3a3; border-color: #e1b84f; }
+.experiment-failed-checks { margin-top: 9px; color: #ffc1b5; }
+.experiment-failed-checks summary { cursor: pointer; }
+.experiment-failed-checks ul { max-height: 260px; overflow: auto; padding-left: 20px; }
+.experiment-failed-checks li { margin: 8px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 600px) { .experiment-stages { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .experiment-preparation-page { padding: 10px; } .experiment-preparation-header { flex-wrap: wrap; } }
 
 .experiment-confirmation-backdrop {

@@ -52,7 +52,9 @@ export default function useSupervisionHistory(client, telemetry, enabled) {
       try {
         const result = await client.history(minutes, abort.signal);
         if (!abort.signal.aborted) {
-          if (!Array.isArray(result.samples) || result.storage !== 'server_sqlite') throw new Error('Contrat historique invalide');
+          if (!Array.isArray(result.samples) || !['server_ram', 'server_sqlite'].includes(result.storage)) {
+            throw new Error('Contrat historique invalide');
+          }
           setSamples((old) => mergeHistory(old, result.samples, minutes));
           setStorage(result.storage); setError(result.error || '');
         }

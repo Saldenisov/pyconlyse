@@ -4,6 +4,7 @@ import hashlib
 import json
 import uuid
 from datetime import date, datetime, timezone
+from threading import Lock
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo('Europe/Paris')
@@ -21,6 +22,8 @@ def source_name(value):
 class ErrorJournal:
     def __init__(self, connect, clock):
         self.connect, self.clock = connect, clock
+        self.source_lock = Lock()
+        self.live_sources = {}
         with connect() as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS error_journal_events (
@@ -94,8 +97,13 @@ class ErrorJournal:
         self.status(db, source, status)
 
     def status(self, db, source, status):
-        db.execute('INSERT OR REPLACE INTO error_journal_sources VALUES (?, ?, ?)',
-                   (source, self.now(), canonical(status)))
+        observed = self.now()
+        durable = {key: value for key, value in status.items() if key != 'observed_utc'}
+        db.execute('INSERT INTO error_journal_sources VALUES (?, ?, ?) '
+                   'ON CONFLICT(source) DO UPDATE SET observed_utc=excluded.observed_utc, payload=excluded.payload '
+                   'WHERE payload <> excluded.payload', (source, observed, canonical(durable)))
+        with self.source_lock:
+            self.live_sources[source] = (observed, status)
 
     def observe_cooling(self, source, safety):
         with self.connect() as db:
@@ -131,15 +139,18 @@ class ErrorJournal:
                     continue
                 record = records[bank]
                 error = record.get('error', {})
+                if error.get('code') == -80001 and error.get('source') == 'LABVIEW_WAITING_FOR_NEW_SNAPSHOT':
+                    # The receiver replicates this stream-level warning across every bank.
+                    continue
                 failed = error.get('status') is not False or error.get('code') != 0
                 # Age and sequence change every poll, so are evidence, not the
                 # transition identity. Stale data never becomes bank recovery.
                 age = record.get('age_seconds')
                 stale = record.get('stale') is not False or type(age) not in (int, float) or not 0 <= age < 2
-                state = dict(error=error, stale=stale)
                 kind = 'BANK_READ_ERROR' if failed else 'BANK_STALE' if stale else 'BANK_CURRENT'
+                state = dict(condition=kind, code=error.get('code') if failed else 0)
                 self.transition(db, source + ':bank:' + bank, state, source, kind,
-                                dict(bank=bank, **state, age_seconds=age, sequence=record.get('sequence')),
+                                dict(bank=bank, error=error, stale=stale, age_seconds=age, sequence=record.get('sequence')),
                                 failed or stale)
             safety = payload.get('cooling_safety') or snapshot.get('cooling_safety')
             if isinstance(safety, dict):
@@ -176,8 +187,11 @@ class ErrorJournal:
                               ' ORDER BY observed_us DESC, id DESC LIMIT ?', (*args, limit + 1)).fetchall()
             days = db.execute('SELECT paris_day, COUNT(*) FROM error_journal_events GROUP BY paris_day '
                               'ORDER BY paris_day DESC LIMIT 366').fetchall()
-            sources = db.execute('SELECT source, observed_utc, payload FROM error_journal_sources ORDER BY source').fetchall()
+            sources = {source: (observed, json.loads(payload)) for source, observed, payload in
+                       db.execute('SELECT source, observed_utc, payload FROM error_journal_sources')}
             first = db.execute('SELECT MIN(recorded_utc) FROM error_journal_events').fetchone()[0]
+        with self.source_lock:
+            sources.update(self.live_sources)
         page = rows[:limit]
         return dict(schema_version=1, execution_allowed=False, hardware_writes=False, storage='server_sqlite',
                     timezone='Europe/Paris', day=day or None, observed_utc=self.now(),
@@ -185,10 +199,10 @@ class ErrorJournal:
                                  category=row[6], circuit=row[7], kind=row[8], details=json.loads(row[9])) for row in page],
                     days=[dict(day=d, count=n) for d, n in days],
                     next_cursor=f'{page[-1][1]}:{page[-1][0]}' if len(rows) > limit else None,
-                    sources=[dict(source=s, last_observed_utc=t, **json.loads(p))
-                             for s, t, p in sources if s != 'receiver'] +
-                            [dict(stream=s, last_observed_utc=t, **json.loads(p))
-                             for s, t, p in sources if s == 'receiver'],
+                    sources=[dict(source=s, last_observed_utc=t, **p)
+                             for s, (t, p) in sorted(sources.items()) if s != 'receiver'] +
+                            [dict(stream=s, last_observed_utc=t, **p)
+                             for s, (t, p) in sources.items() if s == 'receiver'],
                     archive_complete=False, first_recorded_utc=first,
                     note='Événements observés par le serveur Web, conservés sans purge. '
                          'Le journal source ne publie que ses événements récents ; les événements antérieurs non reçus '

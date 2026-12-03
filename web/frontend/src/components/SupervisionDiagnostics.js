@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import AcquisitionVideo from './AcquisitionVideo';
 import { supervisionDiagnosticsClient } from '../api/supervisionDiagnosticsClient';
-import { acqVideoClient } from '../api/acqVideoClient';
 import './SupervisionDiagnostics.css';
 
 // Raw channel is authoritative. Native source-label/value binding is not yet
@@ -151,13 +149,9 @@ function CentreEvolution({ history = [] }) {
   </figure>;
 }
 
-export default function SupervisionDiagnostics({ client = supervisionDiagnosticsClient,
-  videoClient = acqVideoClient, enabled = true }) {
+export default function SupervisionDiagnostics({ client = supervisionDiagnosticsClient, enabled = true }) {
   const [tab, setTab] = useState(DIAGNOSTIC_TABS[0]);
   const [channel, setChannel] = useState(2);
-  const [secondChannel, setSecondChannel] = useState(1);
-  const [dual, setDual] = useState(false);
-  const [targetFps, setTargetFps] = useState(25);
   const [rows, setRows] = useState({});
   const [now, setNow] = useState(() => performance.now());
   const [error, setError] = useState('');
@@ -228,10 +222,6 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
     };
   }, [client, enabled, merge]);
 
-  const observe = useCallback(({ payload }) => {
-    if (mounted.current && payload?.diagnostics) merge({ cameras: [payload.diagnostics] });
-  }, [merge]);
-
   const mutate = async (id, operation) => {
     if (mutationPending.current) return;
     mutationPending.current = true;
@@ -248,12 +238,20 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
       if (mounted.current) setSaving(null);
     }
   };
-  const visibleChannels = dual ? [...new Set([channel, secondChannel])] : [channel];
-  const selected = rows[cameraId(channel)];
+  const selectedId = cameraId(channel);
+  const selected = rows[selectedId];
   const rowAge = finite(selected?.current?.age_seconds)
     ? selected.current.age_seconds + Math.max(0, now - selected._receivedAt) / 1000 : null;
   const profilesCurrent = enabled && ['CURRENT', 'NO_BEAM'].includes(selected?.current?.quality)
     && rowAge !== null && rowAge < 2;
+  const point = selected?.current;
+  const current = profilesCurrent && point.quality === 'CURRENT' && point.valid === true
+    && finite(point.x) && finite(point.y) && point.x >= 0 && point.x < selected.width
+    && point.y >= 0 && point.y < selected.height;
+  const reference = selected?.reference;
+  const radius = radiusByCamera[selectedId] ?? reference?.radius_px ?? 10;
+  const canSave = current && selected.frame_identity && saving === null
+    && Number.isFinite(Number(radius)) && Number(radius) >= 1 && Number(radius) <= 512;
   const cameraSources = [...new Set([...CAMERA_SOURCES.map((source) => source.channel),
     ...Object.values(rows).map((row) => row.channel).filter((value) => Number.isInteger(value)
       && value >= 0 && value <= 0xFFFFFFFF)])].sort((a, b) => a - b)
@@ -262,46 +260,19 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
   return <section className="supervision-diagnostics" aria-label="Diagnostics SuperVision">
     <header className="supervision-diagnostics__heading"><div>
       <h2>Diagnostics SuperVision</h2>
-      <p>Caméras, profils et centrage du faisceau</p>
+      <p>Profils et centrage du faisceau</p>
     </div><div className="supervision-diagnostics__selectors">
-      <label>Source affichée<select value={channel} onChange={(event) => setChannel(Number(event.target.value))}>
+      <label>Canal analysé<select value={channel} onChange={(event) => setChannel(Number(event.target.value))}>
         {cameraSources.map((source) => <option key={source.channel} value={source.channel}>
           {source.label}</option>)}
       </select></label>
-      <label>Cadence d’affichage<select value={targetFps} onChange={(event) => setTargetFps(Number(event.target.value))}>
-        <option value={25}>25 images/s</option><option value={12.5}>12,5 images/s</option>
-      </select></label>
-      <label><input type="checkbox" checked={dual} onChange={(event) => setDual(event.target.checked)} />
-        Deux vues indépendantes</label>
-      {dual && <label>Deuxième source affichée<select value={secondChannel}
-        onChange={(event) => setSecondChannel(Number(event.target.value))}>
-        {cameraSources.map((source) => <option key={source.channel} value={source.channel}>{source.label}</option>)}
-      </select></label>}
     </div></header>
     <p className="supervision-diagnostics__source-note">La NI1409 acquiert une source sélectionnée à la fois.
-      Deux vues conservent leurs propres dernières images et âges. Afficher une vue ne commute pas la carte.
+      Le choix du canal d’analyse ne commute pas la carte.
       Sources nommées dans le VI : Translateur1, Translateur2, LASER1, MUX/LASER2.
       Leur correspondance avec les canaux bruts reste à qualifier.</p>
     {error && <p role="alert">{error}</p>}
     {mutationError && <p role="alert">{mutationError}</p>}
-    <div className="supervision-diagnostics__layout">
-      <div className={`supervision-diagnostics__cameras${dual ? ' supervision-diagnostics__cameras--dual' : ''}`}>
-        {visibleChannels.map((sourceChannel) => {
-          const id = cameraId(sourceChannel);
-          const row = rows[id];
-          const source = cameraSources.find((item) => item.channel === sourceChannel);
-          const radius = radiusByCamera[id] ?? row?.reference?.radius_px ?? 10;
-          return <AcquisitionVideo key={id} channel={sourceChannel} title={`${source.label} · NI1409`}
-            client={videoClient} enabled={enabled} targetFps={targetFps} diagnostics={row}
-            onObservation={observe} radiusPx={radius} onRadiusChange={(value) =>
-              setRadiusByCamera((old) => ({ ...old, [id]: value }))}
-            savingReference={saving !== null}
-            onSaveReference={(frameRow) => mutate(id, (signal) => client.saveReference({
-              camera_id: id, frame_identity: frameRow.frame_identity,
-              expected_revision: rows[id]?.reference?.revision || 0, radius_px: Number(radius),
-            }, signal))} />;
-        })}
-      </div>
       <div className="supervision-diagnostics__panels">
         <div role="tablist" aria-label="Onglets diagnostics SuperVision" className="supervision-diagnostics__tabs">
           {DIAGNOSTIC_TABS.map((item) => <button key={item} type="button" role="tab"
@@ -311,7 +282,25 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
         <div role="tabpanel" id="supervision-diagnostic-panel" aria-label={tab}>
           {tab === 'Centroïde' && <section aria-label="Suivi du centre laser">
             <h3>Centrage · {cameraSources.find((source) => source.channel === channel)?.label}</h3>
-            <p>Le centre est calculé dans les pixels bruts. Enregistrer le centre sous l’image conserve cette mesure en base.</p>
+            <p>Le centre est calculé dans les pixels bruts.</p>
+            <fieldset className="supervision-diagnostics__reference">
+              <legend>Centre de référence</legend>
+              <label>Rayon de tolérance (pixels)<input type="number" min="1" max="512" step="1"
+                value={radius} onChange={(event) => setRadiusByCamera((old) => ({
+                  ...old, [selectedId]: event.target.value,
+                }))} /></label>
+              <button type="button" disabled={!canSave}
+                onClick={() => mutate(selectedId, (signal) => client.saveReference({
+                  camera_id: selectedId, frame_identity: selected.frame_identity,
+                  expected_revision: reference?.revision || 0, radius_px: Number(radius),
+                }, signal))}>Enregistrer le centre</button>
+              <output aria-label="Position du centroïde">{current
+                ? `x ${point.x.toFixed(2)} · y ${point.y.toFixed(2)} px`
+                : 'Centroïde actuel indisponible.'}</output>
+              {reference && finite(reference.x) && finite(reference.y) && <small>
+                Centre enregistré : x {reference.x.toFixed(2)}, y {reference.y.toFixed(2)} px · révision {reference.revision}
+              </small>}
+            </fieldset>
             <div className="supervision-diagnostics__mode" role="group" aria-label="Mode de centrage">
               {['manual', 'auto'].map((mode) => <button type="button" key={mode}
                 aria-pressed={selected?.mode === mode} disabled={!enabled || !selected || saving !== null}
@@ -334,7 +323,7 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
             <CentreEvolution history={selected?._history} />
           </section>}
           {tab === 'Profils X Y' && <div className="supervision-diagnostics__profiles">
-            <p>Image unique · sans moyenne temporelle. Analyse des pixels affichés, distincte du traitement historique SuperVision.</p>
+            <p>Profils calculés sur le cadre complet, sans moyenne temporelle.</p>
             <Profile values={selected?.profiles?.x} axis="X" current={profilesCurrent} />
             <Profile values={selected?.profiles?.y} axis="Y" current={profilesCurrent} />
             <fieldset disabled><legend>Réglages vidéo matériels non publiés</legend>
@@ -352,6 +341,5 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
           </section>}
         </div>
       </div>
-    </div>
   </section>;
 }

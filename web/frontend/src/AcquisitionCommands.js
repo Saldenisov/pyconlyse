@@ -9,9 +9,20 @@ const changedMessage = 'État Acquisition modifié ou périmé. Relire et confir
 const capabilityKey = (value) => JSON.stringify(Object.keys(value?.capabilities || {}).sort()
   .map((name) => [name, value.capabilities[name]?.enabled, value.capabilities[name]?.reason || '']));
 const currentNative = (value) => value?.source_selected === true
-  && (value.source_mode === undefined || value.source_mode === 'PYTHON_NATIVE')
+  && (value.source_mode === undefined || ['PYTHON_NATIVE', 'LABVIEW_VI'].includes(value.source_mode))
   && /^[0-9a-f]{32}$/.test(value.session_id || '') && Number.isSafeInteger(value.revision) && value.revision >= 0;
 const validValue = validCommandValue;
+const hasCommandAccess = (view) => view?.source_mode !== 'LABVIEW_VI'
+  || view.supervision_access?.unlocked === true;
+const validForView = (view, operation, value) => {
+  if (view?.source_mode !== 'LABVIEW_VI') return validValue(operation, value);
+  const capability = view.capabilities?.[operation];
+  if (!capability || !capability.takes_value) return value === null;
+  if (capability.value_kind === 'boolean') return typeof value === 'boolean';
+  if (capability.value_kind === 'integer') return Number.isSafeInteger(value);
+  if (capability.value_kind === 'number') return typeof value === 'number' && Number.isFinite(value);
+  return typeof value === 'string' && value.length <= 512;
+};
 export function circulationConfirmationCandidates(view) {
   const safety = view?.cooling_safety;
   const candidates = safety?.confirmation_candidates;
@@ -28,11 +39,16 @@ const deadlineText = (value) => new Date(value).toLocaleTimeString('fr-FR', {
   timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit',
 });
 export const COMMAND_INTENTS_KEY = 'elyse-acquisition-unresolved-intents-v1';
-const TERMINAL = new Set(['COMPLETED', 'FAILED', 'REJECTED', 'INTERRUPTED']);
+const TERMINAL = new Set(['COMPLETED', 'FAILED', 'REJECTED', 'INTERRUPTED', 'DISPATCHED']);
+const ROUTINE_OUTCOMES = new Set(['COMPLETED', 'DISPATCHED', 'QUEUED', 'EXECUTING']);
+const needsAttention = (receipt) => Boolean(receipt.error) || !ROUTINE_OUTCOMES.has(receipt.outcome);
 const emptyLedger = () => ({ schema_version: 1, intents: [], stop_intent: null, error: '' });
 const validIntent = (item) => /^[0-9a-f]{32}$/.test(item?.command_id || '')
   && /^[0-9a-f]{32}$/.test(item?.session_id || '') && typeof item.operation === 'string'
-  && Number.isSafeInteger(item.expected_revision) && item.expected_revision >= 0 && validValue(item.operation, item.value);
+  && Number.isSafeInteger(item.expected_revision) && item.expected_revision >= 0
+  && (validValue(item.operation, item.value) || item.vi_value === true
+    && (typeof item.value === 'boolean' || typeof item.value === 'number' && Number.isFinite(item.value)
+      || typeof item.value === 'string' && item.value.length <= 512));
 function readLedger() {
   try {
     const raw = window.sessionStorage.getItem(COMMAND_INTENTS_KEY);
@@ -56,20 +72,23 @@ export function useAcquisitionConnection() {
   return { view: control?.view, fresh: control?.fresh === true };
 }
 
-export function AcquisitionCommand({ operation, name, value = null, className, children }) {
+export function AcquisitionCommand({ operation, name, value = null, className, children, title, ...buttonMetadata }) {
   const control = useContext(Context);
   const capability = control?.view?.capabilities?.[operation];
   const invalidateValue = control?.invalidateValue;
   useEffect(() => { invalidateValue?.(operation, value); }, [invalidateValue, operation, value]);
-  const enabled = !!(operation && capability?.enabled === true && currentNative(control?.view)
-    && validValue(operation, value) && control?.fresh && !control?.pending && control?.permitted(operation));
-  return <button type="button" disabled={!enabled} className={className}
+  const enabled = !!(operation && capability?.enabled === true && currentNative(control?.view) && hasCommandAccess(control.view)
+    && validForView(control?.view, operation, value) && control?.fresh && !control?.pending && control?.permitted(operation));
+  const hint = enabled ? (control.view.source_mode === 'LABVIEW_VI'
+    ? 'Exécuter via SuperVision LabVIEW.'
+    : 'Commande via Tango → Acquisition Python. Confirmation obligatoire.')
+    : !validForView(control?.view, operation, value) ? (operation === CIRCULATION_CONFIRMATION
+      ? 'Les incidents de refroidissement courants doivent être sélectionnés explicitement.' : operation === 'counter_timing.set'
+      ? 'Saisir compteur C10, délai et largeur explicites et valides.' : 'Saisir une consigne HT explicite et finie de 0 à 20 kV.')
+      : capability?.reason || 'Commande non connectée';
+  return <button {...buttonMetadata} type="button" disabled={!enabled} className={className}
     aria-label={enabled ? name.replace(/ · (commande )?désactivée?$/, '') : name}
-    title={enabled ? 'Commande via Tango → Acquisition Python. Confirmation obligatoire.'
-      : !validValue(operation, value) ? (operation === CIRCULATION_CONFIRMATION
-        ? 'Les incidents de refroidissement courants doivent être sélectionnés explicitement.' : operation === 'counter_timing.set'
-        ? 'Saisir compteur C10, délai et largeur explicites et valides.' : 'Saisir une consigne HT explicite et finie de 0 à 20 kV.')
-        : capability?.reason || 'Commande non disponible sur le serveur Python sélectionné.'}
+    title={title ? `${title} ${hint}` : hint}
     onClick={() => control.choose(operation, name.replace(/ · (commande )?désactivée?$/, ''), value)}>{children}</button>;
 }
 
@@ -80,6 +99,7 @@ export default function AcquisitionCommands({ client, children }) {
   const [message, setMessage] = useState(''), [failure, setFailure] = useState('');
   const [ledger, setLedger] = useState(readLedger);
   const received = useRef(0), latest = useRef(null), busy = useRef(false), mounted = useRef(true);
+  const refreshControl = useRef(null);
   const outstanding = useRef(ledger);
   const selected = useRef(null);
   const supported = typeof client?.controlState === 'function' && typeof client?.command === 'function';
@@ -91,7 +111,8 @@ export default function AcquisitionCommands({ client, children }) {
     if (mounted.current) setLedger(stored);
     return !stored.error;
   }, []);
-  const permitted = (operation) => operation === 'modulator.general.stop' ? !outstanding.current.stop_intent
+  const permitted = (operation) => operation === 'modulator.general.stop' && latest.current?.source_mode !== 'LABVIEW_VI'
+    ? !outstanding.current.stop_intent
     : !outstanding.current.error && outstanding.current.intents.length === 0 && !outstanding.current.stop_intent;
   const dismiss = useCallback(() => { selected.current = null; setConfirmation(null); }, []);
   const invalidate = useCallback((reason = changedMessage) => {
@@ -105,7 +126,10 @@ export default function AcquisitionCommands({ client, children }) {
     if (!supported) return undefined;
     const abort = new AbortController();
     let timer;
+    let polling = false;
+    let refreshRequested = false;
     const poll = async () => {
+      polling = true;
       try {
         const value = await client.controlState(abort.signal);
         if (abort.signal.aborted) return;
@@ -123,34 +147,45 @@ export default function AcquisitionCommands({ client, children }) {
           saveLedger({ ...outstanding.current, intents: reconciled, stop_intent: stop });
         }
         const choice = selected.current;
-        if (choice && (!currentNative(value) || value.session_id !== choice.session_id
+        if (choice && (!currentNative(value) || value.source_mode !== choice.sourceMode || value.session_id !== choice.session_id
           || value.revision !== choice.expected_revision || capabilityKey(value) !== choice.capabilities
           || (choice.operation === CIRCULATION_CONFIRMATION && waterKey(value) !== choice.water_key))) invalidate();
       } catch (error) {
         if (!abort.signal.aborted) {
           setFresh(false); setFailure(error.message || 'Contrôle Python indisponible'); invalidate();
         }
-      } finally { if (!abort.signal.aborted) timer = setTimeout(poll, 1000); }
+      } finally {
+        polling = false;
+        if (!abort.signal.aborted) timer = setTimeout(poll, refreshRequested ? 0 : 1000);
+        refreshRequested = false;
+      }
+    };
+    refreshControl.current = () => {
+      if (polling) refreshRequested = true;
+      else { clearTimeout(timer); poll(); }
     };
     poll();
     const age = setInterval(() => {
       if (performance.now() - received.current >= 2000) { setFresh(false); invalidate(); }
     }, 250);
-    return () => { mounted.current = false; abort.abort(); clearTimeout(timer); clearInterval(age); };
+    return () => { mounted.current = false; refreshControl.current = null; abort.abort(); clearTimeout(timer); clearInterval(age); };
   }, [client, supported, invalidate, saveLedger]);
   const choose = (operation, name, value) => {
     if (busy.current || !fresh || performance.now() - received.current >= 2000
-      || !currentNative(latest.current) || !validValue(operation, value) || !permitted(operation)
+      || !currentNative(latest.current) || !hasCommandAccess(latest.current)
+      || !validForView(latest.current, operation, value) || !permitted(operation)
       || latest.current?.capabilities?.[operation]?.enabled !== true
       || (operation === CIRCULATION_CONFIRMATION && !waterSelectionCurrent(latest.current, value))) return;
     const frozenValue = operation === CIRCULATION_CONFIRMATION
       ? Object.freeze({ incident_ids: Object.freeze([...value.incident_ids]) })
       : value !== null && typeof value === 'object' ? Object.freeze({ ...value }) : value;
-    selected.current = { operation, name, value: frozenValue, session_id: latest.current.session_id,
+    const choice = { operation, name, value: frozenValue, sourceMode: latest.current.source_mode, session_id: latest.current.session_id,
       expected_revision: latest.current.revision, capabilities: capabilityKey(latest.current), invalidated: false,
       ...(operation === CIRCULATION_CONFIRMATION ? { water_key: waterKey(latest.current),
         water_candidates: circulationConfirmationCandidates(latest.current) } : {}) };
-    setConfirmation(selected.current);
+    if (choice.sourceMode === 'LABVIEW_VI') { execute(choice); return; }
+    selected.current = choice;
+    setConfirmation(choice);
   };
   const invalidateValue = useCallback((operation, value) => {
     if (selected.current && operation && selected.current.operation === operation
@@ -158,14 +193,14 @@ export default function AcquisitionCommands({ client, children }) {
       invalidate('Consigne modifiée. Annuler puis confirmer la nouvelle valeur explicitement.');
     }
   }, [invalidate]);
-  const execute = async () => {
-    const choice = selected.current;
+  const execute = async (choice) => {
     if (!choice || busy.current) return;
     const current = latest.current;
     dismiss();
-    if (choice.invalidated || !fresh || performance.now() - received.current >= 2000 || !currentNative(current) || !permitted(choice.operation)
-      || current?.session_id !== choice.session_id || current?.revision !== choice.expected_revision
-      || capabilityKey(current) !== choice.capabilities || !validValue(choice.operation, choice.value)
+    if (choice.invalidated || !fresh || performance.now() - received.current >= 2000 || !currentNative(current)
+      || !hasCommandAccess(current) || !permitted(choice.operation)
+      || current?.source_mode !== choice.sourceMode || current?.session_id !== choice.session_id || current?.revision !== choice.expected_revision
+      || capabilityKey(current) !== choice.capabilities || !validForView(current, choice.operation, choice.value)
       || current?.capabilities?.[choice.operation]?.enabled !== true
       || (choice.operation === CIRCULATION_CONFIRMATION && (!waterSelectionCurrent(current, choice.value)
         || waterKey(current) !== choice.water_key))) {
@@ -174,15 +209,16 @@ export default function AcquisitionCommands({ client, children }) {
     busy.current = true; setPending(true);
     const request = { command_id: id(), session_id: choice.session_id,
       expected_revision: choice.expected_revision, operation: choice.operation, operator_confirmed: true, value: choice.value };
-    const protectiveStop = choice.operation === 'modulator.general.stop';
+    const protectiveStop = choice.operation === 'modulator.general.stop' && current.source_mode !== 'LABVIEW_VI';
+    const savedIntent = current.source_mode === 'LABVIEW_VI' ? { ...request, vi_value: true } : request;
     if (!protectiveStop && outstanding.current.intents.length >= 16) {
       busy.current = false; setPending(false);
       setMessage('Historique local saturé : vérification locale requise. Aucune nouvelle commande envoyée.'); return;
     }
     // One reserved protective-stop slot never discards or grows the normal
     // bounded ledger. A second unresolved stop is not silently replayed.
-    const saved = saveLedger(protectiveStop ? { ...outstanding.current, stop_intent: request }
-      : { ...outstanding.current, intents: [...outstanding.current.intents, request] });
+    const saved = saveLedger(protectiveStop ? { ...outstanding.current, stop_intent: savedIntent }
+      : { ...outstanding.current, intents: [...outstanding.current.intents, savedIntent] });
     if (!saved) {
       busy.current = false; setPending(false);
       setMessage('Intention non enregistrée : aucune commande envoyée. Si un arrêt est nécessaire, utiliser la procédure locale qualifiée.'); return;
@@ -193,39 +229,42 @@ export default function AcquisitionCommands({ client, children }) {
         saveLedger(protectiveStop ? { ...outstanding.current, stop_intent: null }
           : { ...outstanding.current, intents: outstanding.current.intents.filter((item) => item.command_id !== request.command_id) });
       }
-      if (mounted.current) setMessage(`${choice.name} : ${result.receipt.outcome}${result.receipt.error ? ` · ${result.receipt.error}` : ''} · vérifier le retour Acquisition.`);
+      if (mounted.current) {
+        const { receipt } = result;
+        setMessage(needsAttention(receipt)
+          ? `${choice.name} : ${receipt.outcome}${receipt.error ? ` · ${receipt.error}` : ''} · vérifier la télémétrie.`
+          : '');
+      }
     } catch (error) {
       if (mounted.current) setMessage(`${error.message} · Résultat UNKNOWN. Aucun renvoi automatique. Vérifier le journal Acquisition.`);
     } finally {
       busy.current = false;
-      if (mounted.current) { setPending(false); setFresh(false); }
+      if (mounted.current) {
+        setPending(false); setFresh(false);
+        if (choice.sourceMode === 'LABVIEW_VI') refreshControl.current?.();
+      }
     }
   };
   const receipts = view?.commands || [];
-  const unseenPrior = receipts.filter((item) => {
+  const warnings = receipts.filter(needsAttention);
+  const unseenPrior = warnings.filter((item) => {
     const key = historicalCommandKey(item, view?.session_id);
     return key && !historyNotices.seen.includes(key);
   });
-  // Current or unresolved results remain visible regardless of a prior-session
-  // display acknowledgment. The at-most-once command ledger is untouched.
-  const last = receipts.find((item) => item.session_id === view?.session_id)
-    || receipts.find((item) => !TERMINAL.has(item.outcome))
-    || receipts.find((item) => {
-      const key = historicalCommandKey(item, view?.session_id);
-      return !key || !historyNotices.seen.includes(key);
-    });
+  const recent = receipts.find((item) => item.session_id === view?.session_id);
+  const recentWarning = recent && needsAttention(recent) ? recent : null;
+  const last = warnings.find((item) => !TERMINAL.has(item.outcome))
+    || recentWarning || (!recent && unseenPrior[0]);
   const priorLast = historicalCommandKey(last, view?.session_id);
+  const ledgerWarning = Boolean(ledger.error || (!pending && (ledger.intents.length > 0 || ledger.stop_intent)));
+  const showAlerts = failure || last || historyNotices.error || message || ledgerWarning;
   const waterCandidates = circulationConfirmationCandidates(view);
   const waterValue = { incident_ids: waterCandidates.map((item) => item.incident_id) };
   return <Context.Provider value={{ view, fresh, pending, choose, invalidateValue, permitted }}>
-    {supported && <div className="acq-command-status" aria-label="État commandes Acquisition">
-      <span>{failure || (view?.source_selected ? `Acquisition Python : ${view.state}`
-        : view?.source_mode === 'LABVIEW_BRIDGE' || view?.mode === 'LABVIEW_READ_ONLY'
-          ? 'Serveur XP : relais VI · lecture seule · commandes Python non activées'
-          : `Serveur XP : ${view?.state || 'en attente'} · commandes non disponibles`)}
-        {view?.startup_phase && view.startup_phase !== 'NOT_STARTED' ? ` · ${view.startup_phase}` : ''}</span>
+    {supported && showAlerts && <div className="acq-command-status" aria-label="Alertes commandes Acquisition">
+      {failure && <span role="alert">{failure}</span>}
       {last && <span>{priorLast ? 'Historique · ancienne session : ' : ''}{last.operation} : {last.outcome}{last.error ? ` · ${last.error}` : ''}
-        {['QUEUED', 'EXECUTING', 'INDETERMINATE'].includes(last.outcome) ? ' · Ne pas renvoyer la commande.' : ''}</span>}
+        {last.outcome === 'INDETERMINATE' ? ' · Ne pas renvoyer la commande.' : ''}</span>}
       {priorLast && unseenPrior.length > 0 && <button type="button" className="historical-notice-ack"
         aria-label="Marquer les anciennes commandes comme vues"
         title="Masquer les anciens messages sur ce navigateur. Le journal serveur et les résultats d’arrêt sont conservés."
@@ -233,7 +272,7 @@ export default function AcquisitionCommands({ client, children }) {
         OK · anciens messages vus ({unseenPrior.length})</button>}
       {historyNotices.error && <span role="alert" className="historical-notice-error">{historyNotices.error}</span>}
       {message && <span role="status">{message}</span>}
-      {(ledger.error || ledger.intents.length > 0 || ledger.stop_intent) && <span role="alert">{ledger.error || 'Intention non résolue : nouvelles commandes bloquées, sauf Arrêt General autorisé sans arrêt déjà non résolu.'}
+      {ledgerWarning && <span role="alert">{ledger.error || 'Intention non résolue : nouvelles commandes bloquées, sauf Arrêt General autorisé sans arrêt déjà non résolu.'}
         {ledger.intents.map((intent) => ` · ${intent.operation}${describeCommandValue(intent.operation, intent.value) ? ` = ${describeCommandValue(intent.operation, intent.value)}` : ''} · ${intent.command_id}`).join('')}
         {ledger.stop_intent && ` · Arrêt General non résolu : ${ledger.stop_intent.command_id}. Aucun second envoi ; vérifier localement si un arrêt est nécessaire.`}
         {' '}Un historique vide ou un nouveau démarrage du serveur ne vaut pas réconciliation.</span>}
@@ -249,7 +288,8 @@ export default function AcquisitionCommands({ client, children }) {
       <p>Confirmer uniquement après vérification sur place. Aucun reset ni démarrage. Les règles de la garde VI restent inchangées.</p>
     </section>}
     {children}
-    {confirmation && <div className="acq-command-modal"><section role="dialog" aria-modal="true" aria-label="Confirmer commande Acquisition"
+    {confirmation && <div className="acq-command-modal"><section role="dialog" aria-modal="true"
+      aria-label="Confirmer commande Acquisition"
       onKeyDown={(event) => {
         if (event.key === 'Escape') dismiss();
         if (event.key === 'Tab') {
@@ -275,7 +315,7 @@ export default function AcquisitionCommands({ client, children }) {
         ? 'Cette confirmation est une déclaration de l’opérateur, pas un retour capteur indépendant. Aucun renvoi automatique.'
         : 'Une commande acceptée n’est pas une confirmation physique. Aucun renvoi automatique.'}</p>
       <button type="button" autoFocus onClick={dismiss}>Annuler</button>
-      <button type="button" disabled={confirmation.invalidated} onClick={execute}>{confirmation.operation === CIRCULATION_CONFIRMATION
+      <button type="button" disabled={confirmation.invalidated} onClick={() => execute(selected.current)}>{confirmation.operation === CIRCULATION_CONFIRMATION
         ? 'Oui, l’eau circule physiquement maintenant' : 'Confirmer'}</button>
     </section></div>}
   </Context.Provider>;

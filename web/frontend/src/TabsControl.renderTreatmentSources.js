@@ -10,7 +10,7 @@ export function renderTreatmentSources({
   handleQueueStandardFolder, handleLoadFolderInputs, loadFileSummary,
   handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
   handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
-  handleFolderTreeOpen, handleFolderContextMenu, handleTreeFolderClick,
+  handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFolderContextMenu, handleTreeFolderClick,
   renderFolderTreeFiles, renderFolderTreeRows, explorerRoot, explorerRootListing,
   refreshVisibleFolders,
 }) {
@@ -32,6 +32,7 @@ export function renderTreatmentSources({
       </div>
       </details>
   );
+  const folderNavigationBusy = isBusy || isQueueLoading || treatmentQueue?.running;
   const sourceBrowser = (
     <div className="zone files-folder">
       {!treeFirst && <>
@@ -40,9 +41,13 @@ export function renderTreatmentSources({
         {dataLocation}
       </>}
       <div className="folder-selection-header">
-        <button onClick={handleFolderTreeOpen} disabled={!explorerRoot || (treeFirst && (isQueueLoading || treatmentQueue?.running))}>
+        <button type="button" onClick={handleFolderTreeOpen}
+          disabled={!explorerRoot || (treeFirst && folderNavigationBusy)}
+          aria-pressed={treeFirst ? isSelectingFolderRoot : undefined}>
           Select Folder
         </button>
+        {treeFirst && <button type="button" aria-label="Up one folder" title={parentFolder || 'At Data Root'}
+          disabled={!parentFolder || folderNavigationBusy} onClick={handleFolderTreeUp}>↑ Up</button>}
         {treeFirst && <button type="button" aria-label="Refresh tree" title="Refresh tree"
           onClick={() => refreshVisibleFolders().catch(cause => setError(cause.message))}>↻</button>}
         {treeFirst && selectedFolders.length > 0 && (
@@ -62,7 +67,10 @@ export function renderTreatmentSources({
         {!treeFirst && !isV0Profile && <button type="button" onClick={() => treatmentContext?.onOpenManifest?.('')}
           disabled={isBusy || !treatmentContext?.onOpenManifest}>Open manifest…</button>}
       </div>
-      {treeFirst && isSelectingFolderRoot && <small role="status">Open a folder by name, or tick folders to run together.</small>}
+      {treeFirst && isSelectingFolderRoot && <div role="status">
+        <code className="treatment-selected-folder" title={explorerRoot}>{explorerRoot}</code>
+        <small>Click a folder name to select it.</small>
+      </div>}
       {isFolderTreeOpen && (
       <div className="explorer-panel">
         <div className="explorer-tree" role="tree" aria-label="Files" onKeyDown={treeFirst ? event => {

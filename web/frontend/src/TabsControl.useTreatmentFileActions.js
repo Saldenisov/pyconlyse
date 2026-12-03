@@ -16,7 +16,7 @@ export function useTreatmentFileActions({
   draftAllowedRoot, setDraftAllowedRoot, setError, setOperationMessage,
   setSelectionMessage, setCleaningSummary, savedResultPath, setSavedResultPath,
   setStitchFileA, setStitchFileB, setStitchPreview, setStitchSummary, isBusy, setIsBusy,
-  profilePreset, session, requireAppliedCleaningPreview, cacheFolderListing,
+  profilePreset, session, sourceFolder, requireAppliedCleaningPreview, cacheFolderListing,
   refreshFolderListing, loadFolderTreeNode, applyPayload, handleConfigChange,
 }) {
   const handleAllowedRootChange = async () => {
@@ -220,7 +220,7 @@ export function useTreatmentFileActions({
   };
 
   const handleExplorerFolderSelect = async (folderPath) => {
-    if (!folderPath) {
+    if (!folderPath || isBusy) {
       return;
     }
     if (!isSelectingFolderRoot) {
@@ -228,38 +228,33 @@ export function useTreatmentFileActions({
       return;
     }
 
-    setError('');
-    await applyPayload(
-      postTreatment(treatmentSessionId, '/api/treatment/session/folder', {
-        folder_path: folderPath,
-      }),
-      true
-    );
-    setTreeRoot(folderPath);
+    const payload = await applyPayload(postTreatment(treatmentSessionId, '/api/treatment/session/folder', {
+      folder_path: folderPath,
+    }));
+    const selectedFolder = payload?.session?.folder_path;
+    if (!selectedFolder) return;
+
     setSelectedFolders([]);
     folderSelectionAnchor.current = null;
     setIsSelectingFolderRoot(false);
+    setTreeRoot(selectedFolder);
     setExpandedFolders((current) => {
       const next = new Set(current);
-      next.add(folderPath);
+      next.add(selectedFolder);
       return next;
     });
     try {
-      await loadFolderTreeNode(folderPath);
+      await refreshFolderListing(selectedFolder);
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleFolderTreeOpen = async () => {
-    if (!treatment?.allowed_root) {
-      return;
-    }
-
+  const browseFolder = async (root) => {
+    if (!root || isBusy) return;
     setError('');
     setIsFolderTreeOpen(true);
     setIsSelectingFolderRoot(true);
-    const root=manifestProjectFolder?(session?.folder_path||manifestProjectFolder):treatment.allowed_root;
     setTreeRoot(root);
     setExpandedFolders((current) => {
       const next = new Set(current);
@@ -272,6 +267,16 @@ export function useTreatmentFileActions({
       setError(err.message);
     }
   };
+
+  const parentFolder = getParentFolder(sourceFolder, treatment?.allowed_root);
+  const handleFolderTreeUp = () => {
+    if (!parentFolder) return;
+    setSelectedFolders([]);
+    folderSelectionAnchor.current = null;
+    return browseFolder(parentFolder);
+  };
+  const handleFolderTreeOpen = () => browseFolder(treeFirst ? sourceFolder :
+    manifestProjectFolder ? session?.folder_path || manifestProjectFolder : treatment?.allowed_root);
 
   const handleFileContextMenu = (event, file) => {
     event.preventDefault();
@@ -424,7 +429,7 @@ export function useTreatmentFileActions({
   return {
     handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
     handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
-    handleFolderTreeOpen, handleFileContextMenu, handleFolderContextMenu,
+    handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFileContextMenu, handleFolderContextMenu,
     handleTreeFolderClick, toggleBatchFolder, handleAverageNoise, handleCalcAbs,
     handleSave, handleCopySavedResultPath, handleCommitSaveFolder,
     handleCommitSaveFileName, formatExportRanges,

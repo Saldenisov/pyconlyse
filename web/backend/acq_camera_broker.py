@@ -3,13 +3,38 @@
 No device writes or image archive. Slow browsers never build a frame backlog.
 The source is the fixed Everest telemetry DS, not XP or a camera directly.
 """
-from contextlib import contextmanager, nullcontext
+import base64
+from collections import deque
+from contextlib import contextmanager, ExitStack, nullcontext
 import copy
+from functools import lru_cache
 import json
 import math
 import threading
 import time
 import zlib
+
+from PIL import Image
+
+
+@lru_cache(maxsize=4)
+def _half_frame(width, height, data):
+    """Share one full-field reduction across the browser views of a frame."""
+    size = ((width + 1) // 2, (height + 1) // 2)
+    image = Image.frombytes('L', (width, height), base64.b64decode(data, validate=True))
+    pixels = image.resize(size, Image.Resampling.BOX).tobytes()
+    return size[0], size[1], base64.b64encode(pixels).decode('ascii')
+
+
+def video_preview(value):
+    """Replace only the serialized pixels; keep the raw geometry for diagnostics."""
+    frame = value.get('frame')
+    if not value.get('available') or not frame:
+        return value
+    frame = dict(frame)
+    width, height, data = _half_frame(frame['width'], frame['height'], frame.pop('data'))
+    frame['preview'] = dict(width=width, height=height, data=data)
+    return dict(value, frame=frame)
 
 
 def camera_identity(value):
@@ -26,8 +51,8 @@ def unavailable(reason='Camera source unavailable'):
 
 
 class CameraFrameBroker:
-    def __init__(self, read_frame, read_channels, *, fps=25., clock=time.monotonic,
-                 max_channels=8, max_subscribers=16, monitor_all=False):
+    def __init__(self, read_frame, read_channels, *, fps=25., clock=time.perf_counter,
+                 max_channels=8, max_subscribers=16, monitor_all=False, frame_events=None):
         if fps not in (25., 12.5):
             raise ValueError('Camera display rate must be 25 or 12.5 Hz')
         self.read_frame, self.read_channels, self.fps, self.clock = read_frame, read_channels, fps, clock
@@ -39,6 +64,10 @@ class CameraFrameBroker:
         self.metadata_at = None
         self.metadata_attempt_at, self.metadata_error, self.metadata_demand_until = None, False, 0.
         self.decorate = None
+        self.frame_events = frame_events
+        self.pending_events = deque(maxlen=8)
+        self.event_reads = self.event_drops = self.event_errors = 0
+        self.source_mode = 'tango_poll'
         self.stop = threading.Event()
         self.thread = None
         self.source_reads = self.source_errors = self.changed_frames = 0
@@ -155,10 +184,92 @@ class CameraFrameBroker:
             return dict(value, metadata_current=current, metadata_age_seconds=elapsed,
                 broker=dict(source_reads=self.source_reads,
                 source_errors=self.source_errors, changed_frames=self.changed_frames,
+                source_mode=self.source_mode, event_reads=self.event_reads,
+                event_drops=self.event_drops, event_errors=self.event_errors,
+                analysis_enabled=self.decorate is not None,
                 target_fps=self.fps, subscribers=sum(self.subscribers.values()),
                 buffering='latest_per_channel', archive_images=False))
 
     def _run(self):
+        if self.frame_events is not None:
+            with ExitStack() as events:
+                try:
+                    events.enter_context(self.frame_events(self._queue_event))
+                except Exception:
+                    self.event_errors += 1
+                else:
+                    self.source_mode = 'local_tcp_push'
+                    self._run_events()
+                    return
+        self._run_poll()
+
+    def _queue_event(self, read):
+        with self.condition:
+            if self.stop.is_set():
+                return
+            if len(self.pending_events) == self.pending_events.maxlen:
+                self.event_drops += 1
+            self.pending_events.append((self.clock(), read))
+            self.condition.notify_all()
+
+    def _update_metadata(self, now):
+        if self.metadata_attempt_at is not None and now - self.metadata_attempt_at < 1.:
+            return
+        self.metadata_attempt_at = now
+        try:
+            metadata = self.read_channels()
+            with self.condition:
+                self.metadata, self.metadata_at = metadata, self.clock()
+                self.metadata_error = False
+        except Exception:
+            self.metadata_error = True
+
+    def _publish_observation(self, channel, value, read_started, *, alias=False):
+        elapsed = max(0., self.clock() - read_started)
+        if type(value.get('age_seconds')) in (int, float):
+            value = copy.deepcopy(value)
+            value['age_seconds'] += elapsed
+            if value.get('frame'):
+                value['frame']['source_age_seconds'] = max(
+                    value['frame'].get('source_age_seconds', 0.), value['age_seconds'])
+        actual = (value.get('frame') or {}).get('channel', value.get('channel', channel))
+        analysis_started = self.clock()
+        if self.decorate and type(actual) is int:
+            try:
+                value = dict(value, diagnostics=self.decorate('ni1409:' + str(actual), value))
+            except Exception:
+                # Analysis/storage failures cannot erase a healthy image.
+                value = dict(value, diagnostics_error='Camera analysis unavailable')
+        if type(value.get('age_seconds')) in (int, float):
+            value['age_seconds'] += max(0., self.clock() - analysis_started)
+        self.publish(channel, value)
+        if alias and channel is not None:
+            self.publish(None, value)
+        return value.get('available') is True
+
+    def _run_events(self):
+        while not self.stop.is_set():
+            self._update_metadata(self.clock())
+            with self.condition:
+                self.condition.wait_for(lambda: self.pending_events or self.stop.is_set(), timeout=.25)
+                if self.stop.is_set():
+                    return
+                if not self.pending_events:
+                    continue
+                received, read = self.pending_events.popleft()
+            try:
+                value = read()
+                channel = value.get('channel')
+                if type(channel) is not int or not 0 <= channel <= 4294967295:
+                    if value.get('available'):
+                        raise ValueError('Actual event channel required')
+                    channel = None
+                self._publish_observation(channel, value, received, alias=True)
+                self.event_reads += 1
+            except Exception:
+                self.event_errors += 1
+
+    def _run_poll(self):
         while not self.stop.is_set():
             started = self.clock()
             with self.condition:
@@ -169,15 +280,7 @@ class CameraFrameBroker:
             if not channels and self.metadata_demand_until < started:
                 self.stop.wait(.1)
                 continue
-            if self.metadata_attempt_at is None or started - self.metadata_attempt_at >= 1:
-                self.metadata_attempt_at = started
-                try:
-                    metadata = self.read_channels()
-                    with self.condition:
-                        self.metadata, self.metadata_at = metadata, self.clock()
-                        self.metadata_error = False
-                except Exception:
-                    self.metadata_error = True
+            self._update_metadata(started)
             selected = self.metadata.get('selected_channel')
             alias = None in channels and type(selected) is int
             if alias:
@@ -190,28 +293,9 @@ class CameraFrameBroker:
                     read_started = self.clock()
                     value = self.read_frame(channel)
                     self.source_reads += 1
-                    elapsed = max(0., self.clock() - read_started)
-                    if type(value.get('age_seconds')) in (int, float):
-                        value = copy.deepcopy(value)
-                        value['age_seconds'] += elapsed
-                        if value.get('frame'):
-                            value['frame']['source_age_seconds'] = max(
-                                value['frame'].get('source_age_seconds', 0.), value['age_seconds'])
-                    actual = (value.get('frame') or {}).get('channel', value.get('channel', channel))
-                    analysis_started = self.clock()
-                    if self.decorate and type(actual) is int:
-                        try:
-                            value = dict(value, diagnostics=self.decorate('ni1409:' + str(actual), value))
-                        except Exception:
-                            # Analysis/storage failures cannot erase a healthy image.
-                            value = dict(value, diagnostics_error='Camera analysis unavailable')
-                    elapsed = max(0., self.clock() - analysis_started)
-                    if type(value.get('age_seconds')) in (int, float):
-                        value['age_seconds'] += elapsed
-                    self.publish(channel, value)
-                    if alias and channel == selected:
-                        self.publish(None, value)
-                    any_current = any_current or value.get('available') is True
+                    current = self._publish_observation(channel, value, read_started,
+                                                        alias=alias and channel == selected)
+                    any_current = any_current or current
                 except Exception as error:
                     self.source_errors += 1
                     self.publish(channel, unavailable(type(error).__name__ + ': camera read failed'))
@@ -222,14 +306,27 @@ class CameraFrameBroker:
             period = 1. / self.fps if any_current else .25
             self.stop.wait(max(0., period - (self.clock() - started)))
 
-    def events(self, channel=None, *, fps=25., duration=300., reserved=False):
+    def events(self, channel=None, *, fps=25., duration=300., reserved=False, preview=False):
         if fps not in (25., 12.5):
             raise ValueError('Camera display rate must be 25 or 12.5 Hz')
         with (nullcontext() if reserved else self.subscribe(channel)):
             deadline = self.clock() + duration
-            previous, last_event = None, None
+            period = 1. / fps
+            next_frame = self.clock()
+            previous, last_event, observed = None, None, None
             while not self.stop.is_set() and self.clock() < deadline:
+                with self.condition:
+                    if last_event is not None:
+                        # A publisher may arrive just after the rate limit ends.
+                        # Wake on that publication instead of skipping another period.
+                        self.condition.wait_for(
+                            lambda: self.stop.is_set() or self.entries.get(channel) is not observed,
+                            timeout=max(0., min(deadline, last_event + 1.) - self.clock()),
+                        )
+                    observed = self.entries.get(channel)
                 started = self.clock()
+                if self.stop.is_set() or started >= deadline:
+                    break
                 value = self.snapshot(channel, wait=.25)
                 identity = camera_identity(value)
                 marker = (identity, value.get('available'), value.get('stale'), value.get('error'))
@@ -237,17 +334,24 @@ class CameraFrameBroker:
                 # keep unavailable clients informed without faking fresh frames.
                 if marker != previous or last_event is None or started - last_event >= 1:
                     event = 'frame' if value.get('available') else 'status'
+                    if preview:
+                        value = video_preview(value)
                     yield ('event: ' + event + '\ndata: '
                            + json.dumps(value, allow_nan=False, separators=(',', ':')) + '\n\n').encode()
                     previous, last_event = marker, started
-                self.stop.wait(max(0., 1. / fps - (self.clock() - started)))
+                    if self.source_mode == 'local_tcp_push' and fps == 25. and event == 'frame':
+                        # Allow one early arrival without exceeding the long-term display rate.
+                        next_frame = max(next_frame, started - period) + period
+                    else:
+                        next_frame = started + period
+                    self.stop.wait(max(0., min(deadline, next_frame) - self.clock()))
 
     def close(self):
         self.stop.set()
         with self.condition:
             self.condition.notify_all()
         if self.thread:
-            self.thread.join(2)
+            self.thread.join(4 if self.frame_events is not None else 2)
         return self.thread is None or not self.thread.is_alive()
 
 

@@ -2,11 +2,173 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PumpProbeVD2, { EditableField, fetchVd2, refreshVd2Passive, TIME_RANGES, Vd2PhaseProtocol } from './PumpProbeVD2';
 
+import { CARDS, ParameterCard } from './PumpProbeVD2.API_BASE';
+import VD2LiveSettings from './components/VD2LiveSettings';
+import VD2Dg645Output from './components/VD2Dg645Output';
+import VD2FlashLamp from './components/VD2FlashLamp';
+
+test('Kymera shows three installed gratings and switches to blaze 500 by index', () => {
+  const apply = jest.fn();
+  const card = CARDS.find(({ tone }) => tone === 'spectrograph');
+  render(<ParameterCard card={card} onApply={apply} values={{
+    grating: '150 g/mm', grating_index: 2, blaze: 800,
+    grating_options: [
+      { value: 1, label: '1 · Blaze 300 nm' },
+      { value: 2, label: '2 · Blaze 800 nm' },
+      { value: 3, label: '3 · Blaze 500 nm' },
+    ],
+  }} />);
+  const select = screen.getByRole('combobox', { name: 'Grating' });
+  expect(select).toHaveValue('2');
+  expect(within(select).getAllByRole('option').map((option) => option.textContent))
+    .toEqual(['1 · Blaze 300 nm', '2 · Blaze 800 nm', '3 · Blaze 500 nm']);
+  fireEvent.change(select, { target: { value: '3' } });
+  expect(apply).toHaveBeenCalledWith('grating_index', 3);
+});
+
 jest.mock('./useVd2ServerWorkspace',()=>({...jest.requireActual('./useVd2ServerWorkspace'),__esModule:true,
   default:()=>({ready:true,message:'Session saved on server.',error:'',history:async()=>[],restore:async()=>{}})}));
 
 const originalFetch = global.fetch;
 beforeEach(()=>window.localStorage.clear());
+
+test.each([['500 ns', 'Flash Lamp'], ['5 µs', 'Flash Lamp'], ['10 us', 'Continuous lamp'], ['1 ms', 'Continuous lamp']])(
+  'at %s the paired Live row shows %s', async (time_range, indicator) => {
+    global.fetch = jest.fn(async url => {
+      let payload = { success: true };
+      if (url.endsWith('/protocol/state')) {
+        payload = { ...payload, status: 'idle', paired_available: true };
+      } else if (url.endsWith('/pump-probe-vd2/state')) {
+        payload = { ...payload, connected: true, application_running: true, acquisition_status: 'idle',
+          readout_backend: 'tango', coordinator: { state: 'ON', prepared: true },
+          values: { trigger_rate_hz: 10, time_range } };
+      } else if (url.endsWith('/flash-lamp')) {
+        payload = { ...payload, configured: true, relay_requested: false };
+      }
+      return { ok: true, json: async () => payload };
+    });
+    const view = render(<PumpProbeVD2 />);
+    try {
+      const paired = await screen.findByRole('region', { name: 'Paired ABS/BASE acquisition' });
+      const live = within(paired).getByRole('button', { name: 'Live', exact: true });
+      const row = within(live.closest('.vd2-paired-live'));
+      if (indicator === 'Flash Lamp') expect(await row.findByRole('button', { name: indicator })).toBeVisible();
+      else {
+        expect(await row.findByText(indicator)).toBeVisible();
+        expect(row.queryByRole('button', { name: 'Flash Lamp' })).not.toBeInTheDocument();
+      }
+    } finally {
+      view.unmount();
+      global.fetch = originalFetch;
+    }
+  },
+);
+
+test('DG645 Output can still be switched independently in Hardware Setup', async () => {
+  const outputUrl = '/api/pump-probe-vd2/dg645/output';
+  const changes = [];
+  let enabled = false;
+  global.fetch = jest.fn(async (url, options) => {
+    expect(url).toBe(outputUrl);
+    if (options?.method === 'POST') {
+      ({ enabled } = JSON.parse(options.body));
+      changes.push(enabled);
+    }
+    return { ok: true, json: async () => ({ success: true, enabled, rate_hz: 5 }) };
+  });
+  const view = render(<VD2Dg645Output disabled={false} enableBlocked={false} />);
+  try {
+    const output = within(screen.getByRole('group', { name: 'DG645 Output' }));
+    await output.findByText('Standby (Internal)');
+    fireEvent.click(output.getByRole('button', { name: 'On' }));
+    await output.findByText('On · 5 Hz');
+    fireEvent.click(output.getByRole('button', { name: 'Off' }));
+    await output.findByText('Standby (Internal)');
+    expect(changes).toEqual([true, false]);
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test('Live lamp button shows the acknowledged permit and leaves the DG645 clock alone', async () => {
+  const lampUrl = '/api/pump-probe-vd2/flash-lamp';
+  const changes = [];
+  let relay_requested = false;
+  global.fetch = jest.fn(async (url, options) => {
+    expect(url).toBe(lampUrl);
+    if (options?.method === 'POST') {
+      relay_requested = JSON.parse(options.body).enabled;
+      changes.push(relay_requested);
+    }
+    return { ok: true, json: async () => ({ success: true, configured: true, relay_requested }) };
+  });
+  const view = render(<VD2LiveSettings values={{}} onApply={jest.fn()} directTango live flashLamp={{}} />);
+  try {
+    const bulb = screen.getByRole('button', { name: 'Flash Lamp' });
+    await waitFor(() => expect(bulb).toBeEnabled());
+    expect(bulb).not.toHaveClass('is-active');
+    fireEvent.click(bulb);
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'true'));
+    expect(bulb).toHaveClass('is-active');
+    fireEvent.click(bulb);
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'false'));
+    expect(changes).toEqual([true, false]);
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test('Hardware flash lamp controls are disabled during a managed capture', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({
+    success: true, configured: true, managed: true, relay_requested: false,
+  }) }));
+  const view = render(<VD2FlashLamp />);
+  try {
+    await screen.findByText('Acquisition controls lamp');
+    expect(screen.getByRole('button', { name: 'Flash Active' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Flash Deactivate' })).toBeDisabled();
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test('Live has separate round DG645 Output and Flash Lamp controls', async () => {
+  const lampUrl = '/api/pump-probe-vd2/flash-lamp';
+  const outputUrl = '/api/pump-probe-vd2/dg645/output';
+  const changes = [];
+  let enabled = false;
+  global.fetch = jest.fn(async (url, options) => {
+    if (options?.method === 'POST') {
+      expect(url).toBe(outputUrl);
+      ({ enabled } = JSON.parse(options.body));
+      changes.push(enabled);
+    }
+    return { ok: true, json: async () => url === lampUrl
+      ? { success: true, configured: true, relay_requested: true, glow_present: true }
+      : { success: true, enabled, rate_hz: 5 } };
+  });
+  const view = render(<VD2LiveSettings values={{}} onApply={jest.fn()} directTango live flashLamp={{}} manualOutput={{}} />);
+  try {
+    const bulb = screen.getByRole('button', { name: 'Flash Lamp' });
+    const output = screen.getByRole('button', { name: 'DG645 Output' });
+    await waitFor(() => {
+      expect(bulb).toHaveAttribute('aria-pressed', 'true');
+      expect(output).toHaveAttribute('aria-pressed', 'false');
+    });
+    expect(bulb.title).toContain('Simmer detected');
+    fireEvent.click(output);
+    await waitFor(() => expect(output).toHaveAttribute('aria-pressed', 'true'));
+    expect(output.title).toContain('5 Hz');
+    expect(bulb).toHaveAttribute('aria-pressed', 'true');
+    expect(changes).toEqual([true]);
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
 
 test('project manifest and earlier measurements open separately and preserve acquisition context',()=>{
   const onChange=jest.fn(),manifest='E:\\DATA_VD2\\20261103\\vd2-manifest.json';
@@ -72,6 +234,102 @@ async function openRepeat() {
   return screen.findByRole('dialog',{name:'Repeat Absorption'});
 }
 
+test('the Live tab shows only preview and compact hardware controls, with delays in microseconds', async () => {
+  const image = { data: new Uint8ClampedArray(16) };
+  const draw = jest.fn();
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: () => image, putImageData: draw,
+  });
+  let live = false;
+  let acknowledgeLive;
+  let delayE = 0.0020615;
+  const commands = [];
+  const cameraState = () => ({
+    success: true, state: 'ON', connected: true, application_running: true,
+    acquisition_status: live ? 'busy' : 'idle', acquisition_mode: live ? 'Live' : null,
+    remoteex_status: live ? 'busy' : 'idle',
+    values: { time_range: '1 us', delay_a: 0.0020417, delay_e: delayE, wavelength_nm: 550 },
+  });
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url === '/api/pump-probe-vd2/state') payload = cameraState();
+    else if (url.endsWith('/live/rolling-average')) payload = { success: true, frames: 2, enabled: false };
+    else if (url.endsWith('/preview')) payload = live ? {
+      success: true, frame_available: true, stream_state: 'acquiring', width: 2, height: 2,
+      pixels_b64: 'AAECAw==', received_at: new Date().toISOString(),
+    } : { success: true, frame_available: false, stream_state: 'no_valid_image' };
+    else if (url.endsWith('/command/StartLive')) {
+      commands.push('start');
+      await new Promise(resolve => { acknowledgeLive = resolve; });
+      live = true;
+      payload = cameraState();
+    } else if (url.endsWith('/parameter/delay_e')) {
+      const { value } = JSON.parse(options.body);
+      commands.push({ delay_e: value });
+      delayE = Number(value);
+      const snapshot = cameraState();
+      delete snapshot.acquisition_status;
+      delete snapshot.acquisition_mode;
+      payload = { ...snapshot, remoteex_status: 'idle' };
+    } else if (url.endsWith('/command/StopAcquisition')) {
+      commands.push('stop');
+      live = false;
+      payload = cameraState();
+    }
+    return { ok: true, headers: { get: () => new Date().toUTCString() }, json: async () => payload };
+  });
+
+  const view = render(<PumpProbeVD2 />);
+  try {
+    const tabs = within(screen.getByRole('tablist', { name: 'VD2 control views' })).getAllByRole('tab');
+    expect(tabs.slice(0, 3).map(tab => tab.textContent)).toEqual(['Acquisition', 'Live', 'Hardware setup']);
+    fireEvent.click(tabs[1]);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('region', { name: 'ROI analysis' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Absorption' })).not.toBeInTheDocument();
+    const controls = within(screen.getByRole('complementary', { name: 'Live instrument settings' }));
+    expect(controls.getByRole('table', { name: 'Streak camera parameters' })).toBeInTheDocument();
+    expect(controls.getByRole('table', { name: 'Kymera parameters' })).toBeInTheDocument();
+    const dg = within(controls.getByRole('table', { name: 'DG645 delay generator parameters' }));
+    expect(await dg.findByDisplayValue('2041.7')).toBeEnabled();
+    expect(commands).toEqual([]);
+
+    const on = screen.getByRole('button', { name: 'Live On' });
+    const off = screen.getByRole('button', { name: 'Live Off' });
+    expect(off).toBeDisabled();
+    fireEvent.click(on);
+    expect(screen.getByRole('button', { name: 'Starting Live…' })).toBeDisabled();
+    expect(screen.getByText('Starting camera…')).toBeInTheDocument();
+    expect(draw).not.toHaveBeenCalled();
+    await waitFor(() => expect(acknowledgeLive).toBeDefined());
+    acknowledgeLive();
+    await waitFor(() => expect(draw).toHaveBeenCalled());
+    await waitFor(() => expect(off).toBeEnabled());
+    expect(on).toHaveAttribute('aria-pressed', 'true');
+    expect(controls.getByLabelText('Time range')).toBeDisabled();
+    expect(screen.getByLabelText('Frame display rate')).toBeInTheDocument();
+
+    const framesBeforeChange = draw.mock.calls.length;
+    const e = dg.getByRole('spinbutton', { name: 'Delay E' });
+    expect(e).toHaveValue(2061.5);
+    fireEvent.focus(e);
+    fireEvent.change(e, { target: { value: '2066.5' } });
+    fireEvent.blur(e);
+    await waitFor(() => expect(commands).toEqual(['start', { delay_e: '0.0020665' }]));
+    await waitFor(() => expect(off).toBeEnabled());
+    expect(on).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(draw.mock.calls.length).toBeGreaterThan(framesBeforeChange + 1));
+    fireEvent.click(off);
+    await waitFor(() => expect(on).toBeEnabled());
+    expect(commands).toEqual(['start', { delay_e: '0.0020665' }, 'stop']);
+    expect(off).toBeDisabled();
+  } finally {
+    view.unmount();
+    canvas.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
 test('Acquisition shows averaging then 100 Frames / HIS; timing controls stay in Hardware setup', async () => {
   repeatFixture();
   const view = render(<PumpProbeVD2 />);
@@ -79,7 +337,8 @@ test('Acquisition shows averaging then 100 Frames / HIS; timing controls stay in
     await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Frames / HIS' })).toBeEnabled());
     const frames = screen.getByRole('spinbutton', { name: 'Frames / HIS' });
     expect(frames).toHaveValue(100);
-    expect(screen.getByRole('checkbox', { name: 'Rolling average' }).compareDocumentPosition(frames) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const averaging = await screen.findByRole('checkbox', { name: 'Rolling average' });
+    expect(averaging.compareDocumentPosition(frames) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const name of ['Live exposure', 'Acquire exposure', 'Integrations', 'Sequence loops']) {
       expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
     }
@@ -89,6 +348,30 @@ test('Acquisition shows averaging then 100 Frames / HIS; timing controls stay in
     }
     expect(screen.getByLabelText('Live exposure')).toHaveAttribute('min', '1');
     expect(global.fetch.mock.calls.some(([url]) => url.includes('/parameter') || url.includes('/command'))).toBe(false);
+  } finally { view.unmount(); global.fetch = originalFetch; }
+});
+
+test('Hardware setup shows the active bulb inside the DG645 card', async () => {
+  repeatFixture();
+  const fetchFixture = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation(async (url, options) => {
+    if (url.endsWith('/flash-lamp')) return { ok: true, json: async () => ({
+      success: true, configured: true, relay_requested: true,
+    }) };
+    const response = await fetchFixture(url, options);
+    if (url !== '/api/pump-probe-vd2/state') return response;
+    return { ...response, json: async () => ({
+      ...await response.json(), readout_backend: 'tango', coordinator: { state: 'ON', prepared: true },
+    }) };
+  });
+  const view = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
+    const card = screen.getByRole('heading', { name: 'DG645 delay generator' }).closest('section');
+    const bulb = await within(card).findByRole('button', { name: 'Flash Lamp' });
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'true'));
+    expect(bulb).toHaveClass('is-active');
+    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   } finally { view.unmount(); global.fetch = originalFetch; }
 });
 
@@ -533,6 +816,167 @@ test('confirmed two-frame averaging paces the Alignment canvas to 2.5 Hz with a 
   }
 });
 
+test('the Live maximum follows fresh detector peaks across Acquisition and Live', async () => {
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData: jest.fn(),
+  });
+  let peak = 16742;
+  global.fetch = jest.fn(async (url) => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) payload = { success: true, status: 'idle' };
+    else if (url.endsWith('/state')) payload = { success: true, state: 'RUNNING', connected: true, application_running: true,
+      readout_backend: 'tango', acquisition_status: 'busy', acquisition_mode: 'Live', values: {} };
+    else if (url.endsWith('/preview')) payload = peak === null
+      ? { success: true, frame_available: false, stream_state: 'no_valid_image' }
+      : { success: true, frame_available: true, stream_state: 'acquiring',
+        width: 2, height: 2, pixels_b64: window.btoa(String.fromCharCode(0, 64, 128, 255)),
+        maximum: 255, peak_counts: peak, received_at: new Date().toISOString() };
+    return { ok: true, headers: { get: name => name === 'Date' ? new Date().toUTCString() : null },
+      json: async () => payload };
+  });
+  const view = render(<PumpProbeVD2 />);
+  const name = 'Show maximum value';
+  try {
+    await screen.findByText('Peak 16742 counts');
+    const toggle = screen.getByRole('button', { name });
+    expect(screen.getByRole('button', { name: 'Clear', exact: true }).nextElementSibling).toBe(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('img', { name: /^Maximum detector counts/ })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole('img', { name: 'Maximum detector counts 16742' })).toHaveTextContent('16742');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
+    expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    peak = 19308;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame' }));
+    expect(await screen.findByRole('img', { name: 'Maximum detector counts 19308' })).toHaveTextContent('19308');
+    peak = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame' }));
+    expect(await screen.findByRole('img', { name: 'Maximum detector counts unavailable' })).toHaveTextContent('—');
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.queryByRole('img', { name: /^Maximum detector counts/ })).not.toBeInTheDocument();
+    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  } finally {
+    view.unmount();
+    canvas.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
+test('paired Acquisition Live previews and confirms the two regions independently', async () => {
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData: jest.fn(),
+  });
+  let live = false;
+  let calibrationKey = 'first-optics';
+  const width = 4;
+  const height = 40;
+  const cameraState = () => ({ success: true, state: 'ON', connected: true, application_running: true,
+    acquisition_status: live ? 'busy' : 'idle', acquisition_mode: live ? 'Live' : null,
+    remoteex_status: live ? 'busy' : 'idle', values: {} });
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) payload = { success: true, status: 'idle', paired_available: true };
+    else if (url.endsWith('/state')) payload = cameraState();
+    else if (url.endsWith('/command/StartLive')) { live = true; payload = cameraState(); }
+    else if (url.endsWith('/preview')) payload = live ? {
+      success: true, frame_available: true, stream_state: 'acquiring',
+      width, height, pixels_b64: window.btoa(String.fromCharCode(0).repeat(width * height)),
+      calibration_key: calibrationKey,
+      calibration: { width, height, calibration_key: calibrationKey, wavelengths: [450, 490, 540, 590] },
+      received_at: new Date().toISOString(),
+    } : { success: true, frame_available: false, stream_state: 'no_valid_image' };
+    return { ok: true, headers: { get: () => new Date().toUTCString() }, json: async () => payload };
+  });
+
+  const view = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.change(await screen.findByLabelText('Measurement rate'), { target: { value: '10' } });
+    const liveButton = screen.getByRole('button', { name: 'Live' });
+    await waitFor(() => expect(liveButton).toBeEnabled());
+    expect(liveButton).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    fireEvent.click(liveButton);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fix' })).toBeEnabled());
+    expect(liveButton).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Bandwidth (nm)')).toHaveValue(140);
+
+    const rectangles = () => Array.from(view.container.querySelectorAll('.vd2-correction-overlay rect'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    expect(rectangles().map(rectangle => rectangle.classList.contains('is-fixed'))).toEqual([false, true]);
+    fireEvent.change(screen.getByLabelText('Lamp reference rows'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(rectangles().map(rectangle => rectangle.classList.contains('is-fixed'))).toEqual([true, true]);
+    expect(rectangles()[0]).toHaveAttribute('height', '20');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unfix' }));
+    expect(screen.getByLabelText('Bandwidth (nm)')).toBeEnabled();
+    expect(screen.getByLabelText('Lamp reference rows')).toBeDisabled();
+    expect(rectangles().map(rectangle => rectangle.classList.contains('is-fixed'))).toEqual([true, false]);
+
+    calibrationKey = 'new-optics';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame' }));
+    await waitFor(() => expect(screen.getByLabelText('Lamp reference rows')).toBeEnabled());
+    expect(rectangles().map(rectangle => rectangle.classList.contains('is-fixed'))).toEqual([false, false]);
+  } finally {
+    view.unmount();
+    canvas.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
+test('paired Reset restores a wide 30-row reference and shows a guide without calibration', async () => {
+  const width = 100;
+  const height = 40;
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: () => ({ data: new Uint8ClampedArray(width * height * 4) }), putImageData: jest.fn(),
+  });
+  let calibrated = false;
+  const wavelengths = Array.from({ length: width }, (_, index) => 400 + index * 2.5);
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) payload = { ...payload, status: 'idle', paired_available: true };
+    else if (url.endsWith('/pump-probe-vd2/state')) payload = { ...payload, connected: true,
+      application_running: true, acquisition_status: 'busy', acquisition_mode: 'Live', readout_backend: 'tango',
+      coordinator: { state: 'RUNNING', prepared: true }, values: { trigger_rate_hz: 10, time_range: '1 us' } };
+    else if (url.endsWith('/preview')) payload = { ...payload, frame_available: true, width, height,
+      received_at: new Date().toISOString(), pixels_b64: window.btoa('0'.repeat(width * height)),
+      ...(calibrated ? { calibration_key: 'axes', calibration: { width, height, wavelengths, center_wavelength_nm: 525,
+        calibration_key: 'axes', reference_calibration_key: 'reference' } }
+        : { calibration_error: 'Kymera wavelength is outside the measured calibration scan' }) };
+    return { ok: true, headers: { get: () => new Date().toUTCString() }, json: async () => payload };
+  });
+
+  const view = render(<PumpProbeVD2 />);
+  try {
+    const guide = () => view.container.querySelector('.vd2-correction-overlay rect[stroke-dasharray]');
+    await waitFor(() => expect(guide()).toHaveAttribute('width', '90'));
+    expect(guide()).toHaveTextContent('Uncalibrated reference guide');
+    expect(screen.getByRole('button', { name: 'Fix reference' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Start row'), { target: { value: '7' } });
+    expect(guide()).toHaveAttribute('y', '7');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset', exact: true }));
+    expect(guide()).toHaveAttribute('y', '0');
+    expect(guide()).toHaveAttribute('height', '30');
+
+    calibrated = true;
+    const fix = screen.getByRole('button', { name: 'Fix reference' });
+    await waitFor(() => expect(fix).toBeEnabled());
+    expect(screen.getByLabelText('Bandwidth (nm)')).toHaveValue(225);
+    expect(screen.getByRole('button', { name: 'Move Spectral reference' })).toHaveAttribute('height', '30');
+    fireEvent.click(fix);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset', exact: true }));
+    expect(screen.getByRole('button', { name: 'Fix reference' })).toBeEnabled();
+    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  } finally {
+    view.unmount();
+    canvas.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
 test('Alignment calibrates and refreshes kinetics during Live without stopping it', async () => {
   const canvasContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
@@ -699,6 +1143,104 @@ const protocolProps = {
   settings: { framesPerHis: '10', outputRoot: 'C:\\test', runName: 'dark' },
   onChange: jest.fn(), onPhaseClick: jest.fn(), onPhaseDoubleClick: jest.fn(),
 };
+
+test('5 Hz records phases manually and the lamp button can restore flash permission after Bruit', async () => {
+  jest.useFakeTimers();
+  let status = 'idle';
+  let lampOn = true;
+  const lampUrl = '/api/pump-probe-vd2/flash-lamp';
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true };
+    if (url === lampUrl) {
+      if (options?.method === 'POST') lampOn = JSON.parse(options.body).enabled;
+      payload = { success: true, configured: true, managed: status === 'acquiring', relay_requested: lampOn };
+    } else if (url.endsWith('/protocol/plan')) {
+      payload.choices = { record: { token: 'reviewed', run_name: 'sample' } };
+    } else if (url.endsWith('/protocol/start') || url.endsWith('/protocol/state')) {
+      if (url.endsWith('/protocol/start')) {
+        expect(JSON.parse(options.body).phase).toBe('BRUIT');
+        status = 'acquiring';
+        lampOn = false;
+      }
+      payload = { success: true, status, phase: 'BRUIT', paired_available: true, acquisition_active: status === 'acquiring' };
+    } else if (url === '/api/pump-probe-vd2/state') {
+      payload = { success: true, connected: true, application_running: true, acquisition_status: 'idle',
+        readout_backend: 'tango', coordinator: { state: 'ON', prepared: true }, values: { trigger_rate_hz: 5 } };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const view = render(<PumpProbeVD2 />);
+  try {
+    const protocol = within(screen.getByRole('region', { name: 'VD2 Bruit Base Absorption protocol' }));
+    const bulb = await protocol.findByRole('button', { name: 'Flash Lamp' });
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'true'));
+    expect(protocol.queryByRole('button', { name: 'Do Measurement' })).not.toBeInTheDocument();
+    expect(protocol.getByRole('button', { name: 'Base' })).toBeEnabled();
+    expect(protocol.getByRole('button', { name: 'Absorption' })).toBeEnabled();
+    fireEvent.click(protocol.getByRole('button', { name: 'Bruit' }));
+    await act(async () => { jest.advanceTimersByTime(250); });
+    const dialog = screen.getByRole('dialog', { name: 'Bruit preparation' });
+    expect(within(dialog).getByText(/Flashes stop automatically/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start (Space)' }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/pump-probe-vd2/protocol/start', expect.objectContaining({ method: 'POST' })));
+    await act(async () => { jest.advanceTimersByTime(1200); });
+    expect(bulb).toBeDisabled();
+    expect(bulb).toHaveAttribute('aria-pressed', 'false');
+    status = 'completed';
+    await act(async () => { jest.advanceTimersByTime(1200); });
+    await waitFor(() => expect(bulb).toBeEnabled());
+    fireEvent.click(bulb);
+    await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'true'));
+    expect(global.fetch.mock.calls.filter(([url, opts]) => url === lampUrl && opts?.method === 'POST')
+      .map(([, opts]) => JSON.parse(opts.body))).toEqual([{ enabled: true }]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Measurement rate' }), { target: { value: '10' } });
+    expect(screen.getByRole('button', { name: 'Do Measurement' })).toBeInTheDocument();
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  }
+});
+
+test.each([['Faraday is closed', 'closed'], ['Leave open', 'left_open']])(
+  '%s keeps the 10 Hz workflow selected after the clock returns to 5 Hz and the page reloads', async (button, action) => {
+    let measurement = { job_id: 'workflow', status: 'completed', close_faraday: true };
+    global.fetch = jest.fn(async (url, options) => {
+      let payload = { success: true };
+      if (url.endsWith('/protocol/state')) {
+        payload = { ...payload, status: 'idle', paired_available: true, paired_measurement: measurement };
+      } else if (url.endsWith('/paired/measurement/acknowledge')) {
+        expect(JSON.parse(options.body)).toEqual({ job_id: 'workflow', action });
+        measurement = { ...measurement, close_faraday: false };
+        payload.measurement = measurement;
+      } else if (url.endsWith('/pump-probe-vd2/state')) {
+        payload = { ...payload, connected: true, application_running: true, acquisition_status: 'idle',
+          readout_backend: 'tango', coordinator: { state: 'ON', prepared: true }, values: { trigger_rate_hz: 5 } };
+      }
+      return { ok: true, json: async () => payload };
+    });
+    let view = render(<PumpProbeVD2 />);
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: button }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Close Faraday' })).not.toBeInTheDocument());
+      expect(screen.getByLabelText('Measurement rate')).toHaveValue('10');
+      expect(screen.getByRole('button', { name: 'Do Measurement' })).toBeVisible();
+      view.unmount();
+      measurement = { status: 'idle' };
+      view = render(<PumpProbeVD2 />);
+      expect(await screen.findByLabelText('Measurement rate')).toHaveValue('10');
+      fireEvent.change(screen.getByLabelText('Measurement rate'), { target: { value: '5' } });
+      expect(screen.getByLabelText('Measurement rate')).toHaveValue('5');
+      view.unmount();
+      view = render(<PumpProbeVD2 />);
+      expect(await screen.findByLabelText('Measurement rate')).toHaveValue('5');
+    } finally {
+      view.unmount();
+      global.fetch = originalFetch;
+    }
+  },
+);
 
 test('replacement links use the current project manifest rather than the older canonical H5',()=>{
   render(<Vd2PhaseProtocol {...protocolProps} protocol={{status:'completed',sample_folder:'C:\\test\\dark',

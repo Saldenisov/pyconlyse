@@ -29,6 +29,7 @@ def view_fixture():
                     auto_initialize=False, remote_initialization_enabled=False, remote_setpoints_enabled=True,
                     state="RUNNING", session_id="a" * 32, build_id="d" * 64, state_revision=7,
                     startup_phase="NOT_STARTED", age_seconds=.1,
+                    telemetry_delivery=dict(source_mode="PYTHON_NATIVE"),
                     control=dict(protocol_version=1, enabled=True, lease="do-not-disclose",
                         capabilities={name: dict(enabled=name != "cooling.stop", reason="" if name != "cooling.stop" else "COOLDOWN")
                                       for name in api.OPERATIONS}, results=[]),
@@ -43,6 +44,7 @@ def setup_api(monkeypatch, tmp_path):
     monkeypatch.setenv("PYCONLYSE_ENFORCE_DEVICE_AUTH", "false")
     app = Flask(__name__)
     app.config.update(TESTING=True, JWT_SECRET_KEY="test-only-ACQ-command-secret-0000000000",
+                      ELYSE_COMMAND_BACKEND="PYTHON_NATIVE",
                       ELYSE_CONTROL_STATE_DB=str(tmp_path / "commands.sqlite3"), ELYSE_ACQUISITION_SOURCE="xp_control")
     JWTManager(app)
     app.register_blueprint(api.api)
@@ -62,6 +64,7 @@ def setup_api(monkeypatch, tmp_path):
             return json.dumps(dict(command_id=command["command_id"], session_id=command["session_id"],
                 operation=command["operation"], outcome="QUEUED", hardware_acknowledged=False))
     proxy = Proxy()
+    monkeypatch.setattr(api, 'authorize_runtime_operation', lambda *args, **kwargs: True)
     def factory(device):
         assert device == api.DEVICE
         return proxy
@@ -76,6 +79,112 @@ def post(setup, command=None, auth=True):
 
 def writes(setup):
     return [call for call in setup[4] if call[0] == "command"]
+
+
+def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api, monkeypatch, tmp_path):
+    app, client, _, _, calls, _ = setup_api
+    read_key, command_key = tmp_path / "read.key", tmp_path / "command.key"
+    read_key.write_bytes(b"r" * 32)
+    command_key.write_bytes(b"c" * 32)
+    local_key = tmp_path / "local.key"
+    local_key.write_bytes(b"k" * 64)
+    origin = "http://127.0.0.1:5000"
+    lab_origin = "http://10.20.30.202:5000"
+    app.config.update(JWT_TOKEN_LOCATION=["cookies"], JWT_COOKIE_CSRF_PROTECT=False)
+    app.config.update(ELYSE_COMMAND_BACKEND="LABVIEW_VI",
+                      ELYSE_SUPERVISION_VI_READ_KEY_FILE=str(read_key),
+                      ELYSE_SUPERVISION_VI_COMMAND_KEY_FILE=str(command_key),
+                      ELYSE_SUPERVISION_VI_REMOTE_ORIGIN=lab_origin,
+                      ELYSE_SUPERVISION_VI_LAB_NETWORK="10.20.30.0/24",
+                      ACQ_LOCAL_CONSOLE_ENABLED=True, ACQ_LOCAL_CONSOLE_ORIGIN=origin,
+                      ACQ_LOCAL_CONSOLE_KEY_FILE=str(local_key),
+                      ACQ_LOCAL_CONSOLE_DB_FILE=str(tmp_path / "approvals.sqlite3"))
+    operation = "ht_voltage.decrease"
+    runtime = dict(session_id="a" * 32, state_revision=7, build_id="d" * 64, state="VI_BRIDGE_READY",
+                   control=dict(enabled=True, capabilities={operation: dict(enabled=True, reason="")},
+                                results=[]))
+    dispatched = []
+
+    class Bridge:
+        def __init__(self, read, command):
+            assert (read, command) == (b"r" * 32, b"c" * 32)
+
+        def read(self):
+            return runtime
+
+        def submit(self, request, observed_runtime):
+            assert observed_runtime is runtime
+            dispatched.append(request)
+            return dict(command_id=request["command_id"], session_id=request["session_id"],
+                        operation=request["operation"], outcome="DISPATCHED", hardware_acknowledged=False)
+
+    monkeypatch.setattr(api, "SupervisionVICommandClient", Bridge)
+    local = dict(base_url=origin, headers={"Origin": origin})
+    lab = dict(base_url=lab_origin, headers={"Origin": lab_origin},
+               environ_overrides={"REMOTE_ADDR": "10.20.30.99"})
+
+    def login(user, url=origin, **claims):
+        with app.app_context():
+            token = create_access_token(identity=user, additional_claims=claims)
+        client.set_cookie("access_token_cookie", token, domain=url.split("//")[1].split(":")[0])
+
+    visible = client.get(ROOT, **local).json
+    assert visible["source_mode"] == "LABVIEW_VI"
+    assert visible["execution_allowed"] is False
+    assert visible["supervision_access"] == {"available": True, "unlocked": False}
+    assert visible["topology"]["telemetry_and_commands_same_device"] is False
+    command = request_command(operation=operation)
+    assert client.post(ROOT + "/commands", json=command, **local).json["receipt"]["dispatch_attempted"] is False
+    assert client.post(ROOT + "/approvals", json=command, **local).status_code == 403
+    for user in ("elyse", "zjiang"):
+        login(user, roles=["admin"])
+        visible = client.get(ROOT, **local).json
+        assert visible["execution_allowed"] is False
+        assert visible["capabilities"][operation]["reason"] == "SUPERVISION_OPERATOR_REQUIRED"
+        assert client.post(ROOT + "/approvals", json=command, **local).status_code == 403
+        assert client.post(ROOT + "/commands", json=command, **local).status_code == 403
+
+    login("saldenisov", password_change_required=True)
+    assert client.get(ROOT, **local).json["execution_allowed"] is False
+    assert client.post(ROOT + "/approvals", json=command, **local).status_code == 403
+    login("saldenisov", lab_origin)
+    assert client.get(ROOT, **lab).json["execution_allowed"] is True
+    assert client.post(ROOT + "/approvals", json=command, **lab).status_code == 200
+    wrong_origin = {**lab, "headers": {"Origin": "http://10.20.30.99:5000"}}
+    assert client.post(ROOT + "/approvals", json=command, **wrong_origin).status_code == 403
+
+    for user in ("admin", "saldenisov", "jplarbre"):
+        login(user)
+        visible = client.get(ROOT, **local).json
+        assert visible["execution_allowed"] is True
+        assert visible["approval_mode"] == "LOCAL_CONSOLE"
+    assert client.post(ROOT + "/supervision/unlock", json={"password": "old-password"}, **local).status_code == 404
+    assert client.post(ROOT + "/supervision/lock", **local).status_code == 404
+    approval = client.post(ROOT + "/approvals", json=command, **local)
+    assert approval.status_code == 200
+    login("admin")
+    assert client.post(ROOT + "/commands", json=command, base_url=origin, headers={
+        "Origin": origin, "X-PYCONLYSE-HARDWARE-APPROVAL": approval.json["nonce"],
+    }).status_code == 409
+    assert dispatched == []
+
+    def confirmed():
+        approval = client.post(ROOT + "/approvals", json=command, **local)
+        assert approval.status_code == 200
+        return client.post(ROOT + "/commands", json=command, base_url=origin,
+                           headers={"Origin": origin, "X-PYCONLYSE-HARDWARE-APPROVAL": approval.json["nonce"]})
+
+    first, again = confirmed(), confirmed()
+    assert first.status_code == again.status_code == 200
+    assert first.json["receipt"]["outcome"] == "DISPATCHED"
+    assert first.json["receipt"]["hardware_acknowledged"] is False
+    assert again.json["duplicate"] is True
+    assert len(dispatched) == 1
+    client.delete_cookie("access_token_cookie", domain="127.0.0.1")
+    client.set_cookie("supervision_control", "legacy-cookie", domain="127.0.0.1")
+    assert client.get(ROOT, **local).json["supervision_access"]["unlocked"] is False
+    assert client.post(ROOT + "/commands", json=command, **local).status_code == 403
+    assert calls == []
 
 
 def test_get_redacts_leases_and_never_sends_commands(setup_api):

@@ -1,6 +1,7 @@
 """Power-first V0 laser setup: fake equipment only; no real Tango I/O."""
 
 import copy
+import runpy
 import sys
 import threading
 import time
@@ -15,7 +16,10 @@ BACKEND = Path(__file__).resolve().parents[2] / "web" / "backend"
 sys.path.insert(0, str(BACKEND)) if str(BACKEND) not in sys.path else None
 import pump_probe_v0_api as api
 from experiment_lifecycle import ExperimentLifecycle
-from pump_probe_v0_config import V0_CAMERA_DEVICES, V0_LASER_POINTING_DEVICES, V0_STANDA_DEVICES
+from pump_probe_v0_config import (
+    V0_CAMERA_DEVICES, V0_LASER_POINTING_DEVICES, V0_STANDA_DEVICES,
+    V0_OPTIONAL_STANDA_DEVICES,
+)
 
 
 class Equipment:
@@ -27,6 +31,7 @@ class Equipment:
         self.timings = {"BURM?": "1", "DLAY?1": "0,+0.0004"}
         self.counter = 0
         self.broken = set()
+        self.errors = {}
         self.servers = {}
         self.running = {api.V0_STARTER_DEVICE: set(), api.V0_STANDA_STARTER_DEVICE: set()}
         self.dependencies = {}
@@ -63,7 +68,9 @@ class Equipment:
                 elif attr == "names": value = ["kept", "DG645", "control", "current"]
                 elif attr == "states": value = list(world.outputs[name])
                 elif attr == "isgrabbing": value = world.streaming[name]
+                elif attr == "trigger_mode": value = 0
                 elif attr == "image": value = np.ones((4, 4))
+                elif attr == "last_error": value = world.errors.get(name, "")
                 else: raise RuntimeError(f"Unexpected attribute {name}/{attr}")
                 return SimpleNamespace(value=value)
 
@@ -101,6 +108,23 @@ def rig(monkeypatch):
     return world, controller
 
 
+def test_andor_cold_initialization_uses_one_bounded_sdk_deadline(rig, monkeypatch):
+    world, controller = rig
+    observed = []
+    def proxy(name, **kwargs):
+        observed.append((name, kwargs.get('timeout_ms')))
+        return world.proxy(name, **kwargs)
+    monkeypatch.setattr(api, '_tango_proxy', proxy)
+    for name in (controller._hardware_config['andor_device'], controller._hardware_config['spectrograph_device']):
+        world.states[name] = 'STANDBY'
+        assert controller._check_device('Andor', name, fix=True)['ok']
+        assert (name, 60000) in observed
+        assert [command for device, command, _ in world.calls if device == name] == ['recover']
+    name = controller._hardware_config['dg645_device']
+    assert controller._check_device('DG645', name, fix=True)['ok']
+    assert (name, 5000) in observed
+
+
 def test_preparation_powers_only_explicit_outputs_and_verifies_laser_dependencies(rig):
     world, controller = rig
     timings = dict(world.timings)
@@ -127,6 +151,74 @@ def test_passive_preflight_remains_nonmutating(rig):
     assert world.outputs == before
     assert not any(cmd in {"DevStart", "Init", "turn_on", "recover", "start_grabbing", "set_channels_states", "scpi_write"}
                    for _, cmd, _ in world.calls)
+
+
+def test_disconnected_auxiliary_stages_do_not_block_preparation_or_receive_queries(rig, monkeypatch):
+    world, controller = rig
+
+    def proxy(name, **kwargs):
+        assert name not in V0_OPTIONAL_STANDA_DEVICES
+        return world.proxy(name, **kwargs)
+
+    monkeypatch.setattr(api, "_tango_proxy", proxy)
+    result = controller.hardware_preflight(fix=True)
+    assert result["success"]
+    assert set(result["excluded_devices"]) == set(V0_OPTIONAL_STANDA_DEVICES)
+    assert not any(check.get("device") in V0_OPTIONAL_STANDA_DEVICES for check in result["checks"])
+
+
+def test_optional_inventory_stage_is_required_when_used_by_laser_pointing(rig):
+    world, controller = rig
+    stage = V0_OPTIONAL_STANDA_DEVICES[0]
+    world.states[stage] = "FAULT"
+    world.dependencies[V0_LASER_POINTING_DEVICES[0]]["ActuatorX1"] = stage
+    result = controller.hardware_preflight(fix=True)
+    assert not result["success"]
+    assert any(check.get("device") == stage and not check["ok"] for check in result["checks"])
+    assert not any(name == stage for name, _, _ in world.calls)
+
+
+def test_default_preparation_requires_dv04(rig):
+    world, controller = rig
+    world.states["manip/V0/DV04"] = "FAULT"
+    result = controller.hardware_preflight(fix=True)
+    assert not result["success"]
+    assert any(check.get("device") == "manip/V0/DV04" and not check["ok"] for check in result["checks"])
+
+
+def test_fault_diagnostic_includes_the_device_sdk_error(rig):
+    world, controller = rig
+    name = api.DEFAULT_HARDWARE_CONFIG["spectrograph_device"]
+    world.states[name] = "FAULT"
+    world.errors[name] = "spectrograph index 0 is not available (0 spectrograph exist)"
+    result = controller._check_device("Andor Shamrock", name, fix=False)
+    assert not result["ok"]
+    assert result["device_error"] == world.errors[name]
+    assert world.errors[name] in result["detail"]
+
+
+def test_ready_device_does_not_repeat_a_historical_sdk_error(rig):
+    world, controller = rig
+    name = api.DEFAULT_HARDWARE_CONFIG["spectrograph_device"]
+    world.errors[name] = "previous connection failure"
+    result = controller._check_device("Andor Shamrock", name, fix=False)
+    assert result["ok"]
+    assert not result["device_error"]
+    assert world.errors[name] not in result["detail"]
+
+
+def test_temporary_development_opt_out_excludes_dv04_without_declaring_it_healthy(rig, monkeypatch):
+    world, controller = rig
+    monkeypatch.setenv("PYCONLYSE_V0_DEVELOPMENT_SKIP_DV04", "1")
+    config = runpy.run_path(str(BACKEND / "pump_probe_v0_config.py"))
+    monkeypatch.setattr(api, "V0_OPTIONAL_STANDA_DEVICES", config["V0_OPTIONAL_STANDA_DEVICES"])
+    monkeypatch.setattr(api, "V0_REQUIRED_STANDA_DEVICES", config["V0_REQUIRED_STANDA_DEVICES"])
+    world.states["manip/V0/DV04"] = "FAULT"
+    result = controller.hardware_preflight(fix=True)
+    assert result["success"]
+    assert "manip/V0/DV04" in result["excluded_devices"]
+    assert world.states["manip/V0/DV04"] == "FAULT"
+    assert not any(check.get("device") == "manip/V0/DV04" for check in result["checks"])
 
 
 def test_standby_standa_and_mirror_aliases_are_never_initialised(rig):
@@ -223,12 +315,14 @@ def test_initialize_rejects_scope_rewiring(lifecycle_client, monkeypatch, payloa
     assert client.post("/api/pump-probe-v0/hardware/initialize", json=payload).status_code == 400
 
 
-def test_initialize_permissions_exclude_standa_and_dg645_writes():
+def test_full_initialize_permissions_include_detector_and_clock_without_server_stops():
     targets = api._v0_targets(api.DEFAULT_HARDWARE_CONFIG, "v0.initialize")
-    assert not any(target["command"] in {"scpi_write", "DevStop"} for target in targets)
+    assert {"device": api.DEFAULT_HARDWARE_CONFIG["dg645_device"], "command": "scpi_write"} in targets
+    assert {"device": api.DEFAULT_HARDWARE_CONFIG["andor_device"], "command": "start_grabbing"} in targets
+    assert not any(target["command"] == "DevStop" for target in targets)
     assert not any(target["device"] in V0_STANDA_DEVICES for target in targets)
     assert {target["device"] for target in targets if target["command"] == "set_channels_states"} == {
-        "manip/V0/PDU_VO", "manip/SD2/PDU_SD2"}
+        "manip/V0/PDU_VO", "manip/SD1/PDU_SD1", "manip/SD2/PDU_SD2"}
 
 
 @pytest.mark.parametrize("state,position,ready", [

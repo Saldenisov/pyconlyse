@@ -11,21 +11,47 @@ import sqlite3
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
-from flask_jwt_extended import verify_jwt_in_request
+from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
 from flask_jwt_extended.exceptions import JWTExtendedException
 from jwt.exceptions import PyJWTError
+from werkzeug.exceptions import RequestEntityTooLarge
 
 import tango_gateway
-from legacy.xp_acq_control.elyse_agent.command_protocol import OPERATIONS, validate_request, strict_json
+from auth import browser_session
+from legacy.xp_acq_control.elyse_agent.command_protocol import (MAX_COMMAND_BYTES, OPERATIONS,
+                                                               validate_request, strict_json)
 from legacy.xp_acq_control.elyse_agent.runtime_identity import valid_hex
 from mutation_auth import install_mutation_auth, mutation_auth_required
 from hardware_authorization import (AuthorizationError, Operation, authorize_runtime_operation,
                                     authorization_required as hardware_approval_required)
 from acq_local_console import LocalConsoleError, local_subject, issue_approval, consume_approval
 from acq_contract import DEVICE, SOURCE_MODES, topology
+from supervision_vi_command_client import HOST as SUPERVISION_VI_HOST, SupervisionVICommandClient
+from supervision_vi_access import AccessError, remote_origin_scope, remote_subject
+from legacy.xp_acq_control.elyse_agent.supervision_vi_catalog import (
+    COMMANDS as VI_COMMANDS, validate_request as validate_vi_request)
 
 MAX_BYTES = 2 * 1024 * 1024
+SUPERVISION_OPERATORS = frozenset({"admin", "jplarbre", "saldenisov"})
+SUPERVISION_ACCESS_REQUIRED = "SUPERVISION_OPERATOR_REQUIRED"
 api = Blueprint("acq_control_api", __name__, url_prefix="/api/elyse/acquisition/control")
+
+
+@api.before_request
+def bound_command_body():
+    if request.method == "POST":
+        # Set the limit before the JWT audit hook reads or caches the JSON.
+        limit = request.max_content_length
+        request.max_content_length = min(limit, MAX_COMMAND_BYTES) if limit is not None else MAX_COMMAND_BYTES
+        if request.content_length and request.content_length > request.max_content_length:
+            raise RequestEntityTooLarge()
+
+
+@api.errorhandler(RequestEntityTooLarge)
+def oversized_command(_error):
+    return jsonify(error="Bounded command JSON required", dispatch_attempted=False), 413
+
+
 install_mutation_auth(api, protected_get_endpoints=("get_control",))
 
 
@@ -43,21 +69,76 @@ def _local_subject(read_only=False):
                          require_origin=not read_only)
 
 
+def _uses_supervision_vi():
+    mode = current_app.config.get("ELYSE_COMMAND_BACKEND",
+                                  os.environ.get("ELYSE_COMMAND_BACKEND", "PYTHON_NATIVE"))
+    if mode not in ("PYTHON_NATIVE", "LABVIEW_VI"):
+        raise ValueError("Unknown ELYSE command backend")
+    return mode == "LABVIEW_VI"
+
+
+def _setting(name):
+    return current_app.config.get(name, os.environ.get(name))
+
+
+def _supervision_context(read_only=False):
+    proxy = _setting("ELYSE_SUPERVISION_VI_TRUST_LOOPBACK_TLS_PROXY")
+    try:
+        remote = remote_origin_scope(request, _setting("ELYSE_SUPERVISION_VI_REMOTE_ORIGIN"),
+                                     lab_network=_setting("ELYSE_SUPERVISION_VI_LAB_NETWORK"),
+                                     allow_loopback_proxy=proxy is True or proxy == "true",
+                                     read_only=read_only)
+    except AccessError as error:
+        if error.code == "SUPERVISION_REMOTE_ORIGIN_INVALID" and _local_subject(read_only=read_only):
+            return "local"
+        raise
+    return remote or ("local" if _local_subject(read_only=read_only) else None)
+
+
+def _supervision_session(context):
+    claims = browser_session() if context else None
+    if claims and not claims.get("password_change_required") and get_jwt_identity() in SUPERVISION_OPERATORS:
+        return claims
+    return None
+
+
+def _vi_approval_subject(context, session):
+    if session and not hardware_approval_required():
+        return remote_subject(f"{context}:{session['jti']}")
+    return None
+
+
+def _validate_command(value):
+    return validate_vi_request(value) if _uses_supervision_vi() else validate_request(value)
+
+
+def _approval_target(operation):
+    if _uses_supervision_vi():
+        return SUPERVISION_VI_HOST, "supervision.vi.command." + operation, "SignalValueChange"
+    return DEVICE, "acquisition.command." + operation, "ExecuteCommand"
+
+
 def _approval_intent(command):
+    device, route, unused = _approval_target(command["operation"])
     return dict(operation=command["operation"], value=command["value"], session_id=command["session_id"],
-                expected_revision=command["expected_revision"], device=DEVICE, method="POST",
-                route="acquisition.command." + command["operation"])
+                expected_revision=command["expected_revision"], device=device, method="POST", route=route)
 
 
 def _check_current_command(command, view):
     runtime = view["runtime"]
     if runtime["session_id"] != command["session_id"] or runtime["state_revision"] != command["expected_revision"]:
         raise ValueError("Observed XP session/revision changed; refresh and confirm again")
+    capability = runtime["control"]["capabilities"].get(command["operation"], {})
+    if view.get("source") == "supervision_vi_command_bridge":
+        if (view.get("commands_enabled") is not True
+                or capability.get("enabled") is not True):
+            raise ValueError(capability.get("reason") or "LABVIEW_VI_COMMAND_DISABLED")
+        return
     if (view.get("commands_enabled") is not True or runtime["control"]["enabled"] is not True
             or runtime.get("remote_setpoints_enabled") is not True
             or runtime.get("telemetry_delivery", {}).get("source_mode") != "PYTHON_NATIVE"
-            or runtime["control"]["capabilities"][command["operation"]]["enabled"] is not True):
-        raise ValueError(runtime["control"]["capabilities"][command["operation"]]["reason"] or "COMMANDS_DISABLED")
+            or capability.get("enabled") is not True):
+        raise ValueError(capability.get("reason") or "COMMANDS_DISABLED")
 
 
 def _json(raw):
@@ -78,6 +159,21 @@ def _json(raw):
 
 
 def read_view(allow_labview=False):
+    if _uses_supervision_vi():
+        keys = []
+        for setting in ("ELYSE_SUPERVISION_VI_READ_KEY_FILE", "ELYSE_SUPERVISION_VI_COMMAND_KEY_FILE"):
+            path = current_app.config.get(setting, os.environ.get(setting))
+            if not path or not Path(path).is_absolute():
+                raise ValueError("Absolute SuperVision key file paths required")
+            with open(path, "rb") as stream:
+                key = stream.read(4097).strip()
+            if not 32 <= len(key) <= 4096:
+                raise ValueError("Invalid SuperVision key file")
+            keys.append(key)
+        client = SupervisionVICommandClient(*keys)
+        runtime = client.read()
+        return client, {"source": "supervision_vi_command_bridge", "runtime": runtime,
+                        "commands_enabled": runtime["control"]["enabled"]}
     proxy = tango_gateway.create_device_proxy(DEVICE)
     proxy.set_timeout_millis(2500)
     attr = proxy.read_attribute("runtime_json")
@@ -135,8 +231,9 @@ def hardware_intent(command):
     any command journal or Tango access. This does not authenticate arbitrary
     direct Tango callers: that existing transport requires a trusted ACL.
     """
-    return Operation(method='POST', route_id='acquisition.command.' + command['operation'],
-        action='execute', targets=({'device': DEVICE, 'command': 'ExecuteCommand'},),
+    device, route, destination = _approval_target(command["operation"])
+    return Operation(method='POST', route_id=route,
+        action='execute', targets=({'device': device, 'command': destination},),
         args={key: command[key] for key in ('operation', 'value', 'session_id', 'expected_revision')})
 
 
@@ -152,8 +249,9 @@ def _history(results=(), session=None):
                 command = json.loads(row[0])
                 if (result.get("session_id") == command["session_id"] and result.get("operation") == command["operation"]
                         and result.get("hardware_acknowledged") is False and result.get("outcome") in
-                        ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED")):
-                    safe = _receipt(command, result["outcome"], error=str(result.get("error", ""))[:300])
+                        ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "DISPATCHED")):
+                    error = result.get("error") or result.get("native_error") or ""
+                    safe = _receipt(command, result["outcome"], error=str(error)[:300])
                     db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(safe), command["command_id"]))
         return [json.loads(row[0]) for row in db.execute("SELECT receipt FROM commands ORDER BY rowid DESC LIMIT 30")]
     finally:
@@ -162,20 +260,29 @@ def _history(results=(), session=None):
 
 def public_view(view):
     runtime = view["runtime"]
+    vi_mode = view.get("source") == "supervision_vi_command_bridge"
     source_mode = runtime.get("telemetry_delivery", {}).get("source_mode")
     if source_mode not in SOURCE_MODES:
         source_mode = "UNKNOWN"
+    if vi_mode:
+        source_mode = "LABVIEW_VI"
     history = _history(runtime["control"].get("results", []), runtime["session_id"])
     unknown = any(item["session_id"] == runtime["session_id"] and item["outcome"] == "INDETERMINATE" for item in history)
-    enabled = (view.get("commands_enabled") is True
-               and runtime["control"]["enabled"] is True and runtime.get("remote_setpoints_enabled") is True
-               and source_mode == "PYTHON_NATIVE")
+    enabled = (view.get("commands_enabled") is True and runtime["control"]["enabled"] is True
+               and (vi_mode or (runtime.get("remote_setpoints_enabled") is True and source_mode == "PYTHON_NATIVE")))
+    inactive = "VI_COMMAND_SOURCE_NOT_ACTIVE" if vi_mode else "PYTHON_CONTROL_SOURCE_NOT_ACTIVE"
     capabilities = {name: dict(enabled=enabled and item["enabled"],
-                              reason=item["reason"] or ("" if enabled else "PYTHON_CONTROL_SOURCE_NOT_ACTIVE"))
+                              reason=item["reason"] or ("" if enabled else inactive))
                     for name, item in runtime["control"]["capabilities"].items()}
+    if vi_mode:
+        for name, item in capabilities.items():
+            spec = VI_COMMANDS[name]
+            item.update(group=spec['group'], page=spec['control'], field=spec['field'],
+                        configured=runtime['control']['capabilities'][name].get('configured', False),
+                        takes_value=spec['mode'] == 'set', value_kind=spec['kind'])
     if unknown:
         for name, capability in capabilities.items():
-            if name != "modulator.general.stop":
+            if vi_mode or name != "modulator.general.stop":
                 capability.update(enabled=False, reason="UNRESOLVED_DISPATCH_DO_NOT_RESEND")
     cooling = copy.deepcopy(runtime.get("cooling_safety", {}))
     bridge_age = view.get("bridge_age_seconds", 0.)
@@ -202,16 +309,18 @@ def public_view(view):
                     reason = "FRESH_FAULT_DIAGNOSTIC_INPUTS_REQUIRED"
             if name in capabilities and reason:
                 capabilities[name] = dict(enabled=False, reason=reason)
-    return dict(schema_version=1, mode="XP_CONTROL", device=DEVICE,
-                source_selected=source_mode == "PYTHON_NATIVE", source_mode=source_mode,
-                topology=topology(),
+    return dict(schema_version=1, mode="XP_CONTROL", device=SUPERVISION_VI_HOST if vi_mode else DEVICE,
+                source_selected=vi_mode or source_mode == "PYTHON_NATIVE", source_mode=source_mode,
+                topology=dict(supervision_host=SUPERVISION_VI_HOST,
+                              telemetry_and_commands_same_device=False,
+                              remote_initialization_enabled=False) if vi_mode else topology(),
                 execution_allowed=any(item["enabled"] for item in capabilities.values()),
                 session_id=runtime["session_id"], revision=runtime["state_revision"], build_id=runtime["build_id"],
                 state=runtime["state"], quality=view.get("quality"), capabilities=capabilities,
                 startup_phase=runtime.get("startup_phase"), current_operation=runtime.get("current_operation"),
                 operator_supervised_test=runtime.get("operator_supervised_test") is True,
                 operator_test_admission=runtime.get("operator_test_admission"),
-                approval_mode="LOCAL_CONSOLE" if _local_subject(read_only=True) else "JWT_APPROVAL",
+                approval_mode="LOCAL_CONSOLE" if not vi_mode and _local_subject(read_only=True) else "JWT_APPROVAL",
                 general_cooling_ready=runtime.get("general_cooling_ready") is True,
                 cooling_safety=cooling,
                 synchronization=runtime.get("counter_timing_state", {}),
@@ -234,7 +343,23 @@ def get_control():
             return jsonify(schema_version=1, mode="LABVIEW_READ_ONLY", execution_allowed=False,
                            source_selected=False, source_mode="LABVIEW_BRIDGE", topology=topology(),
                            state="DISABLED", capabilities={}, commands=_history())
-        return jsonify(public_view(view))
+        public = public_view(view)
+        if view.get("source") == "supervision_vi_command_bridge":
+            try:
+                context = _supervision_context(read_only=True)
+            except (AccessError, LocalConsoleError):
+                context = None
+            session = _supervision_session(context)
+            unlocked = session is not None
+            public["supervision_access"] = dict(available=context is not None, unlocked=unlocked)
+            if _vi_approval_subject(context, session):
+                # Keep the existing Web client contract for server-issued approvals.
+                public["approval_mode"] = "LOCAL_CONSOLE"
+            if not unlocked:
+                public["execution_allowed"] = False
+                for item in public["capabilities"].values():
+                    item.update(enabled=False, reason=SUPERVISION_ACCESS_REQUIRED)
+        return jsonify(public)
     except Exception as error:
         current_app.logger.warning("ACQ control read unavailable: %s", type(error).__name__)
         return jsonify(schema_version=1, mode="XP_CONTROL", execution_allowed=False,
@@ -245,21 +370,31 @@ def get_control():
 
 @api.post("/approvals")
 def local_approval():
-    """Local console confirmation only; performs a read, never dispatches."""
+    """Confirm a console intent against current state; never dispatches."""
     try:
-        subject = _local_subject()
+        vi_mode = _uses_supervision_vi()
+        context = _supervision_context() if vi_mode else None
+        session = _supervision_session(context)
+        if vi_mode and session is None:
+            return jsonify(error=SUPERVISION_ACCESS_REQUIRED, dispatch_attempted=False), 403
+        subject = _vi_approval_subject(context, session) if vi_mode else _local_subject()
         if subject is None:
             return jsonify(error="Explicit local console approval mode required"), 403
         if request.mimetype != "application/json":
             return jsonify(error="application/json required"), 415
-        command = validate_request(strict_json(request.stream.read(2049)))
+        command = _validate_command(strict_json(request.get_data(cache=True)))
         unused, view = read_view()
         _check_current_command(command, view)
-        nonce = issue_approval(_approval_intent(command), subject, _local_settings())
+        nonce = issue_approval(_approval_intent(command), subject, _local_settings(),
+                               supervision_remote=vi_mode)
         return jsonify(schema_version=1, nonce=nonce, expires_in_seconds=30,
                        dispatch_attempted=False, hardware_writes=False)
     except LocalConsoleError as error:
         return jsonify(error=error.message, code=error.code, dispatch_attempted=False), error.status_code
+    except AccessError as error:
+        return jsonify(error=error.code, dispatch_attempted=False), error.status
+    except RequestEntityTooLarge:
+        raise
     except (ValueError, TypeError, KeyError, UnicodeError, RecursionError, OverflowError) as error:
         return jsonify(error=str(error)[:300], dispatch_attempted=False), 409
     except Exception:
@@ -271,25 +406,37 @@ def local_approval():
 def post_command():
     # Live machine commands require authentication even on a development LAN.
     try:
-        subject = _local_subject()
-        if subject is None:
+        vi_mode = _uses_supervision_vi()
+        context = _supervision_context() if vi_mode else None
+        session = _supervision_session(context)
+        subject = _vi_approval_subject(context, session) if vi_mode else _local_subject()
+        if not vi_mode and subject is None:
             verify_jwt_in_request()
     except LocalConsoleError as error:
         return jsonify(error=error.message, code=error.code), error.status_code
+    except AccessError as error:
+        return jsonify(error=error.code, dispatch_attempted=False), error.status
     except (JWTExtendedException, PyJWTError):
         return jsonify(error="Authentification requise pour commander Acquisition."), 401
     if request.mimetype != "application/json":
         return jsonify(error="application/json required"), 415
     try:
-        command = validate_request(strict_json(request.stream.read(2049)))
+        command = _validate_command(strict_json(request.get_data(cache=True)))
     except (ValueError, TypeError, KeyError, UnicodeError, RecursionError, OverflowError) as error:
         return jsonify(error=str(error)), 400
+    if vi_mode and session is None:
+        error = SUPERVISION_ACCESS_REQUIRED
+        return jsonify(schema_version=1, error=error,
+                       receipt=_receipt(command, "REJECTED", dispatch_attempted=False, error=error)), 403
     try:
         nonce = request.headers.get('X-PYCONLYSE-HARDWARE-APPROVAL')
         if subject is not None:
-            consume_approval(_approval_intent(command), subject, nonce, _local_settings())
+            consume_approval(_approval_intent(command), subject, nonce, _local_settings(),
+                             supervision_remote=vi_mode)
         else:
             authorize_runtime_operation(hardware_intent(command), nonce, required=True)
+    except ValueError as error:
+        return jsonify(error=str(error)[:300], dispatch_attempted=False), 503
     except (AuthorizationError, LocalConsoleError) as error:
         # This validated, correlated attempt has not reached the command DB
         # or Tango. A caller may clear only its newly reserved local intent;
@@ -308,7 +455,7 @@ def post_command():
             if row[0] != encoded:
                 return jsonify(error="COMMAND_ID_REUSED_WITH_DIFFERENT_REQUEST"), 409
             return jsonify(schema_version=1, receipt=json.loads(row[1]), duplicate=True)
-        if command["operation"] != "modulator.general.stop":
+        if _uses_supervision_vi() or command["operation"] != "modulator.general.stop":
             for previous, receipt in db.execute("SELECT request,receipt FROM commands"):
                 if (json.loads(previous)["session_id"] == command["session_id"]
                         and json.loads(receipt)["outcome"] == "INDETERMINATE"):
@@ -331,13 +478,19 @@ def post_command():
         db.execute("INSERT INTO commands VALUES (?,?,?)", (command["command_id"], encoded, json.dumps(receipt)))
         db.execute("COMMIT")
         try:
-            proxy.set_timeout_millis(5000)
-            result = _json(proxy.command_inout("ExecuteCommand", json.dumps(command)))
+            if view.get("source") == "supervision_vi_command_bridge":
+                result = proxy.submit(command, runtime)
+            else:
+                proxy.set_timeout_millis(5000)
+                result = _json(proxy.command_inout("ExecuteCommand", json.dumps(command)))
             if (any(result.get(key) != command[key] for key in ("command_id", "session_id", "operation"))
                     or result.get("hardware_acknowledged") is not False or result.get("outcome") not in
-                    ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "INDETERMINATE")):
+                    ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "INDETERMINATE",
+                     "DISPATCHED")):
                 raise ValueError("Command receipt mismatch; result unknown")
             receipt = _receipt(command, result["outcome"], error=str(result.get("error", ""))[:300])
+            if result["outcome"] == "REJECTED" and result.get("dispatch_attempted") is False:
+                receipt["dispatch_attempted"] = False
         except Exception as error:
             receipt = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
         db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(receipt), command["command_id"]))

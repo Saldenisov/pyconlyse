@@ -1,10 +1,12 @@
 """Main-web camera bridge reads only fake fixed Tango attributes."""
+import base64
 import json
 from types import SimpleNamespace
 
 import pytest
 
 from tests.web.test_acq_telemetry_api import setup_api, api, URL
+from acq_camera_broker import CameraFrameBroker
 
 
 @pytest.fixture
@@ -50,3 +52,32 @@ def test_unexpected_video_contract_fails_closed(observer, change):
     payload.update(change)
     result = client.get(URL + "/video")
     assert result.status_code == 503 and result.json["frame"] is None
+
+
+def test_half_resolution_preview_keeps_raw_snapshot_and_coordinates(setup_api, monkeypatch):
+    app, _, _ = setup_api
+    raw = base64.b64encode(bytes([10, 10, 30, 30, 10, 10, 30, 30,
+                                 90, 90, 240, 240, 90, 90, 240, 240])).decode('ascii')
+    frame = dict(width=4, height=4, channel=2, sequence=1, data=raw)
+    diagnostics = dict(width=4, height=4, current=dict(x=3.5, y=3.5))
+    broker = CameraFrameBroker(None, None)
+    monkeypatch.setattr(broker, 'start', lambda: None)
+    broker.publish(2, dict(available=True, age_seconds=0., frame=frame, diagnostics=diagnostics))
+    monkeypatch.setitem(app.extensions, 'supervision_camera_broker', broker)
+    client = app.test_client()
+
+    preview = client.get(URL + '/video?channel=2&scale=2').json
+    assert preview['diagnostics']['width'] == 4
+    assert preview['diagnostics']['current']['x'] == 3.5
+    assert (preview['frame']['width'], preview['frame']['height']) == (4, 4)
+    assert 'data' not in preview['frame']
+    reduced = preview['frame']['preview']
+    assert (reduced['width'], reduced['height']) == (2, 2)
+    assert base64.b64decode(reduced['data']) == bytes([10, 30, 90, 240])
+
+    with client.get(URL + '/video/stream?channel=2&scale=2', buffered=False) as response:
+        event, data = next(iter(response.response)).splitlines()[:2]
+        assert event == b'event: frame'
+        assert json.loads(data.removeprefix(b'data: '))['frame']['preview'] == reduced
+    assert client.get(URL + '/video?channel=2').json['frame'] == frame
+    assert client.get(URL + '/video/stream?scale=3').status_code == 400

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
+import re
 import tempfile
 from threading import RLock
 from uuid import uuid4
@@ -15,6 +16,10 @@ SCHEMA = "pyconlyse.vd2.project"
 _lock = RLock()
 BRUIT_SETTINGS = ("time_range", "streak_mode", "gate_mode", "mcp_gain", "wavelength_nm", "grating",
                   "acquire_exposure_time", "analog_integration_count", "delay_trigger_mode", "delay_a", "delay_e")
+
+
+def is_bruit_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) is not None
 
 
 def now():
@@ -106,6 +111,24 @@ class Vd2ProjectManifest:
         for key in BRUIT_SETTINGS:
             if old.get(key) is None or old.get(key) == "" or old[key] != current.get(key):
                 raise ValueError(f"Bruit reuse cannot be verified ({key}); record a new Bruit")
+        if (machine or {}).get("readout_backend") == "tango":
+            previous = artifact.get("machine_before") or {}
+            for key in ("readout_backend", "time_calibration", "spectral_calibration"):
+                if previous.get(key) != machine.get(key):
+                    raise ValueError(f"Bruit reuse cannot be verified ({key}); record a new Bruit")
+            old_clock = previous.get("vd2_clock") or {}
+            new_clock = machine.get("vd2_clock") or {}
+            dark_recording = previous.get("direct_tango") or {}
+            old_camera = dark_recording.get("camera") or {}
+            new_camera = (machine.get("direct_tango") or {}).get("camera") or {}
+            software_dark = (dark_recording.get("phase") == "BRUIT"
+                             and old_clock.get("ccd_trigger") == "software"
+                             and old_clock.get("trigger_source") == 5)
+            if software_dark and any(old_camera.get(key) is None or old_camera[key] != new_camera.get(key)
+                                     for key in ("model", "serial", "roi")):
+                raise ValueError("Bruit detector identity or ROI changed; record a new Bruit")
+            if not software_dark and old_clock.get("nominal_capture_rate_hz") != new_clock.get("nominal_capture_rate_hz"):
+                raise ValueError("Bruit trigger rate differs; use a verified software-triggered Bruit or record a new one")
 
     @staticmethod
     def _noise_candidate(data, request):
@@ -247,7 +270,54 @@ class Vd2ProjectManifest:
             _write(path, data)
 
 
-def inspect_project(path, allowed=None, verify_files=True, include_results=False):
+def _paired_treatment_rows(path, data, sample, allowed, verify_files, include_results):
+    source_name = sample["name"]
+    rows = []
+    for run in sample.get("paired_runs", []):
+        if not isinstance(run, dict) or not is_bruit_id(run.get("job_id")) or run.get("status") != "completed":
+            continue
+        run_id = run["job_id"]
+        bruit_id = run.get("bruit_artifact_id")
+        row = {
+            "name": source_name, "selection_id": f"paired:{run_id}",
+            "label": f"{source_name} · 10 Hz · {run.get('pairs_recorded', '?')} pairs · {run_id[:8]}",
+            "description": sample.get("description", ""), "paired": True, "run_id": run_id,
+            "first_map_with_electrons": run.get("first_map_with_electrons", True),
+            "bruit_reference": bruit_id, "ready": False, "error": "", "result_paths": {},
+            "artifact_ids": {"ABS+BASE": run_id, "NOISE": bruit_id},
+        }
+        try:
+            bruit = data["artifacts"].get(bruit_id)
+            if not bruit or bruit.get("phase") != "BRUIT" or bruit.get("status") != "completed":
+                raise ValueError("Paired recording requires its completed Bruit reference")
+            source = artifact_file(path.parent, run, allowed=allowed, verify=verify_files)
+            if not Path(source).is_relative_to((path.parent / source_name).resolve()):
+                raise ValueError("Paired recording belongs to a different sample")
+            noise = artifact_file(path.parent, bruit, allowed=allowed, verify=verify_files)
+            row.update(
+                ready=True, inputs={"ABS+BASE": source, "NOISE": noise},
+                bruit_sample=bruit["sample"], bruit_reused=bruit["sample"] != source_name,
+                fingerprints={role: {key: artifact["h5"][key] for key in ("size_bytes", "sha256")}
+                              for role, artifact in (("ABS+BASE", run), ("NOISE", bruit))},
+            )
+            if include_results:
+                for result in reversed(sample.get("treatments") or []):
+                    if not isinstance(result, dict) or result.get("artifact_ids") != row["artifact_ids"]:
+                        continue
+                    mode = result.get("calc_mode")
+                    if not isinstance(mode, str) or mode in row["result_paths"]:
+                        continue
+                    try:
+                        row["result_paths"][mode] = artifact_file(path.parent, result, kind="dat", allowed=allowed)
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                        continue
+        except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+            row.update(ready=False, error=str(exc))
+        rows.append(row)
+    return rows
+
+
+def inspect_project(path, allowed=None, verify_files=True, include_results=False, include_paired=False):
     path = Path(path)
     data = load_manifest(path)
     samples = []
@@ -292,7 +362,10 @@ def inspect_project(path, allowed=None, verify_files=True, include_results=False
                     break
         except (ValueError, OSError, KeyError, TypeError) as exc:
             row["error"] = str(exc)
-        samples.append(row)
+        paired = _paired_treatment_rows(path, data, sample, allowed, verify_files, include_results) if include_paired else []
+        if row["ready"] or not paired or {"BASE", "ABSORPTION"}.intersection(sample["phases"]):
+            samples.append(row)
+        samples.extend(paired)
     return {"manifest_path": str(path), "project_folder": str(path.parent), "project_id": data["project_id"], "samples": samples,
             "bruit_options": [{"id": key, "sample": item["sample"], "completed_at": item.get("completed_at"), "status": item["status"]}
                               for key, item in data["artifacts"].items()
@@ -307,6 +380,11 @@ def record_paired_project_run(root, sample_name, file, result):
         "job_id", "status", "pairs_recorded", "frames_recorded", "stop_reason", "completed_at",
         "bruit_artifact_id", "first_map_with_electrons", "mode",
     )}
+    if result.get("metadata_path"):
+        record["metadata"] = _relative(root, Path(result["metadata_path"]))
+        record["capture_rate_hz"] = 10
+    if result.get("spectral_reference"):
+        record["spectral_reference"] = result["spectral_reference"]
     with _lock:
         data = load_manifest(path)
         sample = data["samples"].setdefault(sample_name, {
@@ -327,6 +405,8 @@ def record_project_treatment(provenance, saved, preparation):
         record = {"completed_at": now(), "artifact_ids": provenance["artifact_ids"],
                   "dat": {"path": _relative(path.parent, output), **fingerprint(output)},
                   "cleaning": preparation.get("cleaned", {})}
+        if provenance.get("calc_mode"):
+            record["calc_mode"] = provenance["calc_mode"]
         sample = data["samples"][provenance["sample"]]
         sample.setdefault("treatments", []).append(record)
         _write(path, data)

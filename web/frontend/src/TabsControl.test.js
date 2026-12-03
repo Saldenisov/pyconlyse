@@ -93,6 +93,46 @@ test('the tree shows names and fetches metadata only from Details', async () => 
   expect(screen.getByRole('dialog', { name: 'File details' })).toHaveTextContent('2.0KB');
 });
 
+test('Up browses immediate parents of a manifest folder and a sibling can be selected', async () => {
+  const root = 'E:\\DATA_VD2';
+  const project = `${root}\\Today`;
+  const current = `${project}\\Current`;
+  const sibling = `${project}\\Sibling`;
+  const payload = { ...sessionPayload, allowed_root: root,
+    session: { ...sessionPayload.session, folder_path: current } };
+  fetchTreatmentSession.mockResolvedValue(payload);
+  fetchFolderListing.mockImplementation(async (_id, folder) => ({
+    files: [], folders: folder === root ? [{ name: 'Today', path: project }] : folder === project
+      ? [{ name: 'Current', path: current }, { name: 'Sibling', path: sibling }] : [],
+  }));
+  postTreatment.mockClear()
+    .mockRejectedValueOnce(new Error('Selected folder does not exist'))
+    .mockResolvedValue({ ...payload, session: { ...payload.session, folder_path: sibling } });
+  renderStudioTabs({ manifestProjectFolder: project }, <section aria-label="Preview" />);
+
+  const selectFolder = await screen.findByRole('button', { name: 'Select Folder' });
+  fireEvent.click(selectFolder);
+  expect(screen.getByRole('status')).toHaveTextContent(current);
+  const up = screen.getByRole('button', { name: 'Up one folder' });
+  fireEvent.click(up);
+  await screen.findByRole('button', { name: 'Sibling', exact: true });
+  expect(screen.getByRole('status')).toHaveTextContent(project);
+  fireEvent.click(up);
+  expect(screen.getByRole('status')).toHaveTextContent(root);
+  expect(up).toBeDisabled();
+  expect(postTreatment).not.toHaveBeenCalled();
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Today', exact: true }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Selected folder does not exist');
+  expect(screen.getByRole('status')).toHaveTextContent(root);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sibling', exact: true }));
+  await waitFor(() => expect(selectFolder).toHaveAttribute('aria-pressed', 'false'));
+  expect(postTreatment).toHaveBeenLastCalledWith('test-session', '/api/treatment/session/folder', {
+    folder_path: sibling,
+  });
+  expect(screen.getByRole('button', { name: 'Sibling', exact: true })).toBeVisible();
+});
+
 test('the paired HIS workflow saves the operator phase next to Calculate OD', async () => {
   const payload = {
     ...sessionPayload,
@@ -856,7 +896,7 @@ describe('Studio treatment inputs', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Apply mask to H5' })).toBeEnabled());
 
     fireEvent.click(screen.getByText('Cleaning settings'));
-    fireEvent.change(screen.getByLabelText('Angle Threshold (degrees)'), { target: { value: '2.0' } });
+    fireEvent.change(screen.getByLabelText('SAM angle (°)'), { target: { value: '2.0' } });
     expect(screen.getByRole('button', { name: 'Apply mask to H5' })).toBeDisabled();
     expect(screen.getByText(/must be refreshed with the current thresholds/i)).toBeInTheDocument();
   });

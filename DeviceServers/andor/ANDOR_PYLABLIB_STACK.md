@@ -1,5 +1,51 @@
 # Andor PyLabLib Stack
 
+## Newton / SR303i over camera I2C (2026-11-19)
+
+The Everest Newton `7428` and SR303i `SR0278` communicate through the
+Newton camera's I2C port. SOLIS was verified to read the actual spectrograph
+EEPROM and acquire a CCD frame. No EEPROM values were written.
+
+The installed 64-bit `atshamrock.dll` dynamically requests the module name
+`atmcd32d.dll`, even though the camera SDK is distributed as `atmcd64d.dll`.
+Loading the latter under its normal name initialized Newton but enumerated
+zero spectrographs. A matching 64-bit camera DLL loaded under the legacy
+module name enumerated `SR0278` and read `540.93 nm`.
+
+`i2c_shamrock.py` stages matching installed SDK DLLs in a content-addressed
+`%LOCALAPPDATA%\pyconlyse\andor-i2c` directory. It preserves vendor files,
+checks 64-bit PE architecture, and rejects a changed staged library.
+The CCD process owns both native SDKs. The separate spectrograph Tango
+server forwards a restricted JSON command through `I2CSpectrograph`;
+it does not load a camera DLL. Serial identity and reconnect session are
+verified. Raw I2C, EEPROM and camera power operations are not exposed.
+Optical changes require stopped camera acquisition. Closing/restarting the
+spectrograph facade retains the native SDK and CCD cooling; verified warm
+camera release closes the native spectrograph before the camera SDK.
+
+Everest device properties:
+
+| Device | Property | Value |
+| --- | --- | --- |
+| `manip/CR/ANDOR_CCD1` | `dll_path`, `ini_path` | `C:\Program Files\Andor SDK` |
+| `manip/CR/ANDOR_CCD1` | `shamrock_dll_path` | `C:\Program Files\Andor SDK\Shamrock64` |
+| `manip/CR/ANDOR_CCD1` | `i2c_shamrock_serial` | `SR0278` |
+| `manip/CR/ANDOR_SHAMROCK1` | `i2c_camera_ds` | `manip/CR/ANDOR_CCD1` |
+| `manip/CR/ANDOR_SHAMROCK1` | `spectrograph_serial` | `SR0278` |
+
+Keep the CCD's existing explicit calibration and acquisition settings.
+The I2C facade's calibration geometry comes from the actual Newton detector.
+The USB Kymera route is unchanged (`i2c_camera_ds` remains empty).
+Prepare V0 initializes the camera before the spectrograph; Andor cold
+initialization gets a bounded 60 s RPC deadline. A timeout is never replayed
+as a second initialization command.
+
+Close SOLIS before Prepare. Never run two native SDK owners against Newton.
+Before restarting its Tango server, use the existing verified warm-up/release
+sequence; do not kill a cold camera owner or remove camera power early.
+Original property backup and native probe evidence are under
+`.tmp/v0-preparation-20261119` on Everest.
+
 Date:
 - 2026-04-13
 

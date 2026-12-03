@@ -1,2 +1,72 @@
 @import "./PumpProbeVD2.base.css";
 @import "./PumpProbeVD2.controls.css";
+
+.vd2-dg645-output {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vd2-dg645-output small { flex-basis: 100%; }
+
+.vd2-hardware-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vd2-flash-lamp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vd2-flash-lamp small { flex-basis: 100%; }
+
+.vd2-arduino-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #536474;
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+
+.vd2-arduino-status small { flex-basis: 100%; }
+
+.vd2-timing-switches {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.vd2-dg645-output .vd2-device-toggle, .vd2-flash-lamp .vd2-device-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid #778493;
+  border-radius: 50%;
+  padding: 3px;
+  background: #232b35;
+  color: #a4afbd;
+}
+
+.vd2-flash-lamp .vd2-flash-bulb.is-active {
+  color: #ffda60;
+  background: #3c311b;
+  border-color: #dbb745;
+}
+
+.vd2-dg645-output .vd2-output-toggle.is-active {
+  color: #8af0ac;
+  background: #19372b;
+  border-color: #59b982;
+}
+
+.vd2-dg645-output .vd2-device-toggle:disabled,
+.vd2-flash-lamp .vd2-device-toggle:disabled { opacity: 0.8; }

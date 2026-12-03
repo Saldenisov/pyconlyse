@@ -1,4 +1,4 @@
-"""SAM cleaning and recovery of previously removed measurements."""
+"""SAM cleaning and recovery of removed measurements."""
 
 import json
 import tempfile
@@ -8,14 +8,12 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from treatment_conversion import h5py
+from treatment_h5_conversion import h5py
 from treatment_network_path import copy_local_file_to_smb_atomic, is_smb_path, smb_join, smb_parent
 from utilities.dataio import H5Opener
 
 
 class TreatmentCleaning:
-    """Cleaning operations that share the treatment service runtime."""
-
     def analyze_sam_cleaning(
         self,
         session_id: str,
@@ -472,6 +470,43 @@ class TreatmentCleaning:
         return summary
 
     @staticmethod
+    def _resolve_active_path(session_state: Dict[str, object]) -> Tuple[str, Path]:
+        paths = session_state.get("paths") or {}
+        active_data_type = str(session_state.get("active_data_type") or "").strip()
+        if active_data_type and paths.get(active_data_type):
+            return active_data_type, Path(str(paths[active_data_type])).expanduser()
+
+        for data_type, file_path in paths.items():
+            if file_path:
+                return str(data_type), Path(str(file_path)).expanduser()
+
+        raise ValueError("Assign at least one input file before using selection tools")
+
+    def _active_source_path(self, session_state: Dict[str, object], fallback_path: Path) -> str:
+        paths = session_state.get("paths") or {}
+        path_sources = session_state.get("path_sources") or {}
+        active_data_type = str(session_state.get("active_data_type") or "").strip()
+        if active_data_type and path_sources.get(active_data_type):
+            return str(path_sources[active_data_type])
+
+        for data_type, file_path in paths.items():
+            if file_path and Path(str(file_path)).expanduser() == fallback_path:
+                return str(path_sources.get(data_type) or fallback_path)
+        return str(fallback_path)
+
+    @staticmethod
+    def _path_stem(path: str) -> str:
+        if is_smb_path(path):
+            return Path(str(path).rstrip("/").split("/")[-1]).stem
+        return Path(path).stem
+
+    @staticmethod
+    def _join_parent(path: str, file_name: str) -> str:
+        if is_smb_path(path):
+            return smb_join(smb_parent(path), file_name)
+        return str(Path(path).expanduser().parent / file_name)
+
+    @staticmethod
     def _cleaning_output_target(session_state: Dict[str, object], source_path: str, file_name: str) -> str:
         if is_smb_path(source_path):
             return smb_join(smb_parent(source_path), file_name)
@@ -493,9 +528,9 @@ class TreatmentCleaning:
         source_indices: Optional[List[int]] = None,
         previous_removed_records: Optional[List[Dict[str, object]]] = None,
     ):
-        if angle_threshold <= 0:
+        if not np.isfinite(angle_threshold) or angle_threshold <= 0:
             raise ValueError("angle_threshold must be positive")
-        if surface_threshold <= 0:
+        if not np.isfinite(surface_threshold) or surface_threshold <= 0:
             raise ValueError("surface_threshold must be positive")
 
         _active_data_type, file_path = self._resolve_active_path(session_state)
@@ -717,7 +752,9 @@ class TreatmentCleaning:
         path = Path(file_path).expanduser()
         if path.suffix.lower() != ".h5" or h5py is None:
             return measurements, False
-        deleted_data, deleted_indices, _deleted_records = TreatmentCleaning._existing_deleted_payload(path)
+        from treatment_service import TreatmentDataService
+
+        deleted_data, deleted_indices, _deleted_records = TreatmentDataService._existing_deleted_payload(path)
         if deleted_data.size == 0 or not deleted_indices:
             return measurements, False
 
@@ -806,9 +843,18 @@ class TreatmentCleaning:
         included[np.asarray(selected_indices, dtype=int)] = True
         kept_indices_array = np.flatnonzero(included).astype(np.int64)
         removed_indices_array = np.flatnonzero(~included).astype(np.int64)
+        paired_metadata = {}
+        if original_file_path.suffix.lower() == ".h5" and original_file_path.is_file():
+            with h5py.File(original_file_path, "r") as original:
+                if "beam_on" in original:
+                    paired_metadata = {key: np.asarray(original[key]) for key in (
+                        "beam_on", "camera_sequence", "camera_timestamp_ms", "background",
+                    ) if key in original}
 
         with h5py.File(output_path, "w") as h5_file:
             metadata_group = h5_file.create_group("metadata")
+            for key, values in paired_metadata.items():
+                h5_file.create_dataset(key, data=values)
             h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
             h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
             h5_file.create_dataset(
@@ -817,7 +863,9 @@ class TreatmentCleaning:
                 compression="gzip",
                 compression_opts=4,
             )
-            TreatmentCleaning._write_map_selection(
+            from treatment_service import TreatmentDataService
+
+            TreatmentDataService._write_map_selection(
                 h5_file,
                 included,
                 records=removed_records,

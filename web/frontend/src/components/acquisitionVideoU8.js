@@ -1,5 +1,5 @@
 // Pure codec for the separately published SuperVision NI1409 image.
-// No DOM, network, NI access, rescaling or legacy profile/interlace processing.
+// The raw geometry remains the coordinate system even for a reduced preview.
 export const MAX_U8_BYTES = 512 * 1024;
 export const VIDEO_STALE_SECONDS = 2;
 const ENCODING = 'base64_raw_row_major';
@@ -73,13 +73,20 @@ export function decodeSupervisionU8Frame(frame) {
     || !frame.observed_utc.endsWith('+00:00') || !Number.isFinite(Date.parse(frame.observed_utc))) {
     throw new Error('Identité ou métadonnées de l’image SuperVision incompatibles.');
   }
+  const preview = frame.preview;
+  if (preview !== undefined && (!object(preview) || frame.data !== undefined
+    || preview.width !== Math.ceil(frame.width / 2) || preview.height !== Math.ceil(frame.height / 2))) {
+    throw new Error('Géométrie de l’aperçu SuperVision incompatible.');
+  }
+  const display = preview ?? frame;
   return { width: frame.width, height: frame.height, sequence: frame.sequence,
     captureSessionId: frame.capture_session_id, sourceSessionId: frame.source_session_id || null,
     source: frame.source, channel: frame.channel, observedUtc: frame.observed_utc,
-    pixels: decodeBase64(frame.data, frame.width * frame.height) };
+    displayWidth: display.width, displayHeight: display.height, isPreview: preview !== undefined,
+    pixels: decodeBase64(display.data, display.width * display.height) };
 }
 
-export function decodeSupervisionVideo(payload) {
+export function decodeSupervisionVideo(payload, { preview = false } = {}) {
   if (!object(payload) || payload.schema_version !== 1 || payload.owner !== 'supervision'
     || typeof payload.available !== 'boolean') {
     throw new Error('Contrat vidéo SuperVision incompatible.');
@@ -101,6 +108,23 @@ export function decodeSupervisionVideo(payload) {
     || payload.source_mode !== (frame.source === 'labview_supervision_ni1409' ? 'LABVIEW_BRIDGE' : 'PYTHON_NATIVE')
     || (frame.sourceSessionId !== null && payload.source_session_id !== frame.sourceSessionId)) {
     throw new Error('Identité externe de l’image SuperVision incompatible.');
+  }
+  if (preview && !frame.isPreview) {
+    const { width, height, pixels } = frame;
+    frame.displayWidth = Math.ceil(width / 2);
+    frame.displayHeight = Math.ceil(height / 2);
+    frame.isPreview = true;
+    frame.pixels = new Uint8Array(frame.displayWidth * frame.displayHeight);
+    let target = 0;
+    for (let y = 0; y < height; y += 2) {
+      const top = y * width;
+      const bottom = Math.min(y + 1, height - 1) * width;
+      for (let x = 0; x < width; x += 2) {
+        const right = Math.min(x + 1, width - 1);
+        frame.pixels[target++] = (pixels[top + x] + pixels[top + right]
+          + pixels[bottom + x] + pixels[bottom + right] + 2) >> 2;
+      }
+    }
   }
   const stream = `${payload.session_id}:${frame.captureSessionId}:${frame.source}:${frame.sourceSessionId || ''}:${frame.channel}`;
   const age = Math.max(payload.age_seconds, payload.frame.source_age_seconds);

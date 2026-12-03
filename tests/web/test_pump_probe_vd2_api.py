@@ -184,7 +184,7 @@ def test_command_readback_failure_is_distinguished_from_unknown_command_outcome(
             raise RuntimeError("API_DeviceTimedOut: StartLive outcome unknown")
     from types import SimpleNamespace
     monkeypatch.setattr(vd2_api_module, "_proxy", lambda: SimpleNamespace(command_inout=command))
-    monkeypatch.setattr(vd2_api_module, "_verify_vd2_timing_ready", lambda _: None)
+    monkeypatch.setattr(vd2_api_module, "_verify_vd2_timing_ready", lambda _, **kwargs: None)
     monkeypatch.setattr(vd2_api_module, "_snapshot", lambda _: (_ for _ in ()).throw(RuntimeError("API_CommunicationFailed: state unavailable")))
     app = Flask(__name__)
     app.register_blueprint(vd2_api_module.pump_probe_vd2_api)
@@ -487,6 +487,9 @@ def test_dg645_preset_is_recalled_then_burst_is_disabled_and_verified(monkeypatc
 
     def command(name, value=None):
         proxy.commands.append((name, value))
+        if value in ("DLAY? 2", "DLAY? 6"):
+            from DeviceServers.instruments.dg645.vd2_timing import recall9_snapshot
+            return recall9_snapshot()[value.replace(" ", "")]
         return readback if value == "BURM?" else "1"
 
     proxy.command_inout = command
@@ -499,9 +502,11 @@ def test_dg645_preset_is_recalled_then_burst_is_disabled_and_verified(monkeypatc
         ("scpi_write", "BURM 0"),
         ("scpi_query", "*OPC?"),
         ("scpi_query", "BURM?"),
+        ("scpi_query", "DLAY? 2"),
+        ("scpi_query", "DLAY? 6"),
     ]
     assert sleeps == [1.0]
-    assert steps == [{"step": "DG645 Recall 9", "status": "applied; verified BURM=0"}]
+    assert steps == [{"step": "DG645 Recall 9", "status": "applied; verified A/E and BURM=0"}]
 
 
 @pytest.mark.parametrize("readback", ["1", "", "nan"])
@@ -513,6 +518,19 @@ def test_dg645_invalid_burst_readback_fails_preparation(monkeypatch, readback):
     with pytest.raises(RuntimeError, match="burst-off verification failed"):
         vd2_api_module._prepare_dg645_for_vd2(proxy, steps)
     assert steps[-1]["status"] == "failed"
+
+
+@pytest.mark.parametrize("channel", [2, 6])
+def test_dg645_wrong_recalled_delay_fails_preparation(monkeypatch, channel):
+    from DeviceServers.instruments.dg645.vd2_timing import recall9_snapshot
+    expected = recall9_snapshot()
+    proxy = FakeProxy()
+    replies = {"BURM?": "0", "DLAY? 2": expected["DLAY?2"], "DLAY? 6": expected["DLAY?6"]}
+    replies[f"DLAY? {channel}"] = "0,0"
+    proxy.command_inout = lambda name, value=None: replies.get(value, "1")
+    monkeypatch.setattr(vd2_api_module.time, "sleep", lambda *_: None)
+    with pytest.raises(RuntimeError, match=f"channel {channel} timing unverified"):
+        vd2_api_module._prepare_dg645_for_vd2(proxy, [])
 
 
 def test_owis_verifies_only_vd2_sample_axis_and_enables_an_off_motor():
@@ -582,6 +600,40 @@ def test_initialization_powers_owis_and_applies_recall_before_other_instruments(
         vd2_api_module.OWIS_SAMPLE_DEVICE,
         "OWIS axis 2 verified", vd2_api_module.ZABER_STAGE_DEVICE, vd2_api_module.STREAK_DEVICE,
     ]
+
+
+@pytest.mark.parametrize("arduino_responds", [True, False])
+def test_direct_preparation_checks_arduino_after_power_before_optics(monkeypatch, arduino_responds):
+    from types import SimpleNamespace
+
+    events = []
+
+    def verify_arduino():
+        events.append("Arduino")
+        if not arduino_responds:
+            raise RuntimeError("No verified BLOCK")
+
+    monkeypatch.setattr(vd2_api_module, "_flash_lamp", SimpleNamespace(
+        target="tcp:10.20.30.48:8648", transport="ethernet", verify_for_preparation=verify_arduino))
+    monkeypatch.setattr(vd2_api_module, "_ensure_server", lambda *args, **kwargs: FakeProxy())
+    monkeypatch.setattr(vd2_api_module, "_enable_vd2_power", lambda *args: events.append("SD2 power"))
+    monkeypatch.setattr(vd2_api_module, "_enable_required_power", lambda *args: events.append(f"{args[-1]} power"))
+    monkeypatch.setattr(vd2_api_module, "_verify_owis_sample_axis", lambda *args: None)
+
+    steps = []
+
+    def prepare():
+        return vd2_api_module._initialize_equipment(steps, prepare_optics=lambda: events.append("Optics"))
+
+    if arduino_responds:
+        prepare()
+        assert events == ["SD2 power", "VD2 power", "OWIS power", "Arduino", "Optics"]
+        assert {"step": "Arduino flash-lamp controller", "status": "ethernet ready; BLOCK verified"} in steps
+    else:
+        with pytest.raises(RuntimeError, match="Arduino flash-lamp controller: No verified BLOCK"):
+            prepare()
+        assert events == ["SD2 power", "VD2 power", "OWIS power", "Arduino"]
+        assert any(step["step"] == "Direct Tango optics" and step["status"] == "skipped" for step in steps)
 
 
 def test_burst_failure_skips_optics_but_checks_independent_instruments(monkeypatch):

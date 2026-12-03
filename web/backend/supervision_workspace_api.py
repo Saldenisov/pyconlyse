@@ -1,8 +1,9 @@
-"""Persistent display cache and drafts; never opens HDF5 or sends device commands."""
+"""In-memory trends, persistent event journal, and synchronization drafts."""
 import json
 import math
 import sqlite3
 import time
+from collections import OrderedDict
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -84,13 +85,13 @@ class WorkspaceStore:
                       or r['id'] in ('fluides:5', 'fluides:22')]
         self.stop_event = Event()
         self.start_lock = Lock()
+        self.samples_lock = Lock()
+        self.samples = OrderedDict()
         self.thread = None
         self.last_error = ''
         self.last_update = None
         with self.connect() as db:
             db.execute('PRAGMA journal_mode=WAL')
-            db.execute('CREATE TABLE IF NOT EXISTS display_samples (session TEXT, receipt TEXT, time_ms INTEGER, value TEXT, PRIMARY KEY(session, receipt))')
-            db.execute('CREATE INDEX IF NOT EXISTS display_sample_time ON display_samples(time_ms)')
             db.execute('CREATE TABLE IF NOT EXISTS drafts (name TEXT PRIMARY KEY, revision INTEGER NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL)')
         # Alarm reads must not wait seconds behind a busy display-cache writer.
         self.journal = ErrorJournal(lambda: self.connect(timeout=0.25), self.clock)
@@ -113,23 +114,23 @@ class WorkspaceStore:
         if journal:
             self.record_journal(self.journal.unavailable, error)
         now_ms = int(self.clock() * 1000)
-        sample = {'time': now_ms, 'session': 'gap', 'receipt': str(now_ms), 'canon': None, 'section': None}
-        with self.connect() as db:
-            db.execute('INSERT OR IGNORE INTO display_samples VALUES (?, ?, ?, ?)',
-                       ('gap', str(now_ms), now_ms, json.dumps(sample)))
-            db.execute('DELETE FROM display_samples WHERE time_ms < ?', (now_ms - RETENTION_MS,))
+        self.remember_sample(dict(time=now_ms, session='gap', receipt=str(now_ms), canon=None, section=None))
+
+    def remember_sample(self, sample):
+        key = sample['session'], sample['receipt']
+        with self.samples_lock:
+            self.samples.setdefault(key, sample)
+            if len(self.samples) > RETENTION_MS // 1000:
+                self.samples.popitem(last=False)
 
     def ingest(self, payload):
         self.record_journal(self.journal.observe, payload)
         now_ms = int(self.clock() * 1000)
-        session, receipt, sample = project_sample(payload, self.rules, now_ms)
+        _, _, sample = project_sample(payload, self.rules, now_ms)
         if not any(sample.get('canon' if r['id'] == 'fluides:5' else 'section' if r['id'] == 'fluides:22' else r['id']) is not None for r in self.rules):
             self.gap('No fresh display channels available', journal=False)
             return
-        with self.connect() as db:
-            db.execute('INSERT OR IGNORE INTO display_samples VALUES (?, ?, ?, ?)',
-                       (session, receipt, now_ms, json.dumps(sample, allow_nan=False)))
-            db.execute('DELETE FROM display_samples WHERE time_ms < ?', (now_ms - RETENTION_MS,))
+        self.remember_sample(sample)
         self.last_error, self.last_update = '', _utc()
 
     def record_journal(self, callback, *args):
@@ -152,18 +153,17 @@ class WorkspaceStore:
         if type(minutes) is not int or minutes not in WINDOWS:
             raise ValueError('History window must be 5, 15, 30, 60 or 120 minutes')
         cutoff = int(self.clock() * 1000) - minutes * 60000
-        with self.connect() as db:
-            # At most one display sample per second, not a full acquisition archive.
-            rows = db.execute('SELECT value FROM display_samples WHERE time_ms >= ? ORDER BY time_ms DESC LIMIT ?',
-                              (cutoff, minutes * 60)).fetchall()
+        with self.samples_lock:
+            samples = [sample for sample in self.samples.values() if sample['time'] >= cutoff]
+        samples.sort(key=lambda sample: sample['time'])
         return dict(schema_version=1, execution_allowed=False, hardware_writes=False,
-                    source='SQLITE_DISPLAY_CACHE', canonical_archive_read=False, minutes=minutes,
+                    source='RAM_DISPLAY_CACHE', canonical_archive_read=False, minutes=minutes,
                     requested_native_source='Supervision VI', native_history_available=False,
-                    samples=[json.loads(row[0]) for row in reversed(rows)],
-                    storage='server_sqlite', retention_minutes=360, observed_interval_s=1,
+                    samples=samples[-minutes * 60:],
+                    storage='server_ram', retention_minutes=360, observed_interval_s=1,
                     receiver_latest_only=True, archive_complete=False,
                     last_update=self.last_update, error=self.last_error,
-                    note='Web display cache only. Native Supervision VI history is not exported by the current telemetry contract. No active HDF5 file is opened. Earlier uncached history is unavailable.')
+                    note='Web trend history is kept in memory since server startup.')
 
     def start(self, reader):
         with self.start_lock:

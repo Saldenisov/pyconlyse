@@ -46,16 +46,29 @@ test('display Hz counts drawn frames, ignores repeated sequences and resets on s
   view.unmount();
 });
 
-test('renders actual grayscale pixels and read-only metadata after a current validated frame', async () => {
+test('renders a half-resolution preview even when an older server sends raw pixels', async () => {
   const client = { video: jest.fn().mockResolvedValue(payload()) };
   const { unmount } = render(<AcquisitionVideo client={client} />);
   await flush();
   expect(screen.getByRole('status')).toHaveTextContent('Image récente');
-  expect(screen.getByRole('img')).toHaveAttribute('width', '2');
-  expect([...context.putImageData.mock.calls[0][0].data]).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
-  expect(screen.getByText(/U8 brut · canal 2/)).toHaveTextContent('observation 1');
+  expect(screen.getByRole('img')).toHaveAttribute('width', '1');
+  expect([...context.putImageData.mock.calls[0][0].data]).toEqual([128, 128, 128, 255]);
+  expect(screen.getByText(/aperçu · source 2 × 1 · canal 2/)).toHaveTextContent('observation 1');
   expect(client.video).toHaveBeenCalledTimes(1);
   unmount();
+});
+
+test('requests a full-field preview and renders pixels at half resolution', async () => {
+  const value = payload();
+  delete value.frame.data;
+  value.frame.preview = { width: 1, height: 1, data: 'gA==' };
+  const client = { video: jest.fn().mockResolvedValue(value) };
+  render(<AcquisitionVideo client={client} channel={2} />);
+  await flush();
+  expect(client.video).toHaveBeenCalledWith(expect.any(AbortSignal), { channel: 2, preview: true });
+  expect(context.createImageData).toHaveBeenCalledWith(1, 1);
+  expect(screen.getByRole('img')).toHaveAttribute('width', '1');
+  expect(screen.getByText(/1 × 1 aperçu · source 2 × 1/)).toBeInTheDocument();
 });
 
 test('repeated sequence cannot refresh a frozen image, while a new capture may restart at sequence1', async () => {
@@ -129,11 +142,11 @@ test('same capture sequence regression and malformed frames never display as cur
   await advance(1000);
   expect(screen.getByRole('alert')).toHaveTextContent('Séquence vidéo antérieure');
   expect(screen.getByRole('img')).toBeInTheDocument();
-  expect(screen.getByText(/U8 brut/)).toHaveTextContent('observation 2');
+  expect(screen.getByText(/aperçu/)).toHaveTextContent('observation 2');
   await advance(1000);
   expect(screen.getByRole('status')).toHaveTextContent('Vidéo indisponible');
   expect(screen.getByRole('img')).toBeInTheDocument();
-  expect(screen.getByText(/U8 brut/)).toHaveTextContent('observation 2');
+  expect(screen.getByText(/aperçu/)).toHaveTextContent('observation 2');
   unmount();
 });
 
@@ -157,10 +170,10 @@ test('expired source keeps canvas mounted until next valid image replaces pixels
   await advance(1000);
   expect(screen.getByRole('status')).toHaveTextContent('Image périmée');
   expect(screen.getByRole('img')).toBe(canvas);
-  expect(screen.getByText(/U8 brut/)).toHaveTextContent('observation 1');
+  expect(screen.getByText(/aperçu/)).toHaveTextContent('observation 1');
   await advance(1000);
   expect(screen.getByRole('img')).toBe(canvas);
-  expect(screen.getByText(/U8 brut/)).toHaveTextContent('observation 2');
+  expect(screen.getByText(/aperçu/)).toHaveTextContent('observation 2');
   expect(context.putImageData).toHaveBeenCalledTimes(2);
   unmount();
 });
@@ -211,6 +224,6 @@ test('raw-channel mismatch cannot relabel an existing image and subscription abs
   expect(screen.getByRole('alert')).toHaveTextContent('canal caméra demandé');
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(client.video).toHaveBeenCalledTimes(1);
-  expect(client.video).toHaveBeenCalledWith(expect.any(AbortSignal), { channel: 1 });
+  expect(client.video).toHaveBeenCalledWith(expect.any(AbortSignal), { channel: 1, preview: true });
   unmount();
 });

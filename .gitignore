@@ -11,6 +11,7 @@ __pycache__/
 /web/.env
 
 *.json
+!web/pump_probe/config/vd2_dcam_time_axis_*.json
 !web/frontend/package.json
 !web/frontend/package-lock.json
 !web/frontend/src/elyseLiveDisplayMap.json

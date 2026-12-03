@@ -1,11 +1,11 @@
 """Explicit web camera/diagnostics assembly. No XP or motion client."""
 import atexit
 import os
-from pathlib import Path
 import threading
 
 from acq_camera_broker import CameraFrameBroker
-from acq_telemetry_api import read_camera_source, read_camera_channels
+from acq_telemetry_api import (create_observer_proxy, read_camera_source, read_camera_channels,
+                               subscribe_camera_frames)
 from supervision_diagnostics import DiagnosticsService, PostgresDiagnosticsStore, UnavailableDiagnosticsStore
 from supervision_diagnostics_api import create_diagnostics_api
 
@@ -16,11 +16,24 @@ def configure_supervision_camera(app):
     Monitoring then belongs to the web process and continues when the browser
     closes. SQL is handled by its independent bounded numeric writer.
     """
-    broker = CameraFrameBroker(read_camera_source, read_camera_channels, monitor_all=True)
+    # Both callbacks run on the broker's sole worker. Reuse its observer
+    # connection and rebuild it on the next read if Tango reports a failure.
+    camera_proxy = None
+
+    def read_camera(operation, *args):
+        nonlocal camera_proxy
+        try:
+            if camera_proxy is None:
+                camera_proxy = create_observer_proxy()
+            return operation(*args, proxy=camera_proxy)
+        except Exception:
+            camera_proxy = None
+            raise
+
+    broker = CameraFrameBroker(lambda channel: read_camera(read_camera_source, channel),
+                               lambda: read_camera(read_camera_channels), monitor_all=True,
+                               frame_events=subscribe_camera_frames)
     config = app.config.get('ELYSE_TELEMETRY_ARCHIVE_CONFIG') or os.environ.get('ELYSE_TELEMETRY_ARCHIVE_CONFIG')
-    if not config:
-        candidate = Path(r'F:\ELYSE_PostgreSQL\secrets\archive.json')
-        config = str(candidate) if candidate.is_file() else None
     try:
         store = PostgresDiagnosticsStore(config) if config else UnavailableDiagnosticsStore()
     except Exception:
@@ -31,7 +44,8 @@ def configure_supervision_camera(app):
         return broker.snapshot(camera_channel(camera_id))
 
     service = DiagnosticsService(read_video, store)
-    broker.decorate = service.observe
+    if os.environ.get('ELYSE_SUPERVISION_CAMERA_ANALYSIS', '1') == '1':
+        broker.decorate = service.observe
     app.extensions['supervision_camera_broker'] = broker
     app.extensions['supervision_diagnostics'] = service
     app.register_blueprint(create_diagnostics_api(service))

@@ -1,11 +1,17 @@
 """VD2 instrument access for the camera-only HPD-TA profile."""
 from contextlib import contextmanager
+from decimal import Decimal
 import math
+from pathlib import Path
 
+from DeviceServers.instruments.dg645.vd2_timing import recall9_snapshot
+
+
+VD2_GRATING_BLAZE_NM = {1: 300, 2: 800, 3: 500}
 
 KYMERA_ATTRIBUTES = {
     "wavelength_nm": "wavelength_nm", "grating": "lines_per_mm",
-    "blaze": "blaze_wavelength_nm", "ruling": "lines_per_mm",
+    "blaze": "blaze_wavelength_nm", "ruling": "lines_per_mm", "grating_index": "grating",
     "exit_mirror": "exit_mirror", "turret": "turret",
     "slit_width_um": "active_input_slit_um", "spectrograph_shutter": "shutter",
     "focus_mirror": "focus_mirror", "side_entry_iris": "side_entry_iris",
@@ -26,6 +32,12 @@ EXTERNAL_FIELDS = set(KYMERA_ATTRIBUTES) | DG_FIELDS
 TRIGGER_SOURCES = {"Internal": 0, "Ext. rising": 1, "Ext. falling": 2}
 
 
+def grating_index(value):
+    if type(value) is not int or value not in VD2_GRATING_BLAZE_NM:
+        raise ValueError("Select installed Kymera grating 1, 2, or 3")
+    return value
+
+
 def parameter_target(api, name):
     if not api.VD2_CAMERA_ONLY or name not in EXTERNAL_FIELDS:
         spec = api.WRITABLE_PARAMETERS[name]
@@ -43,6 +55,19 @@ def parameter_target(api, name):
 
 def _value(proxy, attribute):
     return proxy.read_attribute(attribute).value
+
+
+def prepare_direct_shutter(kymera):
+    """Resolve the SDK's external shutter default before VD2 takes control."""
+    shutter = _value(kymera, "shutter")
+    if shutter == "External BNC":
+        kymera.write_attribute("shutter", "Closed")
+        shutter = _value(kymera, "shutter")
+        if shutter != "Closed":
+            raise RuntimeError(f"Kymera shutter did not confirm Closed after leaving External BNC: {shutter!r}")
+    if shutter not in {"Closed", "Open"}:
+        raise RuntimeError(f"Kymera shutter state is unavailable: {shutter!r}")
+    return shutter
 
 
 def _proxy(api, device):
@@ -112,7 +137,7 @@ def read_external(api, name, proxies=None):
     raise ValueError(f"{name} is a full-profile HPD-TA setting")
 
 
-def write_parameter(api, camera, name, value):
+def write_parameter(api, camera, name, value, *, live=False):
     device, command = parameter_target(api, name)
     if device == api.STREAK_DEVICE:
         if command.startswith("write_attribute:"):
@@ -125,6 +150,15 @@ def write_parameter(api, camera, name, value):
         proxy.set_timeout_millis(45000)
         if name == "grating":
             proxy.command_inout(command, float(str(value).removesuffix(" g/mm")))
+        elif name == "grating_index":
+            index = grating_index(value)
+            proxy.set_timeout_millis(60000)
+            if _value(proxy, "grating") != index:
+                proxy.write_attribute("grating", index)
+            if (_value(proxy, "grating") != index or not math.isclose(
+                    _value(proxy, "blaze_wavelength_nm"), VD2_GRATING_BLAZE_NM[index],
+                    rel_tol=0, abs_tol=0.01)):
+                raise RuntimeError(f"Kymera did not verify grating {index} and its blaze")
         else:
             if name in {"turret", "focus_mirror", "side_entry_iris"}:
                 value = int(value)
@@ -143,7 +177,7 @@ def write_parameter(api, camera, name, value):
         if value not in TRIGGER_SOURCES:
             raise ValueError("Unknown DG645 trigger source")
         source = TRIGGER_SOURCES[value]
-        if source == 0:
+        if source == 0 and not live:
             pause_internal_clock(proxy)
         else:
             _set(proxy, f"TSRC {source}", "TSRC?", source)
@@ -189,6 +223,41 @@ def pause_internal_clock(dg645):
     finally:
         if burst_armed(dg645):
             _set(dg645, "BURM 0", "BURM?", 0)
+
+
+def restore_vd2_recall9_outputs(dg645):
+    """Restore the verified VD2 preset with the trigger held in standby."""
+    values = recall9_snapshot()
+
+    def numbers(reply):
+        result = tuple(Decimal(value.strip()) for value in reply.split(","))
+        if not all(value.is_finite() for value in result):
+            raise ValueError(f"Invalid DG645 readback: {reply}")
+        return result
+
+    plan = [("TRAT?", "TRAT", "5"), ("TLVL?", "TLVL", values["TLVL?"]),
+            ("HOLD?", "HOLD", values["HOLD?"])]
+    for name, indices in (("DLAY", range(2, 10)), ("PRES", range(5)), ("PHAS", range(1, 5)),
+                          ("LOFF", range(5)), ("LAMP", range(5)), ("LPOL", range(5))):
+        for index in indices:
+            query = f"{name}?{index}"
+            plan.append((query, f"{name} {index},", values[query]))
+
+    if _query(dg645, "TSRC?") != 5:
+        _set(dg645, "TSRC 5", "TSRC?", 5)
+    if burst_armed(dg645):
+        _set(dg645, "BURM 0", "BURM?", 0)
+    for query, command, expected in plan:
+        actual = str(dg645.command_inout("scpi_query", query)).strip()
+        if numbers(actual) != numbers(expected):
+            separator = "" if command.endswith(",") else " "
+            dg645.command_inout("scpi_write", command + separator + expected)
+    if _query(dg645, "*OPC?") != 1:
+        raise RuntimeError("DG645 did not confirm VD2 preset completion")
+    for query, _, expected in [*plan, ("TSRC?", "", "5"), ("BURM?", "", "0")]:
+        actual = str(dg645.command_inout("scpi_query", query)).strip()
+        if numbers(actual) != numbers(expected):
+            raise RuntimeError(f"VD2 Recall 9 profile mismatch for {query}: {actual}; expected {expected}")
 
 
 def _confirm_flash_lamp_power(api):
@@ -288,14 +357,14 @@ def verify_image_optics(settings, kymera_values):
         raise RuntimeError("HPD-TA wavelength/grating metadata do not match Tango Kymera")
 
 
-def validate_saved_capture(api, request, machine_before, rate):
+def validate_saved_capture(api, request, machine_before, rate, machine_after=None):
     if not api.VD2_CAMERA_ONLY:
         return
     from pathlib import Path
     import numpy as np
     from utilities.dataio.hamamatsu_file_opener import HamamatsuFileOpener
     from vd2_his_timing import verify_frame_rate
-    from vd2_spectral_calibration import verified_wavelengths
+    from vd2_spectral_calibration import wavelength_calibration
 
     try:
         if rate is not None and request.frames_per_his > 1:
@@ -303,9 +372,13 @@ def validate_saved_capture(api, request, machine_before, rate):
         if request.phase == "BRUIT" and not (machine_before or {}).get("devices", {}).get(api.KYMERA_DEVICE):
             return None
         info = HamamatsuFileOpener().read_critical_info(Path(request.his_path))
-        if str(info.scaling_xunit).strip('"').lower() != "nm":
+        camera_profile = (machine_before or {}).get("streak_spectral_calibration") or {}
+        if "profiles" in camera_profile or str(info.scaling_xunit).strip('"').lower() != "nm":
             try:
-                return verified_wavelengths(info.header, machine_before, api.KYMERA_DEVICE)
+                calibration = wavelength_calibration(info.header, machine_before, api.KYMERA_DEVICE)
+                if machine_after is not None and wavelength_calibration(info.header, machine_after, api.KYMERA_DEVICE) != calibration:
+                    raise ValueError("Wavelength calibration changed during acquisition")
+                return calibration
             except (OSError, KeyError, ValueError):
                 if request.phase == "BRUIT":
                     return None  # A dark reference may be stored in detector pixels.

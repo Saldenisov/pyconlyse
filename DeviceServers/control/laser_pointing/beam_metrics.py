@@ -246,6 +246,22 @@ def beam_visibility(image, threshold, width=None, height=None):
     return _visibility_from_gray(gray, threshold)
 
 
+def _main_component_peak(smoothed, floor):
+    """Select the extended beam, not a brighter detached glint/hot pixel."""
+    contours, _ = cv2.findContours(
+        np.uint8(smoothed >= floor), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+    )
+    candidates = [contour for contour in contours if cv2.contourArea(contour) >= 25.0]
+    if not candidates:
+        return None
+    contour = max(candidates, key=cv2.contourArea)
+    mask = np.zeros(smoothed.shape, dtype=np.uint8)
+    cv2.drawContours(mask, [contour], -1, 1, cv2.FILLED)
+    selected = np.where(mask, smoothed, -np.inf)
+    y, x = np.unravel_index(int(np.argmax(selected)), selected.shape)
+    return float(smoothed[y, x]), int(y), int(x)
+
+
 def beam_threshold_contours(
     image, threshold, width=None, height=None, relative_heights=None
 ):
@@ -271,12 +287,11 @@ def beam_threshold_contours(
     )
     background = float(np.median(border))
     noise = float(np.median(np.abs(border - background))) * 1.4826
-    peak = float(np.max(smoothed))
     floor = max(float(threshold), background + max(3.0, 4.0 * noise))
-    if peak <= floor:
+    selected_peak = _main_component_peak(smoothed, floor)
+    if selected_peak is None:
         return []
-
-    peak_y, peak_x = np.unravel_index(int(np.argmax(smoothed)), smoothed.shape)
+    peak, peak_y, peak_x = selected_peak
     paths = []
     fractions = _contour_relative_heights(relative_heights)
     for fraction in fractions:
@@ -395,12 +410,14 @@ def beam_contour_symmetry(
     )
     background = float(np.median(border))
     noise = float(np.median(np.abs(border - background))) * 1.4826
-    peak = float(np.max(smoothed))
     floor = max(float(threshold), background + max(3.0, 4.0 * noise))
+    selected_peak = _main_component_peak(smoothed, floor)
+    if selected_peak is None:
+        raise ValueError("beam is below the contour threshold")
+    peak, peak_y, peak_x = selected_peak
     if peak <= floor + 8.0:
         raise ValueError("beam is below the contour threshold")
 
-    peak_y, peak_x = np.unravel_index(int(np.argmax(smoothed)), smoothed.shape)
     levels = []
     clipped_contours = False
     fractions = _contour_relative_heights(relative_heights)

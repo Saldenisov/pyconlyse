@@ -41,6 +41,11 @@ from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, inspect_proj
 from vd2_phase_destination import PhaseDestinations
 from vd2_paired_acquisition import PairedAcquisition
 from vd2_paired_api import install_paired_routes
+from vd2_paired_measurement import ACTIVE as PAIRED_MEASUREMENT_ACTIVE, PairedMeasurement
+from vd2_dcam_api import install_dcam_routes
+from vd2_coordinator_api import adjustment_conflict, install_vd2_coordinator_routes
+from vd2_direct_recording import record_direct_phase
+from vd2_flash_lamp import FlashLamp, install_flash_lamp_routes
 from vd2_live_acquisition import SEQUENCE_TIMEOUT_S, SEQUENCE_WAIT_QUERY, camera_serialization_timeout, wait_for_sequence
 from vd2_alignment import read_alignment_axes, image_alignment_settings, image_intensity_settings, alignment_calibration_key, alignment_measurement_key
 from vd2_alignment_readout import AlignmentReadout, READOUT_VERSION, parse_selection
@@ -95,6 +100,13 @@ _vd2_busy_message = _pump_probe_vd2_api_parts_recovery_snapshots["_vd2_busy_mess
 _serialized_vd2_mutation = _pump_probe_vd2_api_parts_recovery_snapshots["_serialized_vd2_mutation"]
 
 VD2_CAMERA_ONLY = os.environ.get("PYCONLYSE_VD2_CAMERA_ONLY") == "1"
+VD2_COORDINATOR_DEVICE = os.environ.get("PYCONLYSE_VD2_TANGO_COORDINATOR", "")
+_flash_lamp = FlashLamp(
+    os.environ.get("PYCONLYSE_VD2_FLASH_LAMP_PORT", "").strip() if VD2_COORDINATOR_DEVICE else "",
+    ethernet_host=os.environ.get("PYCONLYSE_VD2_FLASH_LAMP_HOST", "").strip() if VD2_COORDINATOR_DEVICE else "",
+    ethernet_key_file=os.environ.get("PYCONLYSE_VD2_FLASH_LAMP_KEY_FILE", ""),
+)
+VD2_COORDINATOR_CCD = "vd2/camera/dcam"
 STREAK_DEVICE = "manip/camera/hamamatsu_streak_main"
 DG645_DEVICE = "manip/sync/DG645"
 DG645_POWER_UP_TIMEOUT_S = 180.0
@@ -204,6 +216,7 @@ WRITABLE_PARAMETERS: Dict[str, Dict[str, Any]] = {
     "focus_time_over": {"attribute": "focus_time_over", "coerce": _string},
     "wavelength_nm": {"attribute": "wavelength_nm", "coerce": _number},
     "grating": {"attribute": "grating", "coerce": _string},
+    "grating_index": {"attribute": "grating", "coerce": tango_optics.grating_index},
     "exit_mirror": {"attribute": "exit_mirror", "coerce": _string},
     "turret": {"attribute": "turret", "coerce": _string},
     "slit_width_um": {"attribute": "slit_width_um", "coerce": _number},
@@ -253,6 +266,14 @@ ALLOWED_COMMANDS = {
 _proxy = _pump_probe_vd2_api_parts_recovery_snapshots["_proxy"]
 
 
+def _record_vd2_direct(request, update, record, verify_bruit):
+    coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
+    coordinator.set_timeout_millis(85000)
+    ccd = DeviceProxy(VD2_COORDINATOR_CCD)
+    ccd.set_timeout_millis(10000)
+    return record_direct_phase(request, coordinator, ccd, update, record, verify_bruit, flash_lamp=_flash_lamp)
+
+
 _measurement_protocol = Vd2MeasurementProtocol(
     _proxy, processing_worker=process_saved_sequence_in_worker, artifact_preflight=check_new_sequence,
     wait_for_idle=wait_for_sequence,
@@ -261,13 +282,16 @@ _measurement_protocol = Vd2MeasurementProtocol(
     point_recorder=_remember_measurement_point,
     capture_clock=(lambda proxy, request: tango_optics.measurement_clock(_refactor_modules[__name__], proxy, request))
     if VD2_CAMERA_ONLY else None,
-    capture_validator=lambda request, before, rate: tango_optics.validate_saved_capture(
-        _refactor_modules[__name__], request, before, rate
+    capture_validator=lambda request, before, rate, after: tango_optics.validate_saved_capture(
+        _refactor_modules[__name__], request, before, rate, after
     ),
+    direct_recording=_record_vd2_direct if VD2_COORDINATOR_DEVICE else None,
 )
 _phase_destinations = PhaseDestinations()
 _paired_acquisition = PairedAcquisition()
+_paired_measurement = PairedMeasurement()
 install_paired_routes(_refactor_modules[__name__])
+install_flash_lamp_routes(_refactor_modules[__name__])
 
 
 _protocol_hardware_phase = _pump_probe_vd2_api_parts_recovery_snapshots["_protocol_hardware_phase"]
@@ -509,9 +533,14 @@ protocol_project = (pump_probe_vd2_api.route("/protocol/project", methods=["GET"
 def protocol_state():
     paired = _paired_acquisition.status()
     status = _measurement_protocol.status()
+    measurement = _paired_measurement.status(status, paired)
     if paired["active"]:
         status.update(acquisition_active=True, acquisition_phase=paired["status"])
-    return jsonify({"success": True, **status, "paired_available": VD2_CAMERA_ONLY, "paired": paired})
+    elif measurement["status"] in PAIRED_MEASUREMENT_ACTIVE:
+        status.update(acquisition_active=True, acquisition_phase=status["acquisition_phase"]
+                      if status["acquisition_active"] else "preparing")
+    return jsonify({"success": True, **status, "paired_available": bool(VD2_CAMERA_ONLY or VD2_COORDINATOR_DEVICE),
+                    "paired": paired, "paired_measurement": measurement})
 
 
 protocol_plan = (pump_probe_vd2_api.route("/protocol/plan", methods=["POST"]))(_pump_probe_vd2_api_parts_preview["protocol_plan"])
@@ -561,22 +590,22 @@ _pump_probe_vd2_api_parts_write_parameter = _bind_pump_probe_vd2_api_parts_write
 write_parameter = (pump_probe_vd2_api.route("/parameter/<name>", methods=["POST"]))((_serialized_vd2_mutation)(_pump_probe_vd2_api_parts_write_parameter["write_parameter"]))
 
 
-def _alignment_signature(proxy):
-    settings = image_alignment_settings(_remoteex_readback(proxy, "ImgStatusGet(Current,All)"))
+def _alignment_signature(proxy, header=None):
+    if header is None:
+        header = _remoteex_readback(proxy, "ImgStatusGet(Current,All)")
+    settings = image_alignment_settings(header, camera_only=VD2_CAMERA_ONLY)
     if VD2_CAMERA_ONLY:
         kymera = DeviceProxy(KYMERA_DEVICE)
-        kymera.set_timeout_millis(5000)
-        if str(kymera.state()).split(".")[-1] != "ON":
-            raise RuntimeError("Kymera is not ON; wavelength calibration unavailable")
-        tango_optics.verify_image_optics(settings, {
-            key: _value(kymera, key) for key in ("wavelength_nm", "lines_per_mm", "grating")
-        })
+        kymera.set_timeout_millis(1500)
+        names = ("spectral_revision", "wavelength_nm", "grating")
+        values = dict(zip(names, (item.value for item in kymera.read_attributes(names)), strict=True))
+        settings.update(values)
     return settings
 
 
 def _alignment_frame_metadata(proxy):
     header = _remoteex_readback(proxy, "ImgStatusGet(Current,All)")
-    return image_alignment_settings(header), image_intensity_settings(header)
+    return _alignment_signature(proxy, header), image_intensity_settings(header)
 
 
 _assert_alignment_live_or_idle = _pump_probe_vd2_api_parts_write_parameter["_assert_alignment_live_or_idle"]
@@ -613,6 +642,52 @@ def _live_average_state(proxy):
         raise RuntimeError("HPD-TA Live rolling-average readback is invalid")
     _live_average_readback = {"enabled": enabled == "1", "frames": int(frames)}
     return dict(_live_average_readback)
+
+
+@pump_probe_vd2_api.route("/dg645/output", methods=["GET"])
+def dg645_output_state():
+    if not VD2_COORDINATOR_DEVICE:
+        return jsonify(success=False, error="Manual DG645 Output requires the VD2 coordinator"), 409
+    try:
+        coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
+        coordinator.set_timeout_millis(5000)
+        return jsonify(success=True, **json.loads(coordinator.command_inout("GetDg645Output")))
+    except Exception as exc:
+        return jsonify(success=False, error=_control_error(exc)), 503
+
+
+@pump_probe_vd2_api.route("/dg645/output", methods=["POST"])
+@_serialized_vd2_mutation
+def set_dg645_output():
+    if not VD2_COORDINATOR_DEVICE:
+        return jsonify(success=False, error="Manual DG645 Output requires the VD2 coordinator"), 409
+    payload, rejected = _mutation_payload({"enabled"})
+    if rejected is not None:
+        return rejected
+    enabled = payload.get("enabled")
+    if type(enabled) is not bool or set(payload) != {"enabled"}:
+        return jsonify(success=False, error="Choose enabled true or false"), 400
+    blocked = _approval_or_response(
+        "dg645.output.on" if enabled else "dg645.output.off",
+        [_target(VD2_COORDINATOR_DEVICE, "SetDg645Output")], payload, "vd2.dg645.output", {"enabled"},
+    )
+    if blocked is not None:
+        return blocked
+    from pump_probe_v0_api import v0_uses_dg645
+
+    if _protocol_hardware_phase() in {"preparing", "acquiring", "saving", "processing"}:
+        return jsonify(success=False, error="VD2 measurement owns the DG645 clock"), 409
+    if v0_uses_dg645(DG645_DEVICE):
+        return jsonify(success=False, error="DG645 is in use by Pump Probe V0"), 409
+    try:
+        coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
+        coordinator.set_timeout_millis(15000)
+        return jsonify(success=True, **json.loads(coordinator.command_inout("SetDg645Output", enabled)))
+    except Exception as exc:
+        conflict = adjustment_conflict(exc)
+        if conflict:
+            return jsonify(success=False, error=conflict), 409
+        return jsonify(success=False, error=_control_error(exc)), 503
 
 
 @pump_probe_vd2_api.route("/live/rolling-average", methods=["GET", "POST"])
@@ -674,7 +749,7 @@ def alignment_start():
     blocked = _approval_or_response(
         "alignment.start", targets,
         {"time_range": "1 us", "streak_mode": "Operate", "streak_shutter": "Open",
-         "spectrograph_shutter": "Open", "dg645_timing": profile.as_dict()},
+         "spectrograph_shutter": "Open"},
         "vd2.alignment.start", set(),
     )
     if blocked is not None:
@@ -692,14 +767,13 @@ def alignment_start():
         proxy.write_attribute("time_range", "1 us")
         if timing_for_range(_remoteex_readback(proxy, "DevParamGet(TD,Time Range)")) != profile:
             raise RuntimeError("Alignment time-range readback mismatch; Live not started")
-        _apply_vd2_timing(profile, [])
+        _verify_vd2_timing_ready(proxy, live=True)
         for attribute in ("streak_shutter", "spectrograph_shutter"):
             tango_optics.write_parameter(_refactor_modules[__name__], proxy, attribute, "Open")
             shutter = (tango_optics.read_external(_refactor_modules[__name__], attribute)
                        if VD2_CAMERA_ONLY and attribute == "spectrograph_shutter" else _value(proxy, attribute))
             if str(shutter).lower() != "open":
                 raise RuntimeError(f"Cannot verify {attribute} Open; Live not started")
-        _verify_vd2_timing_ready(proxy)
         if VD2_CAMERA_ONLY:
             tango_optics.run_camera_acquisition(_refactor_modules[__name__], proxy, "StartLive")
         else:
@@ -747,7 +821,7 @@ def command(name: str):
         if name in start_commands:
             if clock_managed:
                 _assert_preparation_idle(proxy)
-            _verify_vd2_timing_ready(proxy)
+            _verify_vd2_timing_ready(proxy, live=name == "StartLive")
         if clock_managed:
             tango_optics.run_camera_acquisition(_refactor_modules[__name__], proxy, actual_command)
         else:
@@ -759,3 +833,8 @@ def command(name: str):
         if command_acknowledged:
             payload.update(code="READBACK_UNAVAILABLE", command_acknowledged=True)
         return jsonify(payload), 503
+
+
+_dcam_output_root = r"E:\DATA_VD2"
+install_dcam_routes(_refactor_modules[__name__])
+install_vd2_coordinator_routes(_refactor_modules[__name__])

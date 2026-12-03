@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from DeviceServers.instruments.dg645.vd2_timing import verify_recall9_timing
+
 
 def _bind_streak_camera_methods_power_dependency_ready_state(api):
     """Bind implementation to the owning module and its runtime state."""
@@ -225,6 +227,8 @@ def _bind_streak_camera_methods_power_dependency_ready_state(api):
             raise RuntimeError(
                 f"DG645 recall {recall_slot} left burst mode enabled (BURM?={burst_mode})"
             )
+        if recall_slot == 9:
+            verify_recall9_timing(dg645)
 
     def _sync_from_snapshot(self, snapshot) -> None:
         self.connected_value = self.controller is not None and self.controller.is_connected

@@ -107,6 +107,41 @@ nav ul li a {
 .navbar-list li { display: inline-block; }
 .navbar-list li a { display: inline-block; white-space: nowrap; }
 
+.navbar-container {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.navbar-account {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 100%;
+    margin: 6px 12px 6px auto;
+}
+
+.navbar-account a, .navbar-account > span:first-child {
+    color: #ade1ff;
+    overflow-wrap: anywhere;
+}
+
+.navbar-account button {
+    color: #d4d8de;
+    background: #303945;
+    border: 1px solid #718299;
+    border-radius: 4px;
+    padding: 4px 9px;
+    font: inherit;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.navbar-account-error { color: #ffc0bb; }
+
 nav ul li a:hover {
     color: #f0c060;
     border: 1px solid #4a9eff;

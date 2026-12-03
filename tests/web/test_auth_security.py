@@ -1,9 +1,11 @@
 import importlib
 import json
 import os
+import re
 import sys
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from flask import Flask, jsonify
@@ -103,6 +105,169 @@ def auth_client(monkeypatch):
     JWTManager(app)
     app.register_blueprint(auth_module.auth)
     return app.test_client()
+
+
+@pytest.fixture
+def browser_client(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYCONLYSE_PRODUCTION", "false")
+    monkeypatch.setenv("PYCONLYSE_ENFORCE_DEVICE_AUTH", "false")
+    monkeypatch.setenv("PYCONLYSE_REQUIRE_WEB_LOGIN", "true")
+    monkeypatch.delenv("PYCONLYSE_AUTH_USERS_FILE", raising=False)
+    monkeypatch.setenv(
+        "PYCONLYSE_AUTH_USERS",
+        json.dumps({"test-user": generate_password_hash("test-password")}),
+    )
+    app_module = importlib.import_module("app")
+    (tmp_path / "index.html").write_text("<main>Pyconlyse app</main>", encoding="utf-8")
+    (tmp_path / "app.js").write_text("/* app */", encoding="utf-8")
+    monkeypatch.setattr(app_module, "FRONTEND_BUILD_DIR", str(tmp_path))
+    return app_module.app.test_client()
+
+
+def test_browser_login_protects_pages_and_returns_to_requested_url(browser_client):
+    target = "/datatreatment?manifest=E%3A%5CDATA_VD2%5Cproject.json"
+    for path in ("/", "/index.html", "/test_camera_api.html", target):
+        response = browser_client.get(path)
+        assert response.status_code == 302
+        location = urlsplit(response.headers["Location"])
+        assert location.path == "/login"
+        assert parse_qs(location.query)["next"] == [path]
+        assert response.cache_control.no_store
+
+    assert browser_client.get("/app.js").status_code == 200
+    assert browser_client.get("/api/nonexistent").status_code == 404
+    assert browser_client.get("/api/status").status_code == 401
+
+    form = browser_client.get("/login", query_string={"next": target})
+    assert form.status_code == 200
+    assert form.cache_control.no_store
+    assert b'type="password"' in form.data
+
+    credentials = {"next": target, "username": "test-user", "password": "test-password"}
+    response = browser_client.post("/login", data={**credentials, "password": "wrong"})
+    assert response.status_code == 401
+    assert b"Bad username or password" in response.data
+    assert browser_client.get("/").status_code == 302
+
+    response = browser_client.post("/login", data=credentials)
+    assert response.status_code == 303
+    assert response.headers["Location"] == target
+    assert "HttpOnly" in response.headers["Set-Cookie"]
+    for path in ("/", target):
+        page = browser_client.get(path)
+        assert page.status_code == 200
+        assert b"Pyconlyse app" in page.data
+
+    assert browser_client.post("/api/logout").status_code == 200
+    assert browser_client.get("/").status_code == 302
+
+
+def test_browser_login_rejects_external_origin_and_redirect(browser_client):
+    credentials = {"next": "/%2Foutside.example", "username": "test-user", "password": "test-password"}
+    response = browser_client.post("/login", data=credentials, headers={"Origin": "https://outside.example"})
+    assert response.status_code == 403
+    assert browser_client.get("/").status_code == 302
+
+    response = browser_client.post("/login", data=credentials, headers={"Origin": "http://localhost"})
+    assert response.status_code == 303
+    assert response.headers["Location"] == "/"
+
+
+@pytest.fixture
+def account_admin_app(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYCONLYSE_PRODUCTION", "false")
+    monkeypatch.setenv("PYCONLYSE_ENFORCE_DEVICE_AUTH", "false")
+    monkeypatch.setenv("PYCONLYSE_REQUIRE_WEB_LOGIN", "true")
+    monkeypatch.setenv("PYCONLYSE_WEB_ACCOUNT_ADMIN", "true")
+    monkeypatch.setenv("PYCONLYSE_AUDIT_DB_PATH", str(tmp_path / "activity.sqlite3"))
+    monkeypatch.delenv("PYCONLYSE_AUTH_USERS", raising=False)
+    accounts_file = tmp_path / "accounts.json"
+    accounts_file.write_text(json.dumps({
+        "admin": {
+            "password_hash": generate_password_hash("temporary-admin-password"),
+            "roles": [],
+            "web_admin": True,
+            "must_change_password": True,
+        },
+        "legacy": generate_password_hash("legacy-user-password"),
+    }), encoding="utf-8")
+    monkeypatch.setenv("PYCONLYSE_AUTH_USERS_FILE", str(accounts_file))
+    app_module = importlib.import_module("app")
+    (tmp_path / "index.html").write_text("<main>Pyconlyse app</main>", encoding="utf-8")
+    monkeypatch.setattr(app_module, "FRONTEND_BUILD_DIR", str(tmp_path))
+    return app_module.app
+
+
+def _csrf(response):
+    return re.search(rb'name="csrf_token" value="([^"]+)"', response.data)[1].decode()
+
+
+def _sign_in(client, username, password, **kwargs):
+    return client.post("/login", data={"username": username, "password": password}, **kwargs)
+
+
+def _change_password(client, current, new):
+    return client.post("/account/password", data={
+        "current_password": current, "password": new, "confirm_password": new,
+        "csrf_token": _csrf(client.get("/account/password")),
+    })
+
+
+def test_temporary_admin_password_must_be_changed_before_account_management(account_admin_app):
+    client = account_admin_app.test_client()
+    assert urlsplit(client.get("/admin").location).path == "/login"
+    assert _sign_in(client, "admin", "temporary-admin-password").location == "/account/password"
+    assert client.get("/").location == client.get("/admin").location == "/account/password"
+    assert client.get("/api/status").status_code == 403
+
+    stale_session = account_admin_app.test_client()
+    cookie = client.get_cookie("access_token_cookie")
+    stale_session.set_cookie(cookie.key, cookie.value)
+    response = _change_password(client, "temporary-admin-password", "replacement-admin-password")
+    assert response.status_code == 303
+    assert parse_qs(urlsplit(response.location).query)["next"] == ["/admin"]
+    assert urlsplit(stale_session.get("/account/password").location).path == "/login"
+    assert _sign_in(client, "admin", "temporary-admin-password").status_code == 401
+    assert _sign_in(client, "admin", "replacement-admin-password").status_code == 303
+    response = client.get("/admin")
+    assert response.status_code == 200 and b"Create account" in response.data
+    assert response.cache_control.no_store
+    activity = client.get("/admin/activity?user=admin")
+    assert activity.status_code == 200 and b"Activity log" in activity.data
+    assert b"temporary-admin-password" not in activity.data
+
+
+def test_account_management_is_local_and_csrf_protected(account_admin_app):
+    client = account_admin_app.test_client()
+    remote = {"environ_overrides": {"REMOTE_ADDR": "10.20.30.99"}}
+    assert client.get("/admin", **remote).status_code == 403
+    assert _sign_in(client, "admin", "temporary-admin-password", **remote).status_code == 401
+    assert client.get("/admin", base_url="http://other.example").status_code == 403
+    assert _sign_in(client, "legacy", "legacy-user-password").status_code == 303
+    assert client.get("/admin").status_code == 403
+    assert client.post("/admin", data={"action": "reset", "username": "legacy"}).status_code == 403
+
+    admin = account_admin_app.test_client()
+    assert _sign_in(admin, "admin", "temporary-admin-password").status_code == 303
+    assert _change_password(admin, "temporary-admin-password", "replacement-admin-password").status_code == 303
+    assert _sign_in(admin, "admin", "replacement-admin-password").status_code == 303
+    assert admin.post("/admin", data={"action": "reset", "username": "legacy"}).status_code == 403
+    csrf_token = _csrf(admin.get("/admin"))
+    reset = admin.post("/admin", data={"action": "reset", "username": "legacy", "csrf_token": csrf_token})
+    assert reset.status_code == 200
+    assert client.get("/").status_code == 302
+
+    created = admin.post("/admin", data={"action": "create", "username": "sal.denisov", "csrf_token": csrf_token})
+    assert created.status_code == 200
+    temporary_password = re.search(rb"<output><code>([^<]+)</code></output>", created.data)[1].decode()
+    new_user = account_admin_app.test_client()
+    assert _sign_in(new_user, "sal.denisov", temporary_password).location == "/account/password"
+    assert _change_password(new_user, temporary_password, "replacement-user-password").status_code == 303
+    assert _sign_in(new_user, "sal.denisov", "replacement-user-password").status_code == 303
+    assert new_user.get("/").status_code == 200
+    assert new_user.get("/api/status").get_json()["account_url"] == "/account/password"
+    assert new_user.get("/admin").status_code == 403
+    assert new_user.get("/admin/activity").status_code == 403
 
 
 def test_login_uses_configured_credentials_and_httponly_cookie(auth_client):

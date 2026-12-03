@@ -20,6 +20,44 @@ from typing import Dict, Mapping, Optional
 _CACHE_VERSION = 1
 
 
+def discover_windows_usb_devices(ports=None) -> Dict[str, str]:
+    """Read XIMC serial/COM hints without opening a controller's transport.
+
+    Windows exposes the hexadecimal controller serial on the USB composite
+    parent. PySerial resolves that parent even when libximc cannot enumerate an
+    occupied port. The caller still verifies identity through libximc on open.
+    """
+    if ports is None:
+        if os.name != "nt":
+            return {}
+        try:
+            from serial.tools.list_ports import comports
+
+            ports = comports()
+        except (ImportError, OSError):
+            return {}
+    devices = {}
+    ambiguous = set()
+    for port in ports:
+        if (port.vid, port.pid) != (0x1CBE, 0x0007):
+            continue
+        serial = str(port.serial_number or "")
+        name = str(port.device or "").upper()
+        if (len(serial) != 8 or any(character not in "0123456789abcdefABCDEF" for character in serial)
+                or not name.startswith("COM") or not name[3:].isdigit()):
+            continue
+        identity = str(int(serial, 16))
+        uri = "xi-com:\\\\.\\" + name
+        if identity in ambiguous:
+            continue
+        if identity in devices and devices[identity] != uri:
+            ambiguous.add(identity)
+            del devices[identity]
+        else:
+            devices[identity] = uri
+    return devices
+
+
 def default_cache_path() -> Path:
     configured = os.environ.get("PYCONLYSE_STANDA_DISCOVERY_CACHE", "").strip()
     if configured:

@@ -252,7 +252,48 @@ class RemoteExClient:
             self.connect(connect_data_port=True)
             self._discard_pending_data()
             response = self.send_command_checked(f"ImgDataGet(Current,{data_type})")
-            return self._read_image_response(response, "ImgDataGet")
+            try:
+                return self._read_image_response(response, "ImgDataGet")
+            except OSError as exc:
+                # A late tail from this frame can arrive after the next drain.
+                # Reopen the data socket before another image request.
+                self.close_data_port()
+                raise RemoteExTransportError(f"RemoteEx image data transfer failed: {exc}") from exc
+            except (RemoteExTransportError, RemoteExProtocolError):
+                self.close_data_port()
+                raise
+
+    def start_paired_monitor(self) -> None:
+        with self._lock:
+            self.connect(connect_data_port=True)
+            self.send_command_checked("AcqLiveMonitor(Off)")
+            self.send_command_checked("AcqLiveMonitorTSFormat(Timestamp)")
+            self.first_paired_sequence = None
+            self._paired_monitor = True
+            self.send_command_checked("AcqLiveMonitor(RingBuffer,64)")
+
+    def stop_paired_monitor(self) -> None:
+        with self._lock:
+            self.send_command_checked("AcqLiveMonitor(Off)")
+            self._paired_monitor = False
+
+    def read_paired_image(self, sequence_number: int) -> RemoteExImage | None:
+        if not self._paired_monitor or not self.is_connected or self._data_socket is None:
+            raise RemoteExProtocolError("Paired ring monitor connection was lost")
+        try:
+            image = self.get_ring_buffer_image("Data", max(0, sequence_number))
+        except RemoteExCommandError as exc:
+            message = exc.response.raw_line.lower()
+            if exc.response.command_name.lower() == "imgringbufferget" and (
+                "current max" in message or "no valid image" in message
+            ):
+                return None
+            raise
+        if sequence_number < 0 and (
+            self.first_paired_sequence is None or image.sequence_number != self.first_paired_sequence
+        ):
+            raise RemoteExProtocolError("Cannot establish the first frame of this paired sequence")
+        return image
 
     def start_paired_monitor(self) -> None:
         with self._lock:

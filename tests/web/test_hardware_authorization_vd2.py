@@ -50,6 +50,40 @@ def _deny(monkeypatch, calls):
     monkeypatch.setattr(vd2, "require_http_hardware", guard)
 
 
+def test_manual_dg645_output_checks_approval_before_contacting_coordinator(monkeypatch):
+    device = "vd2/experiment/controller"
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
+    calls = []
+    _deny(monkeypatch, calls)
+
+    url = "/api/pump-probe-vd2/dg645/output"
+    assert _client().post(url, json={"enabled": "false"}).status_code == 400
+    assert _client().post(url, json={"enabled": True}).status_code == 428
+    assert calls == [{
+        "action": "dg645.output.on",
+        "targets": [{"device": device, "command": "SetDg645Output"}],
+        "args": {"enabled": True},
+        "route_id": "vd2.dg645.output",
+        "wrapper_fields": {"enabled"},
+    }]
+
+
+def test_flash_lamp_requires_approval_before_opening_usb(monkeypatch):
+    from vd2_flash_lamp import FlashLamp
+
+    lamp = FlashLamp("COM3")
+    monkeypatch.setattr(vd2, "_flash_lamp", lamp)
+    monkeypatch.setattr(lamp, "set_manual", lambda _: pytest.fail("approval must precede a USB action"))
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
+    calls = []
+    _deny(monkeypatch, calls)
+
+    response = _client().post("/api/pump-probe-vd2/flash-lamp", json={"enabled": True})
+    assert response.status_code == 428
+    assert calls[0]["targets"] == [{"device": "serial:COM3", "command": "ARM"}]
+
+
 def test_protocol_denial_precedes_worker_and_binds_canonical_his_path(monkeypatch):
     calls = []
     _deny(monkeypatch, calls)

@@ -197,41 +197,24 @@ def finished(rig):
     return rig.controller.state()
 
 
-def test_explicit_dark_checkout_uses_normal_worker_and_keeps_scientific_start_blocked(rig):
-    from DeviceServers.cameras.andor.v0_orders import config_fingerprint
-    rig.profile['commissioned'] = False
-    rig.camera.make_cycles = lambda count, point: [np.full((3, 2, 2), 300., np.float32) for _ in range(count)]
-    configuration = {'width': 2, 'wavelengths': [500., 600.], 'trigger_mode': 'ext', 'track_count': 2}
-    rig.camera.config_fingerprint = config_fingerprint(configuration)
-    original = rig.camera.command_inout
+@pytest.mark.parametrize("mapped_smb", [False, True])
+def test_full_point_batches_preserve_RAW_packets_order_repeated_delays_and_mean_logs(rig, monkeypatch, mapped_smb):
+    if mapped_smb:
+        shared_folder = "smb://test-server/measurements/v0"
+        monkeypatch.setenv("PYCONLYSE_PUMP_PROBE_DATA_ROOT", shared_folder)
+        monkeypatch.setenv("PYCONLYSE_SMB_LOCAL_MAP", f"{shared_folder}={rig.tmp}")
+        rig.payload["save_path"] = shared_folder
 
-    def command(name, argument=None):
-        response = original(name, argument)
-        if name == 'V0Capabilities':
-            response = json.dumps({**json.loads(response), 'configuration': configuration})
-        return response
+    files_during_acquisition = []
 
-    rig.camera.command_inout = command
-    rejected = rig.client.post('/api/pump-probe-v0/run', json=rig.payload)
-    assert rejected.status_code == 409
-    assert not rig.calls
-    snapshot = rig.client.post('/api/pump-probe-v0/commissioning/andor-snapshot', json={'diagnostic_dark': True})
-    assert snapshot.status_code == 200, snapshot.get_json()
-    rig.payload.update(diagnostic_dark=True, diagnostic_snapshot_id=snapshot.get_json()['diagnostic_snapshot_id'])
-    start(rig)
-    state = finished(rig)
-    assert state['run']['status'] == 'completed', state['run']
-    assert state['run']['artifacts']['frame_counts'] == [2, 2, 2]
-    assert rig.profile['commissioned'] is False
-    with h5py.File(rig.controller._run_artifacts['h5'], 'r') as handle:
-        assert bool(handle['metadata/diagnostic_dark'][()])
-        assert json.loads(handle['metadata/tango_profile_json'][()])['commissioned'] is False
-        assert np.isnan(handle['od'][...]).all()
-        assert len(handle['transport/accepted']) == 6
-    assert 'scpi_write' not in rig.calls and 'recall' not in rig.calls
+    def observe_file_before_camera_release():
+        active_file = rig.controller._run_writer.h5_path
+        assert active_file.parent == rig.tmp.resolve()
+        assert active_file.name.endswith(".h5.partial")
+        assert not active_file.with_suffix("").exists()
+        files_during_acquisition.append((active_file, active_file.stat().st_ino))
 
-
-def test_full_point_batches_preserve_RAW_packets_order_repeated_delays_and_mean_logs(rig):
+    rig.camera.on_release = observe_file_before_camera_release
     start(rig)
     state = finished(rig)
     assert state["run"]["status"] == "completed", state["run"]
@@ -241,6 +224,13 @@ def test_full_point_batches_preserve_RAW_packets_order_repeated_delays_and_mean_
     assert state["run"]["artifacts"]["frame_counts"] == [2, 2, 2]
     assert "stop_grabbing" not in rig.calls  # preexisting acquisition belongs to its caller
     saved = rig.controller._run_artifacts["h5"]
+    if mapped_smb:
+        assert saved.startswith(shared_folder + "/")
+        saved = api.smb_to_local_path(saved)
+    active_file, inode = files_during_acquisition[0]
+    assert not active_file.exists()
+    assert Path(saved) == active_file.with_suffix("")
+    assert Path(saved).stat().st_ino == inode
     with h5py.File(saved, "r") as handle:
         assert tuple(handle["raw_group_names"].asstr()[...]) == TRANCON_GROUPS
         np.testing.assert_allclose(handle["od"][...], np.log10(9.) / 2., atol=1e-14)

@@ -51,31 +51,42 @@ async function readJson(url, signal) {
   finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
 }
 
-function video(signal, { channel } = {}) {
+function video(signal, { channel, preview = false } = {}) {
   const selected = channelQuery(channel);
-  return readJson(VIDEO + (selected ? `?channel=${selected}` : ''), signal);
+  const read = (scaled) => {
+    const query = new URLSearchParams();
+    if (selected) query.set('channel', selected);
+    if (scaled) query.set('scale', '2');
+    const encoded = query.toString();
+    return readJson(VIDEO + (encoded ? `?${encoded}` : ''), signal);
+  };
+  return preview && !signal?.aborted ? supportsPreview().then(read) : read(false);
 }
 
 function channels(signal) { return readJson(`${VIDEO}/channels`, signal); }
 
-function subscribe({ onFrame, onError, signal, channel, targetFps = 25 } = {}) {
+let previewCapability;
+function supportsPreview() {
+  previewCapability ??= channels().then((value) => value?.preview_scale === 2, () => false);
+  return previewCapability;
+}
+
+function subscribe({ onFrame, onError, signal, channel, targetFps = 25, preview = false } = {}) {
   if (typeof EventSource !== 'function') throw new Error('Flux vidéo indisponible dans ce navigateur.');
   if (typeof onFrame !== 'function' || ![25, 12.5].includes(targetFps)) {
     throw new Error('Récepteur vidéo et fréquence25 ou12.5Hz requis.');
   }
   const selected = channelQuery(channel);
   if (signal?.aborted) return () => {};
-  const query = new URLSearchParams({ fps: String(targetFps) });
-  if (selected !== '') query.set('channel', selected);
-  const source = new EventSource(`${VIDEO}/stream?${query}`, { withCredentials: true });
+  let source;
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
-    source.close();
-    source.removeEventListener('frame', receive);
-    source.removeEventListener('status', receive);
-    source.removeEventListener('error', failure);
+    source?.close();
+    source?.removeEventListener('frame', receive);
+    source?.removeEventListener('status', receive);
+    source?.removeEventListener('error', failure);
     signal?.removeEventListener('abort', close);
   };
   const failure = () => {
@@ -90,10 +101,19 @@ function subscribe({ onFrame, onError, signal, channel, targetFps = 25 } = {}) {
       onFrame(JSON.parse(event.data));
     } catch (error) { onError?.(error); }
   };
-  source.addEventListener('frame', receive);
-  source.addEventListener('status', receive);
-  source.addEventListener('error', failure);
+  const start = (scaled) => {
+    if (closed) return;
+    const query = new URLSearchParams({ fps: String(targetFps) });
+    if (selected !== '') query.set('channel', selected);
+    if (scaled) query.set('scale', '2');
+    source = new EventSource(`${VIDEO}/stream?${query}`, { withCredentials: true });
+    source.addEventListener('frame', receive);
+    source.addEventListener('status', receive);
+    source.addEventListener('error', failure);
+  };
   signal?.addEventListener('abort', close, { once: true });
+  if (preview) supportsPreview().then(start).catch(failure);
+  else start(false);
   return close;
 }
 

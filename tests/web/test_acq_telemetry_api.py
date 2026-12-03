@@ -3,8 +3,10 @@
 import importlib
 import json
 import sys
+from concurrent.futures import Future, ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -85,6 +87,48 @@ def test_fixed_receiver_read_no_write_or_device_selection(setup_api):
     assert len(data["snapshot"]["publications"]) == 27
     assert data["execution_allowed"] is False and data["hardware_writes"] is False
     assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_concurrent_watchdog_and_cooling_reads_share_only_the_inflight_snapshot(setup_api, monkeypatch):
+    from legacy.xp_acq_agent.elyse_agent.cooling_safety import CoolingSafety
+    app, content, calls = setup_api
+    content["cooling_safety"] = CoolingSafety().snapshot()
+    opened, joined, release = Event(), Event(), Event()
+    factory = api.tango_gateway.create_device_proxy
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            joined.set()
+            return super().result(timeout)
+
+    def slow_factory(name):
+        device = factory(name)
+        read = device.read_attributes
+        def blocking_read(names):
+            opened.set()
+            assert release.wait(2)
+            return read(names)
+        device.read_attributes = blocking_read
+        return device
+
+    monkeypatch.setattr(api, "Future", ObservedFuture)
+    monkeypatch.setattr(api.tango_gateway, "create_device_proxy", slow_factory)
+    def get(path):
+        return app.test_client().get(path).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        watchdog = workers.submit(get, URL)
+        try:
+            assert opened.wait(1)
+            cooling = workers.submit(get, URL + "/cooling")
+            assert joined.wait(1)
+        finally:
+            release.set()
+        assert watchdog.result() == cooling.result() == 200
+    assert calls.count(("read", ["State", "telemetry_json"])) == 1
+
+    assert get(URL) == 200
+    assert calls.count(("read", ["State", "telemetry_json"])) == 2
 
 
 def test_cooling_endpoint_is_read_only_and_exposes_server_journal(setup_api):

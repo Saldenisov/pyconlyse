@@ -3,7 +3,12 @@
 import json
 import os
 import math
+import socket
+import struct
+from concurrent.futures import Future
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from threading import Event, Lock, Thread
 
 import tango_gateway
 from flask import Blueprint, current_app, jsonify, request, Response
@@ -12,10 +17,11 @@ from legacy.xp_acq_agent.elyse_agent.shared_state import BANKS
 from mutation_auth import install_mutation_auth
 from acq_contract import DEVICE, XP_HOST, TANGO_DEVICE, topology
 from acq_supervision_counter import project_counter
-from acq_camera_broker import gzip_events
+from acq_camera_broker import gzip_events, video_preview
 
 MAX_JSON_BYTES = 2 * 1024 * 1024
 STALE_SECONDS = 2
+_snapshot_lock = Lock()
 acq_telemetry_api = Blueprint(
     "acq_telemetry_api", __name__, url_prefix="/api/elyse/acquisition/telemetry"
 )
@@ -139,10 +145,42 @@ def present_snapshot(raw, server_state):
     )
 
 
-def _read_observer_attribute(name):
-    """Same strict bounded observer read as the active facade; never XP."""
+def create_observer_proxy():
     proxy = tango_gateway.create_device_proxy(DEVICE)
     proxy.set_timeout_millis(1500)
+    return proxy
+
+
+def read_live_snapshot():
+    """Join concurrent reads of the same fixed observer without caching data."""
+    extensions = current_app.extensions
+    with _snapshot_lock:
+        pending = extensions.get("elyse_live_snapshot_inflight")
+        if pending is None:
+            pending = extensions["elyse_live_snapshot_inflight"] = Future()
+            leader = True
+        else:
+            leader = False
+    if leader:
+        try:
+            proxy = create_observer_proxy()
+            state, attribute = proxy.read_attributes(["State", "telemetry_json"])
+            if state.has_failed or attribute.has_failed:
+                raise ValueError("Tango telemetry attribute unavailable")
+            pending.set_result((attribute.value, str(state.value)))
+        except BaseException as error:
+            pending.set_exception(error)
+            raise
+        finally:
+            with _snapshot_lock:
+                del extensions["elyse_live_snapshot_inflight"]
+    return pending.result(timeout=1.8)
+
+
+def _read_observer_attribute(name, proxy=None):
+    """Same strict bounded observer read as the active facade; never XP."""
+    if proxy is None:
+        proxy = create_observer_proxy()
     attribute = proxy.read_attribute(name)
     if attribute.has_failed:
         raise ValueError("Read-only telemetry attribute unavailable")
@@ -204,22 +242,82 @@ def _present_video(value, channel=None):
     return dict(value, schema_version=1, device=TANGO_DEVICE)
 
 
-def read_camera_source(channel=None):
+def read_camera_source(channel=None, *, proxy=None):
     """Passive getter on the one DS; old DS fallback has no hardware access."""
     try:
-        proxy = tango_gateway.create_device_proxy(DEVICE)
-        proxy.set_timeout_millis(1500)
+        if proxy is None:
+            proxy = create_observer_proxy()
         value = _observer_json(proxy.command_inout('ReadCameraFrame', '' if channel is None else str(channel)))
     except Exception as error:
         if not _unsupported_observer(error):
             raise
-        value = _read_observer_attribute('video_json')
+        value = _read_observer_attribute('video_json', proxy)
     return _present_video(value, channel)
 
 
-def read_camera_channels():
+@contextmanager
+def subscribe_camera_frames(receive):
+    """One persistent, receive-only camera stream on Everest's loopback."""
+    magic = b'ELYSE_CAMERA_FEED_1\n'
+
+    def open_feed():
+        port = read_camera_channels().get('local_frame_stream_port')
+        if type(port) is not int or not 1024 <= port <= 65535:
+            raise ValueError('Local camera feed unavailable')
+        connection = socket.create_connection(('127.0.0.1', port), timeout=1.25)
+        frames = connection.makefile('rb')
+        try:
+            if frames.read(len(magic)) != magic:
+                raise ValueError('Unexpected local camera feed protocol')
+        except Exception:
+            frames.close()
+            connection.close()
+            raise
+        return connection, frames
+
+    stop = Event()
+    initial = open_feed()
+
+    def pump():
+        feed = initial
+        while not stop.is_set():
+            try:
+                if feed is None:
+                    feed = open_feed()
+                connection, frames = feed
+                with connection, frames:
+                    while not stop.is_set():
+                        header = frames.read(4)
+                        if len(header) != 4:
+                            raise EOFError('Local camera feed closed')
+                        size, = struct.unpack('!I', header)
+                        if size > MAX_JSON_BYTES:
+                            raise ValueError('Oversized local camera feed record')
+                        if size:
+                            raw = frames.read(size)
+                            if len(raw) != size:
+                                raise EOFError('Truncated local camera feed record')
+                            receive(lambda raw=raw: _present_video(_observer_json(raw.decode('utf-8'))))
+            except Exception:
+                feed = None
+                stop.wait(.25)
+        if feed is not None:
+            connection, frames = feed
+            frames.close()
+            connection.close()
+
+    thread = Thread(target=pump, name='supervision-camera-local-feed', daemon=True)
+    thread.start()
     try:
-        value = _read_observer_attribute('camera_stream_json')
+        yield
+    finally:
+        stop.set()
+        thread.join(3)
+
+
+def read_camera_channels(*, proxy=None):
+    try:
+        value = _read_observer_attribute('camera_stream_json', proxy)
         if (value.get('owner') != 'supervision' or type(value.get('channel_ids')) is not list
                 or len(value['channel_ids']) > 8 or any(type(channel) is not int
                     or not 0 <= channel <= 4294967295 for channel in value['channel_ids'])):
@@ -228,7 +326,7 @@ def read_camera_channels():
     except Exception as error:
         if not _unsupported_observer(error):
             raise
-        value = _read_observer_attribute('video_json')
+        value = _read_observer_attribute('video_json', proxy)
         channel = value.get('channel')
         observed = type(channel) is int and 0 <= channel <= 4294967295
         return dict(schema_version=1, owner='supervision', enabled=False,
@@ -270,16 +368,19 @@ def get_orchestrators():
 @acq_telemetry_api.get("/video")
 def get_raw_video():
     try:
-        if set(request.args) - {'channel'} or any(len(request.args.getlist(k)) != 1 for k in request.args):
-            return jsonify(error='Only one camera channel may be selected'), 400
+        if set(request.args) - {'channel', 'scale'} or any(len(request.args.getlist(k)) != 1 for k in request.args):
+            return jsonify(error='Only channel and scale may be selected once'), 400
         try:
             channel = _camera_channel(request.args.get('channel'))
+            scale = request.args.get('scale', '1')
+            if scale not in ('1', '2'):
+                raise ValueError('Camera scale must be 1 or 2')
         except ValueError as error:
             return jsonify(error=str(error)), 400
         broker = current_app.extensions.get('supervision_camera_broker')
         value = (broker.snapshot(channel) if broker else read_camera_source(channel)
                  if channel is not None else _present_video(_read_observer_attribute('video_json')))
-        return jsonify(value)
+        return jsonify(video_preview(value) if scale == '2' else value)
     except Exception:
         return jsonify(schema_version=1, owner="supervision", frame=None,
                        available=False, error="Video source unavailable"), 503
@@ -289,7 +390,8 @@ def get_raw_video():
 def get_video_channels():
     try:
         broker = current_app.extensions.get('supervision_camera_broker')
-        return jsonify(broker.channels() if broker else read_camera_channels())
+        value = broker.channels() if broker else read_camera_channels()
+        return jsonify(dict(value, preview_scale=2))
     except Exception:
         return jsonify(schema_version=1, owner='supervision', channel_ids=[], channels={},
                        error='Camera channel metadata unavailable'), 503
@@ -298,12 +400,15 @@ def get_video_channels():
 @acq_telemetry_api.get('/video/stream')
 def get_video_stream():
     try:
-        if set(request.args) - {'channel', 'fps'} or any(len(request.args.getlist(k)) != 1 for k in request.args):
-            raise ValueError('Only channel and fps may be selected')
+        if set(request.args) - {'channel', 'fps', 'scale'} or any(len(request.args.getlist(k)) != 1 for k in request.args):
+            raise ValueError('Only channel, fps and scale may be selected once')
         channel = _camera_channel(request.args.get('channel'))
         fps = float(request.args.get('fps', '25'))
         if fps not in (25., 12.5):
             raise ValueError('Camera display rate must be 25 or 12.5 Hz')
+        scale = request.args.get('scale', '1')
+        if scale not in ('1', '2'):
+            raise ValueError('Camera scale must be 1 or 2')
     except ValueError as error:
         return jsonify(error=str(error)), 400
     broker = current_app.extensions.get('supervision_camera_broker')
@@ -323,7 +428,12 @@ def get_video_stream():
             if not released:
                 released = True
                 reservation.__exit__(None, None, None)
-    raw_events = broker.events(channel, fps=fps, reserved=True) if reservation else broker.events(channel, fps=fps)
+    options = {'fps': fps}
+    if reservation:
+        options['reserved'] = True
+    if scale == '2':
+        options['preview'] = True
+    raw_events = broker.events(channel, **options)
     def scoped_events():
         try:
             yield from raw_events
@@ -347,12 +457,8 @@ def get_video_stream():
 @acq_telemetry_api.get("")
 def get_telemetry():
     try:
-        proxy = tango_gateway.create_device_proxy(DEVICE)
-        proxy.set_timeout_millis(1500)
-        state, attribute = proxy.read_attributes(["State", "telemetry_json"])
-        if state.has_failed or attribute.has_failed:
-            raise ValueError("Tango telemetry attribute unavailable")
-        return jsonify(present_snapshot(attribute.value, str(state.value)))
+        raw, state = read_live_snapshot()
+        return jsonify(present_snapshot(raw, state))
     except Exception as error:
         # No fallback to PSP, card reads or another Tango device.
         current_app.logger.warning(
@@ -436,12 +542,10 @@ def get_cooling_safety():
     try:
         if source not in ("unified", "labview", "xp_control"):
             raise ValueError("Retired or unknown cooling source; select unified telemetry DS")
-        proxy = tango_gateway.create_device_proxy(DEVICE)
-        proxy.set_timeout_millis(1500)
-        state, attr = proxy.read_attributes(["State", "telemetry_json"])
-        if state.has_failed or attr.has_failed or str(state.value) != "ON":
+        raw, state = read_live_snapshot()
+        if state != "ON":
             raise ValueError("Telemetry receiver not ready")
-        body = present_snapshot(attr.value, str(state.value))
+        body = present_snapshot(raw, state)
         safety = body["cooling_safety"]
         source = "xp_control" if body["source"] == "python_daqmx_acquisition" else "labview"
         if not isinstance(safety, dict) or safety.get("schema_version") != 1:

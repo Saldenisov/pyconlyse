@@ -240,7 +240,7 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
     _remoteex_readback.__qualname__ = "_remoteex_readback"
 
     def _apply_vd2_timing(profile, steps):
-        api._progress(steps, f"Applying DG645 A=T0+{profile.delay_a_ms} ms, E=T0+{profile.delay_e_ms} ms for {profile.time_range}; gates unchanged", stage=2)
+        api._progress(steps, f"Applying DG645 E=T0+{profile.delay_e_ms} ms for {profile.time_range}; A is operator-controlled", stage=2)
         try:
             dg645 = api.DeviceProxy(api.DG645_DEVICE)
             dg645.set_timeout_millis(5000)
@@ -249,13 +249,13 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
             steps.append({"step": "DG645 calibrated timing", "status": "failed", "detail": str(exc)})
             raise RuntimeError(f"DG645 timing unverified; keep acquisition stopped: {exc}") from exc
         steps.append({"step": "DG645 calibrated timing", "status":
-                      f"verified {profile.time_range}: A=T0+{profile.delay_a_ms} ms; E=T0+{profile.delay_e_ms} ms; gates unchanged"})
+                      f"verified {profile.time_range}: E=T0+{profile.delay_e_ms} ms; manual A read back"})
 
     _apply_vd2_timing.__module__ = api.__name__
     _apply_vd2_timing.__qualname__ = "_apply_vd2_timing"
 
-    def _verify_vd2_timing_ready(streak):
-        """A partial timing write cannot silently become an Operate acquisition."""
+    def _verify_vd2_timing_ready(streak, *, live=False):
+        """Verify trigger readiness and require calibrated E for recording."""
         if api.VD2_CAMERA_ONLY and not bool(api._value(streak, "camera_only_application")):
             raise RuntimeError("VD2 requires the camera-only HPD-TA profile")
         mode = api._remoteex_readback(streak, "DevParamGet(TD,Mode)").lower()
@@ -275,7 +275,7 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
         dg645.set_timeout_millis(5000)
         if not api.VD2_CAMERA_ONLY and float(dg645.command_inout("scpi_query", "BURM?")) != 0.0:
             raise RuntimeError("DG645 burst mode is not verified OFF; acquisition blocked")
-        api.verify_timing(dg645, profile)
+        api.verify_timing(dg645, profile, live=live)
 
     _verify_vd2_timing_ready.__module__ = api.__name__
     _verify_vd2_timing_ready.__qualname__ = "_verify_vd2_timing_ready"
@@ -396,8 +396,11 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
     _shutdown_hpdta.__module__ = api.__name__
     _shutdown_hpdta.__qualname__ = "_shutdown_hpdta"
 
-    def _shutdown_equipment(steps):
+    def _shutdown_equipment(steps, *, shutdown_optics=None):
         api._progress(steps, "Confirming idle acquisition, closing shutters, verifying Focus and releasing SDK owners", stage=0)
+        direct_tango = shutdown_optics is not None
+        retain_trigger = api.VD2_CAMERA_ONLY and not direct_tango
+        independent_kymera = direct_tango or api.VD2_CAMERA_ONLY
         deadline = api.time.monotonic() + 600.0
         previous_phase = None
         while (phase := api._protocol_hardware_phase()) in {"preparing", "acquiring", "saving", "processing"}:
@@ -407,17 +410,20 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
             if api.time.monotonic() >= deadline:
                 raise RuntimeError(f"HIS measurement/save did not finish ({phase}); power retained")
             api.time.sleep(0.5)
-        streak = api._wait_for_device(api.STREAK_DEVICE, timeout_s=5.0)
-        api._shutdown_hpdta(streak, steps)
+        if direct_tango:
+            shutdown_optics()
+        else:
+            streak = api._wait_for_device(api.STREAK_DEVICE, timeout_s=5.0)
+            api._shutdown_hpdta(streak, steps)
 
         # Deinitialize the SDK owner, not the Tango server process.
         starter = api._astor(api.KYMERA_DEVICE)
         if api.VD2_SERVERS[api.KYMERA_DEVICE] in set(starter.command_inout("DevGetRunningServers", True)):
             kymera = api._wait_for_device(api.KYMERA_DEVICE, timeout_s=2.0)
-            if not api.VD2_CAMERA_ONLY:
+            if not independent_kymera:
                 api._assert_kymera_passive_server(kymera)
             if str(kymera.state()).split(".")[-1].upper() != "OFF":
-                if api.VD2_CAMERA_ONLY:
+                if independent_kymera:
                     kymera.write_attribute("shutter", "Closed")
                     if str(api._value(kymera, "shutter")).lower() != "closed":
                         raise RuntimeError("Cannot confirm Kymera shutter closed; power retained")
@@ -486,9 +492,12 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
 
         try:
             sd2_pdu = api._ensure_server(api.VD2_PDU_DEVICE, steps)
-            api._progress(steps, "Switching off dedicated camera supply" if api.VD2_CAMERA_ONLY
+            api._progress(steps, "Switching off dedicated camera supply" if retain_trigger
                           else "Switching off verified dedicated trigger / camera supplies", stage=2)
-            api._disable_vd2_power(sd2_pdu, steps)
+            if direct_tango:
+                api._disable_vd2_power(sd2_pdu, steps, retain_trigger=False)
+            else:
+                api._disable_vd2_power(sd2_pdu, steps)
         except Exception as exc:
             detail = f"SD2 trigger/camera shutdown unverified: {exc}"
             errors.append(detail)
@@ -497,10 +506,10 @@ def _bind_pump_probe_vd2_api_parts_start_vd2_optics(api):
 
         if errors:
             raise RuntimeError("; ".join(errors))
-        message = ("VD2 lamp and camera supplies are OFF. DG645 power retained."
-                   if api.VD2_CAMERA_ONLY else "VD2 flashlamp / camera / trigger supplies are OFF.")
+        message = ("VD2 safely shut down. Flashlamp and camera supplies are OFF. DG645 power unchanged."
+                   if retain_trigger else "VD2 safely shut down. Flashlamp, camera and trigger supplies are OFF.")
         return {"steps": steps, "warnings": warnings,
-                "message": message + " Xe lamp cooling supply and Zaber power retained."}
+                "message": message + " Xe lamp cooling power unchanged. Zaber power unchanged."}
 
     _shutdown_equipment.__module__ = api.__name__
     _shutdown_equipment.__qualname__ = "_shutdown_equipment"
