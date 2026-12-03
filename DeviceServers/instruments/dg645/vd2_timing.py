@@ -85,6 +85,7 @@ def _verify_delay(dg645, channel, expected_ms):
     if not valid:
         expected = f"T0 + {expected_ms} ms" if expected_ms is not None else "a finite non-negative T0 delay"
         raise RuntimeError(f"DG645 channel {channel} timing unverified: {raw}; expected {expected}")
+    return float(measured)
 
 
 def verify_recall9_timing(dg645):
@@ -102,8 +103,8 @@ def verify_recall9_timing(dg645):
 def verify_timing(dg645, profile, *, live=False):
     # Live uses the operator's timings. A remains manual for recordings,
     # which still require the calibrated E setpoint.
-    _verify_delay(dg645, 2, None)
-    _verify_delay(dg645, 6, None if live else profile.delay_e_ms)
+    return {2: _verify_delay(dg645, 2, None),
+            6: _verify_delay(dg645, 6, None if live else profile.delay_e_ms)}
 
 
 def apply_timing(dg645, profile):
