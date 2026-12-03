@@ -1,8 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useFrameDisplayRate from '../useFrameDisplayRate';
+import FrameDisplayRate from './FrameDisplayRate';
+import LaserPointPresetEditor from './LaserPointPresetEditor';
+import LaserOpticalDiagram from './LaserOpticalDiagram';
+import BeamOverlaySettings, { gaussianDisplayEllipses, useBeamOverlaySettings } from './BeamOverlaySettings';
+import BeamSymmetryDiagnostic from './BeamSymmetryDiagnostic';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import './LaserPointingController.css';
 
 const API_BASE = (process.env.REACT_APP_API_BASE || '/api').replace(/\/$/, '');
+const SOURCE_STAGED_MODE = 'source_staged';
 
 export const pointNumber = (name) => {
   const match = String(name || '').match(/^point(\d+)$/i);
@@ -74,6 +81,9 @@ export const roundnessError = (observation = {}) => (
   finiteNumber(observation.roundness_error_pct)
   ?? finiteNumber(observation.error_px)
 );
+
+export const centeringError = (observation = {}) => finiteNumber(observation.centering_error_px);
+export const symmetryError = (observation = {}) => finiteNumber(observation.symmetry_error_pct);
 
 export const formatOpticalStatusValue = (role, value) => {
   const normalized = String(role || '').toLowerCase().replace(/[ -]/g, '_');
@@ -193,83 +203,20 @@ export const ComponentStatusPanel = ({ snapshot = {} }) => {
   );
 };
 
-const OpticalPointState = ({ point, snapshot, transition }) => {
+const OpticalPointState = ({ point, points, snapshot, onEdit, onApplyPoint, onMoveOptic, onMoveAxis,
+  onMoveStage, onStopStage, disabled, pointDisabled, movableAxisRoles }) => {
   if (!point) return null;
-  const settings = point.settings || {};
-  const diaphragmSettings = Object.entries(settings)
-    .filter(([role]) => /diaphragm/i.test(role));
-  const stageSetting = Object.entries(settings)
-    .find(([role]) => /translationstage|delayline|(^|_)dl($|_)/i.test(role));
-  const liveOptics = snapshot.other_devices || snapshot.diaphragms || [];
-  const before = transition?.name === point.name ? transition.before : {};
-
-  const currentForRole = (role) => {
-    const optic = liveOptics.find((device) => device.role === role);
-    if (optic) return optic.position;
-    const hardware = (snapshot.manual_devices || []).find((device) => device.role === role);
-    if (!hardware) return null;
-    const configured = settings[role];
-    const axisNumber = Array.isArray(configured) ? Number(configured[0]) : null;
-    const axis = (hardware.axes || []).find((item) => axisNumber === null
-      || Number(item.axis) === axisNumber);
-    return axis?.position ?? null;
-  };
 
   return (
     <div className="laser-point-state" aria-label={`${point.name} optical state`}>
       <div className="laser-point-state-heading">
-        <strong>Point {point.number || point.name} optical state</strong>
-        <span>Previous → selected target</span>
+        <strong>Layout</strong>
       </div>
       <div className="laser-aperture-list">
-        {diaphragmSettings.map(([role, targetValue]) => {
-          const target = Number(targetValue);
-          const current = currentForRole(role);
-          const previous = before[role] ?? current;
-          const openingDiameter = Number.isFinite(target)
-            ? Math.max(4, Math.min(88, Math.sqrt(Math.max(0, target) / 100) * 88))
-            : 4;
-          const openingState = target >= 99.5
-            ? 'Fully open' : (target <= 0.5 ? 'Closed' : 'Partly open');
-          return (
-            <div className="laser-aperture-item" key={role}>
-              <div
-                className="laser-aperture-visual"
-                style={{ '--opening-size': `${openingDiameter}%` }}
-                role="img"
-                aria-label={`${role} target aperture ${formatOpticalValue(target)}% open`}
-              >
-                <span />
-              </div>
-              <div>
-                <strong>{role}</strong>
-                <span>{openingState} · {formatOpticalValue(target)}%</span>
-                <small>
-                  {formatOpticalValue(previous)}% → {formatOpticalValue(target)}%
-                  {Number.isFinite(Number(current))
-                    && Math.abs(Number(current) - target) < 0.01 ? ' · reached' : ''}
-                </small>
-              </div>
-            </div>
-          );
-        })}
-        {stageSetting && (() => {
-          const [role, configured] = stageSetting;
-          const axis = Array.isArray(configured) ? Number(configured[0]) : null;
-          const target = Array.isArray(configured) ? Number(configured[1]) : Number(configured);
-          const current = currentForRole(role);
-          const previous = before[role] ?? current;
-          return (
-            <div className="laser-dl-position">
-              <div className="laser-dl-track" aria-hidden="true"><span /></div>
-              <div>
-                <strong>DL position</strong>
-                <span>{formatOpticalValue(previous)} → {formatOpticalValue(target)}</span>
-                <small>{role}{axis !== null ? ` · axis ${axis}` : ''}</small>
-              </div>
-            </div>
-          );
-        })()}
+        <LaserOpticalDiagram point={point} points={points} snapshot={snapshot}
+          onEdit={onEdit} onApplyPoint={onApplyPoint} onMoveOptic={onMoveOptic}
+          onMoveAxis={onMoveAxis} onMoveStage={onMoveStage} onStopStage={onStopStage}
+          disabled={disabled} pointDisabled={pointDisabled} movableAxisRoles={movableAxisRoles} />
       </div>
     </div>
   );
@@ -316,9 +263,29 @@ export const cameraVisibilityWarning = (camera = {}) => {
   }
   if (!camera.centroid_valid) {
     const diagnosis = camera.beam_visibility_message || 'Laser centroid is not visible.';
-    return `${diagnosis} Automatic search is unavailable; manual optical point selection and Standa movement remain available.`;
+    return `${diagnosis} Start automatic search prepares the optical route and checks the beam before adjusting mirrors.`;
   }
   return '';
+};
+
+export const ApertureCaptureTrace = ({ capture = {}, progress = {} }) => {
+  const points = Object.values(capture).filter((item) => item && typeof item === 'object' && item.role);
+  if (!points.length) return null;
+  return <section className="laser-capture-trace" aria-label="Automatic aperture capture trace">
+    <strong>{capture.stage || 'Coarse'} · aperture capture</strong>
+    {progress.message && <div role="status">{progress.message}</div>}
+    {points.map((point) => <details key={point.point} open={point.phase === 'scanning'}>
+      <summary>{point.role.replace('CrimpingDiaphragm', 'D')} · {point.point} · {' '}
+        {Number.isFinite(point.closed) ? `${point.closed.toFixed(2)}%`
+          : (point.phase === 'interrupted' ? 'stopped at open-beam check' : 'scanning from 100%')}
+        {' '}→ target {point.nominal}% · {point.target_reached ? 'target reached' : 'target not reached'}</summary>
+      <table><thead><tr><th>Opening (%)</th><th>Beam</th><th>Area (px)</th><th>X / Y (px)</th></tr></thead>
+        <tbody>{(point.samples || []).map((sample, index) => <tr key={index}>
+          <td>{sample.position.toFixed(2)}</td><td>{sample.visible ? 'visible' : 'lost'}</td>
+          <td>{sample.area ?? '—'}</td><td>{sample.centroid?.map((v) => Number(v).toFixed(2)).join(' / ') || '—'}</td>
+        </tr>)}</tbody></table>
+    </details>)}
+  </section>;
 };
 
 const PROFILE_COLORS = [
@@ -336,8 +303,34 @@ export const alignmentActivityText = (progress = {}) => {
   const phase = String(progress.phase || '').toLowerCase();
   const point = String(progress.point || progress.measured_point || '').replace(/^point/i, 'point ');
   if (!phase) return null;
+  if (phase === 'confirming_centering') return {
+    title: progress.fast_alignment ? 'Measuring open/closed displacement' : 'Confirming centering with independent repeats',
+    detail: progress.fast_alignment ? 'One fresh image pair at the current position' : 'Rechecking reference and candidate after return; ellipticity is separate',
+  };
+  if (phase === 'centering_confirmed' || phase === 'centering_probe_rejected') return {
+    title: phase === 'centering_confirmed' ? (progress.fast_alignment ? 'Measured improvement kept' : 'Centering confirmed') : 'Unconfirmed improvement rejected',
+    detail: `Center spread ${centeringError(progress)?.toFixed(2) ?? '—'} px · ellipticity ${finiteNumber(progress.ellipticity_error_pct)?.toFixed(2) ?? '—'}% (diagnostic)`,
+  };
+  if (phase === 'finished' && progress.alignment_objective === 'centering') return {
+    title: 'Centering verified for selected points',
+    detail: progress.ellipticity_passed === false
+      ? 'Repeated centering checks passed; ellipticity remains outside its separate tolerance'
+      : 'Repeated centering checks passed; shape is reported separately',
+  };
   if (phase === 'starting') {
     return { title: 'Preparing automatic alignment', detail: 'Checking camera and optical sequence' };
+  }
+  if (phase === 'preparing_axes') {
+    return { title: 'Preparing alignment mounts', detail: progress.message || progress.role || '' };
+  }
+  if (phase === 'preparing_source_aperture') {
+    return { title: 'Preparing DM source spot', detail: progress.message || '' };
+  }
+  if (phase === 'baseline_captured') {
+    return {
+      title: 'Initial alignment captured',
+      detail: progress.message || 'Pre-search actuator and optical state is ready for restore',
+    };
   }
   if (phase === 'applying_point') {
     const role = progress.optical_role ? ` · ${progress.optical_role}` : '';
@@ -378,12 +371,105 @@ export const alignmentActivityText = (progress = {}) => {
   if (phase === 'verifying') {
     return { title: 'Verifying both optical planes', detail: `Motor step ${formatOpticalValue(progress.motor_step)}` };
   }
+  if (phase === 'cycling_aperture') {
+    const cycle = progress.aperture_cycle ? `Cycle ${progress.aperture_cycle}` : '';
+    return {
+      title: `Cycling ${progress.aperture_role || 'aperture'}`,
+      detail: progress.message || cycle,
+    };
+  }
+  if (phase === 'aperture_cycle_measured') {
+    const error = roundnessError(progress);
+    return {
+      title: 'Aperture response measured',
+      detail: progress.message || (error === null ? 'Evaluating drift and roundness' : `Roundness error ${error.toFixed(2)}%`),
+    };
+  }
+  if (phase === 'probe_rejected') {
+    return { title: 'Probe rejected — beam disappeared', detail: progress.message || 'Returning to the last visible position' };
+  }
+  if (phase === 'restoring_last_visible_position') {
+    return { title: 'Restoring last visible position', detail: progress.message || 'Rejected actuator move is being reversed' };
+  }
+  if (phase === 'retaining_last_measured_good_position') {
+    return { title: 'Keeping latest measured-good alignment', detail: progress.message || 'Cancellation will not restore the pre-search state' };
+  }
+  if (phase === 'stopped_no_improvement') {
+    return { title: 'Stopped after no improvement', detail: progress.message || 'Latest measured-good alignment is retained' };
+  }
+  if (phase === 'cancelling_keep_current') {
+    return { title: 'Stopping — keeping current positions', detail: progress.message || 'Confirming that motion has stopped' };
+  }
+  if (phase === 'cancelled_keep_current') {
+    return { title: 'Stopped — current alignment kept', detail: progress.message || 'No pre-search restore was requested' };
+  }
+  if (phase === 'restoring_initial_state') {
+    return { title: 'Restoring pre-search alignment', detail: progress.message || progress.restoring_role || 'Restoring actuators and optics' };
+  }
+  if (phase === 'restored_initial_state') {
+    return { title: 'Pre-search alignment restored', detail: progress.message || 'Automatic alignment was discarded' };
+  }
+  if (phase === 'restore_failed') {
+    return { title: 'Restore failed', detail: progress.message || 'Check hardware state before moving again' };
+  }
+  if (phase === 'saving_manual_reference') {
+    return { title: 'Saving current manual alignment', detail: progress.message || 'Creating the next-day reference' };
+  }
   if (phase === 'finished') return { title: 'Alignment converged', detail: 'Final verification passed' };
   if (phase === 'not_converged') return { title: 'Alignment did not converge', detail: 'Best measured positions were retained' };
+  if (phase === 'stopped_source_beam_unavailable') return { title: 'DM search stopped · spot unavailable', detail: progress.message };
   if (phase === 'laser_not_visible') return { title: 'Laser not visible', detail: progress.message || 'Search stopped safely' };
   if (phase === 'cancelled') return { title: 'Alignment stopped', detail: 'No further movement will be issued' };
   if (phase === 'error') return { title: 'Alignment error', detail: progress.message || 'Search stopped' };
   return { title: progress.message || phase.replace(/_/g, ' '), detail: '' };
+};
+
+const SourceStageResults = ({ stages }) => {
+  if (!stages.length) return null;
+  const latest = stages.at(-1);
+  const recovered = finiteNumber(latest.restored_pct);
+  const phaseName = (stage) => ({ coarse_check: 'Coarse ≤10 px', capture: 'P1/P4',
+    medium: 'P2/P5', sensitive: 'P3/P6' }[stage.stage] || stage.stage || 'Alignment');
+  const labels = {
+    checking_beam: 'Checking spot', aligning: 'Aligning', verifying: 'Rechecking',
+    verified: 'Verified', not_converged: 'Not converged',
+    beam_unavailable: 'Spot unavailable', interrupted: 'Interrupted',
+    observing: 'Observing without mirror movement', observed: 'Diagnostic recorded',
+    geometry_unidentified: 'Clipping unidentified', coarse_complete: 'Coarse pass complete',
+  };
+  const checkResult = (stage, diaphragm) => {
+    const check = stage.verification?.find((item) => item.diaphragm === diaphragm);
+    if (!check) return '—';
+    const error = finiteNumber(check.centering_worst_px);
+    if (stage.purpose === 'diagnostic') {
+      return <span>{check.geometry_usable === false ? 'Unidentified' : 'Observed'}
+        {error === null ? '' : ` · ${error.toFixed(2)} px`}
+        {finiteNumber(check.aperture_closed) === null ? '' : ` · iris ${formatOpticalValue(check.aperture_closed)}%`}
+      </span>;
+    }
+    return <span className={check.centering_passed ? 'passed' : 'failed'}>
+      {check.centering_passed ? 'Passed' : 'Failed'}{error === null ? '' : ` · ${error.toFixed(2)} px`}
+    </span>;
+  };
+  return (
+    <section className="laser-source-stages" aria-label="DM stages and diaphragm rechecks">
+      <div role="status">
+        <strong>DM stage {latest.target_pct}% · {phaseName(latest)}</strong> · {labels[latest.status] || latest.status}
+        {recovered !== null && ` · Returned to ${formatOpticalValue(recovered)}%${latest.recovered ? ', spot confirmed' : ', spot unconfirmed'}`}
+      </div>
+      <table aria-label="DM step results">
+        <thead><tr><th scope="col">Phase</th><th scope="col">DM target</th><th scope="col">DM readback</th><th scope="col">D1</th><th scope="col">D2</th></tr></thead>
+        <tbody>{stages.map((stage, index) => (
+          <tr key={`${stage.purpose}-${stage.stage}-${stage.target_pct}-${index}`} aria-current={stage === latest ? 'step' : undefined}>
+            <td>{stage.purpose === 'diagnostic' ? 'Diagnostic' : phaseName(stage)}</td>
+            <th scope="row">{stage.target_pct}%</th>
+            <td>{finiteNumber(stage.actual_pct) === null ? '—' : `${formatOpticalValue(stage.actual_pct)}%`}</td>
+            <td>{checkResult(stage, 1)}</td><td>{checkResult(stage, 2)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </section>
+  );
 };
 
 const BeamProfileSummary = ({ progress = {} }) => {
@@ -429,39 +515,88 @@ export const measuredProfileSnapshot = (progress = {}) => {
   };
 };
 
-const drawBeamOverlays = (context, width, marker, contours) => {
-  const x = finiteNumber(marker?.X);
-  const y = finiteNumber(marker?.Y);
-  if (x !== null && y !== null) {
-    context.strokeStyle = '#ff3b30';
-    context.lineWidth = 2;
-    context.beginPath();
-    context.arc(x, y, 10, 0, Math.PI * 2);
-    context.moveTo(x - 15, y);
-    context.lineTo(x + 15, y);
-    context.moveTo(x, y - 15);
-    context.lineTo(x, y + 15);
-    context.stroke();
-  }
+export const gaussianPrincipalAxes = (fit) => {
+  if (!fit?.valid && fit?.reason !== 'Gaussian model does not describe this spot reliably') return [];
+  const [x, y] = fit.centre || [];
+  const major = Number(fit.sigma_major_px);
+  const minor = Number(fit.sigma_minor_px);
+  const angle = Number(fit.major_axis_angle_deg) * Math.PI / 180;
+  if (![x, y, major, minor, angle].every(Number.isFinite) || minor <= 0 || major < minor) return [];
+  return [[2 * major, angle], [2 * minor, angle + Math.PI / 2]].map(([length, direction]) => ({
+    from: [x - length * Math.cos(direction), y - length * Math.sin(direction)],
+    to: [x + length * Math.cos(direction), y + length * Math.sin(direction)],
+  }));
+};
 
-  contours.forEach((contour, index) => {
+export const gaussianModelEllipses = (fit) => {
+  return gaussianDisplayEllipses(fit, 3);
+};
+
+export const drawBeamOverlays = (context, width, marker, contours, gaussianSeed = null, gaussianFit = null, settings = {}) => {
+  if (settings.enabled === false) return;
+  (settings.axes === false ? [] : gaussianPrincipalAxes(gaussianFit)).forEach((axis, index) => {
+    context.save();
+    context.globalAlpha = 1;
+    context.strokeStyle = index ? '#00e5ff' : '#ffdf59';
+    context.lineWidth = 1.5;
+    context.setLineDash([]);
+    context.beginPath();
+    context.moveTo(...axis.from);
+    context.lineTo(...axis.to);
+    context.stroke();
+    context.restore();
+  });
+  (settings.ellipses === false ? [] : contours).forEach((contour, index) => {
     const centreX = finiteNumber(contour?.centre?.[0]);
     const centreY = finiteNumber(contour?.centre?.[1]);
     const radius = finiteNumber(contour?.radius_px);
     const axisRatio = Math.max(0.05, Math.min(1, (finiteNumber(contour?.axis_roundness_pct) ?? 100) / 100));
     if (centreX === null || centreY === null || radius === null || radius <= 0) return;
-    const major = radius / Math.sqrt(axisRatio);
-    const minor = radius * Math.sqrt(axisRatio);
+    const major = finiteNumber(contour?.semi_major_px) ?? radius / Math.sqrt(axisRatio);
+    const minor = finiteNumber(contour?.semi_minor_px) ?? radius * Math.sqrt(axisRatio);
     const angle = ((finiteNumber(contour?.major_axis_angle_deg) ?? 0) * Math.PI) / 180;
     context.save();
-    context.strokeStyle = PROFILE_COLORS[index % PROFILE_COLORS.length];
+    context.globalAlpha = settings.opacity ?? .12;
+    context.strokeStyle = contour.model === 'gaussian_2d' ? '#d798ff' : contour.kind === 'dark' ? '#00e5ff'
+      : contour.kind === 'bright' ? '#ffdf59' : PROFILE_COLORS[index % PROFILE_COLORS.length];
     context.lineWidth = Math.max(1.3, width / 500);
-    context.setLineDash(index % 2 ? [5, 3] : []);
+    context.setLineDash(contour.model === 'radial_profile'
+      ? (contour.kind === 'dark' ? [5, 3] : []) : (index % 2 ? [5, 3] : []));
     context.beginPath();
     context.ellipse(centreX, centreY, major, minor, angle, 0, Math.PI * 2);
     context.stroke();
     context.restore();
   });
+};
+
+const RadialProfile = ({ fit }) => {
+  const radii = fit?.profile_radii_px;
+  const intensity = fit?.profile_intensity;
+  if (!fit?.valid || !Array.isArray(radii) || radii.length < 2
+    || !Array.isArray(intensity) || intensity.length !== radii.length) return null;
+  const lower = Math.min(...intensity);
+  const span = Math.max(1, Math.max(...intensity) - lower);
+  const maxRadius = Math.max(1, radii[radii.length - 1]);
+  const x = (radius) => 30 + 280 * radius / maxRadius;
+  const y = (value) => 102 - 84 * (value - lower) / span;
+  return (
+    <details className="laser-radial-profile">
+      <summary>Radial profile · {fit.profile_kind}</summary>
+      <svg viewBox="0 0 330 128" role="img" aria-label="Measured radial intensity profile"
+        style={{ width: '100%', maxHeight: 160 }}>
+        <path d="M30 12 V102 H310" fill="none" stroke="currentColor" />
+        <polyline points={radii.map((radius, i) => `${x(radius)},${y(intensity[i])}`).join(' ')}
+          fill="none" stroke="#b26700" strokeWidth="1.5" />
+        {['bright', 'dark'].flatMap((kind) => (fit[`${kind}_radii_px`] || []).map((radius) => (
+          <line key={`${kind}-${radius}`} x1={x(radius)} x2={x(radius)} y1="12" y2="102"
+            stroke={kind === 'dark' ? '#008ba3' : '#b26700'} strokeDasharray={kind === 'dark' ? '3 3' : '1 3'} />
+        )))}
+        <text x="170" y="121" textAnchor="middle" fontSize="10">Radius (px)</text>
+        <text x="24" y="14" textAnchor="end" fontSize="9">{Math.max(...intensity).toFixed(0)}</text>
+        <text x="24" y="103" textAnchor="end" fontSize="9">{lower.toFixed(0)}</text>
+      </svg>
+    </details>
+  );
 };
 
 export const CameraPreview = ({
@@ -473,12 +608,25 @@ export const CameraPreview = ({
   progress = {},
   tolerance = 0,
   hasTranslation = false,
+  showAutomaticContours = false,
+  gaussianOverlay = false,
+  radialOverlay = false,
   onRefresh,
+  onFrame,
 }) => {
   const canvasRef = useRef(null);
-  const frameRequestInFlight = useRef(false);
+  const frameRequestsInFlight = useRef(0);
+  const frameRequestNumber = useRef(0);
+  const lastAcceptedFrame = useRef({ order: -Infinity, id: null, request: 0 });
+  const displayedFrames = useRef({ id: null, count: 0 });
   const [frame, setFrame] = useState(null);
   const [centroid, setCentroid] = useState(null);
+  const [liveContours, setLiveContours] = useState([]);
+  const [liveGaussianFit, setLiveGaussianFit] = useState(null);
+  const [liveSymmetry, setLiveSymmetry] = useState(null);
+  const [overlaySettings, setOverlaySettings] = useBeamOverlaySettings(camera);
+  const [liveBeamCentre, setLiveBeamCentre] = useState(null);
+  const [gaussianFitError, setGaussianFitError] = useState('');
   const [frameError, setFrameError] = useState('');
   const [controlError, setControlError] = useState('');
   const [cameraAction, setCameraAction] = useState('');
@@ -499,6 +647,17 @@ export const CameraPreview = ({
     () => measuredProfileSnapshot(progress),
     [progress]
   );
+  const useGaussianOverlay = radialOverlay || gaussianOverlay || showAutomaticContours;
+  const displayedContours = useMemo(() => {
+    if (!overlaySettings.enabled || !overlaySettings.ellipses) return [];
+    return useGaussianOverlay
+      ? (radialOverlay ? liveContours : gaussianDisplayEllipses(liveGaussianFit, overlaySettings.count))
+      : beamContours;
+  }, [overlaySettings.enabled, overlaySettings.ellipses, overlaySettings.count,
+    useGaussianOverlay, radialOverlay, liveGaussianFit, liveContours, beamContours]);
+  const useMeasuredSnapshot = !useGaussianOverlay && profileSnapshot && beamContours.length > 0;
+  const { hz, frameDisplayed } = useFrameDisplayRate(camera,
+    Boolean(previewEnabled && !useMeasuredSnapshot));
 
   useEffect(() => {
     if (requestedGrabbing !== null
@@ -534,6 +693,13 @@ export const CameraPreview = ({
   }, [camera]);
 
   useEffect(() => {
+    lastAcceptedFrame.current = { order: -Infinity, id: null, request: 0 };
+    displayedFrames.current = { id: null, count: 0 };
+    setFrame(null);
+    setLiveGaussianFit(null);
+    setLiveSymmetry(null);
+    setLiveBeamCentre(null);
+    setGaussianFitError('');
     setCameraInfo({});
     setParameters({});
     setCameraControlsLoaded(false);
@@ -552,51 +718,105 @@ export const CameraPreview = ({
     setCameraInfoLoading(false);
   };
 
-  const loadFrame = useCallback(async () => {
-    if (!camera || frameRequestInFlight.current) return;
-    frameRequestInFlight.current = true;
+  const loadFrame = useCallback(async (signal) => {
+    // Keep transport moving while the previous PNG is decoded, with a bounded
+    // window rather than a growing request/frame queue.
+    if (!camera || frameRequestsInFlight.current >= 2) return;
+    frameRequestsInFlight.current += 1;
+    const requestNumber = ++frameRequestNumber.current;
     try {
+      const requestedAt = performance.now();
       const response = await fetch(
-        `${API_BASE}/camera/${encodeURIComponent(camera)}/image`,
-        { credentials: 'include' }
+        `${API_BASE}/camera/${encodeURIComponent(camera)}/image?format=png${useGaussianOverlay ? `&contours=${radialOverlay ? 'radial' : 'gaussian'}${radialOverlay ? '' : '&symmetry=1'}` : ''}`,
+        { credentials: 'include', signal }
       );
-      const payload = await response.json();
+      const binaryFrame = response.ok
+        && response.headers?.get('Content-Type')?.includes('image/png');
+      const payload = binaryFrame
+        ? JSON.parse(response.headers.get('X-Camera-Metadata') || '{}')
+        : await response.json();
+      if (signal?.aborted) return;
       if (!response.ok || !payload.success) {
         if (response.status === 409 && payload.grabbing === false) {
           setFrame(null);
           setCentroid(null);
+          setLiveContours([]);
+          setLiveSymmetry(null);
           setFrameError('');
           return;
         }
         throw new Error(payload.error || `Image request failed (${response.status})`);
       }
-      setFrame(payload.image);
-      setCentroid(payload.cg_position || null);
+      if (binaryFrame) {
+        const blob = await response.blob();
+        if (signal?.aborted) return;
+        const id = response.headers.get('X-Camera-Frame-Id');
+        const order = Number(payload.observed_at ?? requestNumber);
+        if (!id || !Number.isFinite(order)) throw new Error('Camera frame identity is missing');
+        if (order < lastAcceptedFrame.current.order) return;
+        if (id === lastAcceptedFrame.current.id) {
+          lastAcceptedFrame.current = { order, id, request: Math.max(requestNumber, lastAcceptedFrame.current.request) };
+          return;
+        }
+        const receivedAt = performance.now();
+        const bitmap = await createImageBitmap(blob);
+        if (signal?.aborted || order < lastAcceptedFrame.current.order
+          || id === lastAcceptedFrame.current.id) {
+          bitmap.close();
+          return;
+        }
+        lastAcceptedFrame.current = { order, id, request: Math.max(requestNumber, lastAcceptedFrame.current.request) };
+        setFrame({ bitmap, id, width: bitmap.width, height: bitmap.height,
+          transferMs: receivedAt - requestedAt, decodeMs: performance.now() - receivedAt,
+          readyAt: performance.now(), serverTiming: response.headers.get('Server-Timing') || '' });
+      } else {
+        setFrame(payload.image);
+      }
+      const fit = radialOverlay ? payload.beam_centre : payload.gaussian_fit;
+      setCentroid(useGaussianOverlay
+        ? (fit?.valid ? { X: fit.centre[0], Y: fit.centre[1] } : null)
+        : payload.cg_position || null);
+      setLiveContours(useGaussianOverlay && fit?.valid && Array.isArray(payload.contours) ? payload.contours : []);
+      setLiveGaussianFit(payload.gaussian_fit || null);
+      setLiveSymmetry(payload.elliptical_symmetry || null);
+      setLiveBeamCentre(payload.beam_centre || null);
+      setGaussianFitError(useGaussianOverlay ? payload.contour_error || '' : '');
       setFrameError('');
     } catch (requestError) {
+      if (signal?.aborted || requestNumber < lastAcceptedFrame.current.request) return;
       setFrameError(requestError.message);
     } finally {
-      frameRequestInFlight.current = false;
+      frameRequestsInFlight.current -= 1;
     }
-  }, [camera]);
+  }, [camera, useGaussianOverlay, radialOverlay]);
 
   useEffect(() => {
     if (!previewEnabled) {
+      lastAcceptedFrame.current = { order: -Infinity, id: null, request: 0 };
       setFrame(null);
       setCentroid(null);
+      setLiveContours([]);
+      setLiveGaussianFit(null);
+      setLiveSymmetry(null);
+      setLiveBeamCentre(null);
+      setGaussianFitError('');
       setFrameError('');
       return undefined;
     }
-    loadFrame();
-    const timer = setInterval(loadFrame, 1000);
-    return () => clearInterval(timer);
+    const controller = new AbortController();
+    const poll = () => { loadFrame(controller.signal); };
+    poll();
+    const timer = setInterval(poll, 50);
+    return () => { clearInterval(timer); controller.abort(); };
   }, [previewEnabled, loadFrame]);
+
+  useEffect(() => () => frame?.bitmap?.close(), [frame]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
-    if (profileSnapshot && beamContours.length) {
+    if (useMeasuredSnapshot) {
       let active = true;
       const measuredImage = new Image();
       measuredImage.onload = () => {
@@ -609,7 +829,7 @@ export const CameraPreview = ({
           context,
           measuredImage.naturalWidth,
           profileSnapshot.centroid,
-          beamContours
+          beamContours, null, null, overlaySettings
         );
       };
       measuredImage.src = profileSnapshot.dataUrl;
@@ -618,28 +838,50 @@ export const CameraPreview = ({
       };
     }
 
-    if (!Array.isArray(frame) || !frame.length || !Array.isArray(frame[0])) return undefined;
-    const height = Math.floor(frame.length / 3);
-    const width = frame[0].length;
+    if (!frame?.bitmap
+      && (!Array.isArray(frame) || !frame.length || !Array.isArray(frame[0]))) return undefined;
+    const height = frame?.bitmap ? frame.height : Math.floor(frame.length / 3);
+    const width = frame?.bitmap ? frame.width : frame[0].length;
     if (!height || !width) return undefined;
 
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
-    const image = context.createImageData(width, height);
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const offset = (y * width + x) * 4;
-        image.data[offset] = frame[y][x];
-        image.data[offset + 1] = frame[y + height][x];
-        image.data[offset + 2] = frame[y + 2 * height][x];
-        image.data[offset + 3] = 255;
+    if (frame.bitmap) {
+      context.drawImage(frame.bitmap, 0, 0);
+      if (displayedFrames.current.id !== frame.id) {
+        displayedFrames.current = { id: frame.id, count: displayedFrames.current.count + 1 };
       }
+      // Passive diagnostics: verify actual delivery/decode/draw timings without
+      // adding controls or extra requests to the operator's live view.
+      Object.assign(canvas.dataset, {
+        previewFrameId: frame.id,
+        previewFrameCount: String(displayedFrames.current.count),
+        previewTransferMs: frame.transferMs.toFixed(2),
+        previewDecodeMs: frame.decodeMs.toFixed(2),
+        previewRenderWaitMs: (performance.now() - frame.readyAt).toFixed(2),
+        previewServerTiming: frame.serverTiming,
+      });
+    } else {
+      const image = context.createImageData(width, height);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const offset = (y * width + x) * 4;
+          image.data[offset] = frame[y][x];
+          image.data[offset + 1] = frame[y + height][x];
+          image.data[offset + 2] = frame[y + 2 * height][x];
+          image.data[offset + 3] = 255;
+        }
+      }
+      context.putImageData(image, 0, 0);
     }
-    context.putImageData(image, 0, 0);
-    drawBeamOverlays(context, width, centroid, []);
+    drawBeamOverlays(context, width, centroid, displayedContours,
+      radialOverlay && liveBeamCentre?.valid ? liveBeamCentre.gaussian_centre : null,
+      useGaussianOverlay ? liveGaussianFit : null, overlaySettings);
+    frameDisplayed(frame.id || frame, camera);
+    if (onFrame) onFrame(canvas.toDataURL('image/png'));
     return undefined;
-  }, [frame, centroid, beamContours, profileSnapshot]);
+  }, [frame, centroid, beamContours, displayedContours, profileSnapshot, useMeasuredSnapshot, frameDisplayed, camera, onFrame, radialOverlay, liveBeamCentre, liveGaussianFit, useGaussianOverlay, overlaySettings]);
 
   const setCameraGrabbing = async (action) => {
     if (!camera || cameraAction) return;
@@ -731,14 +973,75 @@ export const CameraPreview = ({
   };
 
   return (
-    <section className="laser-camera-panel">
-      <div className="laser-section-heading">
-        <strong>Basler preview</strong>
-        <span>{camera || 'Camera unavailable'}</span>
-      </div>
+    <section className="laser-camera-panel" aria-label="Camera preview">
       {camera && (
         <div className="laser-camera-toolbar">
           <span>{previewEnabled ? 'Grabbing' : `Acquisition stopped · device ${state}`}</span>
+          <div className="laser-camera-actions">
+            <button
+              type="button"
+              onClick={() => setCameraGrabbing(previewEnabled ? 'stop' : 'start')}
+              disabled={Boolean(cameraAction)}
+            >
+              {['start', 'stop'].includes(cameraAction)
+                ? `${cameraAction === 'start' ? 'Starting' : 'Stopping'} camera…`
+                : `${previewEnabled ? 'Stop' : 'Start'} camera`}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="laser-camera-frame">
+        <canvas ref={canvasRef} />
+        <FrameDisplayRate hz={hz} />
+        {radialOverlay && liveBeamCentre?.valid && (
+          <div className="laser-profile-frame-label">
+            Radial profile · {liveBeamCentre.profile_kind}
+            {liveBeamCentre.profile_kind === 'oscillatory' && ` · ${liveBeamCentre.dark_radii_px.length} dark rings`}
+          </div>
+        )}
+        {!radialOverlay && useGaussianOverlay && liveGaussianFit?.valid && displayedContours.length > 0 && (
+          <div className="laser-profile-frame-label">
+            Gaussian fit · residual {(100 * liveGaussianFit.relative_rmse).toFixed(1)}%
+          </div>
+        )}
+        {useMeasuredSnapshot && (
+          <div className="laser-profile-frame-label">
+            {`Measured profile frame${profileSnapshot.point ? ` · ${String(profileSnapshot.point).replace(/point/i, 'point ')}` : ''}`}
+          </div>
+        )}
+        {activity && (
+          <div className={`laser-camera-activity phase-${String(progress.phase || '').replace(/_/g, '-')}`}>
+            <strong>{activity.title}</strong>
+            {activity.detail && <span>{activity.detail}</span>}
+          </div>
+        )}
+        {!useGaussianOverlay && displayedContours.length > 0 && (
+          <div className="laser-profile-legend" aria-hidden="true">
+            {displayedContours.map((contour, index) => (
+              <span key={`${contour.relative_height}-${index}`}>
+                <i style={{ backgroundColor: contour.model === 'gaussian_2d' ? '#d798ff' : contour.kind === 'dark' ? '#00e5ff' : contour.kind === 'bright' ? '#ffdf59' : PROFILE_COLORS[index % PROFILE_COLORS.length] }} />
+                {contour.model === 'radial_profile' ? `${contour.kind} ${Number(contour.radius_px).toFixed(1)} px`
+                  : `${contour.model === 'gaussian_2d' ? 'G ' : ''}${Math.round(Number(contour.relative_height) * 100)}%`}
+              </span>
+            ))}
+          </div>
+        )}
+        {!frame && !profileSnapshot && (
+          <div className="laser-camera-placeholder">
+            <span>{previewEnabled
+              ? 'Waiting for camera frame…'
+              : `Acquisition stopped · device ${state}`}</span>
+          </div>
+        )}
+      </div>
+      {controlError && <div className="laser-inline-error">{controlError}</div>}
+      {frameError && <div className="laser-inline-error">{frameError}</div>}
+      {gaussianFitError && <div className="laser-fit-note" role="status">{radialOverlay ? 'Centre unavailable' : 'Gaussian overlay unavailable'}: {gaussianFitError}</div>}
+      <BeamOverlaySettings settings={overlaySettings} setSettings={setOverlaySettings} />
+      {radialOverlay ? <RadialProfile fit={liveBeamCentre} /> : <BeamProfileSummary progress={progress} />}
+      {camera && (
+        <details className="laser-camera-controls" onToggle={handleCameraControlsToggle}>
+          <summary>Camera controls</summary>
           <div className="laser-camera-actions">
             <label className="laser-threshold-control">
               <span>Threshold CG</span>
@@ -762,53 +1065,16 @@ export const CameraPreview = ({
             </label>
             <button
               type="button"
-              onClick={() => setCameraGrabbing(previewEnabled ? 'stop' : 'start')}
-              disabled={Boolean(cameraAction)}
+              aria-label="Apply beam detection threshold"
+              title="Detection threshold, 0–255. Lower values include weaker pixels."
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => writeParameter('center_gravity_threshold')}
+              disabled={Boolean(parameterBusy) || cameraInfoLoading}
             >
-              {['start', 'stop'].includes(cameraAction)
-                ? `${cameraAction === 'start' ? 'Starting' : 'Stopping'} camera…`
-                : `${previewEnabled ? 'Stop' : 'Start'} camera`}
+              Apply threshold
             </button>
+
           </div>
-        </div>
-      )}
-      <div className="laser-camera-frame">
-        <canvas ref={canvasRef} />
-        {profileSnapshot && beamContours.length > 0 && (
-          <div className="laser-profile-frame-label">
-            {`Measured profile frame${profileSnapshot.point ? ` · ${String(profileSnapshot.point).replace(/point/i, 'point ')}` : ''}`}
-          </div>
-        )}
-        {activity && (
-          <div className={`laser-camera-activity phase-${String(progress.phase || '').replace(/_/g, '-')}`}>
-            <strong>{activity.title}</strong>
-            {activity.detail && <span>{activity.detail}</span>}
-          </div>
-        )}
-        {beamContours.length > 0 && (
-          <div className="laser-profile-legend" aria-hidden="true">
-            {beamContours.map((contour, index) => (
-              <span key={`${contour.relative_height}-${index}`}>
-                <i style={{ backgroundColor: PROFILE_COLORS[index % PROFILE_COLORS.length] }} />
-                {Math.round(Number(contour.relative_height) * 100)}%
-              </span>
-            ))}
-          </div>
-        )}
-        {!frame && !profileSnapshot && (
-          <div className="laser-camera-placeholder">
-            <span>{previewEnabled
-              ? 'Waiting for camera frame…'
-              : `Acquisition stopped · device ${state}`}</span>
-          </div>
-        )}
-      </div>
-      {controlError && <div className="laser-inline-error">{controlError}</div>}
-      {frameError && <div className="laser-inline-error">{frameError}</div>}
-      <BeamProfileSummary progress={progress} />
-      {camera && (
-        <details className="laser-camera-controls" onToggle={handleCameraControlsToggle}>
-          <summary>Camera controls</summary>
           {cameraInfoLoading && (
             <div className="laser-camera-saving">Loading camera settings…</div>
           )}
@@ -838,9 +1104,17 @@ export const CameraPreview = ({
           {parameterBusy && <div className="laser-camera-saving">Saving {parameterBusy}…</div>}
         </details>
       )}
+      <div className="laser-diagnostics-grid">
+      <section aria-label="Centre displacement diagnostic">
       <div className="laser-delta-heading">
         <strong>Centroid diagnostic</strong>
-        <span>Display only · automatic alignment minimizes beam roundness error</span>
+          <span>{useGaussianOverlay && !radialOverlay ? (liveGaussianFit?.valid
+            ? `X ${liveGaussianFit.centre[0].toFixed(2)} px · Y ${liveGaussianFit.centre[1].toFixed(2)} px`
+            : 'Gaussian centre unavailable')
+            : radialOverlay ? 'Absolute camera position is diagnostic · alignment compares open/closed radial centres'
+            : progress.score_metric === 'centering_error_px'
+            ? 'Absolute camera position is diagnostic · alignment compares contour and aperture centers'
+            : 'Display only · automatic alignment minimizes beam roundness error'}</span>
       </div>
       <DeltaVectorChart
         history={history}
@@ -848,23 +1122,29 @@ export const CameraPreview = ({
         tolerance={tolerance}
         hasTranslation={hasTranslation}
       />
+      </section>
+      <BeamSymmetryDiagnostic measurement={liveSymmetry} />
+      </div>
     </section>
   );
 };
 
-export const ConvergenceChart = ({ history = [], tolerance = 0, hasTranslation = false }) => {
+export const ConvergenceChart = ({ history = [], tolerance = 0, hasTranslation = false, objective = 'roundness' }) => {
+  const centering = objective === 'centering';
+  const symmetry = objective === 'symmetry';
   const observations = history
     .map((item) => ({
       elapsed: Number(item.elapsed_s),
-      error: roundnessError(item),
+      error: symmetry ? symmetryError(item) : centering ? centeringError(item) : roundnessError(item),
       group: Number(item.actuator_group),
+      confirmed: item.confirmed,
     }))
     .filter((item) => Number.isFinite(item.elapsed) && Number.isFinite(item.error));
 
   if (!observations.length) {
     return (
       <div className="laser-convergence-empty">
-        The first beam-roundness measurement will appear here when automatic alignment starts.
+        {symmetry ? 'The first measured intensity symmetry value will appear here during alignment.' : centering ? 'The first centering measurement will appear here when automatic alignment starts.' : 'The first beam-roundness measurement will appear here when automatic alignment starts.'}
       </div>
     );
   }
@@ -889,7 +1169,7 @@ export const ConvergenceChart = ({ history = [], tolerance = 0, hasTranslation =
         className="laser-convergence-chart"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Beam roundness error convergence over elapsed time"
+        aria-label={symmetry ? 'Intensity symmetry convergence in percent' : centering ? 'Centering error convergence in pixels' : 'Beam roundness error convergence over elapsed time'}
       >
         {[0, 0.5, 1].map((fraction) => (
           <line
@@ -903,7 +1183,7 @@ export const ConvergenceChart = ({ history = [], tolerance = 0, hasTranslation =
         ))}
         <line x1={margin.left} x2={margin.left} y1={margin.top} y2={height - margin.bottom} className="laser-chart-axis" />
         <line x1={margin.left} x2={width - margin.right} y1={height - margin.bottom} y2={height - margin.bottom} className="laser-chart-axis" />
-        <line x1={margin.left} x2={width - margin.right} y1={toleranceY} y2={toleranceY} className="laser-chart-tolerance" />
+        {!symmetry && <line x1={margin.left} x2={width - margin.right} y1={toleranceY} y2={toleranceY} className="laser-chart-tolerance" />}
         <polyline points={polyline} className="laser-chart-line" />
         {observations.map((item, index) => (
           <circle
@@ -913,10 +1193,10 @@ export const ConvergenceChart = ({ history = [], tolerance = 0, hasTranslation =
             r="4"
             className={`laser-chart-point group-${item.group}`}
           >
-            <title>{`${item.elapsed.toFixed(1)} s · ${item.error.toFixed(2)}% roundness error · ${item.group === 1 ? group1Label : group2Label}`}</title>
+            <title>{`${item.elapsed.toFixed(1)} s · ${item.error.toFixed(2)}${symmetry ? '% intensity deviation' : centering ? ' px center spread' : '% roundness error'} · ${item.group === 1 ? group1Label : group2Label}${item.confirmed === false ? ' · rejected: not confirmed' : ''}`}</title>
           </circle>
         ))}
-        <text x="8" y={margin.top + plotHeight / 2} className="laser-chart-label" transform={`rotate(-90 8 ${margin.top + plotHeight / 2})`}>Roundness error (%)</text>
+        <text x="8" y={margin.top + plotHeight / 2} className="laser-chart-label" transform={`rotate(-90 8 ${margin.top + plotHeight / 2})`}>{symmetry ? 'Intensity deviation (%)' : centering ? 'Center spread (px)' : 'Roundness error (%)'}</text>
         <text x={margin.left + plotWidth / 2} y={height - 7} className="laser-chart-label">Elapsed time (s)</text>
         <text x={margin.left - 7} y={margin.top + 4} textAnchor="end" className="laser-chart-tick">{maxError.toFixed(1)}</text>
         <text x={margin.left - 7} y={height - margin.bottom + 4} textAnchor="end" className="laser-chart-tick">0</text>
@@ -926,10 +1206,20 @@ export const ConvergenceChart = ({ history = [], tolerance = 0, hasTranslation =
       <div className="laser-convergence-legend">
         <span><i className="group-1" />{group1Label}</span>
         <span><i className="group-2" />{group2Label}</span>
-        <span><i className="tolerance" />Roundness tolerance</span>
+        {!symmetry && <span><i className="tolerance" />{centering ? 'Centering tolerance' : 'Roundness tolerance'}</span>}
       </div>
     </div>
   );
+};
+
+export const measuredImageDelta = (item) => {
+  const delta = item?.residual_px ?? item?.delta_px ?? item?.beam_shape?.residual_px;
+  if (!Array.isArray(delta) || delta.length < 2) return null;
+  const deltaX = finiteNumber(delta[0]);
+  const deltaY = finiteNumber(delta[1]);
+  if (deltaX === null || deltaY === null) return null;
+  return { deltaX, deltaY, error: Math.hypot(deltaX, deltaY),
+    group: Number(item.actuator_group) || actuatorGroupForPoint(item.point || item.measured_point) };
 };
 
 export function DeltaVectorChart({
@@ -938,26 +1228,15 @@ export function DeltaVectorChart({
   tolerance = 0,
   hasTranslation = false,
 }) {
-  const parseObservation = (item) => {
-    const delta = Array.isArray(item?.delta_px) ? item.delta_px : [];
-    const deltaX = Number(delta[0]);
-    const deltaY = Number(delta[1]);
-    if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return null;
-    return {
-      deltaX,
-      deltaY,
-      // error_px is retained by the server as a compatibility alias for the
-      // roundness score.  The diagnostic magnitude must come from ΔX/ΔY.
-      error: Math.hypot(deltaX, deltaY),
-      group: Number(item.actuator_group),
-    };
-  };
-
-  const observations = history.map(parseObservation).filter(Boolean);
-  if (!observations.length) {
-    const current = parseObservation(progress);
-    if (current) observations.push(current);
-  }
+  // Only measured image-pixel vectors belong here. Motor positions and a
+  // scalar centring error cannot reconstruct a signed XY displacement.
+  const observations = history.map(measuredImageDelta).filter(Boolean);
+  const current = measuredImageDelta(progress);
+  if (current) observations.push(current);
+  else (progress.verification || progress.points || []).forEach((item) => {
+    const verified = measuredImageDelta(item);
+    if (verified) observations.push(verified);
+  });
 
   const latest = observations[observations.length - 1];
   const safeTolerance = Math.max(0, Number(tolerance) || 0);
@@ -988,6 +1267,7 @@ export function DeltaVectorChart({
 
   return (
     <div className="laser-delta-wrap">
+      <div className="laser-convergence-legend">Open/closed displacement · latest recorded comparison</div>
       <div className="laser-delta-metrics" aria-label="Current XY delta values">
         <div><span>ΔX</span><strong>{metric(latest?.deltaX, true)}</strong></div>
         <div><span>ΔY</span><strong>{metric(latest?.deltaY, true)}</strong></div>
@@ -1032,7 +1312,7 @@ export function DeltaVectorChart({
         ))}
         {!observations.length && (
           <text x={centreX} y={centreY - 12} className="laser-delta-empty">
-            Waiting for first point comparison
+            No measured open/closed comparison yet
           </text>
         )}
         <text x={centreX} y={height - 7} className="laser-chart-label">ΔX (px)</text>
@@ -1325,6 +1605,7 @@ const LaserPointingController = ({ deviceName }) => {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('automatic');
   const [pointTransition, setPointTransition] = useState(null);
+  const [editingPoint, setEditingPoint] = useState(null);
   const snapshotRequestInFlight = useRef(false);
 
   const loadSnapshot = useCallback(async () => {
@@ -1395,6 +1676,28 @@ const LaserPointingController = ({ deviceName }) => {
     await execute('apply_controller_point', name, `Applying ${name}`);
   };
 
+  const savePoint = async (settings, apply) => {
+    const saved = await execute('update_controller_point', JSON.stringify({
+      point: editingPoint.name,
+      settings,
+      expected_settings: editingPoint.settings,
+    }), `Saving ${editingPoint.name}`);
+    if (saved) {
+      setEditingPoint(null);
+      if (apply && editingPoint.role) {
+        const optic = (snapshot.other_devices || snapshot.diaphragms || [])
+          .find((item) => item.role === editingPoint.role);
+        if (optic) await moveOtherDevice(optic, settings[editingPoint.role]);
+      } else if (apply) await applyPoint(editingPoint.name);
+    }
+  };
+
+  const editPoint = (event, point) => {
+    event.preventDefault();
+    setError('');
+    setEditingPoint({ ...point, settings: { ...point.settings } });
+  };
+
   const activateOpticalPoint = (point) => {
     const before = {};
     const liveOptics = snapshot?.other_devices || snapshot?.diaphragms || [];
@@ -1413,23 +1716,67 @@ const LaserPointingController = ({ deviceName }) => {
   };
 
   const startSearch = () => {
-    if (!snapshot?.capabilities?.automatic_search) {
-      setError('Restart DS_LaserPointing to activate automatic search.');
+    if (!snapshot?.capabilities?.automatic_search || !snapshot.capabilities?.automatic_preparation) {
+      setError('Restart DS_LaserPointing to activate automatic startup preparation.');
       return;
     }
-    const schedule = [
-      Number(config.step_coarse),
-      Number(config.step_middle),
-      Number(config.step_fine),
-    ];
+    if (sourceStaged && !sourceStagedSupported) {
+      setError('DM stages require the updated Laser Pointing 1 controller and Web server.');
+      return;
+    }
+    const searchConfig = sourceStaged ? {
+      ...config,
+      alignment_objective: 'centering',
+      centering_strategy: 'learned_response',
+      source_aperture_role: 'MainLaserDiaphragm1',
+      source_aperture_target_pct: null,
+      restore_point: '',
+      groups: [],
+      point_pairs: {},
+    } : config;
+    const configuredSchedule = config.step_schedule || [10, 6, 2];
+    const schedule = ['coarse', 'middle', 'fine'].map(
+      (level, index) => Number(config[`step_${level}`] ?? configuredSchedule[index])
+    );
+    if (schedule.some((value) => !Number.isFinite(value) || value < 0.1 || value > 50)) {
+      setError('Coarse, middle and fine steps must be between 0.1 and 50.');
+      return;
+    }
     if (!(schedule[0] > schedule[1] && schedule[1] > schedule[2])) {
       setError('Coarse, middle and fine steps must be strictly decreasing.');
+      return;
+    }
+    const boundedInputs = [
+      ['Radius', Number(config.radius), 0.1, 100],
+      ...(!sourceStaged ? [['Roundness error', Number(config.roundness_tolerance_pct), 0, 100]] : []),
+      ['Evaluations', Number(config.max_evaluations), 1, 500],
+      ['Samples', Number(config.samples), 1, 5],
+      ...(searchConfig.source_aperture_target_pct != null ? [
+        ['DM opening', Number(searchConfig.source_aperture_target_pct), 0.1, 100],
+      ] : []),
+      ...(centeringMode ? [
+        ['Centering tolerance', Number(config.centering_tolerance_px ?? 1), 0, 100],
+        ['Repeat measurements', Number(config.measurement_repetitions ?? 3), 3, 5],
+      ] : []),
+    ];
+    const invalidInput = boundedInputs.find(([, value, minimum, maximum]) => (
+      !Number.isFinite(value) || value < minimum || value > maximum
+    ));
+    if (invalidInput) {
+      const [label, , minimum, maximum] = invalidInput;
+      setError(`${label} must be between ${minimum} and ${maximum}.`);
+      return;
+    }
+    if (!Number.isInteger(Number(config.max_evaluations))
+      || !Number.isInteger(Number(config.samples))
+      || (centeringMode && !Number.isInteger(Number(config.measurement_repetitions ?? 3)))) {
+      setError('Evaluations and samples must be whole numbers.');
       return;
     }
     execute(
       'start_automatic_search',
       JSON.stringify({
-        ...config,
+        ...searchConfig,
         step_schedule: schedule,
         initial_step: schedule[0],
         minimum_step: schedule[2],
@@ -1444,16 +1791,15 @@ const LaserPointingController = ({ deviceName }) => {
       setError(`${actuator.role} is not ready for movement.`);
       return;
     }
-    await executeDeviceCommand(
-      actuator.device,
-      'move_axis_abs',
-      Number(target),
+    await execute(
+      'move_active_actuator',
+      JSON.stringify({ role: actuator.role, target: Number(target) }),
       `Moving ${actuator.role}`
     );
   };
 
   const moveManualAxis = async (hardware, axis, target) => {
-    await executeDeviceCommand(
+    return executeDeviceCommand(
       hardware.device,
       'move_axis',
       [Number(axis), Number(target)],
@@ -1461,8 +1807,12 @@ const LaserPointingController = ({ deviceName }) => {
     );
   };
 
+  const stopManualAxis = async (hardware, axis) => executeDeviceCommand(
+    hardware.device, 'stop_axis', Number(axis), `Stopping ${hardware.role} axis ${axis}`
+  );
+
   const moveOtherDevice = async (hardware, target) => {
-    await executeDeviceCommand(
+    return executeDeviceCommand(
       hardware.device,
       'move_axis_abs',
       Number(target),
@@ -1491,11 +1841,16 @@ const LaserPointingController = ({ deviceName }) => {
   const searchStatus = snapshot?.automatic_search?.status || 'loading';
   const running = [
     'running', 'pausing', 'paused', 'cancelling', 'restoring',
+    'cancelling; keeping current',
   ].includes(searchStatus);
   const paused = searchStatus === 'paused' || searchStatus === 'pausing';
-  const cancelling = searchStatus === 'cancelling' || searchStatus === 'restoring';
+  const cancelling = [
+    'cancelling', 'restoring', 'cancelling; keeping current',
+  ].includes(searchStatus);
   const progress = snapshot?.automatic_search?.progress || {};
-  const pointApplying = progress.phase === 'manual_point';
+  const pointApplying = progress.phase === 'manual_point'
+    || snapshot?.pair_initialization?.phase === 'point_applying';
+  const axisStopUnconfirmed = progress.phase === 'axis_stop_unconfirmed';
   const pointApplicationError = progress.phase === 'manual_point_error'
     ? progress.message : '';
   const convergenceHistory = snapshot?.automatic_search?.history || [];
@@ -1503,8 +1858,26 @@ const LaserPointingController = ({ deviceName }) => {
   const pendingReference = snapshot?.automatic_search?.pending_reference || {};
   const hasAcceptedReference = Object.keys(acceptedReference).length > 0;
   const hasPendingReference = Object.keys(pendingReference).length > 0;
+  const mode = snapshot?.alignment_mode || (
+    pointApplying ? 'manual' : (running || hasPendingReference ? 'automatic' : 'idle')
+  );
+  const modeLabel = { manual: 'Manual alignment', automatic: 'Automatic alignment', idle: 'Idle' }[mode] || 'Unknown';
+  const manualActive = mode === 'manual';
+  const showSearchDiagnostics = mode === 'automatic' || (!manualActive && activeTab === 'automatic');
+  const referenceSource = acceptedReference.source
+    || (acceptedReference.manual_reference === true ? 'manual'
+      : typeof acceptedReference.converged === 'boolean' ? 'automatic' : '');
   const referenceRevision = snapshot?.automatic_search?.reference_revision || 0;
   const roundnessTolerance = finiteNumber(config?.roundness_tolerance_pct) ?? 7;
+  const sourceStagedSupported = snapshot?.capabilities?.source_staged_alignment === true;
+  const sourceStaged = config?.mode === SOURCE_STAGED_MODE;
+  const fastCentering = sourceStaged || (config?.alignment_objective === 'centering'
+    && config?.centering_strategy === 'learned_response');
+  const sourceStages = Array.isArray(progress.source_stages) ? progress.source_stages : [];
+  const centeringMode = sourceStaged || config?.alignment_objective === 'centering';
+  const centeringRun = centeringMode || sourceStages.length > 0;
+  const symmetryRefinement = config?.shape_metric === 'elliptical_intensity';
+  const centeringTolerance = finiteNumber(config?.centering_tolerance_px) ?? 1;
   const centroidGuidePx = finiteNumber(config?.tolerance_px) ?? 2;
   const progressRoundnessError = roundnessError(progress);
   const referenceRoundness = finiteNumber(progress.reference_roundness_pct);
@@ -1517,7 +1890,6 @@ const LaserPointingController = ({ deviceName }) => {
   const activePairReady = activeActuatorGroup > 0
     && activePairActuators.length === 2
     && activePairActuators.every((actuator) => actuatorVisualState(actuator) === 'ready');
-  const pairInitialization = snapshot?.pair_initialization || {};
   const activeOpticalLabel = activeActuatorGroup
     ? (hasTranslation
       ? (activeActuatorGroup === 1 ? 'Near plane' : 'Far plane')
@@ -1527,8 +1899,13 @@ const LaserPointingController = ({ deviceName }) => {
     || running
     || hasPendingReference
     || pointApplying
+    || manualActive
+    || axisStopUnconfirmed
     || !snapshot?.capabilities?.interlocked_motion;
   const pointControlsDisabled = controlsDisabled || !snapshot?.capabilities?.apply_point;
+  const cancelMotion = () => execute(
+    'cancel_automatic_search', undefined, 'Stopping and keeping current positions'
+  );
 
   useEffect(() => {
     if (!config) return;
@@ -1563,117 +1940,57 @@ const LaserPointingController = ({ deviceName }) => {
     (point) => point.name === selectedPointName
   ) || (workingPoint?.[0] === selectedPointName
     ? { name: workingPoint[0], settings: workingPoint[1], number: 'working' }
-    : null);
+    : numberedPoints[0] || null);
 
   const renderOpticalPointSelector = () => (
-    <section className="laser-panel">
-      <div className="laser-section-heading">
-        <strong>Optical points</strong>
-        <span>Apply point presets · shared across modes</span>
-      </div>
-      {[0, 1].map((planeIndex) => (
-        <div className="laser-point-plane" key={planeIndex}>
-          <span className="laser-plane-label">
-            {hasTranslation
-              ? (planeIndex === 0 ? 'Near' : 'Far')
-              : `D${planeIndex + 1}`}
-          </span>
-          <div className="laser-point-buttons">
-            {numberedPoints
-              .filter((point) => Math.floor((point.number - 1) / 3) === planeIndex)
-              .map((point) => {
-                const aperture = pointAperture(point.settings);
-                return (
-                  <button
-                    type="button"
-                    key={point.name}
-                    className={(pointTransition?.name || activePoint) === point.name ? 'selected' : ''}
-                    onClick={() => activateOpticalPoint(point)}
-                    disabled={pointControlsDisabled}
-                    aria-label={`Point ${point.number} ${pointSensitivity(point.name)} ${aperture !== null ? `${aperture}%` : 'preset'}`}
-                    title={Object.entries(point.settings).map(([key, value]) => `${key}=${value}`).join(', ')}
-                  >
-                    <strong>P{point.number}</strong>
-                    <small>{aperture !== null ? `${aperture}%` : 'preset'}</small>
-                  </button>
-                );
-              })}
-          </div>
-        </div>
-      ))}
-      {workingPoint && (
-        <button
-          type="button"
-          className={`laser-working-button ${(pointTransition?.name || activePoint) === workingPoint[0] ? 'selected' : ''}`}
-          onClick={() => activateOpticalPoint({
-            name: workingPoint[0], settings: workingPoint[1], number: 'working',
-          })}
-          disabled={pointControlsDisabled}
-        >
-          Working / open configuration
-        </button>
-      )}
+    <section className="laser-panel laser-table-panel">
       <OpticalPointState
-        point={selectedOpticalPoint}
-        snapshot={snapshot}
-        transition={pointTransition}
+        point={selectedOpticalPoint} points={numberedPoints} snapshot={snapshot}
+        transition={pointTransition} onEdit={editPoint} onApplyPoint={activateOpticalPoint}
+        onMoveOptic={moveOtherDevice} onMoveAxis={moveActuator}
+        onMoveStage={moveManualAxis} onStopStage={stopManualAxis}
+        disabled={controlsDisabled}
+        pointDisabled={pointControlsDisabled}
+        movableAxisRoles={activePairReady ? activePairActuators.map(actuator => actuator.role) : []}
       />
-    </section>
-  );
-
-  const renderActivePairPanel = () => (
-    <section className="laser-panel">
-      <div className="laser-section-heading">
-        <strong>Active Standa pair</strong>
-        <span>
-          {activeActuatorGroup
-            ? (activePairReady
-              ? `${activeOpticalLabel} · pair ${activeActuatorGroup} ready`
-              : `${activeOpticalLabel} · initialise pair ${activeActuatorGroup}`)
-            : 'Select point 1–3 or 4–6 first'}
-        </span>
-      </div>
-      <div className="laser-pair-initialization">
-        <button
-          type="button"
-          onClick={() => execute(
-            'initialize_active_pair',
-            undefined,
-            `Initializing Standa pair ${activeActuatorGroup}`
-          )}
-          disabled={Boolean(busy)
-            || running
-            || !activeActuatorGroup
-            || !snapshot.capabilities?.initialize_active_pair}
-        >
-          {activeActuatorGroup
-            ? `Initialize Standa pair ${activeActuatorGroup}`
-            : 'Initialize active pair'}
-        </button>
-        <span>
-          {activePairReady
-            ? `Pair ${activeActuatorGroup} ready`
-            : (pairInitialization.message || 'Axes initialize sequentially: X then Y')}
-        </span>
-      </div>
     </section>
   );
 
   return (
     <article className="laser-controller-card">
+      {editingPoint && (
+        <LaserPointPresetEditor
+          key={`${deviceName}/${editingPoint.name}`}
+          point={editingPoint}
+          optics={snapshot.other_devices || snapshot.diaphragms || []}
+          disabled={controlsDisabled || !snapshot.capabilities?.edit_point}
+          applyDisabled={Boolean(editingPoint.role) && !(snapshot.other_devices || snapshot.diaphragms || [])
+            .some((optic) => optic.role === editingPoint.role
+              && componentVisualState(optic) === 'ready' && optic.move_supported !== false)}
+          error={!snapshot.capabilities?.edit_point
+            ? 'Point editing requires the updated LaserPointing server.' : error}
+          onSave={savePoint}
+          onClose={() => setEditingPoint(null)}
+        />
+      )}
       <header className="laser-controller-header">
         <div>
-          <h2>{deviceName.split('/').pop()}</h2>
-          <span>{deviceName}</span>
+          <h2 title={deviceName}>{deviceName.split('/').pop()}</h2>
         </div>
-        <div className={`laser-search-badge status-${searchStatus.split(':')[0]}`}>
-          {searchStatus}
+        <div className={`laser-search-badge status-${searchStatus.split(':')[0]}`} title={searchStatus} role="status" aria-label="Current alignment mode">
+          {modeLabel}{mode === 'automatic' ? ` · ${searchStatus}` : ''}
         </div>
       </header>
 
       {error && <div className="laser-error-banner">{error}</div>}
       {!error && pointApplicationError && (
         <div className="laser-error-banner">{pointApplicationError}</div>
+      )}
+      {axisStopUnconfirmed && <div className="laser-error-banner" role="alert">{progress.message}</div>}
+      {(pointApplying || axisStopUnconfirmed) && snapshot.capabilities?.cancel_search_keep_current && (
+        <button type="button" className="stop" onClick={cancelMotion} disabled={Boolean(busy) || cancelling}>
+          {axisStopUnconfirmed ? 'Retry axis stop' : 'Cancel point — keep current'}
+        </button>
       )}
       {cameraVisibilityWarning(snapshot.camera) && (
         <div
@@ -1684,23 +2001,37 @@ const LaserPointingController = ({ deviceName }) => {
         </div>
       )}
       {(!snapshot.capabilities?.automatic_search
+        || !snapshot.capabilities?.automatic_preparation
         || !snapshot.capabilities?.apply_point
         || !snapshot.capabilities?.manual_point_selection
-        || !snapshot.capabilities?.initialize_active_pair
+        || !snapshot.capabilities?.cancel_search_keep_current
+        || !snapshot.capabilities?.save_current_alignment_reference
         || !snapshot.capabilities?.interlocked_motion) && (
         <div className="laser-warning-banner">
-          This controller is still running the previous DS version. Restart DS_LaserPointing
-          during the next safe maintenance window to enable automatic search, point presets,
-          manual pair selection, pair initialisation, convergence history, and the mount
-          safety interlock.
+          Reload DS_LaserPointing to enable one-button startup preparation, optical routing,
+          automatic search, and reference saving.
         </div>
       )}
 
-      <div className="laser-shared-overview">
-        {renderOpticalPointSelector()}
-        <ComponentStatusPanel snapshot={snapshot} />
-      </div>
+      <div className="laser-controller-grid">
+        <CameraPreview
+          camera={snapshot.camera?.device}
+          controllerName={snapshot.device}
+          state={snapshot.camera?.state}
+          enabled={snapshot.camera?.grabbing ?? !['OFF', 'FAULT', 'UNKNOWN'].includes(
+            String(snapshot.camera?.state || 'UNKNOWN').toUpperCase()
+          )}
+          history={showSearchDiagnostics ? convergenceHistory : []}
+          progress={showSearchDiagnostics || pointApplying || axisStopUnconfirmed ? progress : {}}
+          tolerance={centroidGuidePx}
+          hasTranslation={hasTranslation}
+          showAutomaticContours={mode === 'automatic' && ['running', 'pausing', 'paused'].includes(searchStatus)}
+          gaussianOverlay
+          onRefresh={loadSnapshot}
+        />
 
+        <div className="laser-optical-column">
+          {renderOpticalPointSelector()}
       <div className="laser-mode-tabs" role="tablist" aria-label="LaserPointing operating mode">
         <button
           type="button"
@@ -1731,50 +2062,49 @@ const LaserPointingController = ({ deviceName }) => {
         </button>
       </div>
 
-      <div className="laser-controller-grid">
-        <CameraPreview
-          camera={snapshot.camera?.device}
-          controllerName={snapshot.device}
-          state={snapshot.camera?.state}
-          enabled={snapshot.camera?.grabbing ?? !['OFF', 'FAULT', 'UNKNOWN'].includes(
-            String(snapshot.camera?.state || 'UNKNOWN').toUpperCase()
-          )}
-          history={convergenceHistory}
-          progress={progress}
-          tolerance={centroidGuidePx}
-          hasTranslation={hasTranslation}
-          onRefresh={loadSnapshot}
-        />
-
         {activeTab === 'automatic' && (
           <div className="laser-control-column" role="tabpanel" aria-label="Automatic alignment">
-            {renderActivePairPanel()}
-
             <section className="laser-panel">
               <div className="laser-section-heading">
                 <strong>Automatic alignment</strong>
                 <span>
-                  {busy || (progressRoundnessError !== null
+                  {busy || (centeringRun
+                    ? (centeringError(progress) !== null
+                      ? `${progress.stage || progress.phase || 'Measuring'} · center spread ${centeringError(progress).toFixed(2)} px`
+                      : (progress.message || progress.phase || 'Ready'))
+                    : progressRoundnessError !== null
                     ? `${progress.stage || progress.phase || 'Measuring'} · roundness error ${progressRoundnessError.toFixed(2)}%`
                     : (progress.message || progress.phase || 'Ready'))}
                 </span>
               </div>
               <div className="laser-search-form">
                 <label>
-                  Sequence
-                  <select value={config.mode} onChange={(event) => updateConfig('mode', event.target.value)}>
-                    <option value="sensitive">Points 3 ↔ 6 (sensitive)</option>
-                    <option value="medium">Points 2 ↔ 5 (medium)</option>
-                    <option value="staged">2 ↔ 5, then 3 ↔ 6</option>
+                  Objective
+                  <select value={sourceStaged ? 'centering' : config.alignment_objective || 'roundness'}
+                    disabled={running || sourceStaged || snapshot?.automatic_search?.config?.alignment_objective === undefined}
+                    onChange={(event) => updateConfig('alignment_objective', event.target.value)}>
+                    <option value="roundness">Roundness (legacy)</option>
+                    <option value="centering">{fastCentering ? 'Gaussian centre displacement' : 'Centering with repeat confirmation'}</option>
                   </select>
                 </label>
+                {snapshot.capabilities?.elliptical_symmetry_alignment && <label>
+                  Intensity symmetry
+                  <input type="checkbox" checked={symmetryRefinement} disabled={running || Boolean(busy)}
+                    onChange={(event) => setConfig((current) => ({ ...current,
+                      shape_metric: event.target.checked ? 'elliptical_intensity' : 'none',
+                      ...(event.target.checked ? { alignment_objective: 'centering', centering_strategy: 'learned_response' } : {}),
+                    }))} />
+                </label>}
                 {['coarse', 'middle', 'fine'].map((level) => (
                   <label key={level}>
-                    {level[0].toUpperCase() + level.slice(1)} step
+                    {['P1 / P4', 'P2 / P5', 'P3 / P6'][['coarse', 'middle', 'fine'].indexOf(level)]} step
                     <input
                       type="number"
                       min="0.1"
+                      max="50"
                       step="0.1"
+                      aria-label={`${level[0].toUpperCase() + level.slice(1)} step`}
+                      title="Maximum correction in native motor units; the image response is measured during search."
                       value={config[`step_${level}`] ?? ''}
                       onChange={(event) => updateConfig(`step_${level}`, Number(event.target.value))}
                     />
@@ -1782,21 +2112,42 @@ const LaserPointingController = ({ deviceName }) => {
                 ))}
                 <label>
                   Radius
-                  <input type="number" min="0.1" value={config.radius} onChange={(event) => updateConfig('radius', Number(event.target.value))} />
+                  <input type="number" min="0.1" max="100" value={config.radius} onChange={(event) => updateConfig('radius', Number(event.target.value))} />
                 </label>
                 <label>
-                  Roundness error (%)
-                  <input type="number" min="0" max="100" step="0.1" value={roundnessTolerance} onChange={(event) => updateConfig('roundness_tolerance_pct', Number(event.target.value))} />
+                  {centeringMode ? 'Centering tolerance (px)' : 'Roundness error (%)'}
+                  <input type="number" min="0" max="100" step="0.1" value={centeringMode ? centeringTolerance : roundnessTolerance}
+                    onChange={(event) => updateConfig(centeringMode ? 'centering_tolerance_px' : 'roundness_tolerance_pct', Number(event.target.value))} />
                 </label>
+                {centeringMode && !fastCentering && <label>
+                  Repeat measurements
+                  <input type="number" min="3" max="5" step="1" value={config.measurement_repetitions ?? 3}
+                    onChange={(event) => updateConfig('measurement_repetitions', Number(event.target.value))} />
+                </label>}
                 <label>
                   Evaluations
-                  <input type="number" min="1" value={config.max_evaluations} onChange={(event) => updateConfig('max_evaluations', Number(event.target.value))} />
+                  <input type="number" min="1" max="500" value={config.max_evaluations} onChange={(event) => updateConfig('max_evaluations', Number(event.target.value))} />
                 </label>
                 <label>
                   Samples
-                  <input type="number" min="1" value={config.samples} onChange={(event) => updateConfig('samples', Number(event.target.value))} />
+                  <input type="number" min="1" max="5" value={config.samples} onChange={(event) => updateConfig('samples', Number(event.target.value))} />
                 </label>
+                {!sourceStaged && <label>
+                  DM for search (%)
+                  <input aria-label="DM opening for automatic search" type="number" min="0.1" max="100" step="0.1"
+                    placeholder="Keep current" value={config.source_aperture_target_pct ?? ''}
+                    disabled={running}
+                    onChange={(event) => updateConfig('source_aperture_target_pct', event.target.value === '' ? null : Number(event.target.value))} />
+                </label>}
               </div>
+              {centeringRun && <div className="laser-roundness-metrics" aria-label="Separate centering and ellipticity metrics">
+                <span>Center spread <strong>{centeringError(progress)?.toFixed(2) ?? '—'} px</strong></span>
+                {symmetryRefinement && <span>Intensity deviation <strong>{symmetryError(progress)?.toFixed(2) ?? '—'}%</strong></span>}
+                <span>Ellipticity <strong>{finiteNumber(progress.ellipticity_error_pct)?.toFixed(2) ?? '—'}%</strong> · diagnostic only</span>
+                {!sourceStages.length && (progress.verification || []).map((item) => <span key={`${item.group}-${item.point}`}>
+                  {item.point}: centers {item.centering_passed ? 'verified' : 'not verified'} · ellipse {item.ellipticity_passed ? 'within tolerance' : 'outside tolerance'}
+                </span>)}
+              </div>}
               {(referenceRoundness !== null || testRoundness !== null || progressRoundnessError !== null) && (
                 <div className="laser-roundness-metrics" aria-label="Current beam roundness metrics">
                   <span>Reference <strong>{referenceRoundness === null ? '—' : `${referenceRoundness.toFixed(2)}%`}</strong></span>
@@ -1805,7 +2156,7 @@ const LaserPointingController = ({ deviceName }) => {
                 </div>
               )}
               <div className="laser-search-actions">
-                <button type="button" className="start" onClick={startSearch} disabled={Boolean(busy) || running || hasPendingReference || !snapshot.camera?.centroid_valid || !snapshot.capabilities?.automatic_search}>
+                <button type="button" className="start" onClick={startSearch} disabled={Boolean(busy) || running || pointApplying || manualActive || axisStopUnconfirmed || hasPendingReference || snapshot.camera?.ambient_light_high || !snapshot.capabilities?.automatic_search || !snapshot.capabilities?.automatic_preparation || (sourceStaged && !sourceStagedSupported)}>
                   Start automatic search
                 </button>
                 {!paused ? (
@@ -1817,10 +2168,34 @@ const LaserPointingController = ({ deviceName }) => {
                     Continue
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={cancelMotion}
+                  disabled={Boolean(busy)
+                    || (!running && !hasPendingReference)
+                    || cancelling
+                    || !snapshot.capabilities?.cancel_search_keep_current}
+                >
+                  {hasPendingReference ? 'Keep current alignment' : 'Cancel — keep current'}
+                </button>
                 <button type="button" className="stop" onClick={() => execute('stop_automatic_search', undefined, 'Cancelling and restoring initial state')} disabled={Boolean(busy) || (!running && !hasPendingReference) || cancelling || !snapshot.capabilities?.automatic_search}>
-                  {hasPendingReference ? 'Discard and restore' : 'Cancel and restore'}
+                  {hasPendingReference ? 'Discard and restore' : 'Cancel + restore'}
                 </button>
               </div>
+              <label className="laser-search-sequence">
+                Sequence
+                <select value={config.mode} disabled={Boolean(busy) || running}
+                  onChange={(event) => updateConfig('mode', event.target.value)}>
+                  {sourceStagedSupported && <option value={SOURCE_STAGED_MODE}>Learned DM · 20% check → 9% align</option>}
+                  {sourceStaged && !sourceStagedSupported && <option value={SOURCE_STAGED_MODE} disabled>DM stages unavailable</option>}
+                  {snapshot.capabilities?.coarse_aperture_capture && <option value="capture_staged">Points 1 ↔ 4 → 2 ↔ 5 → 3 ↔ 6</option>}
+                  <option value="staged">2 ↔ 5, then 3 ↔ 6</option>
+                  <option value="sensitive">Points 3 ↔ 6 (sensitive)</option>
+                  <option value="medium">Points 2 ↔ 5 (medium)</option>
+                </select>
+              </label>
+              <SourceStageResults stages={sourceStages} />
+              <ApertureCaptureTrace capture={snapshot.automatic_search?.aperture_capture} progress={progress} />
               {hasPendingReference && (
                 <div className="laser-reference-card" role="status" aria-label="Alignment awaiting acceptance">
                   <strong>Alignment finished — operator confirmation required</strong>
@@ -1847,7 +2222,7 @@ const LaserPointingController = ({ deviceName }) => {
                 <strong>Stored reference</strong>
                 {hasAcceptedReference ? (
                   <span>
-                    Revision {referenceRevision} · {acceptedReference.accepted_at_utc || 'saved'} · {' '}
+                    Revision {referenceRevision} · {referenceSource === 'manual' ? 'Manual' : referenceSource === 'automatic' ? 'Automatic' : 'Source unknown'} · {acceptedReference.accepted_at_utc || 'saved'} · {' '}
                     {Object.entries(acceptedReference.actuators || {}).map(
                       ([role, state]) => `${role} ${Number(state.position).toFixed(3)}`
                     ).join(', ')}
@@ -1861,19 +2236,39 @@ const LaserPointingController = ({ deviceName }) => {
             <section className="laser-panel">
               <div className="laser-section-heading">
                 <strong>Convergence over time</strong>
-                <span>Closed-aperture beam-shape error after each Standa correction</span>
+                <span>{centeringRun ? (fastCentering ? 'Gaussian centres in pixels · fresh peer check after corrections' : 'Center spread in pixels; accepted improvements require repeat confirmation') : 'Closed-aperture beam-shape error after each Standa correction'}</span>
               </div>
               <ConvergenceChart
                 history={convergenceHistory}
-                tolerance={roundnessTolerance}
+                tolerance={centeringRun ? centeringTolerance : roundnessTolerance}
+                objective={centeringRun ? 'centering' : 'roundness'}
                 hasTranslation={hasTranslation}
               />
+              {symmetryRefinement && <>
+                <div className="laser-section-heading"><strong>Intensity symmetry over time</strong><span>Local minimum · lower deviation is better</span></div>
+                <ConvergenceChart history={convergenceHistory} objective="symmetry" hasTranslation={hasTranslation} />
+              </>}
             </section>
           </div>
         )}
 
         {activeTab === 'manual' && (
           <div className="laser-manual-tab" role="tabpanel" aria-label="Manual hardware controls">
+          <div className="laser-reference-card" aria-label="Save current alignment reference">
+            <strong>Current manual alignment</strong>
+            <span>Store the present actuator and optical state as tomorrow's reference.</span>
+            <button
+              type="button"
+              onClick={() => execute(
+                'save_current_alignment_reference',
+                JSON.stringify({ client: 'web' }),
+                'Saving current manual alignment'
+              )}
+              disabled={controlsDisabled || !snapshot.capabilities?.save_current_alignment_reference}
+            >
+              Save current manual alignment as next-day reference
+            </button>
+          </div>
           <section className="laser-panel">
             <div className="laser-section-heading">
               <strong>Standa alignment mounts</strong>
@@ -1898,9 +2293,7 @@ const LaserPointingController = ({ deviceName }) => {
                     actuator={actuator}
                     active={active}
                     lockReason={lockReason}
-                    disabled={Boolean(busy)
-                      || running
-                      || pointApplying
+                    disabled={controlsDisabled
                       || actuatorVisualState(actuator) !== 'ready'
                       || actuator.move_supported === false}
                     onMove={moveActuator}
@@ -1914,7 +2307,7 @@ const LaserPointingController = ({ deviceName }) => {
             <ManualDevice
               key={hardware.role}
               hardware={hardware}
-              disabled={Boolean(busy) || running}
+              disabled={controlsDisabled}
               onMove={moveManualAxis}
             />
           ))}
@@ -1933,11 +2326,17 @@ const LaserPointingController = ({ deviceName }) => {
                 controls do not require selecting or initializing a Standa pair.
               </p>
             </section>
+            {workingPoint && <button type="button" className="laser-working-button"
+              disabled={pointControlsDisabled}
+              title="DS sequence: set λ/2 working target, apply all Working optics, then lower and verify all shutters"
+              onClick={() => activateOpticalPoint({ name: workingPoint[0], settings: workingPoint[1], number: 'working' })}>
+              Working / open beam
+            </button>}
             {(snapshot.other_devices || snapshot.diaphragms || []).map((diaphragm) => (
               <DiaphragmControl
                 key={diaphragm.role}
                 diaphragm={diaphragm}
-                disabled={Boolean(busy) || running}
+                disabled={controlsDisabled}
                 onMove={moveOtherDevice}
                 onStop={stopOtherDevice}
               />
@@ -1949,6 +2348,7 @@ const LaserPointingController = ({ deviceName }) => {
             )}
           </div>
         )}
+        </div>
       </div>
     </article>
   );

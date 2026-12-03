@@ -1,5 +1,5 @@
 // DSStandaMotorsClient.js - Multi-motor Standa web client with config selection
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import io from 'socket.io-client';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import './DSStandaMotorsClient.css';
@@ -78,28 +78,48 @@ const MOTOR_CONFIGS = {
   },
 };
 
+async function readMotorPayload(response) {
+  const payload = await response.json();
+  if (!response.ok || payload.success === false) {
+    throw new Error(payload.error || `HTTP ${response.status}`);
+  }
+  return payload;
+}
+
+async function readMotorPosition(motorName) {
+  const response = await fetch(`/api/device/${motorName}/attribute/position`, {
+    credentials: 'include', cache: 'no-store',
+  });
+  const { value } = await readMotorPayload(response);
+  if (value == null || value === '' || !Number.isFinite(Number(value))) {
+    throw new Error('Position readback unavailable');
+  }
+  return Number(value);
+}
+
+async function sendMotorCommand(motorName, command, target) {
+  const response = await fetchWithHardwareApproval(`/api/device/${motorName}/command/${command}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(target === undefined ? {} : { args: target }),
+  });
+  return readMotorPayload(response);
+}
+
 async function fetchMotorDetails(motorNames) {
   const motorsData = {};
   const stepsData = {};
 
   for (const motorName of motorNames) {
     try {
-      const posResponse = await fetch(`/api/device/${motorName}/attribute/position`, {
-        credentials: 'include'
-      });
-
-      let position = 0;
+      const position = await readMotorPosition(motorName).catch(() => null);
       let state = 'UNKNOWN';
       let unit = 'mm';
       let limitMin = -100;
       let limitMax = 100;
       let friendlyName = motorName.split('/').pop();
       let presetPositions = [];
-
-      if (posResponse.ok) {
-        const posData = await posResponse.json();
-        position = posData.value || 0;
-      }
 
       try {
         const stateResponse = await fetch(`/api/device/${motorName}/state`, {
@@ -145,7 +165,7 @@ async function fetchMotorDetails(motorNames) {
       motorsData[motorName] = {
         name: motorName,
         friendlyName: motorName.split('/').pop(),
-        position: 0,
+        position: null,
         state: 'FAULT',
         unit: 'mm',
         limitMin: -100,
@@ -160,7 +180,7 @@ async function fetchMotorDetails(motorNames) {
   return { motorsData, stepsData };
 }
 
-const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null }) => {
+const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null, compact = false, motorLabels = {} }) => {
   const [selectedConfig, setSelectedConfig] = useState(defaultConfig);
   const [motors, setMotors] = useState({});
   const [connected, setConnected] = useState(false);
@@ -168,23 +188,28 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [relativeSteps, setRelativeSteps] = useState({});
+  const [targets, setTargets] = useState({});
+  const [moving, setMoving] = useState({});
   
   const socketRef = useRef(null);
-  const updateTimers = useRef({});
+  const pendingMoves = useRef(new Map());
   const overrideMotors = Array.isArray(motorOverride) ? motorOverride.filter(Boolean) : [];
   const usingOverride = overrideMotors.length > 0;
-  const currentMotorNames = usingOverride
+  const motorNamesKey = JSON.stringify(usingOverride
     ? overrideMotors
-    : (MOTOR_CONFIGS[selectedConfig]?.selection || []);
+    : (MOTOR_CONFIGS[selectedConfig]?.selection || []));
+  const currentMotorNames = useMemo(() => JSON.parse(motorNamesKey), [motorNamesKey]);
   const gridWidth = usingOverride
     ? Math.max(1, Math.min(currentMotorNames.length, 2))
     : (MOTOR_CONFIGS[selectedConfig]?.width || 4);
 
   useEffect(() => {
     const motorNames = currentMotorNames;
+    const activeMoves = pendingMoves.current;
     let disposed = false;
 
     setMonitoring(false);
+    setTargets({});
 
     const refreshInitialData = async () => {
       if (motorNames.length === 0) {
@@ -245,7 +270,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
             ...prev,
             [data.device]: {
               ...prev[data.device],
-              position: data.position !== undefined ? data.position : prev[data.device].position,
+              position: Number.isFinite(data.position) ? data.position : prev[data.device].position,
               state: data.state || prev[data.device].state
             }
           };
@@ -263,15 +288,13 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
 
     return () => {
       disposed = true;
+      activeMoves.forEach(move => { move.cancelled = true; });
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
       }
-      const pendingTimers = updateTimers.current;
-      Object.values(pendingTimers).forEach((timer) => clearTimeout(timer));
-      updateTimers.current = {};
     };
-  }, [selectedConfig, usingOverride, currentMotorNames.join('|')]);
+  }, [currentMotorNames]);
 
   const fetchAllMotorsData = async () => {
     try {
@@ -304,36 +327,50 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
   };
 
   const moveMotorAbsolute = async (motorName, targetPosition) => {
+    const motor = motors[motorName];
+    if (!motor || !['ON', 'STANDBY'].includes(motor.state) || pendingMoves.current.has(motorName)) return;
+    if (!Number.isFinite(targetPosition) || targetPosition < motor.limitMin || targetPosition > motor.limitMax) {
+      setError(`${motor.friendlyName}: target must be within ${motor.limitMin}–${motor.limitMax} ${motor.unit}`);
+      return;
+    }
+    const move = { cancelled: false };
+    pendingMoves.current.set(motorName, move);
+    setMoving(prev => ({ ...prev, [motorName]: true }));
+    setError(null);
     try {
-      const url = `/api/device/${motorName}/command/move_axis_abs`;
-      const response = await fetchWithHardwareApproval(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ args: [targetPosition] })
-      });
-      
-      if (response.ok) {
-        // Update local state optimistically
-        setMotors(prev => ({
-          ...prev,
-          [motorName]: {
-            ...prev[motorName],
-            position: targetPosition
-          }
-        }));
-        setError(null);
-      } else {
-        throw new Error(`Failed to move motor ${motorName} to ${targetPosition}`);
+      await sendMotorCommand(motorName, 'move_axis_abs', targetPosition);
+      const deadline = Date.now() + 20000;
+      // The command response can precede the next position sample in Tango.
+      while (!move.cancelled) {
+        const position = await readMotorPosition(motorName);
+        if (move.cancelled) return;
+        setMotors(prev => prev[motorName] ? {
+          ...prev, [motorName]: { ...prev[motorName], position },
+        } : prev);
+        if (Math.abs(position - targetPosition) <= 0.05) {
+          setTargets(prev => {
+            const next = { ...prev };
+            delete next[motorName];
+            return next;
+          });
+          return;
+        }
+        if (Date.now() >= deadline) {
+          throw new Error(`Requested ${targetPosition} ${motor.unit}, read back ${position} ${motor.unit}`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 500));
       }
     } catch (err) {
-      setError(err.message);
+      if (!move.cancelled) setError(`${motor.friendlyName}: ${err.message}`);
+    } finally {
+      pendingMoves.current.delete(motorName);
+      setMoving(prev => ({ ...prev, [motorName]: false }));
     }
   };
 
   const moveMotorRelative = async (motorName, direction) => {
     const motor = motors[motorName];
-    if (!motor) return;
+    if (!motor || motor.position == null) return;
 
     const step = relativeSteps[motorName] || 1;
     const newPosition = motor.position + (step * direction);
@@ -346,19 +383,8 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
 
   const turnMotorOn = async (motorName) => {
     try {
-      const url = `/api/device/${motorName}/command/turn_on`;
-      const response = await fetchWithHardwareApproval(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ args: [] })
-      });
-      
-      if (response.ok) {
-        setError(null);
-      } else {
-        throw new Error(`Failed to turn on motor ${motorName}`);
-      }
+      await sendMotorCommand(motorName, 'turn_on');
+      await fetchAllMotorsData();
     } catch (err) {
       setError(err.message);
     }
@@ -366,19 +392,10 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
 
   const stopMotor = async (motorName) => {
     try {
-      const url = `/api/device/${motorName}/command/stop_movement`;
-      const response = await fetchWithHardwareApproval(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ args: [] })
-      });
-      
-      if (response.ok) {
-        setError(null);
-      } else {
-        throw new Error(`Failed to stop motor ${motorName}`);
-      }
+      await sendMotorCommand(motorName, 'stop_movement');
+      const motion = pendingMoves.current.get(motorName);
+      if (motion) motion.cancelled = true;
+      await fetchAllMotorsData();
     } catch (err) {
       setError(err.message);
     }
@@ -391,39 +408,12 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
     }));
   };
 
-  const handlePositionInputChange = (motorName, value) => {
-    // Update display immediately
-    setMotors(prev => ({
-      ...prev,
-      [motorName]: {
-        ...prev[motorName],
-        position: parseFloat(value) || 0
-      }
-    }));
-
-    // Debounce actual movement
-    clearTimeout(updateTimers.current[motorName]);
-    updateTimers.current[motorName] = setTimeout(() => {
-      const numValue = parseFloat(value);
-      if (!isNaN(numValue)) {
-        moveMotorAbsolute(motorName, numValue);
-      }
-    }, 800);
-  };
-
-  const handlePositionKeyPress = (e, motorName) => {
-    if (e.key === 'Enter') {
-      clearTimeout(updateTimers.current[motorName]);
-      const value = parseFloat(e.target.value);
-      if (!isNaN(value)) {
-        moveMotorAbsolute(motorName, value);
-      }
-    }
-  };
-
   const renderMotor = (motorName) => {
     const motor = motors[motorName];
     if (!motor) return null;
+    const label = motorLabels[motorName] || motor.friendlyName;
+    const target = targets[motorName] ?? (motor.position == null ? '' : String(motor.position));
+    const canMove = ['ON', 'STANDBY'].includes(motor.state) && !moving[motorName];
 
     const stateClass = motor.state === 'ON' ? 'on' : 
                       motor.state === 'MOVING' ? 'moving' : 
@@ -432,7 +422,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
     return (
       <div key={motorName} className={`motor-card ${stateClass}`}>
         <div className="motor-header">
-          <h3>{motor.friendlyName}</h3>
+          <h3>{label}</h3>
           <div className="motor-state">
             <span className={`state-badge ${stateClass}`}>
               {motor.state}
@@ -449,7 +439,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
         <div className="motor-position">
           <label>Position:</label>
           <div className="position-display">
-            <span className="position-value">{motor.position.toFixed(3)}</span>
+            <span className="position-value">{motor.position == null ? '—' : motor.position.toFixed(3)}</span>
             <span className="position-unit">{motor.unit}</span>
           </div>
         </div>
@@ -458,10 +448,15 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
           <small>Limits: {motor.limitMin} to {motor.limitMax} {motor.unit}</small>
         </div>
 
-        <div className="motor-controls">
+        <form className="motor-controls" onSubmit={(e) => {
+          e.preventDefault();
+          if (target.trim()) void moveMotorAbsolute(motorName, Number(target));
+        }}>
           <button 
+            type="button"
             className="motor-btn move-left"
             onClick={() => moveMotorRelative(motorName, -1)}
+            disabled={!canMove || motor.position == null}
             title={`Move -${relativeSteps[motorName]} ${motor.unit}`}
           >
             ◄◄
@@ -469,23 +464,31 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
           
           <input
             type="number"
+            aria-label={`${label} target`}
             className="position-input"
             step="0.001"
             min={motor.limitMin}
             max={motor.limitMax}
-            value={motor.position.toFixed(3)}
-            onChange={(e) => handlePositionInputChange(motorName, e.target.value)}
-            onKeyPress={(e) => handlePositionKeyPress(e, motorName)}
+            value={target}
+            onChange={(e) => {
+              const value = e.target.value;
+              setTargets(prev => ({ ...prev, [motorName]: value }));
+            }}
+            disabled={!canMove}
           />
+          <button type="submit" className="motor-btn" disabled={!canMove || !target.trim()}
+            aria-label={`Move ${label} to target`}>{moving[motorName] ? 'Moving…' : 'Move'}</button>
           
           <button 
+            type="button"
             className="motor-btn move-right"
             onClick={() => moveMotorRelative(motorName, 1)}
+            disabled={!canMove || motor.position == null}
             title={`Move +${relativeSteps[motorName]} ${motor.unit}`}
           >
             ►►
           </button>
-        </div>
+        </form>
 
         <div className="step-selector">
           <label>Step size:</label>
@@ -514,6 +517,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
                   key={idx}
                   className="preset-btn"
                   onClick={() => moveMotorAbsolute(motorName, pos)}
+                  disabled={!canMove}
                   title={`Move to ${pos} ${motor.unit}`}
                 >
                   {pos}
@@ -552,7 +556,8 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
   }
 
   return (
-    <div className="standa-client">
+    <div className={`standa-client${compact ? ' standa-client-compact' : ''}`}>
+      {compact ? <button type="button" onClick={fetchAllMotorsData}>Refresh optics</button> : (
       <div className="client-header">
         <h2>Standa Motorized Stages</h2>
         <div className="header-controls">
@@ -591,7 +596,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
             <span>{currentMotorNames.length} motors loaded</span>
           </div>
         </div>
-      </div>
+      </div>)}
 
       {error && (
         <div className="error-alert">
@@ -604,16 +609,16 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
         {currentMotorNames.map(motorName => renderMotor(motorName))}
       </div>
       
-      <div className="info-section">
+      {!compact && <div className="info-section">
         <small>
           • Select a configuration from the dropdown to load different motor sets<br/>
           • Use ◄◄ / ►► buttons for relative movement with selected step size<br/>
-          • Type values directly in position input for absolute positioning<br/>
+          • Enter a target and press Move or Enter for absolute positioning<br/>
           • Click preset buttons to move to predefined positions<br/>
           • Enable monitoring for real-time position updates<br/>
           • Use STOP button to halt any ongoing movement
         </small>
-      </div>
+      </div>}
     </div>
   );
 };

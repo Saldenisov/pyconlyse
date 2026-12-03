@@ -323,6 +323,29 @@ def test_standa_explicit_turn_on_marks_axis_ready_only_after_stop_and_read():
     assert device.initialization_state() == "SUCCEEDED"
 
 
+@pytest.mark.parametrize("transport_open", [False, True])
+def test_standa_delayed_power_probe_releases_recovered_handle_before_discovery(transport_open):
+    device = _make_standa()
+    device._standa_handle_open = transport_open
+    device.set_state(standa_module.DevState.INIT)
+    calls = []
+    device._close_handle_locked = lambda handle: calls.append(("close", handle)) or 0
+
+    def discover():
+        assert device._device_id_internal == -1
+        assert not device._has_open_transport()
+        assert calls == ([("close", 7)] if transport_open else [])
+        calls.append("discover")
+        device._set_passive_discovery_result(b"usb-controller")
+
+    device.find_device = discover
+    device.turn_on_local = lambda: pytest.fail("passive probe must not initialize the axis")
+    assert device.probe_powered_hardware() == 0
+    assert calls == ([("close", 7), "discover"] if transport_open else ["discover"])
+    assert not device._has_open_transport()
+    assert device._device_id_internal == 0
+
+
 def test_standa_startup_initialization_leaves_discovered_axis_ready():
     device = _make_standa()
     device.initialize_on_startup = 1

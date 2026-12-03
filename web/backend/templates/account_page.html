@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Pyconlyse{% endblock %}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem;
+           background: #252b34; color: #f0f2f5; font: 16px "Segoe UI", sans-serif; }
+    main { width: min(100%, 26rem); padding: clamp(1rem, 4vw, 2rem); background: #303945;
+           border: 1px solid #647285; border-top: 3px solid #4a9eff; border-radius: .35rem; }
+    main.admin { width: min(100%, 42rem); }
+    main.activity { width: min(100%, 72rem); }
+    h1 { margin: 0 0 1.5rem; color: #f0c060; font-size: 1.5rem; }
+    h2 { margin: 1.5rem 0 .75rem; font-size: 1.15rem; }
+    form { display: grid; gap: .75rem; }
+    input, button { font: inherit; padding: .6rem .7rem; border: 1px solid #7b899a; border-radius: .25rem; }
+    input { width: 100%; min-width: 0; background: #202630; color: inherit; }
+    button { background: #94c8ff; color: #172230; font-weight: 600; cursor: pointer; }
+    a { color: #ade1ff; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .65rem .3rem; border-bottom: 1px solid #647285; }
+    td:first-child { overflow-wrap: anywhere; }
+    td button, footer button { padding: .35rem .55rem; }
+    footer { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.5rem; }
+    output { display: block; margin-top: .5rem; padding: .75rem; background: #202630; overflow-wrap: anywhere; }
+    :focus-visible { outline: 2px solid #f0c060; outline-offset: 3px; }
+    [role="alert"] { color: #ffc0bb; }
+  </style>
+</head>
+<body>
+  <main class="{% block panel %}{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

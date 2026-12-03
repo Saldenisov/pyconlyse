@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import LaserPointingController, {
   CameraPreview,
+  ApertureCaptureTrace,
   ConvergenceChart,
   DeltaVectorChart,
   alignmentActivityText,
@@ -15,9 +16,252 @@ import LaserPointingController, {
   pointAperture,
   pointNumber,
   roundnessError,
+  centeringError,
+  gaussianPrincipalAxes,
+  gaussianModelEllipses,
+  drawBeamOverlays,
+  measuredImageDelta,
+  symmetryError,
 } from './LaserPointingController';
 
 describe('LaserPointing optical point presentation', () => {
+  test('alignment mode follows the controller even in the other tab', async () => {
+    const snapshot = {
+      device: 'manip/V0/LaserPointing-Cam2',
+      rules: {}, groups: {}, camera: { state: 'OFF' },
+      capabilities: { interlocked_motion: true, save_current_alignment_reference: true },
+      alignment_mode: 'automatic',
+      automatic_search: { status: 'paused', progress: {} },
+    };
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async () => ({
+      ok: true, json: async () => ({ success: true, snapshot }),
+    }));
+    try {
+      render(<LaserPointingController deviceName={snapshot.device} />);
+      const mode = await screen.findByRole('status', { name: 'Current alignment mode' });
+      expect(mode).toHaveTextContent('Automatic alignment · paused');
+      fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
+      expect(mode).toHaveTextContent('Automatic alignment · paused');
+      expect(screen.getByRole('button', { name: 'Save current manual alignment as next-day reference' })).toBeDisabled();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  test('an applying preset exposes Cancel and keeps the delay line locked until the stop completes', async () => {
+    const snapshot = {
+      device: 'manip/V0/LaserPointing-Cam2',
+      rules: { point3: { TranslationStage1: [3, 0] } }, groups: {}, camera: { state: 'OFF' },
+      capabilities: { apply_point: true, interlocked_motion: true, cancel_search_keep_current: true },
+      manual_devices: [{ role: 'TranslationStage1', device: 'manip/general/DS_OWIS_Aggregator',
+        state: 'ON', ready: true, move_supported: true, axes: [{ axis: 3, position: -300 }] }],
+      pair_initialization: { phase: 'point_applying' },
+      automatic_search: { status: 'idle', progress: { phase: 'applying_point' } },
+    };
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async (url) => {
+      if (url.endsWith('/command/cancel_automatic_search')) {
+        snapshot.pair_initialization = { phase: 'point_application_cancelled' };
+        snapshot.automatic_search.progress.phase = 'manual_point_cancelled';
+      }
+      return { ok: true, json: async () => ({ success: true, snapshot: JSON.parse(JSON.stringify(snapshot)) }) };
+    });
+    try {
+      render(<LaserPointingController deviceName={snapshot.device} />);
+      const cancel = await screen.findByRole('button', { name: 'Cancel point — keep current' });
+      expect(screen.getByRole('button', { name: 'Move delay line to target' })).toBeDisabled();
+      fireEvent.click(cancel);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Move delay line to target' })).toBeEnabled());
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/cancel_automatic_search',
+        expect.objectContaining({ method: 'POST' })
+      );
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  test('opt-in intensity symmetry starts a sensitive run with the Gaussian centre guard', async () => {
+    const snapshot = { device: 'manip/V0/LaserPointing-Cam1', rules: {}, groups: {},
+      camera: { state: 'OFF' }, capabilities: { automatic_search: true, automatic_preparation: true,
+        elliptical_symmetry_alignment: true }, automatic_search: { status: 'idle', progress: {}, config: {
+          mode: 'sensitive', alignment_objective: 'roundness', radius: 15, samples: 3,
+          max_evaluations: 10, roundness_tolerance_pct: 7, centering_tolerance_px: 3,
+          measurement_repetitions: 3, step_schedule: [10, 6, 5],
+        } } };
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: true,
+      json: async () => ({ success: true, snapshot: JSON.parse(JSON.stringify(snapshot)) }) }));
+    try {
+      render(<LaserPointingController deviceName={snapshot.device} />);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Intensity symmetry', exact: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Start automatic search' }));
+      await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/command/start_automatic_search'))).toBe(true));
+      const options = global.fetch.mock.calls.find(([url]) => url.endsWith('/command/start_automatic_search'))[1];
+      expect(JSON.parse(JSON.parse(options.body).args)).toEqual(expect.objectContaining({
+        mode: 'sensitive', shape_metric: 'elliptical_intensity', alignment_objective: 'centering',
+        centering_strategy: 'learned_response', centering_tolerance_px: 3,
+      }));
+      expect(screen.getByText('Intensity symmetry over time')).toBeInTheDocument();
+    } finally { global.fetch = originalFetch; }
+  });
+  test('symmetry convergence uses its own measured percentage without inventing an acceptance line', () => {
+    expect(symmetryError({ roundness_error_pct: 2, symmetry_error_pct: null })).toBeNull();
+    expect(symmetryError({ symmetry_error_pct: 0 })).toBe(0);
+    const view = render(<ConvergenceChart objective="symmetry" history={[
+      { elapsed_s: 1, symmetry_error_pct: 5, centering_error_px: 2, actuator_group: 1 },
+      { elapsed_s: 2, symmetry_error_pct: 4, centering_error_px: 3, actuator_group: 2 },
+    ]} />);
+    expect(screen.getByRole('img', { name: 'Intensity symmetry convergence in percent' })).toBeInTheDocument();
+    expect(screen.getByText('Intensity deviation (%)')).toBeInTheDocument();
+    expect(view.container.querySelector('.laser-chart-tolerance')).toBeNull();
+    expect(screen.getByText(/5.00% intensity deviation/)).toBeInTheDocument();
+  });
+  test('Gaussian principal axes cross at the fitted centre, follow rotation and span four sigma', () => {
+    const fit = { valid: true, centre: [40, 60], sigma_major_px: 12,
+      sigma_minor_px: 5, major_axis_angle_deg: 37 };
+    const axes = gaussianPrincipalAxes(fit);
+    const vectors = axes.map(axis => axis.to.map((value, index) => value-axis.from[index]));
+    axes.forEach(axis => expect(axis.to.map((value, index) => (value+axis.from[index])/2)).toEqual([40, 60]));
+    expect(Math.hypot(...vectors[0])).toBeCloseTo(48);
+    expect(Math.hypot(...vectors[1])).toBeCloseTo(20);
+    expect(vectors[0][0]*vectors[1][0]+vectors[0][1]*vectors[1][1]).toBeCloseTo(0);
+    expect(gaussianPrincipalAxes({ ...fit, valid: false, reason: 'Gaussian fit did not converge' })).toEqual([]);
+  });
+  test('Gaussian ellipses share the fitted centre and rotated covariance at 20/50/80 percent', () => {
+    const fit = { valid: true, centre: [40, 60], sigma_major_px: 12,
+      sigma_minor_px: 5, major_axis_angle_deg: 37 };
+    const contours = gaussianModelEllipses(fit);
+    expect(contours.map(c => c.relative_height)).toEqual([.2, .5, .8]);
+    contours.forEach(c => {
+      expect(c.centre).toEqual(fit.centre);
+      expect(c.major_axis_angle_deg).toBe(37);
+      expect(c.semi_major_px/c.semi_minor_px).toBeCloseTo(12/5);
+      expect(Math.exp(-.5*(c.semi_major_px/12)**2)).toBeCloseTo(c.relative_height);
+    });
+    expect(gaussianModelEllipses({ ...fit, valid: false })).toEqual([]);
+  });
+  test('overlay axes stay opaque, ellipses are faint and the master switch removes every overlay', () => {
+    const alpha = [];
+    const ctx = { save: jest.fn(), restore: jest.fn(), beginPath: jest.fn(), setLineDash: jest.fn(),
+      moveTo: jest.fn(), lineTo: jest.fn(), ellipse: jest.fn(), arc: jest.fn(),
+      stroke: jest.fn(() => alpha.push(ctx.globalAlpha)) };
+    const fit = { valid: true, centre: [40, 60], sigma_major_px: 12, sigma_minor_px: 5, major_axis_angle_deg: 37 };
+    drawBeamOverlays(ctx, 448, { X: 40, Y: 60 }, gaussianModelEllipses(fit), fit.centre, fit,
+      { enabled: true, axes: true, ellipses: true, opacity: .12 });
+    expect(alpha).toEqual([1, 1, .12, .12, .12]);
+    expect(ctx.arc).not.toHaveBeenCalled();
+    ctx.stroke.mockClear(); ctx.ellipse.mockClear();
+    drawBeamOverlays(ctx, 448, null, gaussianModelEllipses(fit), null, fit, { enabled: false });
+    expect(ctx.stroke).not.toHaveBeenCalled();
+    expect(ctx.ellipse).not.toHaveBeenCalled();
+  });
+  test('diagnostics accepts measured pixel vectors and never infers a vector from motor positions', () => {
+    expect(measuredImageDelta({ actuator_position: [100, 20], centering_error_px: 2 })).toBeNull();
+    expect(measuredImageDelta({ residual_px: [null, null] })).toBeNull();
+    expect(measuredImageDelta({ beam_shape: { residual_px: [-3, 4] }, point: 'point5' }))
+      .toEqual({ deltaX: -3, deltaY: 4, error: 5, group: 2 });
+    render(<DeltaVectorChart history={[{ centering_error_px: 2, actuator_position: [100, 20] }]}
+      progress={{ verification: [{ point: 'point2', residual_px: [-.75, 1] }] }} />);
+    expect(screen.getByText('-0.75 px')).toBeInTheDocument();
+    expect(screen.getByText('+1.00 px')).toBeInTheDocument();
+    expect(screen.getByText('1.25 px')).toBeInTheDocument();
+    expect(screen.queryByText('No measured open/closed comparison yet')).not.toBeInTheDocument();
+  });
+  test('starts the learned DM sequence and shows only completed diaphragm rechecks for each step', async () => {
+    const snapshot = {
+      device: 'manip/V0/LaserPointing-Cam1', rules: {}, groups: {},
+      camera: { device: 'manip/V0/Cam1', state: 'OFF' },
+      capabilities: { automatic_search: true, automatic_preparation: true, source_staged_alignment: true },
+      automatic_search: { status: 'idle', progress: {}, config: {
+        mode: 'sensitive', alignment_objective: 'roundness', source_aperture_target_pct: 32,
+        restore_point: 'working', radius: 30, samples: 3, max_evaluations: 16, roundness_tolerance_pct: 7,
+      } },
+    };
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async (_url, options) => {
+      if (options.method === 'POST') {
+        snapshot.automatic_search.status = 'running';
+        snapshot.automatic_search.progress = { source_stages: [
+          { target_pct: 20, actual_pct: 20, stage: 'coarse_check', status: 'verified', verification: [
+            { diaphragm: 1, centering_passed: true, centering_worst_px: 0.21 },
+            { diaphragm: 2, centering_passed: true, centering_worst_px: 0.34 },
+          ] },
+          { target_pct: 9, actual_pct: 9, stage: 'capture', status: 'verifying', verification: [
+            { diaphragm: 1, centering_passed: false, centering_worst_px: 1.24 },
+          ] },
+        ] };
+      }
+      return { ok: true, json: async () => ({ success: true, snapshot: JSON.parse(JSON.stringify(snapshot)) }) };
+    });
+    try {
+      render(<LaserPointingController deviceName={snapshot.device} />);
+      const sequence = await screen.findByLabelText('Sequence');
+      fireEvent.change(sequence, { target: { value: 'source_staged' } });
+      expect(screen.getByLabelText('Objective')).toBeDisabled();
+      expect(screen.queryByLabelText('DM opening for automatic search')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Repeat measurements')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Start automatic search' }));
+      const results = await screen.findByRole('table', { name: 'DM step results' });
+      const request = global.fetch.mock.calls.find(([url]) => url.endsWith('/command/start_automatic_search'))[1];
+      expect(JSON.parse(JSON.parse(request.body).args)).toEqual(expect.objectContaining({
+        mode: 'source_staged', alignment_objective: 'centering', centering_strategy: 'learned_response',
+        source_aperture_target_pct: null, restore_point: '',
+      }));
+      expect(within(results).getByRole('row', { name: /Coarse.*20%.*Passed.*Passed/ })).toBeInTheDocument();
+      expect(within(results).getByRole('row', { name: /P1\/P4.*9%.*Failed.*—/ })).toHaveAttribute('aria-current', 'step');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  test('fast measurements do not claim repeated confirmation', () => {
+    expect(alignmentActivityText({ phase: 'confirming_centering', fast_alignment: true }).title)
+      .toBe('Measuring open/closed displacement');
+    expect(alignmentActivityText({ phase: 'centering_confirmed', fast_alignment: true }).title)
+      .toBe('Measured improvement kept');
+  });
+
+  test('capture trace distinguishes a visible boundary from reaching the nominal target', () => {
+    render(<ApertureCaptureTrace capture={{ stage: 'capture', point4: {
+      role: 'CrimpingDiaphragm2', point: 'point4', nominal: 15,
+      closed: 31.5, target_reached: false, phase: 'captured', samples: [
+        { position: 100, visible: true, area: 1200, centroid: [42, 51] },
+        { position: 15, visible: false },
+      ],
+    } }} progress={{ message: 'Restoring the last visible iris opening' }} />);
+    expect(screen.getByLabelText('Automatic aperture capture trace')).toBeInTheDocument();
+    expect(screen.getByText(/31.50%.*target 15%.*target not reached/)).toBeInTheDocument();
+    expect(screen.getByText('lost')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Restoring the last visible iris opening');
+    expect(screen.queryByText(/target reached/)).not.toBeInTheDocument();
+  });
+  test('centering is never inferred from percent-valued legacy roundness', () => {
+    expect(centeringError({ centering_error_px: 0.25, roundness_error_pct: 25 })).toBe(0.25);
+    expect(centeringError({ roundness_error_pct: 25, error_px: 25 })).toBeNull();
+  });
+
+  test('centering verification does not claim ellipse convergence', () => {
+    expect(alignmentActivityText({ phase: 'finished', alignment_objective: 'centering',
+      centering_converged: true, ellipticity_passed: false })).toEqual({
+      title: 'Centering verified for selected points',
+      detail: 'Repeated centering checks passed; ellipticity remains outside its separate tolerance',
+    });
+    expect(alignmentActivityText({ phase: 'centering_probe_rejected', centering_error_px: 0.1,
+      ellipticity_error_pct: 20 }).title).toBe('Unconfirmed improvement rejected');
+  });
+
+  test('centering chart uses pixels and labels rejected candidates', () => {
+    render(<ConvergenceChart objective="centering" tolerance={1} history={[
+      { elapsed_s: 1, actuator_group: 1, centering_error_px: 0.25,
+        roundness_error_pct: 25, confirmed: false },
+    ]} />);
+    expect(screen.getByRole('img', { name: 'Centering error convergence in pixels' })).toBeInTheDocument();
+    expect(screen.getByText('Center spread (px)')).toBeInTheDocument();
+    expect(screen.getByText(/0.25 px center spread.*rejected: not confirmed/)).toBeInTheDocument();
+  });
+
   test('extracts numeric point names without treating working as a plane point', () => {
     expect(pointNumber('point1')).toBe(1);
     expect(pointNumber('POINT6')).toBe(6);
@@ -131,6 +375,21 @@ describe('LaserPointing optical point presentation', () => {
     })).toEqual({
       title: 'Calculating profiles at point 6',
       detail: 'Fitting nine iso-intensity contours from the outer beam to the core',
+    });
+    expect(alignmentActivityText({
+      phase: 'cycling_aperture', aperture_role: 'CrimpingDiaphragm2', aperture_cycle: 2,
+    })).toEqual({ title: 'Cycling CrimpingDiaphragm2', detail: 'Cycle 2' });
+    expect(alignmentActivityText({
+      phase: 'cancelling_keep_current', message: 'Waiting for current move',
+    })).toEqual({
+      title: 'Stopping — keeping current positions',
+      detail: 'Waiting for current move',
+    });
+    expect(alignmentActivityText({
+      phase: 'restoring_initial_state', restoring_role: 'ActuatorY2',
+    })).toEqual({
+      title: 'Restoring pre-search alignment',
+      detail: 'ActuatorY2',
     });
   });
 
@@ -259,7 +518,7 @@ describe('LaserPointing optical point presentation', () => {
     const offsetX = await screen.findByLabelText('Offset X');
     expect(threshold).toHaveValue(120);
     expect(offsetX).toHaveValue(16);
-    expect(screen.getAllByRole('spinbutton')).toHaveLength(7);
+    expect(within(screen.getByText('Camera controls').closest('details')).getAllByRole('spinbutton')).toHaveLength(7);
     expect(screen.queryByLabelText('Trigger mode')).not.toBeInTheDocument();
     const gain = screen.getByLabelText('Gain');
     fireEvent.change(gain, { target: { value: '10' } });
@@ -379,7 +638,7 @@ describe('LaserPointing optical point presentation', () => {
           json: async () => ({ success: true, camera_info: {} }),
         });
       }
-      if (url.endsWith('/image')) {
+      if (url.includes('/image?')) {
         return Promise.resolve({
           ok: true,
           json: async () => ({ success: true, image: [] }),
@@ -415,6 +674,218 @@ describe('LaserPointing optical point presentation', () => {
     global.fetch = originalFetch;
   });
 
+  test('draws Gaussian rings and fitted peak on the same current frame during alignment', async () => {
+    const originalFetch = global.fetch;
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = jest.fn(() => ({
+      createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData: jest.fn(),
+      strokeStyle: '',
+      lineWidth: 1,
+      beginPath: jest.fn(),
+      arc: jest.fn(),
+      moveTo: jest.fn(),
+      lineTo: jest.fn(),
+      ellipse: jest.fn(),
+      stroke: jest.fn(),
+      save: jest.fn(),
+      restore: jest.fn(),
+      setLineDash: jest.fn(),
+    }));
+    global.fetch = jest.fn().mockImplementation((url) => {
+      if (url.endsWith('/info')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, camera_info: {} }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          success: true,
+          image: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
+          cg_position: { X: 1, Y: 1 },
+          gaussian_fit: { valid: true, centre: [0.75, 1.25], relative_rmse: 0.043,
+            sigma_major_px: 1, sigma_minor_px: .5, major_axis_angle_deg: 0 },
+          contours: [{
+            relative_height: 0.2,
+            centre: [1, 1],
+            radius_px: 0.5,
+            axis_roundness_pct: 95,
+            major_axis_angle_deg: 0,
+            semi_major_px: 0.9,
+            semi_minor_px: 0.4,
+          }],
+        }),
+      });
+    });
+
+    const view = render(
+      <CameraPreview
+        camera="manip/V0/Cam2_V0"
+        enabled
+        state="ON"
+        showAutomaticContours
+      />
+    );
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/camera/manip%2FV0%2FCam2_V0/image?format=png&contours=gaussian&symmetry=1',
+      expect.objectContaining({ credentials: 'include', signal: expect.any(AbortSignal) })
+    ));
+    expect(await screen.findByText('Gaussian fit · residual 4.3%')).toBeInTheDocument();
+    const contexts = HTMLCanvasElement.prototype.getContext.mock.results.map(result => result.value);
+    expect(contexts.every(context => context.arc.mock.calls.length === 0)).toBe(true);
+    expect(contexts.some(context => context.ellipse.mock.calls.some(call => call[0] === .75 && call[1] === 1.25))).toBe(true);
+    expect(await screen.findByText('X 0.75 px · Y 1.25 px')).toBeInTheDocument();
+
+    view.unmount();
+    HTMLCanvasElement.prototype.getContext = originalGetContext;
+    global.fetch = originalFetch;
+  });
+
+  test.each(['smooth', 'oscillatory'])('uses common radial centre and measured profile for a %s beam', async (kind) => {
+    const originalFetch = global.fetch;
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const context = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w*h*4) }),
+      putImageData: jest.fn(), beginPath: jest.fn(), arc: jest.fn(), moveTo: jest.fn(),
+      lineTo: jest.fn(), ellipse: jest.fn(), stroke: jest.fn(), save: jest.fn(),
+      restore: jest.fn(), setLineDash: jest.fn() };
+    HTMLCanvasElement.prototype.getContext = jest.fn(() => context);
+    const fit = { valid: true, method: 'radial_profile', profile_kind: kind,
+      centre: [.8, 1.3], gaussian_centre: [.7, 1.1],
+      profile_radii_px: [0, 1, 2, 3], profile_intensity: [90, 60, 70, 20],
+      bright_radii_px: kind === 'smooth' ? [] : [2], dark_radii_px: kind === 'smooth' ? [] : [1] };
+    global.fetch = jest.fn(async (url) => ({ ok: true, json: async () => url.endsWith('/info')
+      ? { success: true, camera_info: {} } : { success: true,
+        image: Array.from({ length: 6 }, () => [0, 0]),
+        beam_centre: fit, gaussian_fit: { valid: false, centre: [.7, 1.1] },
+        contours: kind === 'smooth' ? [] : [{ centre: fit.centre, radius_px: 1, kind: 'dark', model: 'radial_profile' }],
+      } }));
+    let view;
+    try {
+      view = render(<CameraPreview camera="camera/radial/1" enabled radialOverlay />);
+      await screen.findByText(`Radial profile · ${kind}${kind === 'oscillatory' ? ' · 1 dark rings' : ''}`, { selector: '.laser-profile-frame-label' });
+      expect(global.fetch).toHaveBeenCalledWith('/api/camera/camera%2Fradial%2F1/image?format=png&contours=radial', expect.any(Object));
+      expect(context.arc).not.toHaveBeenCalled();
+      expect(screen.getByRole('img', { name: 'Measured radial intensity profile', hidden: true })).toBeInTheDocument();
+      expect(context.ellipse.mock.calls.length > 0).toBe(kind === 'oscillatory');
+      expect(screen.queryByText(/Gaussian overlay unavailable/)).not.toBeInTheDocument();
+    } finally {
+      view?.unmount();
+      HTMLCanvasElement.prototype.getContext = originalGetContext;
+      global.fetch = originalFetch;
+    }
+  });
+
+  test('draws a binary camera frame without parsing a pixel JSON array and releases it', async () => {
+    const originalFetch = global.fetch;
+    const originalDecode = global.createImageBitmap;
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const bitmap = { width: 2, height: 2, close: jest.fn() };
+    const drawImage = jest.fn();
+    const pixelJson = jest.fn();
+    HTMLCanvasElement.prototype.getContext = jest.fn(() => ({ drawImage }));
+    global.createImageBitmap = jest.fn().mockResolvedValue(bitmap);
+    global.fetch = jest.fn().mockImplementation((url) => Promise.resolve(url.endsWith('/info')
+      ? { ok: true, json: async () => ({ success: true, camera_info: {} }) }
+      : {
+        ok: true,
+        headers: { get: (name) => ({
+          'Content-Type': 'image/png',
+          'X-Camera-Metadata': '{"success":true}',
+          'X-Camera-Frame-Id': 'native-frame-1',
+        }[name]) },
+        blob: async () => new Blob(), json: pixelJson,
+      }));
+    const view = render(<CameraPreview camera="manip/V0/Cam1_V0" enabled state="ON" />);
+    try {
+      await waitFor(() => expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0));
+      expect(pixelJson).not.toHaveBeenCalled();
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/camera/manip%2FV0%2FCam1_V0/image?format=png',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+    } finally {
+      view.unmount();
+      global.fetch = originalFetch;
+      global.createImageBitmap = originalDecode;
+      HTMLCanvasElement.prototype.getContext = originalGetContext;
+    }
+    expect(bitmap.close).toHaveBeenCalled();
+  });
+
+  test('disposes a decoded frame that completes after preview unmount', async () => {
+    const originalFetch = global.fetch;
+    const originalDecode = global.createImageBitmap;
+    let completeDecode;
+    const bitmap = { width: 2, height: 2, close: jest.fn() };
+    global.createImageBitmap = jest.fn(() => new Promise((resolve) => { completeDecode = resolve; }));
+    global.fetch = jest.fn().mockImplementation((url) => Promise.resolve(url.endsWith('/info')
+      ? { ok: true, json: async () => ({ success: true, camera_info: {} }) }
+      : {
+        ok: true,
+        headers: { get: (name) => ({
+          'Content-Type': 'image/png', 'X-Camera-Metadata': '{"success":true}',
+          'X-Camera-Frame-Id': 'late-frame',
+        }[name]) },
+        blob: async () => new Blob(),
+      }));
+    const view = render(<CameraPreview camera="manip/V0/Cam1_V0" enabled state="ON" />);
+    try {
+      await waitFor(() => expect(global.createImageBitmap).toHaveBeenCalled());
+      view.unmount();
+      completeDecode(bitmap);
+      await waitFor(() => expect(bitmap.close).toHaveBeenCalledTimes(1));
+    } finally {
+      view.unmount();
+      global.fetch = originalFetch;
+      global.createImageBitmap = originalDecode;
+    }
+  });
+
+  test('bounds concurrent previews and never replaces a newer frame with a late decode', async () => {
+    const originalFetch = global.fetch;
+    const originalDecode = global.createImageBitmap;
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    const decoders = [];
+    const older = { width: 2, height: 2, close: jest.fn() };
+    const newer = { width: 2, height: 2, close: jest.fn() };
+    const drawImage = jest.fn();
+    let imageRequests = 0;
+    HTMLCanvasElement.prototype.getContext = jest.fn(() => ({ drawImage }));
+    global.createImageBitmap = jest.fn(() => new Promise(resolve => { decoders.push(resolve); }));
+    global.fetch = jest.fn().mockImplementation((url) => {
+      if (url.endsWith('/info')) return Promise.resolve({ ok: true, json: async () => ({ success: true, camera_info: {} }) });
+      const number = ++imageRequests;
+      if (number > 2) return new Promise(() => {});
+      return Promise.resolve({ ok: true, blob: async () => new Blob(), headers: {
+        get: (name) => ({
+          'Content-Type': 'image/png',
+          'X-Camera-Metadata': JSON.stringify({ success: true, observed_at: number }),
+          'X-Camera-Frame-Id': `frame-${number}`,
+        }[name]),
+      } });
+    });
+    const view = render(<CameraPreview camera="manip/V0/Cam1_V0" enabled state="ON" />);
+    try {
+      await waitFor(() => expect(decoders).toHaveLength(2));
+      await new Promise(resolve => setTimeout(resolve, 130));
+      expect(imageRequests).toBe(2);
+      decoders[1](newer);
+      await waitFor(() => expect(drawImage).toHaveBeenCalledWith(newer, 0, 0));
+      decoders[0](older);
+      await waitFor(() => expect(older.close).toHaveBeenCalledTimes(1));
+      expect(drawImage).not.toHaveBeenCalledWith(older, 0, 0);
+      expect(view.container.querySelector('canvas').dataset.previewFrameId).toBe('frame-2');
+    } finally {
+      view.unmount();
+      global.fetch = originalFetch;
+      global.createImageBitmap = originalDecode;
+      HTMLCanvasElement.prototype.getContext = originalGetContext;
+    }
+  });
+
   test('separates automatic visualization from manual Standa and OWIS controls', async () => {
     const snapshot = {
       device: 'manip/V0/LaserPointing-Cam2',
@@ -422,6 +893,13 @@ describe('LaserPointing optical point presentation', () => {
       rules: {
         point3: { CrimpingDiaphragm1: 10, TranslationStage1: [3, 0] },
         point6: { CrimpingDiaphragm2: 10, TranslationStage1: [3, -700] },
+        working: {
+          HalfWavePlate1: 20.5,
+          CrimpingDiaphragm1: 100,
+          CrimpingDiaphragm2: 100,
+          Shutter1: 1,
+          Shutter2: 1,
+        },
       },
       groups: {
         'Actuators 1': ['ActuatorX1', 'ActuatorY1'],
@@ -429,9 +907,12 @@ describe('LaserPointing optical point presentation', () => {
       },
       capabilities: {
         automatic_search: true,
+        automatic_preparation: true,
         pause_search: true,
         resume_search: true,
+        cancel_search_keep_current: true,
         accept_alignment_reference: true,
+        save_current_alignment_reference: true,
         apply_point: true,
         manual_point_selection: true,
         initialize_active_pair: true,
@@ -454,6 +935,7 @@ describe('LaserPointing optical point presentation', () => {
         reference_revision: 1,
         config: {
           mode: 'sensitive',
+          source_aperture_target_pct: 9.2,
           step_schedule: [10, 6, 2],
           radius: 30,
           tolerance_px: 2,
@@ -482,6 +964,8 @@ describe('LaserPointing optical point presentation', () => {
         axes: [{ axis: 3, position: -700 }],
       }],
       other_devices: [
+        { role: 'CrimpingDiaphragm2', device: 'manip/V0/dv03', state: 'ON', position: 15,
+          ready: true, move_supported: true, stop_supported: true, control_type: 'diaphragm' },
         {
           role: 'CrimpingDiaphragm1',
           control_type: 'diaphragm',
@@ -547,25 +1031,57 @@ describe('LaserPointing optical point presentation', () => {
     expect(await screen.findByRole('tab', { name: 'Automatic' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Convergence over time')).toBeInTheDocument();
     expect(screen.getByLabelText('Roundness error (%)')).toHaveValue(7);
+    expect(screen.queryByRole('option', { name: /Learned DM alignment/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Coarse step')).toHaveAttribute('max', '50');
+    expect(screen.getByLabelText('Radius')).toHaveAttribute('max', '100');
+    expect(screen.getByLabelText('Evaluations')).toHaveAttribute('max', '500');
+    expect(screen.getByLabelText('Samples')).toHaveAttribute('max', '5');
     expect(screen.getByRole('img', { name: /beam roundness error convergence/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Current beam roundness metrics')).toHaveTextContent('Reference 96.00%');
     expect(screen.getByLabelText('Accepted alignment reference')).toHaveTextContent('Revision 1');
+    expect(screen.queryByText('Active Standa pair')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Initialize.*pair/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start automatic search' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Start automatic search' }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/start_automatic_search',
+      expect.objectContaining({ method: 'POST', body: expect.any(String) })
+    ));
+    const searchRequest = global.fetch.mock.calls.find(([url]) => url.endsWith('/command/start_automatic_search'))[1];
+    expect(JSON.parse(JSON.parse(searchRequest.body).args).source_aperture_target_pct).toBe(9.2);
+    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/command/initialize_active_pair'))).toBe(false);
     expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Cancel and restore' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel + restore' })).toBeDisabled();
+    expect(screen.queryByRole('button', {
+      name: 'Save current manual alignment as next-day reference',
+    })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
+    await waitFor(() => expect(screen.getByRole('button', {
+      name: 'Save current manual alignment as next-day reference',
+    })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Save current manual alignment as next-day reference',
+    }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/save_current_alignment_reference',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ args: JSON.stringify({ client: 'web' }) }),
+      })
+    ));
+    fireEvent.click(screen.getByRole('tab', { name: 'Automatic' }));
     expect(screen.queryByText('Standa alignment mounts')).not.toBeInTheDocument();
-    expect(screen.getByText('Optical points')).toBeInTheDocument();
-    const componentStatus = screen.getByRole('region', { name: 'Main components live status' });
-    expect(within(componentStatus).getByText('Camera')).toBeInTheDocument();
-    expect(within(componentStatus).getByText('Standa 1')).toBeInTheDocument();
-    expect(within(componentStatus).getByText('40%')).toBeInTheDocument();
-    expect(within(componentStatus).getAllByText('UP · BLOCKED')).toHaveLength(2);
+    expect(screen.getByText('Layout')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Main components live status' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('D2 opening (%)')).toHaveValue(40);
 
-    fireEvent.click(screen.getByRole('button', { name: /Point 3 Fine 10%/i }));
+    await waitFor(() => expect(screen.getByRole('button', {name:'Point 3 preset'})).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Point 3 preset' }));
     expect(screen.getByLabelText('point3 optical state')).toBeInTheDocument();
-    expect(screen.getByLabelText('CrimpingDiaphragm1 target aperture 10% open')).toBeInTheDocument();
-    expect(screen.getByText('40% → 10%')).toBeInTheDocument();
-    expect(screen.getByText('DL position')).toBeInTheDocument();
-    expect(screen.getByText('-700 → 0')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'D2 aperture · CrimpingDiaphragm1' })).toBeInTheDocument();
+    expect(screen.getByLabelText('D2 opening (%)')).toHaveValue(40);
+    expect(screen.getByLabelText('Delay line current position')).toHaveTextContent('-700.000');
+    expect(screen.getByRole('button', { name: 'Move delay line to target' })).toBeInTheDocument();
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/apply_controller_point',
       expect.objectContaining({
@@ -574,16 +1090,30 @@ describe('LaserPointing optical point presentation', () => {
       })
     ));
 
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Move delay line to target' })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('Delay line target'), { target: { value: '-699' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move delay line to target' }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/device/manip%2Fgeneral%2FDS_OWIS_Aggregator/command/move_axis',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ args: [3, -699] }) })
+    ));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop delay line' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Stop delay line' }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/device/manip%2Fgeneral%2FDS_OWIS_Aggregator/command/stop_axis',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ args: 3 }) })
+    ));
+
     fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
     expect(screen.getByText('Standa alignment mounts')).toBeInTheDocument();
     expect(screen.getAllByText('TranslationStage1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Axis 3')).toBeInTheDocument();
-    expect(screen.getByText('Basler preview')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Camera preview' })).toBeInTheDocument();
     expect(screen.getByText('Centroid diagnostic')).toBeInTheDocument();
-    expect(screen.getByText(/automatic alignment minimizes beam roundness error/i)).toBeInTheDocument();
-    expect(screen.getByText('Optical points')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Point 3 Fine 10%/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Point 6 Fine 10%/i })).toBeInTheDocument();
+    expect(screen.getByText('Gaussian centre unavailable')).toBeInTheDocument();
+    expect(screen.getByText('Layout')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Point 3 preset' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Point 6 preset' })).toBeInTheDocument();
     expect(screen.queryByText('Active Standa pair')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Initialize active pair/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Convergence over time')).not.toBeInTheDocument();
@@ -591,20 +1121,21 @@ describe('LaserPointing optical point presentation', () => {
     const standaStep = screen.getByLabelText('ActuatorX1 step size');
     expect(standaStep).toBeEnabled();
     fireEvent.change(standaStep, { target: { value: '0.5' } });
+    await waitFor(() => expect(screen.getByRole('button', {name:'Increase ActuatorX1 by 0.5'})).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Increase ActuatorX1 by 0.5' }));
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-      '/api/device/manip%2FV0%2Fx1/command/move_axis_abs',
+      '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/move_active_actuator',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ args: 2 }),
+        body: JSON.stringify({ args: JSON.stringify({ role: 'ActuatorX1', target: 2 }) }),
       })
     ));
 
     fireEvent.click(screen.getByRole('tab', { name: 'Other' }));
     expect(screen.getByRole('tabpanel', { name: 'Other optical controls' })).toBeInTheDocument();
-    expect(screen.getByText('Optical points')).toBeInTheDocument();
+    expect(screen.getByText('Layout')).toBeInTheDocument();
     expect(screen.getByLabelText('point3 optical state')).toBeInTheDocument();
-    expect(screen.getByText('Basler preview')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Camera preview' })).toBeInTheDocument();
     expect(screen.getByText(/controller-owned flippers/i)).toBeInTheDocument();
     expect(screen.getAllByText('CrimpingDiaphragm1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('λ/2 plate · HalfWavePlate1')).toBeInTheDocument();
@@ -657,9 +1188,12 @@ describe('LaserPointing optical point presentation', () => {
       groups: {},
       capabilities: {
         automatic_search: true,
+        automatic_preparation: true,
         pause_search: true,
         resume_search: true,
+        cancel_search_keep_current: true,
         accept_alignment_reference: true,
+        save_current_alignment_reference: true,
         apply_point: true,
         manual_point_selection: true,
         initialize_active_pair: true,
@@ -696,6 +1230,7 @@ describe('LaserPointing optical point presentation', () => {
 
     const view = render(<LaserPointingController deviceName={snapshot.device} />);
     expect(await screen.findByRole('button', { name: 'Accept as next-day reference' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Keep current alignment' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Discard and restore' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Start automatic search' })).toBeDisabled();
 
@@ -705,6 +1240,15 @@ describe('LaserPointing optical point presentation', () => {
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ args: JSON.stringify({ client: 'web' }) }),
+      })
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep current alignment' }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      '/api/device/manip%2FV0%2FLaserPointing-Cam1/command/cancel_automatic_search',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({}),
       })
     ));
 

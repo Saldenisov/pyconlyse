@@ -112,7 +112,7 @@ def configure_security(flask_app):
 
 _load_project_env(str(Path(__file__).resolve().parents[1] / ".env"))
 
-from flask import Flask, jsonify, send_from_directory  # noqa: I001
+from flask import Flask, jsonify, redirect, request, send_from_directory, url_for  # noqa: I001
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
 from hardware_authorization import (
@@ -125,25 +125,60 @@ from routes import routes        # Your additional API endpoints
 from folder_api import folder_api  # Folder-related endpoints
 from device_api import device_api  # Device control API endpoints
 from treatment_api import treatment_api  # Treatment workflow API
+from skana_api import skana_api
 from pump_probe_v0_api import pump_probe_v0_api  # Pump-probe V0 emulator API
 from pump_probe_vd2_api import pump_probe_vd2_api  # VD2 streak-camera control API
-from auth import auth, configured_users  # Authentication endpoints
+from auth import auth, browser_login, browser_session, configured_users
+from auth_account_admin import web_accounts
 from websocket_handler import init_socketio  # WebSocket support
+from audit_log import install_audit_log
+from elyse_supervision_api import elyse_supervision_api
+from acq_telemetry_api import acq_telemetry_api
+from acq_control_api import api as acq_control_api
+from supervision_workspace_api import workspace_api
 
-app = Flask(__name__, static_folder='../frontend/build', static_url_path='')
+# Let the explicit SPA catch-all below serve both generated assets and
+# index.html. Flask's automatic static rule competes with /<path:path> when its
+# URL is empty, while mounting the whole build at /static would incorrectly map
+# /static/js/... to build/js/... instead of build/static/js/....
+FRONTEND_BUILD_DIR = str(Path(__file__).resolve().parents[1] / 'frontend' / 'build')
+app = Flask(__name__, static_folder=None)
 configure_security(app)
-if _env_bool("PYCONLYSE_PRODUCTION", False):
+app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] = _env_bool("PYCONLYSE_REQUIRE_WEB_LOGIN")
+if app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] and not (
+    os.environ.get("PYCONLYSE_AUTH_USERS", "").strip() or os.environ.get("PYCONLYSE_AUTH_USERS_FILE", "").strip()
+):
+    local_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    os.environ["PYCONLYSE_AUTH_USERS_FILE"] = str(local_data / "Pyconlyse" / "web-accounts.json")
+if _env_bool("PYCONLYSE_PRODUCTION", False) or app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]:
     configured_users(required=True)
+app.config["PYCONLYSE_WEB_ACCOUNT_ADMIN"] = bool(
+    app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]
+    and _env_bool("PYCONLYSE_WEB_ACCOUNT_ADMIN")
+    and os.environ.get("PYCONLYSE_AUTH_USERS_FILE", "").strip()
+)
 jwt = JWTManager(app)
+install_audit_log(app)
 
 # Register blueprints
 app.register_blueprint(routes)
 app.register_blueprint(folder_api)
 app.register_blueprint(device_api)  # Add device API
 app.register_blueprint(treatment_api)  # Add treatment API
+app.register_blueprint(skana_api)
 app.register_blueprint(pump_probe_v0_api)  # Add pump-probe V0 emulator API
 app.register_blueprint(pump_probe_vd2_api)
-app.register_blueprint(auth)        # Add auth API
+app.register_blueprint(elyse_supervision_api)
+app.register_blueprint(acq_telemetry_api)
+app.register_blueprint(acq_control_api)
+app.register_blueprint(workspace_api)
+if authorization_required() or app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]:
+    app.register_blueprint(auth)
+if app.config["PYCONLYSE_WEB_ACCOUNT_ADMIN"]:
+    app.register_blueprint(web_accounts)
+
+from supervision_camera_setup import configure_supervision_camera
+configure_supervision_camera(app)
 
 # Initialize WebSocket support
 socketio = init_socketio(app)
@@ -210,7 +245,37 @@ def basler_camera():
     response.headers['Expires'] = '0'
     return response
 
-# Catch-all route to serve your React app.
+@app.before_request
+def require_browser_session():
+    if (not app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] or request.blueprint or
+            request.endpoint in {None, "login_page"} or request.path.startswith("/api/")):
+        return None
+    if request.endpoint == "serve":
+        path = request.view_args["path"]
+        if path and "." in path and not path.lower().endswith((".html", ".htm")) and os.path.isfile(
+            os.path.join(FRONTEND_BUILD_DIR, path)
+        ):
+            return None
+    claims = browser_session()
+    if claims is None:
+        target = request.full_path if request.query_string else request.path
+        response = redirect(url_for("login_page", next=target))
+        response.cache_control.no_store = True
+        return response
+    if claims.get("password_change_required"):
+        response = redirect(url_for("web_accounts.change_password"))
+        response.cache_control.no_store = True
+        return response
+    return None
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def login_page():
+    if not app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"] and not authorization_required():
+        return redirect('/')
+    return browser_login()
+
+
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def serve(path):
@@ -220,13 +285,13 @@ def serve(path):
     
     # If it's a static file (has extension) and exists, serve it
     if path != "" and "." in path:
-        file_path = os.path.join(app.static_folder, path)
+        file_path = os.path.join(FRONTEND_BUILD_DIR, path)
         if os.path.exists(file_path):
-            return send_from_directory(app.static_folder, path)
+            return send_from_directory(FRONTEND_BUILD_DIR, path)
     
     # For all other paths (including React routes), serve index.html with no-cache headers
     from flask import make_response
-    response = make_response(send_from_directory(app.static_folder, 'index.html'))
+    response = make_response(send_from_directory(FRONTEND_BUILD_DIR, 'index.html'))
     response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '0'

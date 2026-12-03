@@ -6,6 +6,7 @@ import Home from './Home';
 import Dashboard from './Dashboard';
 import Settings from './Settings';
 import Equipment from './Equipment';
+import TopasControl from './TopasControl';
 import Elyse from "./Elyse";
 import DataTreatment from "./DataTreatment";
 import StandaMotorsExample from './StandaMotorsExample';
@@ -17,9 +18,11 @@ import SpectroscopyClients from './SpectroscopyClients';
 import DAQmxClients from './DAQmxClients';
 import VacuumClients from './VacuumClients';
 import LaserPointingClients from './LaserPointingClients';
-import Login from './Login';
+import ElectronicsClients from './ElectronicsClients';
 import PumpProbeV0 from './PumpProbeV0';
 import PumpProbeVD2 from './PumpProbeVD2';
+import ZaberStagePage from './ZaberStagePage';
+import ExperimentPreparation from './ExperimentPreparation';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
 function App() {
@@ -30,6 +33,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/equipment" element={<Equipment />} />
+          <Route path="/topas" element={<TopasControl />} />
           <Route path="/elyse" element={<Elyse />} />
           <Route path="/datatreatment" element={<DataTreatment />} />
           <Route path="/dashboard" element={<Dashboard />} />
@@ -43,9 +47,11 @@ function App() {
           <Route path="/daqmx-clients" element={<DAQmxClients />} />
           <Route path="/vacuum-clients" element={<VacuumClients />} />
           <Route path="/laser-pointing-clients" element={<LaserPointingClients />} />
+          <Route path="/electronics-clients" element={<ElectronicsClients />} />
           <Route path="/pump-probe-v0" element={<PumpProbeV0 />} />
           <Route path="/pump-probe-vd2" element={<PumpProbeVD2 />} />
-          <Route path="/login" element={<Login />} />
+          <Route path="/zaber-stage" element={<ZaberStagePage />} />
+          <Route path="/experiment-preparation" element={<ExperimentPreparation />} />
           {/* Fallback route */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

@@ -15,6 +15,7 @@ names = {
             "Camera": "manip/V0/Cam1_V0",
             "MainLaserDiaphragm1": "elyse/motorized_devices/de1",
             "Shutter1": "manip/V0/s1",
+            "Shutter2": "manip/V0/s2",
             "CrimpingDiaphragm1": "manip/V0/dv01",
             "CrimpingDiaphragm2": "manip/V0/dv02",
             "ActuatorX1": "elyse/motorized_devices/mm1_x",
@@ -26,7 +27,7 @@ names = {
         od(
             {
                 "Laser Parameters": ("MainLaserDiaphragm1", "HalfWavePlate1"),
-                "Shutters": ("Shutter1",),
+                "Shutters": ("Shutter1", "Shutter2"),
                 "Crimping Diaphragms": ("CrimpingDiaphragm1", "CrimpingDiaphragm2"),
                 "Actuators 1": ("ActuatorX1", "ActuatorY1"),
                 "Actuators 2": ("ActuatorX2", "ActuatorY2"),
@@ -35,54 +36,61 @@ names = {
         # Basler1 optical sequence calibrated from dark-room camera statistics
         # on 2026-09-18. Points 1-3 close the first downstream diaphragm;
         # points 4-6 close the second. The inactive diaphragm is held at the
-        # measured open plateau (20%), avoiding redundant presets above it.
+        # fully open position (100%) for independent aperture capture.
         od(
             {
                 "point1": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": -1,
+                    "Shutter2": 1,
                     "CrimpingDiaphragm1": 10,
-                    "CrimpingDiaphragm2": 20,
+                    "CrimpingDiaphragm2": 100,
                     "HalfWavePlate1": 100,
                 },
                 "point2": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": -1,
+                    "Shutter2": 1,
                     "CrimpingDiaphragm1": 6.5,
-                    "CrimpingDiaphragm2": 20,
+                    "CrimpingDiaphragm2": 100,
                     "HalfWavePlate1": 100,
                 },
                 "point3": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": -1,
+                    "Shutter2": 1,
                     "CrimpingDiaphragm1": 5,
-                    "CrimpingDiaphragm2": 20,
+                    "CrimpingDiaphragm2": 100,
                     "HalfWavePlate1": 100,
                 },
                 "point4": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": -1,
-                    "CrimpingDiaphragm1": 20,
+                    "Shutter2": 1,
+                    "CrimpingDiaphragm1": 100,
                     "CrimpingDiaphragm2": 15,
                     "HalfWavePlate1": 100,
                 },
                 "point5": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": -1,
-                    "CrimpingDiaphragm1": 20,
+                    "Shutter2": 1,
+                    "CrimpingDiaphragm1": 100,
                     "CrimpingDiaphragm2": 10,
                     "HalfWavePlate1": 100,
                 },
                 "point6": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": -1,
-                    "CrimpingDiaphragm1": 20,
+                    "Shutter2": 1,
+                    "CrimpingDiaphragm1": 100,
                     "CrimpingDiaphragm2": 7.5,
                     "HalfWavePlate1": 100,
                 },
                 "working": {
                     "MainLaserDiaphragm1": 100,
-                    "Shutter1": -1,
+                    "Shutter1": 1,
+                    "Shutter2": 1,
                     "CrimpingDiaphragm1": 100,
                     "CrimpingDiaphragm2": 100,
                     "HalfWavePlate1": 20.5,
@@ -133,7 +141,7 @@ names = {
         od(
             {
                 "point1": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": 1,
                     "Shutter2": -1,
                     "MainLaserDiaphragm2": 80,
@@ -143,7 +151,7 @@ names = {
                     "CrimpingDiaphragm2": 15,
                 },
                 "point2": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": 1,
                     "Shutter2": -1,
                     "MainLaserDiaphragm2": 80,
@@ -153,7 +161,7 @@ names = {
                     "CrimpingDiaphragm2": 10,
                 },
                 "point3": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": 1,
                     "Shutter2": -1,
                     "MainLaserDiaphragm2": 80,
@@ -163,7 +171,7 @@ names = {
                     "CrimpingDiaphragm2": 5,
                 },
                 "point4": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": 1,
                     "Shutter2": -1,
                     "MainLaserDiaphragm2": 80,
@@ -173,7 +181,7 @@ names = {
                     "CrimpingDiaphragm2": 15,
                 },
                 "point5": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": 1,
                     "Shutter2": -1,
                     "MainLaserDiaphragm2": 80,
@@ -183,7 +191,7 @@ names = {
                     "CrimpingDiaphragm2": 10,
                 },
                 "point6": {
-                    "MainLaserDiaphragm1": 9.2,
+                    "MainLaserDiaphragm1": 9.0,
                     "Shutter1": 1,
                     "Shutter2": -1,
                     "MainLaserDiaphragm2": 80,
@@ -195,7 +203,7 @@ names = {
                 "working": {
                     "MainLaserDiaphragm1": 100,
                     "Shutter1": 1,
-                    "Shutter2": -1,
+                    "Shutter2": 1,
                     "MainLaserDiaphragm2": 100,
                     "HalfWavePlate1": 20.5,
                     "TranslationStage1": (3, 0),
@@ -255,7 +263,7 @@ names = {
 
 
 # Flipper routing is camera-specific and remains constant across all optical
-# points. Cam1 observes with S1 at -1; Cam2 observes with S1 at +1 and S2 at
+# points. Cam1 observes with S1 at -1 and S2 at +1; Cam2 observes with S1 at +1 and S2 at
 # -1. DS_LaserPointing executes these registered targets without rewriting
 # them.
 CAMERA_VERIFIED_ROLES = {}
@@ -282,7 +290,9 @@ def main():
                 "pid_groups": str(val[6]),
                 "automatic_search_defaults": json.dumps(
                     {
-                        "mode": "sensitive",
+                        "source_aperture_role": "MainLaserDiaphragm1",
+                        "source_aperture_target_pct": None,
+                        "mode": "capture_staged" if dev_id == "LaserPointingV0_Cam1" else "sensitive",
                         "initial_step": 10.0,
                         "minimum_step": 2.0,
                         "step_schedule": [10.0, 6.0, 2.0],
@@ -314,6 +324,27 @@ def main():
                             dev_id, []
                         ),
                         "restore_point": "",
+                        "adaptive_learning": True,
+                        "adaptive_min_step": 0.125,
+                        "adaptive_backoff": 0.5,
+                        "adaptive_growth": 1.15,
+                        "point_step_limits": (
+                            {"point6": 0.5}
+                            if dev_id == "LaserPointingV0_Cam2" else {}
+                        ),
+                        "point_probe_repetitions": (
+                            {"point6": 1}
+                            if dev_id == "LaserPointingV0_Cam2" else {}
+                        ),
+                        "aperture_sweep_enabled": True,
+                        "aperture_sweep_positions": 4,
+                        "aperture_cycle_count": 2,
+                        "aperture_samples": 1,
+                        "aperture_drift_weight": 0.5,
+                        "group_plateau_probe_limit": 5,
+                        "group_plateau_min_improvement_pct": 5.0,
+                        "stagnation_pass_limit": 5,
+                        "stagnation_min_improvement_pct": 5.0,
                     }
                 ),
             },

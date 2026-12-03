@@ -7,6 +7,46 @@
   box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08);
 }
 
+.laser-diagnostics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.laser-diagnostics-grid > section { min-width: 0; }
+.laser-symmetry-values { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; min-height: 32px; font-size: .73rem; }
+.laser-symmetry-map-wrap { display: flex; gap: 5px; padding: 7px 3px; border: 1px solid #e3e8ee; border-radius: 6px; background: #fbfcfe; }
+.laser-symmetry-levels { display: flex; flex-direction: column; justify-content: space-between; align-items: center; color: #536276; font-size: 9px; padding-bottom: 28px; }
+.laser-symmetry-levels span:nth-child(2) { writing-mode: vertical-rl; transform: rotate(180deg); }
+.laser-symmetry-map-main { flex: 1; min-width: 0; }
+.laser-symmetry-map-main canvas { display: block; width: 100%; height: 200px; image-rendering: pixelated; }
+.laser-symmetry-angle-ticks { display: flex; justify-content: space-between; font-size: 9px; color: #536276; }
+.laser-symmetry-map-caption { text-align: center; font-size: 9px; color: #536276; }
+@media (max-width: 680px) { .laser-diagnostics-grid { grid-template-columns: 1fr; } }
+
+.laser-point-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.laser-point-editor {
+  width: min(600px, 100%);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid #a8b8ca;
+  border-radius: 10px;
+  background: #f7f9fc;
+  color: #17243a;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+
+.laser-point-editor h3 { margin: 0 0 12px; }
+.laser-point-editor table { width: 100%; border-collapse: collapse; }
+.laser-point-editor th, .laser-point-editor td { padding: 5px; text-align: left; }
+.laser-point-editor input { width: 80px; }
+.laser-point-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 .laser-controller-header,
 .laser-section-heading {
   display: flex;
@@ -20,18 +60,18 @@
   padding: 7px 9px;
   border-bottom: 2px solid #3aa7d8;
   border-radius: 8px 8px 0 0;
-  background: #17243a;
+  background: #ffffff;
 }
 
 .laser-controller-header h2 {
   margin: 0;
-  color: #f7fbff;
-  font-size: 1.2rem;
+  color: #17243a;
+  font-size: 1rem;
   line-height: 1.15;
 }
 
 .laser-controller-header > div > span {
-  color: #c7d4e5;
+  color: #657287;
 }
 
 .laser-controller-header span,
@@ -47,6 +87,10 @@
   color: #39485d;
   font-weight: 700;
   text-transform: capitalize;
+  max-width: 65%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .laser-search-badge.status-running,
@@ -123,18 +167,135 @@
 
 .laser-controller-grid {
   display: grid;
-  grid-template-columns: minmax(360px, 0.85fr) minmax(500px, 1.15fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   align-items: start;
+  container-type: inline-size;
 }
+
+.laser-optical-column { min-width: 0; display: grid; gap: 8px; align-content: start; }
+.laser-table-panel { min-width: 0; }
+.laser-optical-column .laser-control-column { width: 100%; max-width: 660px; }
+.laser-optical-column .laser-search-form { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.laser-table-panel .laser-point-state { margin: 0; padding: 0; border: 0; background: transparent; }
+.laser-table-panel .laser-aperture-list { display: block; }
+.laser-table-panel .laser-point-state-heading { height: 26px; margin: 0; align-items: center; }
+.laser-optical-table, .laser-camera-frame { --laser-stage-height: 520px; height: var(--laser-stage-height); }
+.laser-optical-table { position: relative; width: 100%; overflow-x: auto; overflow-y: hidden; border-radius: 7px; background: #fff; color: #26364c; }
+.laser-table-drawing { position: relative; width: min(100%, calc((var(--laser-stage-height) - 18px) * 1000 / 740)); min-width: 680px; margin-inline: auto; aspect-ratio: 1000 / 740; }
+.laser-table-drawing * { box-sizing: border-box; }
+.laser-table-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.laser-table-mirror { stroke-width: 10; }
+.laser-table-mirror.connected { stroke: #218653; }
+.laser-table-mirror.unavailable { stroke: #c33142; }
+.laser-table-laser { position: absolute; left: 2%; top: 81.08%; transform: translateY(-50%); padding: 5px; border: 1px solid #cb5b58; border-radius: 4px; color: #9d2926; background: #fff3f2; font-size: 11px; }
+.laser-optical-table .laser-table-working { position: absolute; left: 2%; top: 87%; padding: 4px 6px; min-width: 0; border: 1px solid #bdc9d6; border-radius: 3px; background: #fff; color: #526176; font-size: 10px; cursor: pointer; }
+.laser-optical-table .laser-table-working.selected { border-color: #328ab3; color: #165877; background: #eaf5fb; }
+.laser-optical-table .laser-table-working:disabled { opacity: .5; cursor: default; }
+.laser-table-beam-dashed { stroke-dasharray: 9 7; }
+.laser-table-delay-box { fill: #f8fafc; stroke: #b8c4d1; stroke-width: 1.5; }
+.laser-table-delay-rail { fill: none; stroke: #b8c4d1; stroke-width: 2; }
+.laser-table-return-mirror { fill: none; stroke: #566476; stroke-width: 7; }
+.laser-table-fixed-mirror { stroke: #566476; stroke-width: 7; }
+.laser-table-mirror.context { stroke: #9ba6b3; }
+.laser-table-mirror-caption { position: absolute; color: #58667a; font-size: 10px; }
+.laser-table-axis.context .laser-table-axis-label { color: #97a2ae; }
+.laser-table-delay-line { position: absolute; left: 14%; top: 4%; width: 40%; display: grid; gap: 4px; font-size: 10px; }
+.laser-table-delay-heading { display: flex; justify-content: space-between; align-items: center; gap: 5px; min-height: 17px; }
+.laser-table-delay-heading strong { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.laser-table-delay-readback { color: #526176; white-space: nowrap; }
+.laser-table-delay-readback output { color: #17243a; font-variant-numeric: tabular-nums; }
+.laser-table-delay-line form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px; align-items: center; margin: 0; }
+.laser-table-delay-line label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px; min-width: 0; }
+.laser-table-delay-line input { width: 100%; min-width: 0; text-align: right; }
+.laser-optical-table .laser-table-delay-line input, .laser-optical-table .laser-table-delay-line select, .laser-optical-table .laser-table-delay-line button,
+.laser-optical-table .laser-table-flipper button { height: 22px; padding: 2px 4px; font: inherit; color: #26364c; background: #fff; border: 1px solid #bdc9d6; border-radius: 3px; line-height: 16px; }
+.laser-table-delay-line input::-webkit-inner-spin-button, .laser-table-delay-line input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.laser-table-delay-line button:disabled, .laser-table-flipper button:disabled { opacity: .45; }
+.laser-table-delay-jog { display: flex; align-items: center; gap: 4px; }
+.laser-table-delay-jog label { display: flex; align-items: center; }
+.laser-table-delay-jog select { width: 44px; }
+.laser-table-delay-jog button { width: 22px; }
+.laser-table-delay-owner { margin-left: auto; color: #8190a2; font-size: 9px; }
+.laser-table-flipper { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 2px; font-size: 11px; }
+.laser-table-flipper-label { color: #218653; }
+.laser-table-flipper.unavailable .laser-table-flipper-label { color: #c33142; }
+.laser-table-flipper.context .laser-table-flipper-label { color: #97a2ae; }
+.laser-table-flipper > div { display: flex; gap: 2px; }
+.laser-table-flipper small { color: #657287; font-size: 9px; }
+.laser-table-flipper-blade { width: 30px; height: 3px; background: #7d90a2; }
+.laser-table-flipper-blade.raised { background: #218653; }
+.laser-table-waveplate .laser-table-iris { width: 23px; border-radius: 50%; }
+.laser-table-waveplate .laser-table-iris i { width: 2px !important; height: 28px !important; transform: rotate(-18deg); }
+.laser-table-context-aperture { position: absolute; transform: translate(-50%, -50%); width: 38px; height: 38px; border: 2px solid #c5cdd6; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: #97a2ae; }
+.laser-table-aperture { position: absolute; transform: translate(-50%, -22px); display: grid; justify-items: center; gap: 4px; }
+.laser-table-caption { position: absolute; bottom: calc(100% + 4px); color: #526176; font-size: 11px; }
+.laser-table-iris { width: 44px; height: 44px; border: 3px solid #218653; border-radius: 50%; background: #eef3f6; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.laser-table-iris i { background: #fff; border: 1px solid #b9c4ce; border-radius: 50%; }
+.laser-table-aperture.unavailable .laser-table-iris { border-color: #c33142; }
+.laser-table-opening { display: flex; align-items: center; gap: 2px; font-size: 11px; }
+.laser-optical-table .laser-table-opening input { width: 40px; height: 21px; padding: 2px; color: #26364c; background: #fff; border: 1px solid #bdc9d6; border-radius: 3px; font-size: 10px; appearance: textfield; }
+.laser-table-opening input::-webkit-inner-spin-button, .laser-table-opening input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.laser-table-opening button { padding: 1px 3px; }
+.laser-table-waveplate .laser-table-opening { position: absolute; top: -30px; }
+.laser-table-waveplate .laser-table-caption { bottom: auto; top: calc(100% + 3px); }
+.laser-table-presets { display: flex; gap: 2px; }
+.laser-optical-table .laser-table-presets button { padding: 3px 4px; border: 1px solid #bdc9d6; border-radius: 3px; background: #fff; color: #526176; font-size: 10px; cursor: pointer; }
+.laser-optical-table .laser-table-presets button.selected { border-color: #328ab3; color: #165877; background: #eaf5fb; }
+.laser-table-presets button:disabled { opacity: 0.5; cursor: default; }
+.laser-table-axis { position: absolute; display: grid; justify-items: center; gap: 1px; z-index: 2; }
+.laser-table-axis.dock-above-right { transform: translate(6px, calc(-100% - 5px)); }
+.laser-table-axis.dock-above { transform: translate(-50%, calc(-100% - 6px)); }
+.laser-table-axis.dock-below { transform: translate(-50%, 7px); }
+.laser-table-axis.dock-left { transform: translate(calc(-100% - 6px), 0); }
+.laser-table-axis.dock-right { transform: translate(7px, -50%); }
+.laser-table-axis > div { display: flex; gap: 2px; }
+.laser-optical-table .laser-table-axis button { width: 22px; height: 22px; padding: 0; border: 1px solid #bdc9d6; border-radius: 3px; background: #fff; color: #26364c; line-height: 20px; font-size: 12px; }
+.laser-table-axis button:disabled { opacity: 0.45; }
+.laser-table-axis-label { color: #218653; font-size: 10px; }
+.laser-table-axis.unavailable .laser-table-axis-label, .laser-table-error { color: #c33142; }
+.laser-table-error { font-size: 10px; white-space: nowrap; }
+.laser-table-connection-issues { display: grid; gap: 3px; margin-top: 5px; color: #a1272d; font-size: 11px; overflow-wrap: anywhere; }
+.laser-fit-note { color: #714b00; font-size: 11px; padding: 3px 5px; }
+.laser-table-screen { position: absolute; left: 94%; top: 21.67%; transform: translate(-50%, -50%); width: 28px; height: 58px; border: 2px solid #829cb6; background: #05070a; }
+.laser-table-screen img { width: 100%; height: 100%; object-fit: contain; }
+.laser-table-screen > span { position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%); font-size: 11px; }
+.laser-camera-panel, .laser-control-column .laser-panel { color: #17243a; }
+.laser-camera-panel .laser-section-heading strong,
+.laser-camera-panel .laser-delta-heading strong,
+.laser-control-column .laser-section-heading strong { color: #17243a; }
+.laser-table-step { display: flex; align-items: center; gap: 5px; font-size: 11px; margin-top: 3px; color: #526176; }
+.laser-table-step select { width: 55px; }
 
 .laser-shared-overview {
   display: grid;
-  grid-template-columns: minmax(360px, 0.8fr) minmax(500px, 1.2fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   align-items: start;
   margin-bottom: 7px;
 }
+
+.laser-optical-diagram-scroll { overflow-x: auto; }
+.laser-optical-diagram {
+  display: block;
+  width: 100%;
+  min-width: 680px;
+  border-radius: 8px;
+  background: #152334;
+  color: #e7f1fa;
+}
+.laser-optical-diagram text { fill: currentColor; font-size: 20px; }
+.laser-diagram-beam { fill: none; stroke: #d64545; stroke-width: 3.2; }
+.laser-diagram-arrows { fill: none; stroke: #d64545; stroke-width: 2.4; }
+.laser-diagram-optic, .laser-diagram-axis { cursor: pointer; outline: none; }
+.laser-diagram-optic:hover circle:first-of-type,
+.laser-diagram-optic:focus circle:first-of-type { stroke: #fff; stroke-width: 5; }
+.laser-diagram-axis rect { fill: #295777; stroke: #7eb5db; stroke-width: 2; }
+.laser-diagram-axis:hover rect, .laser-diagram-axis:focus rect { fill: #347ba9; stroke: white; }
+.laser-diagram-axis.unavailable { opacity: 0.4; cursor: default; }
+.laser-optical-diagram .laser-diagram-readback { font-size: 16px; fill: #b6cee1; }
+.laser-diagram-axis-controls { display: flex; gap: 8px; align-items: center; }
+.laser-diagram-axis-controls > div { flex: 1; }
 
 .laser-component-status-panel {
   min-width: 0;
@@ -211,37 +372,36 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: clamp(300px, 42vh, 520px);
-  min-height: 300px;
-  margin-top: 5px;
+  min-height: 0;
+  margin-top: 0;
   overflow: hidden;
   border-radius: 6px;
-  background: #05070a;
+  background: #fff;
 }
 
 .laser-camera-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-top: 5px;
-  padding: 5px 7px;
-  border: 1px solid #d8e0ea;
-  border-radius: 6px;
-  background: #f2f6fa;
+  gap: 8px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
   color: #526176;
-  font-size: 0.82rem;
+  font-size: 11px;
   font-weight: 700;
 }
 
 .laser-camera-toolbar button {
-  padding: 5px 10px;
+  padding: 2px 7px;
   border: 1px solid #328ab3;
   border-radius: 5px;
   background: #1c6c91;
   color: #f7fbff;
   cursor: pointer;
   font-weight: 700;
+  height: 22px;
+  font-size: 11px;
 }
 
 .laser-camera-toolbar button:hover:not(:disabled) {
@@ -718,6 +878,8 @@
 }
 
 .laser-aperture-visual {
+  padding: 0;
+  cursor: pointer;
   position: relative;
   width: 44px;
   height: 44px;
@@ -801,6 +963,7 @@
 
 .laser-search-form input,
 .laser-search-form select,
+.laser-search-sequence select,
 .laser-actuator-row select {
   min-width: 0;
   padding: 4px;
@@ -815,6 +978,49 @@
   gap: 5px;
   margin-top: 5px;
 }
+
+.laser-search-sequence {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: #4c5b70;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.laser-source-stages {
+  margin-top: 7px;
+  padding: 6px;
+  border: 1px solid #cbd7e5;
+  border-radius: 5px;
+  background: #f6f9fc;
+  color: #24364b;
+  font-size: 0.74rem;
+}
+
+.laser-source-stages table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.laser-source-stages th,
+.laser-source-stages td {
+  padding: 3px 4px;
+  text-align: left;
+}
+
+.laser-source-stages tr[aria-current="step"] { background: #e2edf7; }
+.laser-source-stages .passed { color: #136135; }
+.laser-source-stages .failed { color: #a1272d; }
+
+.laser-capture-trace { margin-top: 8px; font-size: 11px; line-height: 1.4; }
+.laser-capture-trace details { margin-top: 4px; }
+.laser-capture-trace summary { cursor: pointer; }
+.laser-capture-trace table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.laser-capture-trace th, .laser-capture-trace td { text-align: left; padding: 2px 4px; }
 
 .laser-search-actions button {
   padding: 6px;
@@ -1332,15 +1538,13 @@
   text-align: center;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .laser-controller-grid,
   .laser-shared-overview {
     grid-template-columns: 1fr;
   }
 
-  .laser-camera-frame {
-    min-height: 360px;
-  }
+  .laser-camera-frame { min-height: 0; }
 }
 
 @media (max-width: 680px) {

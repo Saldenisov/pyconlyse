@@ -1,5 +1,11 @@
 /* TopSection.css */
 
+.treatment-layout-studio .selection-controls { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px; align-items: end; }
+.treatment-layout-studio .selection-controls label { flex: 0 0 auto; width: 90px; font-size: 10px; }
+.treatment-layout-studio .selection-controls label:nth-child(2) { width: 65px; }
+.treatment-layout-studio .selection-controls input, .treatment-layout-studio .selection-controls select { height: 24px; font-size: 11px; }
+.treatment-layout-studio .selection-controls button { width: auto; min-width: 40px; height: 24px; padding: 0 7px; font-size: 11px; }
+
 .top-section-container {
   display: flex;
   flex-direction: column;
@@ -258,4 +264,24 @@
   .right-column {
     display: none;
   }
+}
+.spectral-reference-band,
+.spectral-reference-draw {
+  position: absolute;
+}
+
+.manifest-abs-reference .selection-heatmap-shell {
+  height: 340px;
+}
+
+.spectral-reference-band {
+  background: rgb(56 189 248 / 18%);
+  border-block: 1px solid #38bdf8;
+  pointer-events: none;
+}
+
+.spectral-reference-draw {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
 }

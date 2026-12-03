@@ -36,6 +36,7 @@ from DeviceServers.base.hardware_lifecycle import (
 )
 from DeviceServers.base.motor import DS_MOTORIZED_MONO_AXIS
 from DeviceServers.motion.standa.discovery_cache import (
+    discover_windows_usb_devices,
     load_discovery_snapshot,
     store_discovery_map,
 )
@@ -633,6 +634,11 @@ class DS_Standa_Motor(DS_MOTORIZED_MONO_AXIS):
             return
 
         self.info(f"Searching for STANDA device {self.device_id}", True)
+        usb_uri = discover_windows_usb_devices().get(str(self.device_id))
+        if usb_uri:
+            self._set_passive_discovery_result(usb_uri.encode("utf-8"))
+            self.info(f"Windows USB discovery for {self.device_name}: {usb_uri}", True)
+            return
         cache_ttl = max(0.0, float(self.usb_discovery_cache_ttl_s or 0.0))
         cached_devices = load_discovery_snapshot(cache_ttl)
         if cached_devices is not None:
@@ -1021,6 +1027,13 @@ class DS_Standa_Motor(DS_MOTORIZED_MONO_AXIS):
     def release_power_dependency_local(self) -> None:
         """Close a local controller handle after external PDU power loss."""
         self._invalidate_transport()
+
+    def probe_powered_hardware(self) -> Union[int, str]:
+        # USB health recovery can reopen the controller while a delayed power
+        # probe is pending. Release that handle before base discovery replaces
+        # its identity with a closed marker, or the next open owns a busy port.
+        self._invalidate_transport()
+        return super().probe_powered_hardware()
 
     def move_axis_local(self, pos) -> Union[int, str]:
         is_flipper = self._uses_commanded_flipper_state()

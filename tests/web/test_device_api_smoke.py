@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from flask import Flask
+import numpy as np
+import pytest
 
 
 def _install_tango_stub():
@@ -583,6 +585,16 @@ def test_standa_page_routes_smoke(monkeypatch):
     assert state_payload["state"] == "ON"
 
 
+def test_single_attribute_route_serializes_numpy_spectra(monkeypatch):
+    client, devices = _make_client(monkeypatch)
+    devices["pdu/netio/1"].attributes["ids"] = np.array([1, 2, 3, 4], dtype=np.int32)
+
+    response = client.get("/api/device/pdu/netio/1/attribute/ids")
+
+    assert response.status_code == 200
+    assert response.get_json()["value"] == [1, 2, 3, 4]
+
+
 def test_owis_page_routes_smoke(monkeypatch):
     client, devices = _make_client(monkeypatch)
 
@@ -679,7 +691,7 @@ def test_laser_pointing_flipper_is_owned_by_matching_camera():
     assert device_api_module._is_owned_laser_flipper(
         "Shutter1", "manip/V0/Cam1_V0"
     )
-    assert not device_api_module._is_owned_laser_flipper(
+    assert device_api_module._is_owned_laser_flipper(
         "Shutter2", "manip/V0/Cam1_V0"
     )
     assert device_api_module._is_owned_laser_flipper(
@@ -712,10 +724,13 @@ def test_tango_retry_handles_serialization_monitor_timeout(monkeypatch):
     assert sleeps == [0.25]
 
 
-def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch):
+@pytest.mark.parametrize("camera_number, source_capability, expected", [
+    (1, None, False), (1, True, True), (2, True, False),
+])
+def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch, camera_number, source_capability, expected):
     client, devices = _make_client(monkeypatch)
     controller_name = "manip/v0/laserpointing-cam1"
-    camera_name = "manip/v0/cam1"
+    camera_name = f"manip/v0/cam{camera_number}"
     x_name = "manip/v0/x1"
     y_name = "manip/v0/y1"
     stage_name = "manip/general/owis-aggregator"
@@ -740,6 +755,7 @@ def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch):
                 "Translation stages": "TranslationStage1",
             }),
             "automatic_search_status": "running",
+            "automatic_preparation_version": 1,
             "automatic_search_progress": json.dumps({
                 "phase": "measuring",
                 "roundness_error_pct": 3.2,
@@ -759,6 +775,9 @@ def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch):
                     "diaphragm": 1,
                 }
             ]),
+            "adaptive_search_model_json": json.dumps({
+                "group1": {"point3": {"safe_step": 2.5}},
+            }),
             "alignment_reference_json": json.dumps({
                 "revision": 2,
                 "accepted_at_utc": "2026-09-18T08:00:00+00:00",
@@ -779,11 +798,15 @@ def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch):
             }),
         },
     )
+    if source_capability is not None:
+        controller.attributes["source_staged_alignment_supported"] = source_capability
     controller.get_command_list = lambda: [
         "start_automatic_search",
         "pause_automatic_search",
         "resume_automatic_search",
+        "cancel_automatic_search",
         "accept_alignment_reference",
+        "save_current_alignment_reference",
         "apply_controller_point",
         "select_manual_point",
         "initialize_active_pair",
@@ -875,9 +898,13 @@ def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch):
     assert snapshot["capabilities"]["interlocked_motion"] is True
     assert snapshot["capabilities"]["manual_point_selection"] is True
     assert snapshot["capabilities"]["initialize_active_pair"] is True
+    assert snapshot["capabilities"]["automatic_preparation"] is True
+    assert snapshot["capabilities"]["source_staged_alignment"] is expected
     assert snapshot["capabilities"]["pause_search"] is True
     assert snapshot["capabilities"]["resume_search"] is True
+    assert snapshot["capabilities"]["cancel_search_keep_current"] is True
     assert snapshot["capabilities"]["accept_alignment_reference"] is True
+    assert snapshot["capabilities"]["save_current_alignment_reference"] is True
     assert snapshot["active_point"] == "point3"
     assert snapshot["active_actuator_group"] == 1
     assert snapshot["automatic_search"]["history"][0]["elapsed_s"] == 4.5
@@ -886,6 +913,12 @@ def test_laser_pointing_snapshot_exposes_convergence_and_interlock(monkeypatch):
         == 3.2
     )
     assert snapshot["automatic_search"]["config"]["roundness_tolerance_pct"] == 7
+    assert (
+        snapshot["automatic_search"]["adaptive_model"]["group1"]["point3"][
+            "safe_step"
+        ]
+        == 2.5
+    )
     assert snapshot["automatic_search"]["reference_revision"] == 2
     assert snapshot["automatic_search"]["pending_reference"]["session_id"] == "pending-session"
     assert snapshot["automatic_search"]["session_event_count"] == 12
@@ -981,6 +1014,318 @@ def test_stopped_camera_image_read_does_not_restart_acquisition(monkeypatch):
     assert payload["grabbing"] is False
     assert payload["success"] is False
     assert reads == ["isgrabbing"]
+
+
+def test_camera_image_can_include_current_camera_specific_contours(monkeypatch):
+    client, devices = _make_client(monkeypatch)
+    camera_name = "manip/v0/cam2_v0"
+    devices[camera_name] = FakeDevice(camera_name, attributes={
+        "isgrabbing": True,
+        "image": [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12]],
+        "cg": "{'X': 1, 'Y': 1}",
+        "center_gravity_threshold": 120,
+        "width": 2,
+        "height": 2,
+    })
+    metrics = importlib.import_module(
+        "DeviceServers.control.laser_pointing.beam_metrics"
+    )
+    monkeypatch.setattr(
+        metrics,
+        "camera_contour_profile",
+        lambda device, threshold: {
+            "threshold": 20.0,
+            "relative_heights": (0.03, 0.20, 0.75),
+        },
+    )
+    monkeypatch.setattr(
+        metrics,
+        "beam_threshold_contours",
+        lambda image, **settings: [{
+            "relative_height": 0.20,
+            "centre": [1.0, 1.0],
+            "radius_px": 0.5,
+            "points": [[0.5, 1.0], [1.5, 1.0]],
+        }],
+    )
+
+    response = client.get(f"/api/camera/{camera_name}/image?contours=1")
+    payload = response.get_json()
+
+    assert response.status_code == 200
+    assert payload["success"] is True
+    assert payload["contour_profile"] == {
+        "threshold": 20.0,
+        "relative_heights": [0.03, 0.20, 0.75],
+    }
+    assert payload["contours"] == [{
+        "relative_height": 0.20,
+        "centre": [1.0, 1.0],
+        "radius_px": 0.5,
+    }]
+    assert payload["contour_error"] == ""
+
+
+def test_integer_camera_arrays_convert_without_recursive_scalar_processing(monkeypatch):
+    _make_client(monkeypatch)
+    api = importlib.import_module('device_api')
+    frame = np.array([[0, 255], [127, 64]], dtype=np.uint8)
+    conversion = api.make_json_safe
+    # The large camera path must not recurse once per pixel.
+    monkeypatch.setattr(api, 'make_json_safe', lambda value: (_ for _ in ()).throw(AssertionError('scalar recursion')))
+    assert conversion(frame) == [[0, 255], [127, 64]]
+    assert conversion(frame.astype(np.float32)) == [[0.0, 255.0], [127.0, 64.0]]
+    monkeypatch.setattr(api, 'make_json_safe', conversion)
+    assert conversion(np.array([0.5, np.nan, np.inf])) == [0.5, None, None]
+
+
+def test_camera_gaussian_png_contains_same_frame_fit_without_threshold_ring_fallback(monkeypatch):
+    import json
+    client, devices = _make_client(monkeypatch)
+    name = 'manip/v0/gaussian-camera'
+    y, x = np.indices((120, 140), dtype=float)
+    gray = np.rint(7 + 180*np.exp(-0.5*(((x-73.4)/15)**2 + ((y-57.8)/10)**2))).astype(np.uint8)
+    stacked = np.tile(gray, (3, 1)).astype(np.float32)
+    camera = FakeDevice(name, attributes={'isgrabbing': True, 'image': stacked,
+        'width': 140, 'height': 120, 'center_gravity_threshold': 15, 'cg': "{'X': 12, 'Y': 15}"})
+    devices[name] = camera
+    metrics = importlib.import_module('DeviceServers.control.laser_pointing.beam_metrics')
+    monkeypatch.setattr(metrics, 'beam_threshold_contours', lambda *args, **kwargs: pytest.fail('Old threshold rings must not run'))
+    response = client.get(f'/api/camera/{name}/image?format=png&contours=gaussian')
+    assert response.status_code == 200
+    assert response.mimetype == 'image/png'
+    metadata = json.loads(response.headers['X-Camera-Metadata'])
+    assert metadata['gaussian_fit']['valid']
+    assert metadata['gaussian_fit']['centre'] == pytest.approx([73.4, 57.8], abs=0.3)
+    assert len(metadata['contours']) == 7
+    assert min(ring['relative_height'] for ring in metadata['contours']) >= .20
+    assert all(ring['centre'] == metadata['gaussian_fit']['centre'] for ring in metadata['contours'])
+    assert 'contours' not in metadata['gaussian_fit']
+    assert not camera.command_calls
+
+
+def test_png_camera_encoding_reuses_identical_pixels_and_invalidates_changes(monkeypatch):
+    _make_client(monkeypatch)
+    preview = importlib.import_module('camera_preview')
+    preview._encode_rgb_png.cache_clear()
+    source = np.zeros((6, 4), dtype=np.float32)
+    first = preview.encode_preview_png(source, 4, 2)
+    assert preview.encode_preview_png(source.copy(), 4, 2) == first
+    assert preview._encode_rgb_png.cache_info().hits == 1
+    source[0, 0] = 1
+    assert preview.encode_preview_png(source, 4, 2)[1] != first[1]
+
+
+def test_camera_symmetry_png_uses_same_frame_gaussian_and_compact_map(monkeypatch):
+    client, devices = _make_client(monkeypatch)
+    name = 'manip/v0/symmetry-camera'
+    y, x = np.indices((120, 140), dtype=float)
+    gray = np.rint(7+180*np.exp(-.5*(((x-73.4)/15)**2+((y-57.8)/10)**2))).astype(np.uint8)
+    native = np.tile(gray, (3, 1)).astype(np.float32)
+    camera = FakeDevice(name, attributes={'isgrabbing': True, 'image': native,
+        'width': 140, 'height': 120, 'center_gravity_threshold': 15})
+    devices[name] = camera
+    response = client.get(f'/api/camera/{name}/image?format=png&contours=gaussian&symmetry=1')
+    assert response.status_code == 200 and response.mimetype == 'image/png'
+    header = response.headers['X-Camera-Metadata']
+    assert len(header) < 8192
+    data = json.loads(header)
+    symmetry = data['elliptical_symmetry']
+    assert symmetry['valid'], symmetry.get('reason')
+    assert symmetry['centre'] == data['gaussian_fit']['centre']
+    assert symmetry['symmetry_error_pct'] < 2
+    assert symmetry['diagnostics']['map_rows'] == 13
+    assert symmetry['diagnostics']['map_columns'] == 72
+    assert 'relative_deviation' not in symmetry['diagnostics']
+    assert not camera.command_calls
+
+
+def test_cam2_gaussian_preview_honours_configured_threshold_instead_of_legacy_ring_floor(monkeypatch):
+    client, devices = _make_client(monkeypatch)
+    name='manip/v0/Cam2_V0'
+    y,x=np.indices((120,120),dtype=float)
+    gray=np.rint(1+180*np.exp(-.5*(((x-61)/29)**2+((y-60)/15)**2))).astype(np.uint8)
+    devices[name]=FakeDevice(name,attributes={'isgrabbing':True,'image':np.tile(gray,(3,1)).astype(np.float32),
+        'width':120,'height':120,'center_gravity_threshold':30})
+    response=client.get(f'/api/camera/{name}/image?format=png&contours=gaussian')
+    assert response.status_code==200
+    data=json.loads(response.headers['X-Camera-Metadata'])
+    assert data['contour_profile']['threshold']==30
+    assert data['gaussian_fit']['valid'],data['contour_error']
+    assert data['gaussian_fit']['centre']==pytest.approx([61,60],abs=.5)
+
+
+@pytest.mark.parametrize('pattern', ['smooth', 'oscillatory', 'dark'])
+def test_camera_radial_png_uses_the_current_native_roi_and_never_fake_gaussian_rings(monkeypatch, pattern):
+    import json
+    client, devices = _make_client(monkeypatch)
+    name = 'manip/v0/radial-camera'
+    y, x = np.indices((190, 210), dtype=float)
+    r = np.hypot(x-99.3, y-86.8)
+    signal = 120*np.exp(-.5*(r/25)**2)
+    if pattern == 'oscillatory':
+        signal *= 1+.38*np.cos(2*np.pi*r/10)
+    gray = np.rint(7+signal).astype(np.uint8) if pattern != 'dark' else np.zeros_like(r, dtype=np.uint8)
+    camera = FakeDevice(name, attributes={'isgrabbing': True, 'image': np.tile(gray, (3, 1)),
+        'width': 210, 'height': 190, 'center_gravity_threshold': 15, 'cg': "{'X': 12, 'Y': 15}"})
+    devices[name] = camera
+    metrics = importlib.import_module('DeviceServers.control.laser_pointing.beam_metrics')
+    monkeypatch.setattr(metrics, 'beam_threshold_contours', lambda *a, **k: pytest.fail('Threshold rings must not substitute for profile'))
+    response = client.get(f'/api/camera/{name}/image?format=png&contours=radial')
+    assert response.status_code == 200 and response.mimetype == 'image/png'
+    metadata = json.loads(response.headers['X-Camera-Metadata'])
+    fit = metadata['beam_centre']
+    assert fit['method'] == 'radial_profile' and fit['estimator_version']
+    if pattern == 'dark':
+        assert not fit['valid'] and metadata['contour_error']
+        assert not metadata['contours']
+    else:
+        assert fit['valid'], fit['reason']
+        assert fit['profile_kind'] == pattern
+        assert fit['centre'] == pytest.approx([99.3, 86.8], abs=.3)
+        assert 2 <= len(fit['profile_radii_px']) <= 128
+        assert len(fit['profile_intensity']) == len(fit['profile_radii_px'])
+        assert not metadata['contour_error']
+        assert all(c['model'] == 'radial_profile' and c['kind'] in ('bright', 'dark')
+                   and c['centre'] == fit['centre'] for c in metadata['contours'])
+        assert bool(metadata['contours']) == (pattern == 'oscillatory')
+    assert not camera.command_calls
+
+
+def test_png_camera_preview_preserves_native_roi_pixels_and_frame_identity(monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+
+    client, devices = _make_client(monkeypatch)
+    name = 'manip/v0/png-camera'
+    rgb = np.array([[[255, 0, 7], [6, 128, 3]], [[9, 10, 11], [12, 13, 14]]], dtype=np.uint8)
+    stacked = rgb.transpose(2, 0, 1).reshape(6, 2).astype(np.float32)
+    camera = FakeDevice(name, attributes={
+        'isgrabbing': True, 'image': stacked, 'width': 2, 'height': 2,
+        'cg': "{'X': 1, 'Y': 0}",
+    })
+    devices[name] = camera
+    first = client.get(f'/api/camera/{name}/image?format=png')
+    assert first.status_code == 200
+    assert first.mimetype == 'image/png'
+    assert first.headers['Cache-Control'] == 'no-store'
+    np.testing.assert_array_equal(np.asarray(Image.open(BytesIO(first.data))), rgb)
+    metadata = json.loads(first.headers['X-Camera-Metadata'])
+    assert metadata['width'] == metadata['height'] == 2
+    assert metadata['cg_position'] == {'X': 1, 'Y': 0}
+    assert metadata['success'] is True
+    second = client.get(f'/api/camera/{name}/image?format=png')
+    assert first.headers['X-Camera-Frame-Id'] == second.headers['X-Camera-Frame-Id']
+    stacked[0, 0] -= 1
+    changed = client.get(f'/api/camera/{name}/image?format=png')
+    assert first.headers['X-Camera-Frame-Id'] != changed.headers['X-Camera-Frame-Id']
+    assert camera.command_calls == []
+
+
+def test_png_preview_does_not_start_a_stopped_camera(monkeypatch):
+    client, devices = _make_client(monkeypatch)
+    name = 'manip/v0/png-stopped'
+    camera = FakeDevice(name, attributes={'isgrabbing': False})
+    devices[name] = camera
+    response = client.get(f'/api/camera/{name}/image?format=png')
+    assert response.status_code == 409
+    assert response.get_json()['grabbing'] is False
+    assert camera.command_calls == []
+
+
+def test_png_preview_refuses_quantization_of_non_byte_scientific_data(monkeypatch):
+    client, devices = _make_client(monkeypatch)
+    name = 'manip/v0/scientific-frame'
+    pixels = np.array([[0.25, 1024.0]] * 6, dtype=np.float32)
+    devices[name] = FakeDevice(name, attributes={
+        'isgrabbing': True, 'image': pixels, 'width': 2, 'height': 2,
+    })
+    response = client.get(f'/api/camera/{name}/image?format=png')
+    assert response.status_code == 415
+    legacy = client.get(f'/api/camera/{name}/image')
+    assert legacy.status_code == 200
+    assert legacy.get_json()['image'] == pixels.tolist()
+
+
+def test_slow_unrelated_proxy_creation_does_not_block_camera_preview(monkeypatch):
+    import threading
+
+    client, devices = _make_client(monkeypatch)
+    api = importlib.import_module('device_api')
+    name = 'manip/v0/live-camera'
+    devices[name] = FakeDevice(name, attributes={
+        'isgrabbing': True, 'image': np.zeros((6, 2), dtype=np.float32), 'width': 2, 'height': 2,
+    })
+    api.DeviceManager.get_device(name)
+    entered, release, completed = threading.Event(), threading.Event(), threading.Event()
+    original_factory = api.tango_gateway.create_device_proxy
+    failures, responses = [], []
+
+    def delayed_factory(target):
+        if target.endswith('/offline/device/1'):
+            entered.set()
+            assert release.wait(3)
+            raise RuntimeError('offline')
+        return original_factory(target)
+
+    def unavailable_device():
+        try:
+            api.DeviceManager.get_device('offline/device/1')
+        except Exception as error:
+            failures.append(str(error))
+
+    def preview_request():
+        with client.application.test_client() as request_client:
+            responses.append(request_client.get(f'/api/camera/{name}/image?format=png'))
+        completed.set()
+
+    monkeypatch.setattr(api.tango_gateway, 'create_device_proxy', delayed_factory)
+    slow = threading.Thread(target=unavailable_device)
+    fast = threading.Thread(target=preview_request)
+    slow.start()
+    try:
+        assert entered.wait(1)
+        fast.start()
+        camera_completed_while_other_connection_blocked = completed.wait(1)
+    finally:
+        release.set()
+        slow.join(3)
+        if fast.ident is not None:
+            fast.join(3)
+    assert camera_completed_while_other_connection_blocked
+    assert responses[0].status_code == 200
+    assert failures and 'offline' in failures[0]
+    assert not slow.is_alive() and not fast.is_alive()
+
+
+def test_concurrent_cache_misses_construct_one_proxy_for_the_same_device(monkeypatch):
+    import threading
+
+    _make_client(monkeypatch)
+    api = importlib.import_module('device_api')
+    entered, release = threading.Event(), threading.Event()
+    proxy = object()
+    calls, results = [], []
+
+    def factory(target):
+        calls.append(target)
+        entered.set()
+        assert release.wait(2)
+        return proxy
+
+    monkeypatch.setattr(api.tango_gateway, 'create_device_proxy', factory)
+    threads = [threading.Thread(target=lambda: results.append(api.DeviceManager.get_device('same/device/1'))) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    try:
+        assert entered.wait(1)
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(3)
+    assert len(calls) == 1
+    assert results == [proxy, proxy]
+    assert all(not thread.is_alive() for thread in threads)
 
 
 def test_camera_stop_command_confirms_stopped_state(monkeypatch):

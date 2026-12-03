@@ -1,10 +1,13 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Plotly from 'plotly.js-dist';
 import { TreatmentContext } from './DataWindowVD2';
-import { fetchSelection, updateSelectionConfig } from './api/treatmentClient';
+import { fetchSelection, postTreatment, updateSelectionConfig } from './api/treatmentClient';
+import { convertPreviewTime, previewCurve } from './treatmentPreviewCurves';
 import './css/TopSection.css';
+import TreatmentError from './components/TreatmentError';
 
 const HEATMAP_MARGIN = { t: 14, r: 8, b: 8, l: 8 };
+const FULL_HEATMAP_MARGIN = { t: 12, r: 56, b: 46, l: 62 };
 const HEATMAP_X_DOMAIN = [0.15, 0.83];
 const HEATMAP_Y_DOMAIN = [0.18, 0.8];
 
@@ -15,12 +18,12 @@ function safePlot(plotNode, traces, layout, config) {
   return Plotly.react(plotNode, traces, layout, config).catch(() => undefined);
 }
 
-function safeResize(plotNode) {
+async function safeResize(plotNode) {
   if (!plotNode?.isConnected || !plotNode._fullLayout) {
     return;
   }
   try {
-    Plotly.Plots.resize(plotNode);
+    await Plotly.Plots.resize(plotNode);
   } catch (_error) {
     // Plotly can briefly lose internal layout while React/hot reload redraws.
   }
@@ -35,13 +38,6 @@ function safePurge(plotNode) {
   } catch (_error) {
     // Ignore Plotly teardown races.
   }
-}
-
-function safeRestyle(plotNode, update) {
-  if (!plotNode?.isConnected || !plotNode._fullLayout) {
-    return Promise.resolve();
-  }
-  return Plotly.restyle(plotNode, update, [0]).catch(() => undefined);
 }
 
 function clampCursor(value, fallback) {
@@ -87,7 +83,8 @@ function nearestFullIndex(value, fullLength, values) {
   return Math.max(0, Math.min(fullLength - 1, Math.round(ratio * (fullLength - 1))));
 }
 
-function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
+export function SelectionHeatmap({ selection, onSelectRange, onPreviewRange, fillPanel,
+  reference, drawingReference, onReference }) {
   const shellRef = useRef(null);
   const plotRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -96,19 +93,21 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
   const previewFrameRef = useRef(null);
   const [metrics, setMetrics] = useState(null);
   const [visualSelection, setVisualSelection] = useState(null);
+  const [referenceDraft, setReferenceDraft] = useState(null);
+  const margin = fillPanel ? FULL_HEATMAP_MARGIN : HEATMAP_MARGIN;
 
   const readPlotMetrics = useCallback((rect) => {
     const plotNode = plotRef.current;
     const xAxis = plotNode?._fullLayout?.xaxis;
     const yAxis = plotNode?._fullLayout?.yaxis;
-    const xOffset = Number.isFinite(xAxis?._offset) ? xAxis._offset : HEATMAP_MARGIN.l;
-    const yOffset = Number.isFinite(yAxis?._offset) ? yAxis._offset : HEATMAP_MARGIN.t;
+    const xOffset = Number.isFinite(xAxis?._offset) ? xAxis._offset : margin.l;
+    const yOffset = Number.isFinite(yAxis?._offset) ? yAxis._offset : margin.t;
     const innerWidth = Number.isFinite(xAxis?._length)
       ? xAxis._length
-      : rect.width - HEATMAP_MARGIN.l - HEATMAP_MARGIN.r;
+      : rect.width - margin.l - margin.r;
     const innerHeight = Number.isFinite(yAxis?._length)
       ? yAxis._length
-      : rect.height - HEATMAP_MARGIN.t - HEATMAP_MARGIN.b;
+      : rect.height - margin.t - margin.b;
 
     return {
       width: rect.width,
@@ -118,7 +117,7 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
       innerWidth: Math.max(1, innerWidth),
       innerHeight: Math.max(1, innerHeight),
     };
-  }, []);
+  }, [margin]);
 
   useEffect(() => {
     if (dragStateRef.current) {
@@ -196,6 +195,9 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
       return undefined;
     }
 
+    const timeTitle = timeScaleForPlot && timeScaleForPlot !== '??'
+      ? `Time delay, ${timeScaleForPlot}`
+      : 'Time delay';
     safePlot(
       plotNode,
       [
@@ -205,7 +207,7 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
           y: heatmapForPlot.timedelays,
           type: 'heatmap',
           colorscale: 'Viridis',
-          colorbar: {
+          colorbar: fillPanel ? { x: 1, y: 0.5, len: 1, thickness: 14 } : {
             x: 0.9,
             y: 0.49,
             len: 0.62,
@@ -214,20 +216,20 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
         },
       ],
       {
-        margin: HEATMAP_MARGIN,
+        margin,
         paper_bgcolor: 'rgba(0,0,0,0)',
         plot_bgcolor: 'rgba(0,0,0,0)',
         font: { color: '#e5e7eb' },
         xaxis: {
-          domain: HEATMAP_X_DOMAIN,
-          title: 'Wavelength, nm',
+          domain: fillPanel ? [0, 1] : HEATMAP_X_DOMAIN,
+          title: fillPanel ? { text: 'Wavelength, nm' } : 'Wavelength, nm',
           gridcolor: 'rgba(148, 163, 184, 0.26)',
           zerolinecolor: 'rgba(148, 163, 184, 0.35)',
           fixedrange: true,
         },
         yaxis: {
-          domain: HEATMAP_Y_DOMAIN,
-          title: `Time delay, ${timeScaleForPlot}`.trim(),
+          domain: fillPanel ? [0, 1] : HEATMAP_Y_DOMAIN,
+          title: fillPanel ? { text: timeTitle } : `Time delay, ${timeScaleForPlot}`.trim(),
           gridcolor: 'rgba(148, 163, 184, 0.26)',
           zerolinecolor: 'rgba(148, 163, 184, 0.35)',
           fixedrange: true,
@@ -240,23 +242,21 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
         doubleClick: false,
         scrollZoom: false,
       }
-    );
+    ).then(updateMetricsFromShell);
 
     const resizeObserver = new ResizeObserver(() => {
-      safeResize(plotNode);
-      window.requestAnimationFrame(updateMetricsFromShell);
+      safeResize(plotNode).then(updateMetricsFromShell);
     });
     resizeObserver.observe(plotNode);
-
-    window.requestAnimationFrame(updateMetricsFromShell);
 
     return () => {
       resizeObserver.disconnect();
       safePurge(plotNode);
     };
   }, [
+    fillPanel,
     heatmapForPlot,
-    readPlotMetrics,
+    margin,
     timeScaleForPlot,
     updateMetricsFromShell,
   ]);
@@ -348,7 +348,10 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
     const yAxis = plotRef.current?._fullLayout?.yaxis;
     const yValues = selection?.heatmap?.timedelays || [];
     if (yAxis?.p2l && yValues.length > 0) {
-      return nearestFullIndex(yAxis.p2l(point.localY - point.yOffset), yLength, yValues);
+      const value = yAxis.p2l(point.localY - point.yOffset);
+      const fullAxis = selection?.kinetics?.x;
+      if (fullAxis?.length === yLength) return nearestFullIndex(value, yLength, fullAxis);
+      return nearestFullIndex(value, yLength, yValues);
     }
 
     const ratio = (point.localY - point.yOffset) / Math.max(1, point.innerHeight);
@@ -404,6 +407,12 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
     }
 
     const dragState = dragStateRef.current;
+    if (dragState.mode === 'reference') {
+      if (event.pointerId !== dragState.pointerId) return;
+      const end = yIndexFromPoint(point);
+      setReferenceDraft({ start: Math.min(end, dragState.startYIndex), stop: Math.max(end, dragState.startYIndex) });
+      return;
+    }
     const startSelection = dragState.selection;
     const xLength = selection?.file_info?.wavelengths_length || 0;
     const yLength = selection?.file_info?.timedelays_length || 0;
@@ -454,6 +463,17 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
   const finishDrag = (event) => {
     const dragState = dragStateRef.current;
     if (!dragState) {
+      return;
+    }
+    if (dragState.mode === 'reference') {
+      if (event?.pointerId !== dragState.pointerId) return;
+      dragStateRef.current = null;
+      setReferenceDraft(null);
+      if (event.type === 'pointercancel') return;
+      const end = yIndexFromPoint(getClampedLocalPoint(event));
+      const start = Math.min(end, dragState.startYIndex);
+      const stop = Math.max(end, dragState.startYIndex);
+      if (stop > start) onReference?.({ start, stop });
       return;
     }
 
@@ -513,7 +533,7 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
     const yAxis = plotRef.current?._fullLayout?.yaxis;
     if (yAxis?.l2p) {
       return metrics.yOffset + yAxis.l2p(
-        interpolateValue(value, yLength, selection?.heatmap?.timedelays || [])
+        selection?.kinetics?.x?.[value] ?? interpolateValue(value, yLength, selection?.heatmap?.timedelays || [])
       );
     }
     return metrics.yOffset + (1 - value / (yLength - 1)) * metrics.innerHeight;
@@ -546,6 +566,7 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
   };
 
   const regionStyle = buildRegionStyle();
+  const referenceBand = referenceDraft || reference;
 
   return (
     <div className="selection-heatmap-shell" ref={shellRef}>
@@ -556,7 +577,23 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
       >
-        {regionStyle && (
+        {metrics && referenceBand && (
+          <div className="spectral-reference-band" style={{
+            left: metrics.xOffset, width: metrics.innerWidth,
+            top: Math.min(valueToY(referenceBand.start), valueToY(referenceBand.stop)),
+            height: Math.max(2, Math.abs(valueToY(referenceBand.start) - valueToY(referenceBand.stop))),
+          }} />
+        )}
+        {metrics && drawingReference && <div className="spectral-reference-draw" style={{
+          left: metrics.xOffset, width: metrics.innerWidth, top: metrics.yOffset, height: metrics.innerHeight,
+        }} onPointerDown={event => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          dragStateRef.current = { mode: 'reference', pointerId: event.pointerId,
+            startYIndex: yIndexFromPoint(getClampedLocalPoint(event)) };
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        }} />}
+        {regionStyle && !drawingReference && (
           <>
             <div
               className="selection-region selection-region-x"
@@ -615,64 +652,55 @@ function SelectionHeatmap({ selection, onSelectRange, onPreviewRange }) {
   );
 }
 
-function LinePlot({ x, y, title, xTitle, className }) {
+const COMPARISON_COLORS = ['#60a5fa', '#fbbf24', '#34d399', '#c084fc', '#f472b6', '#22d3ee'];
+
+function LinePlot({ active, comparisons, kind, title, xTitle, className }) {
   const ref = useRef(null);
 
   useEffect(() => {
     const plotNode = ref.current;
-    if (!plotNode) {
-      return undefined;
-    }
-
-    safePlot(
-      plotNode,
-      [
-        {
-          x: [],
-          y: [],
-          type: 'scatter',
-          mode: 'lines',
-          line: { color: '#dc2626', width: 2 },
-        },
-      ],
-      {
-        margin: { t: 28, r: 16, b: 40, l: 48 },
-        paper_bgcolor: 'rgba(0,0,0,0)',
-        plot_bgcolor: 'rgba(0,0,0,0)',
-        font: { color: '#e5e7eb' },
-        title,
-        xaxis: {
-          title: xTitle,
-          gridcolor: 'rgba(148, 163, 184, 0.26)',
-          zerolinecolor: 'rgba(148, 163, 184, 0.35)',
-        },
-        yaxis: {
-          title: 'Intensity',
-          gridcolor: 'rgba(148, 163, 184, 0.26)',
-          zerolinecolor: 'rgba(148, 163, 184, 0.35)',
-        },
-      },
-      { responsive: true, displayModeBar: false }
-    );
-
-    const resizeObserver = new ResizeObserver(() => {
-      safeResize(plotNode);
-    });
+    if (!plotNode) return undefined;
+    const resizeObserver = new ResizeObserver(() => safeResize(plotNode));
     resizeObserver.observe(plotNode);
-
     return () => {
       resizeObserver.disconnect();
       safePurge(plotNode);
     };
-  }, [className, title, xTitle]);
+  }, []);
 
   useEffect(() => {
-    const plotNode = ref.current;
-    if (!plotNode) {
-      return;
-    }
-    safeRestyle(plotNode, { x: [x], y: [y] });
-  }, [x, y]);
+    const { x: activeX, y: activeY } = active[kind];
+    const traces = [{ x: activeX, y: activeY, name: `${active.label} (current)`, yaxis: 'y', line: { color: '#dc2626', width: 2 } }];
+    let otherUnit;
+    let skipped = 0;
+    comparisons.forEach((curve, index) => {
+      if (curve.id === active.id) return;
+      const series = curve[kind];
+      const x = kind === 'kinetics' ? convertPreviewTime(series.x, series.time_scale, active[kind].time_scale) : series.x;
+      if (!x) {
+        skipped += 1;
+        return;
+      }
+      const separateAxis = curve.unit !== active.unit;
+      if (separateAxis) otherUnit = curve.unit;
+      traces.push({ x, y: series.y, name: `${curve.label} · ${curve.ranges}`, yaxis: separateAxis ? 'y2' : 'y',
+        line: { color: COMPARISON_COLORS[index % COMPARISON_COLORS.length], width: 2 } });
+    });
+    const grid = { gridcolor: 'rgba(148, 163, 184, 0.26)', zerolinecolor: 'rgba(148, 163, 184, 0.35)' };
+    safePlot(ref.current, traces.map((trace) => ({ ...trace, type: 'scatter', mode: 'lines' })), {
+      margin: { t: 28, r: otherUnit ? 52 : 16, b: 40, l: 48 },
+      paper_bgcolor: 'rgba(0,0,0,0)',
+      plot_bgcolor: 'rgba(0,0,0,0)',
+      font: { color: '#e5e7eb' },
+      title: skipped ? `${title} (${skipped} skipped: time unit)` : title,
+      uirevision: `${xTitle}:${active.unit}`,
+      showlegend: traces.length > 1,
+      legend: { orientation: 'h', y: 1.02, yanchor: 'bottom', font: { size: 10 } },
+      xaxis: { title: xTitle, ...grid },
+      yaxis: { title: active.unit, ...grid },
+      ...(otherUnit ? { yaxis2: { title: otherUnit, overlaying: 'y', side: 'right', showgrid: false } } : {}),
+    }, { responsive: true, displayModeBar: false });
+  }, [active, comparisons, kind, title, xTitle]);
 
   return <div className={className} ref={ref}></div>;
 }
@@ -735,17 +763,20 @@ function buildPreviewCurves(selection, selectedRange) {
   };
 }
 
-const TopSection = () => {
+const TopSection = ({ fillPanel = false }) => {
   const treatmentContext = useContext(TreatmentContext);
   const treatmentSessionId = treatmentContext?.treatmentSessionId || '';
   const selectionRefreshToken = treatmentContext?.selectionRefreshToken || 0;
   const requestSelectionRefresh = treatmentContext?.requestSelectionRefresh;
+  const comparisonCurves = treatmentContext?.comparisonCurves || [];
+  const setComparisonCurves = treatmentContext?.setComparisonCurves;
 
   const [selection, setSelection] = useState(null);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [previewRange, setPreviewRange] = useState(null);
+  const [referenceDraw, setReferenceDraw] = useState(null);
   const [draft, setDraft] = useState({
     activeDataType: '',
     mapIndex: 0,
@@ -781,7 +812,8 @@ const TopSection = () => {
       .catch((err) => {
         if (!cancelled) {
           setSelection(null);
-          setError(err.message);
+          setError(err.message === 'Assign at least one input file before using selection tools'
+            ? '' : err.message);
         }
       })
       .finally(() => {
@@ -832,15 +864,6 @@ const TopSection = () => {
       y1: nextSelection.y1,
       y2: nextSelection.y2,
     }));
-    setSelection((current) =>
-      current
-        ? {
-            ...current,
-            cursors: nextSelection,
-          }
-        : current
-    );
-
     setIsSaving(true);
     try {
       await updateSelectionConfig(treatmentSessionId, {
@@ -849,6 +872,7 @@ const TopSection = () => {
         selection: nextSelection,
       });
       setError('');
+      requestSelectionRefresh?.();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -916,7 +940,9 @@ const TopSection = () => {
     if (!selection) {
       return (
         <div style={{ padding: '16px' }}>
-          <p>{error || 'Assign an input file in the Files tab to start previewing treatment data.'}</p>
+          {error ? <><TreatmentError message={error} /><button type="button" onClick={requestSelectionRefresh}>Retry preview</button></> : (
+            <p>Choose a folder or manifest, then assign input files to preview.</p>
+          )}
         </div>
       );
     }
@@ -924,7 +950,30 @@ const TopSection = () => {
     const previewCurves = buildPreviewCurves(selection, previewRange);
     const shownKinetics = previewCurves?.kinetics || selection.kinetics;
     const shownSpectrum = previewCurves?.spectrum || selection.spectrum;
+    const current = previewCurve(selection);
+    const active = { ...current, kinetics: shownKinetics, spectrum: shownSpectrum };
+    const pinned = comparisonCurves.some((curve) => curve.id === current.id);
 
+    const referenceSource = treatmentContext?.treatmentProfile === 'VD2' && selection.spectral_reference_source;
+    const drawingReference = Boolean(referenceSource && referenceDraw === referenceSource);
+    const reference = referenceSource && selection.spectral_reference?.source === referenceSource
+      ? selection.spectral_reference : null;
+    const saveReference = async (range) => {
+      setReferenceDraw(null);
+      setIsSaving(true);
+      try {
+        const payload = await postTreatment(treatmentSessionId, '/api/treatment/session/config', {
+          spectral_reference: range && { ...range, source: referenceSource },
+        });
+        treatmentContext?.setReferenceSession?.(payload);
+        setError('');
+        requestSelectionRefresh?.();
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setIsSaving(false);
+      }
+    };
     return (
       <>
         <div className="selection-controls">
@@ -976,16 +1025,42 @@ const TopSection = () => {
           <button onClick={applySelection} disabled={isSaving}>
             {isSaving ? 'Applying...' : 'Apply'}
           </button>
+          {referenceSource && <button type="button" aria-pressed={drawingReference} disabled={isSaving}
+            onClick={() => setReferenceDraw(drawingReference ? null : referenceSource)}>
+            {drawingReference ? 'Cancel drawing' : 'Draw pre-pulse window'}
+          </button>}
+          {reference && <button type="button" disabled={isSaving} onClick={() => saveReference(null)}>
+            Clear pre-pulse window
+          </button>}
+          {setComparisonCurves && <button type="button" disabled={pinned || isSaving || Boolean(previewRange)}
+            title="Keep the current kinetics and spectrum, then open another file or map to compare."
+            onClick={() => setComparisonCurves((curves) => curves.some((curve) => curve.id === current.id) ? curves : [...curves, current])}>
+            {pinned ? 'Curves added' : 'Add curves'}
+          </button>}
         </div>
         <div className="selection-path">{selection.file_info.file_path}</div>
-        {error && <p>{error}</p>}
+        {drawingReference && <p role="status">Drag along the time axis to mark a window before the pulse.</p>}
+        {reference && <small>Pre-pulse: {selection.kinetics.x[reference.start]?.toPrecision(5)}–{selection.kinetics.x[reference.stop]?.toPrecision(5)} {selection.kinetics.time_scale}</small>}
+        {comparisonCurves.length > 0 && <div className="selection-controls" aria-label="Comparison curves">
+          {comparisonCurves.map((curve) => <button type="button" key={curve.id}
+            title={`${curve.path}\n${curve.ranges}`} aria-label={`Remove ${curve.label} · ${curve.ranges}`}
+            onClick={() => setComparisonCurves((curves) => curves.filter((item) => item.id !== curve.id))}>
+            {curve.label} ×
+          </button>)}
+          <button type="button" onClick={() => setComparisonCurves([])}>Clear comparison</button>
+        </div>}
+        <TreatmentError message={error} />
         <div className="top-plot-grid">
           <div className="left-column">
             <div className="imshow-wrapper">
               <SelectionHeatmap
                 selection={selection}
+                fillPanel={fillPanel}
                 onSelectRange={handleHeatmapSelection}
                 onPreviewRange={handleHeatmapPreview}
+                reference={reference}
+                drawingReference={drawingReference}
+                onReference={saveReference}
               />
             </div>
           </div>
@@ -993,15 +1068,17 @@ const TopSection = () => {
             <div className="vertical-layout">
               <LinePlot
                 className="xy-plot kinetics-plot"
-                x={shownKinetics.x}
-                y={shownKinetics.y}
+                active={active}
+                comparisons={comparisonCurves}
+                kind="kinetics"
                 title="Kinetics"
-                xTitle={`Time Delay, ${shownKinetics.time_scale || ''}`.trim()}
+                xTitle={`Time Delay, ${shownKinetics.time_scale?.replace(/^\?+$/, '') || 'file units'}`}
               />
               <LinePlot
                 className="xy-plot spectrum-plot"
-                x={shownSpectrum.x}
-                y={shownSpectrum.y}
+                active={active}
+                comparisons={comparisonCurves}
+                kind="spectrum"
                 title="Spectrum"
                 xTitle="Wavelength, nm"
               />
@@ -1012,7 +1089,7 @@ const TopSection = () => {
     );
   };
 
-  return <div className="top-section-container">{renderContent()}</div>;
+  return <div className={`top-section-container${!selection ? ' is-empty' : ''}`}>{renderContent()}</div>;
 };
 
 export default TopSection;

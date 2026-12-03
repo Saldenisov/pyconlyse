@@ -1,0 +1,47 @@
+{% extends "account_page.html" %}
+{% block title %}Accounts · Pyconlyse{% endblock %}
+{% block panel %}admin{% endblock %}
+{% block content %}
+  <h1>Accounts</h1>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if temporary_password %}
+    <p role="status">Temporary password for <strong>{{ target }}</strong>. It is shown once and must be changed at first sign-in.</p>
+    <output><code>{{ temporary_password }}</code></output>
+  {% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="new-username">New username</label>
+    <input id="new-username" name="username" maxlength="64" autocomplete="off" required>
+    <button name="action" value="create">Create account</button>
+  </form>
+  <h2>Existing accounts</h2>
+  <table>
+    <thead><tr><th scope="col">Username</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+    <tbody>
+      {% for name, account in accounts %}
+        <tr>
+          <td>{{ name }}</td>
+          <td>{{ "Administrator" if account.web_admin else ("Temporary password" if account.must_change_password else "Active") }}</td>
+          <td>
+            {% if not account.web_admin %}
+              <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="username" value="{{ name }}">
+                <button name="action" value="reset" aria-label="Reset password for {{ name }}">Reset password</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <footer>
+    <a href="/">Home</a>
+    <a href="{{ url_for('.activity') }}">Activity log</a>
+    <a href="{{ url_for('.change_password') }}">Change my password</a>
+    <form method="post" action="{{ url_for('.sign_out') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button>Sign out</button>
+    </form>
+  </footer>
+{% endblock %}
