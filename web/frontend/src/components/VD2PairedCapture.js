@@ -70,7 +70,6 @@ export default function VD2PairedCapture({
   const [pairs, setPairs] = useState(directTango ? '200' : '100');
   const [limit, setLimit] = useState(directTango ? '1000' : '');
   const [target, setTarget] = useState(directTango ? '1' : '2');
-  const [trigger, setTrigger] = useState('external_rising');
   const [method, setMethod] = useState(directTango ? SPECTRAL_METHOD : 'lamp_matched');
   const [precisionAxis, setPrecisionAxis] = useState('kinetics');
   const [delayStart, setDelayStart] = useState('');
@@ -147,7 +146,7 @@ export default function VD2PairedCapture({
     first_map_with_electrons: first,
     pair_limit: pairLimit,
     target_mod: mode === 'precision' ? Number(target) : null,
-    trigger_source: trigger,
+    ...(!directTango && { trigger_source: 'external_rising' }),
     roi: selected,
     band: corrected ? { ...band, delay_range: delayRange, precision_axis: fixedCorrection ? 'kinetics' : precisionAxis } : band,
     method: measurementMethod,
@@ -220,16 +219,11 @@ export default function VD2PairedCapture({
           value={active ? run.pair_limit ?? '' : mode === 'fixed' ? pairs : limit} disabled={locked}
           onChange={event => (mode === 'fixed' ? setPairs : setLimit)(event.target.value)} /></label>
         {currentMode === 'fixed' && <small>{2 * (active ? run.pair_limit : pairLimit)} frames</small>}
-        <label><span>5 Hz sync</span><select value={active ? run.trigger_source : trigger} disabled={locked} onChange={event => setTrigger(event.target.value)}>
-          <option value="external_rising">External rising</option>
-          <option value="external_falling">External falling</option>
-          {!directTango && <option value="internal">Internal</option>}
-        </select></label>
         <div className="vd2-paired-live">
           <label><input type="checkbox" checked={active ? run.first_map_with_electrons : first}
             disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
           <button type="button" aria-pressed={live} disabled={locked || liveBlocked || (!live && !cameraIdle)}
-            onClick={() => onLive(trigger)}>{liveStarting ? 'Starting Live…' : 'Live'}</button>
+            onClick={onLive}>{liveStarting ? 'Starting Live…' : 'Live'}</button>
           {flashLamp && <VD2FlashLamp compact continuous={flashLamp.continuous} disabled={locked || flashLamp.disabled}
             enableBlocked={!live || flashLamp.enableBlocked} />}
           {directTango && <span className="vd2-measure-action">

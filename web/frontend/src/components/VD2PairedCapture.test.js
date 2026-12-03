@@ -107,6 +107,7 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   const start = screen.getByRole('button', { name: 'Do Measurement' });
   expect(start.closest('.vd2-paired-live')).toContainElement(screen.getByRole('button', { name: 'Live' }));
   expect(screen.getByLabelText('Measure Bruit')).toBeChecked();
+  expect(screen.queryByLabelText('5 Hz sync')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('OD method')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Start delay')).not.toBeInTheDocument();
   fireEvent.click(start);
@@ -115,6 +116,7 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   expect(url).toMatch(/measurement\/start$/);
   expect(JSON.parse(options.body)).toMatchObject({ measure_bruit: true, bruit_frames: 100, method: 'pair_cubic_pool',
     band, reference_calibration_key: props.referenceCalibrationKey });
+  expect(JSON.parse(options.body)).not.toHaveProperty('trigger_source');
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: initial }} />);
   if (requiresLightBlock) {
     expect(screen.getByRole('dialog', { name: 'Block light for Bruit' })).toBeVisible();

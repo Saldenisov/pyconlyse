@@ -60,8 +60,6 @@ const CARDS = [
     subtitle: 'Live uses the current A and E. Changing Time range applies calibrated E.',
     tone: 'timing',
     fields: [
-      { key: 'delay_trigger_mode', label: 'Trig. mode', options: ['Ext. rising', 'Ext. falling', 'Internal'] },
-      { key: 'delay_repetition_rate', label: 'Repetition rate', type: 'number', min: 0.001, step: 0.001, unit: 'Hz' },
       { key: 'delay_setting', label: 'Setting' },
       ...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((channel) => ({
         key: `delay_${channel}`,
@@ -96,7 +94,7 @@ const CARDS = [
 
 const directParameters = new Set([
   'time_range', 'streak_mode', 'mcp_gain', 'streak_shutter', 'live_exposure_time',
-  'delay_trigger_mode', 'delay_repetition_rate', ...Array.from('abcdefgh', channel => `delay_${channel}`),
+  ...Array.from('abcdefgh', channel => `delay_${channel}`),
   'wavelength_nm', 'grating', 'spectrograph_shutter',
 ]);
 
@@ -117,10 +115,6 @@ export function directVd2Card(card, values, live) {
           return { ...field, options: field.options.filter(value => value !== '0.5 ns') };
         case 'live_exposure_time':
           return { ...field, max: 25, step: 0.01 };
-        case 'delay_repetition_rate':
-          return { ...field, options: [5, 10].map(value => ({ value, label: String(value) })), fixedOptions: true };
-        case 'delay_trigger_mode':
-          return { ...field, options: [...field.options, 'Standby'], fixedOptions: true };
         case 'spectrograph_shutter':
           return { ...field, options: ['Closed', 'Open'] };
         default:

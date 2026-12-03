@@ -12,7 +12,9 @@ import tango
 from tango import DevState, DeviceProxy
 from tango.server import Device, command, device_property
 
-from DeviceServers.instruments.dg645.vd2_timing import apply_timing, timing_for_range, uses_flash_lamp, verify_timing
+from DeviceServers.instruments.dg645.vd2_timing import (
+    ACCELERATOR_TRIGGER_SOURCE, apply_timing, timing_for_range, uses_flash_lamp, verify_timing,
+)
 
 
 SENSOR_ROI = (352, 1632, 516, 1532, 2)
@@ -50,6 +52,7 @@ class DS_VD2(Device):
         self._live_exposure_ms = 10.0
         self._prepared = False
         self._dark_checkout = False
+        self._accelerator_sync = False
         self._focus_preview = False
         self._optics = {}
         self._warmup_until = None
@@ -135,10 +138,14 @@ class DS_VD2(Device):
         if generator.state() != DevState.ON:
             raise RuntimeError("DG645 is not ON")
         source = self._query(generator, "TSRC?")
-        rate = self._query(generator, "TRAT?")
-        if not math.isfinite(rate) or rate <= 0:
-            raise RuntimeError("DG645 did not return a valid internal trigger rate")
-        supported = source in (LIVE_TRIGGER_NAMES if live else {0, 5})
+        if self._accelerator_sync:
+            supported = source in {ACCELERATOR_TRIGGER_SOURCE, 5}
+            rate = self._rate_hz if live else 5
+        else:
+            rate = self._query(generator, "TRAT?")
+            if not math.isfinite(rate) or rate <= 0:
+                raise RuntimeError("DG645 did not return a valid internal trigger rate")
+            supported = source in (LIVE_TRIGGER_NAMES if live else {0, 5})
         return {
             "enabled": source != 5 if supported else None,
             "rate_hz": 10 if live and self._preview_burst else rate,
@@ -173,14 +180,15 @@ class DS_VD2(Device):
                 self._verify_burst(generator)
             elif self._query(generator, "BURM?") != 0:
                 raise RuntimeError("Turn off DG645 Burst before enabling manual Output")
-            if previous["rate_hz"] != self._rate_hz:
+            if not self._accelerator_sync and previous["rate_hz"] != self._rate_hz:
                 raise RuntimeError("DG645 rate does not match the configured VD2 rate")
             # Retain ownership even if the write succeeds but its readback fails.
             if not live:
                 self._manual_clock = generator
         if live and previous["enabled"]:
             self._live_output_resume_source = LIVE_TRIGGER_SOURCES[previous["trigger_source"]]
-        source = (self._live_output_resume_source if live else 0) if enabled else 5
+        resume_source = ACCELERATOR_TRIGGER_SOURCE if self._accelerator_sync else 0
+        source = (self._live_output_resume_source if live else resume_source) if enabled else 5
         if previous["enabled"] != enabled:
             self._set_clock(generator, source)
         if not live and not enabled:
@@ -212,7 +220,7 @@ class DS_VD2(Device):
                 self._verify_standby(generator)
             if live and (self._preview_burst or self._needs_preview_burst(value, self._live_trigger_source)):
                 self._change_preview_clock(generator, self._live_trigger_source, value)
-            else:
+            elif not self._accelerator_sync:
                 self._write_rate(generator, value)
         self._rate_hz = value
         self._timing_values["delay_repetition_rate"] = value
@@ -267,6 +275,8 @@ class DS_VD2(Device):
         if value not in LIVE_TRIGGER_SOURCES:
             raise ValueError("Choose Internal, Ext. rising, Ext. falling or Standby")
         source = LIVE_TRIGGER_SOURCES[value]
+        if self._accelerator_sync and source != ACCELERATOR_TRIGGER_SOURCE:
+            raise ValueError("Standard VD2 uses the Elyse accelerator trigger")
         if self._adjusting_live():
             if self._preview_burst or self._needs_preview_burst(self._rate_hz, source):
                 self._change_preview_clock(self._clock, source, self._rate_hz)
@@ -292,7 +302,8 @@ class DS_VD2(Device):
             generator.command_inout("scpi_write", "BURM 0")
             self._verify_standby(generator)
             self._preview_burst = False
-        self._write_rate(generator, 5 if burst else rate)
+        if not self._accelerator_sync:
+            self._write_rate(generator, 5 if burst else rate)
         if burst:
             if self._preview_burst:
                 self._verify_burst(generator)
@@ -331,7 +342,7 @@ class DS_VD2(Device):
     def Prepare(self):
         self._prepare()
 
-    def _prepare(self, *, keep_readout_ready=False):
+    def _prepare(self, *, keep_readout_ready=False, accelerator_sync=False):
         self._require_idle()
         self._stop_manual_output()
         dg = self._proxy(self.dg645_device)
@@ -343,16 +354,14 @@ class DS_VD2(Device):
         if not self._prepared and self._query(dg, "TSRC?") != 5:
             self._set_clock(dg, 5)
         self._verify_standby(dg)
-        self._write_rate(dg, self._rate_hz)
+        if not accelerator_sync:
+            self._write_rate(dg, self._rate_hz)
         if self._prepared:
             verify_timing(dg, timing_for_range(self._time_range), live=True)
         else:
             self._set_time_range(self._time_range)
         self._read_optics(ky)
         self._read_timing_values(dg)
-        self._timing_values["live_trigger_selection"] = next(
-            name for name, source in LIVE_TRIGGER_SOURCES.items() if source == self._live_trigger_source
-        )
         self._camera_values.setdefault("live_exposure_time", f"{self._live_exposure_ms:.9g} ms")
         # A new ConfigureSweep verifies Operate on the USB head.
         actual_mode = self._camera_values.get("streak_mode")
@@ -371,6 +380,12 @@ class DS_VD2(Device):
                 self._fail_live(exc)
             self._parked_camera, self._camera = camera, None
             self._keep_readout_ready = True
+        if accelerator_sync:
+            self._live_trigger_source = self._live_output_resume_source = ACCELERATOR_TRIGGER_SOURCE
+        elif self._accelerator_sync:
+            self._live_trigger_source = self._live_output_resume_source = 0
+        self._timing_values["live_trigger_selection"] = LIVE_TRIGGER_NAMES[self._live_trigger_source]
+        self._accelerator_sync = accelerator_sync
         self._prepared = True
         self._fault = ""
         self.set_state(DevState.ON)
@@ -387,7 +402,7 @@ class DS_VD2(Device):
 
     @command
     def PrepareStandard(self):
-        self._prepare(keep_readout_ready=True)
+        self._prepare(keep_readout_ready=True, accelerator_sync=True)
         self._dark_checkout = False
 
     def _verify_dark_lamp(self):
@@ -749,7 +764,7 @@ class DS_VD2(Device):
         self._stop_manual_output()
         dg = self._proxy(self.dg645_device)
         self._verify_standby(dg)
-        if self._query(dg, "TRAT?") != self._rate_hz:
+        if not self._accelerator_sync and self._query(dg, "TRAT?") != self._rate_hz:
             raise RuntimeError(f"DG645 rate did not verify at {self._rate_hz} Hz")
         verified_delays = verify_timing(dg, timing_for_range(self._time_range), live=True)
         timings["standby_and_safety_checks"] = round((monotonic() - started) * 1000)
@@ -790,7 +805,9 @@ class DS_VD2(Device):
             optics["shutter"] = measure("kymera_shutter", self._set_kymera_shutter, ky,
                                         "Open" if kymera_open else "Closed")
             self._clock = dg
-            source = 5 if dark or hold_clock else (0 if recording else self._live_trigger_source)
+            source = self._recording_trigger_source() if recording else self._live_trigger_source
+            if dark or hold_clock:
+                source = 5
             if not (recording or dark or hold_clock) and self._needs_preview_burst(self._rate_hz, source):
                 measure("enable_clock", self._configure_preview_clock, dg, source, self._rate_hz)
             elif source != 5:
@@ -826,11 +843,12 @@ class DS_VD2(Device):
         if self._camera is None and self._read_head_mode() != "Operate":
             raise RuntimeError("Select Operate before starting a VD2 measurement")
         if self._camera is None:
-            self._start_live(recording=True)
+            self._start_live(recording=not self._accelerator_sync)
         elif self.get_state() != DevState.RUNNING or not self._camera.AcquisitionActive:
             raise RuntimeError("Stop the current VD2 operation first")
-        elif self._query(self._clock, "TSRC?") != 0:
-            raise RuntimeError("Select Internal on the DG645 before warming the flash lamp")
+        elif self._query(self._clock, "TSRC?") != self._recording_trigger_source():
+            source = LIVE_TRIGGER_NAMES[self._recording_trigger_source()]
+            raise RuntimeError(f"DG645 must use {source} before warming the flash lamp")
         self._start_warmup()
 
     def _start_warmup(self):
@@ -840,12 +858,18 @@ class DS_VD2(Device):
         self._warmup_until = monotonic() + LAMP_WARMUP_S
         self.set_status("VD2 warming the flash lamp")
 
+    def _recording_trigger_source(self):
+        return ACCELERATOR_TRIGGER_SOURCE if self._accelerator_sync else 0
+
+    def _software_triggered_phase(self, phase):
+        return self._dark_checkout or (phase == "BRUIT" and not self._accelerator_sync)
+
     @command(dtype_in=str, dtype_out=str)
     def StartPhase(self, phase):
-        if phase != "BRUIT" and self._rate_hz == 10 and not self._dark_checkout:
-            raise RuntimeError("At 10 Hz record ABS and BASE together via Paired acquisition")
         if phase not in RECORDING_PHASES:
             raise ValueError("Unknown VD2 recording phase")
+        if self._rate_hz == 10 and not self._software_triggered_phase(phase):
+            raise RuntimeError("At 10 Hz use Paired acquisition to record Bruit and capture ABS and BASE together")
         if self._recording_phase is not None:
             raise RuntimeError("A VD2 sequence is already running")
         if self._camera is not None:
@@ -858,7 +882,7 @@ class DS_VD2(Device):
         illuminated = not self._dark_checkout and phase != "BRUIT"
         if illuminated and uses_flash_lamp(self._time_range) and not self._outlet_power(self.lamp_pdu_device):
             raise RuntimeError("Verify the VD2 flashlamp supply is ON")
-        self._start_live(dark=self._dark_checkout or phase == "BRUIT", recording=True,
+        self._start_live(dark=self._software_triggered_phase(phase), recording=True,
                          streak_open=not self._dark_checkout, kymera_open=not self._dark_checkout)
         self._recording_phase = phase
         try:
@@ -879,7 +903,11 @@ class DS_VD2(Device):
             raise RuntimeError("Select Operate before paired acquisition")
         if uses_flash_lamp(self._time_range) and not self._outlet_power(self.lamp_pdu_device):
             raise RuntimeError("Verify the VD2 flashlamp supply is ON before paired acquisition")
-        self.SetRate(5)
+        if self._accelerator_sync:
+            if source != ACCELERATOR_TRIGGER_SOURCE:
+                raise ValueError("Standard VD2 uses the Elyse accelerator trigger")
+        else:
+            self.SetRate(5)
         self._start_live(recording=True, hold_clock=True)
         self._recording_phase = "PAIRED"
         self._paired_source = source
@@ -901,7 +929,8 @@ class DS_VD2(Device):
     def _paired_configuration(self, source):
         if self._recording_phase != "PAIRED" or not self._camera.AcquisitionActive:
             raise RuntimeError("Paired camera acquisition is no longer active")
-        if self._query(self._clock, "TRAT?") != 5 or self._query(self._clock, "TSRC?") != source:
+        if (self._query(self._clock, "TSRC?") != source
+                or (not self._accelerator_sync and self._query(self._clock, "TRAT?") != 5)):
             raise RuntimeError("Paired DG645 clock changed")
         configuration = self._read_calibration_configuration()
         if configuration["optics"]["shutter"] != "Open":
@@ -962,13 +991,14 @@ class DS_VD2(Device):
     def PhaseConfiguration(self):
         if self._recording_phase is None or self.get_state() != DevState.RUNNING:
             raise RuntimeError("VD2 has no active sequence")
-        dark = self._dark_checkout or self._recording_phase == "BRUIT"
+        dark = self._software_triggered_phase(self._recording_phase)
         if self._dark_checkout:
             self._verify_dark_lamp()
-        trigger_source = 5 if dark else 0
+        trigger_source = 5 if dark else self._recording_trigger_source()
         if not self._camera.AcquisitionActive or self._query(self._clock, "TSRC?") != trigger_source:
             raise RuntimeError("VD2 synchronized sequence is no longer active")
-        if self._query(self._clock, "TRAT?") != self._rate_hz or self._query(self._clock, "BURM?") != 0:
+        if (self._query(self._clock, "BURM?") != 0
+                or (not self._accelerator_sync and self._query(self._clock, "TRAT?") != self._rate_hz)):
             raise RuntimeError("DG645 rate or burst changed during recording")
         configuration = self._read_calibration_configuration()
         if configuration["optics"]["shutter"] != ("Closed" if self._dark_checkout else "Open"):
@@ -1025,7 +1055,8 @@ class DS_VD2(Device):
                         self._clock.command_inout("scpi_write", "BURM 0")
                     self._verify_standby(self._clock)
                     rate = 5 if self._paired_source is not None else self._rate_hz
-                    self._write_rate(self._clock, rate)
+                    if not self._accelerator_sync:
+                        self._write_rate(self._clock, rate)
                     self._timing_values.update(delay_repetition_rate=rate, delay_burst_mode="Off")
                     self._paired_source = None
                     self._paired_dg_readbacks = None
@@ -1101,7 +1132,7 @@ class DS_VD2(Device):
         return json.dumps({"state": state, "phase": phase, "time_range": self._time_range,
                            "frames": acquired_frames, "remaining_warmup_s": remaining,
                            "prepared": self._prepared, "trigger_rate_hz": self._rate_hz,
-                           "dark_checkout": self._dark_checkout,
+                           "dark_checkout": self._dark_checkout, "accelerator_sync": self._accelerator_sync,
                            "optics": self._optics, "values": {**self._camera_values, **self._timing_values},
                            "preview_configuration": None if preview_pending else self._preview_configuration,
                            "preview_configuration_pending": preview_pending, "error": self._fault,

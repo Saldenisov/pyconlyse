@@ -450,14 +450,16 @@ def test_live_dg_delay_rate_and_source_use_readback_without_reopening_camera(rig
 
 def test_external_preview_switches_burst_on_and_off_without_reopening_readout(rig):
     vd2, events, camera, generator, _, _, _ = rig
+    generator.settings["TRAT?"] = "190"
     vd2.PrepareStandard()
-    vd2.SetLiveTriggerSource("Ext. rising")
     vd2.StartLiveWithShutters()
+    assert generator.settings["TSRC?"] == "1"
+    assert generator.settings["TRAT?"] == "190"
     events.clear()
 
     assert vd2.SetRate(10) == 10
     assert events == ["TSRC 5", "BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
-    assert generator.settings["TRAT?"] == "5"
+    assert generator.settings["TRAT?"] == "190"
     assert json.loads(vd2.GetDg645Output())["rate_hz"] == 10
     vd2.SetDg645Output(False)
     assert generator.settings["TSRC?"] == "5"
@@ -476,17 +478,48 @@ def test_external_preview_switches_burst_on_and_off_without_reopening_readout(ri
 
 def test_external_ten_hz_preview_starts_burst_after_arming_and_cleans_up(rig):
     vd2, events, camera, generator, _, _, _ = rig
+    generator.settings["TRAT?"] = "190"
     vd2.PrepareStandard()
-    vd2.SetLiveTriggerSource("Ext. falling")
+    with pytest.raises(ValueError, match="Elyse accelerator trigger"):
+        vd2.SetLiveTriggerSource("Ext. falling")
+    with pytest.raises(ValueError, match="Elyse accelerator trigger"):
+        vd2.SetLiveTriggerSource("Internal")
     vd2.SetRate(10)
     events.clear()
     vd2.StartLiveWithShutters()
-    assert events[-6:] == [("StartSynchronizedLiveWithOpenShutterAt", "1 us"), "TRAT 5",
-                           "BURC 2", "BURP 0.1", "BURM 1", "TSRC 2"]
+    assert events[-5:] == [("StartSynchronizedLiveWithOpenShutterAt", "1 us"),
+                           "BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
     vd2.StopLive()
     assert generator.settings["BURM?"] == "0"
     assert generator.settings["TSRC?"] == "5"
     assert camera.current_state.name == "ON" and not camera.AcquisitionActive
+
+
+@pytest.mark.parametrize("phase", ["BRUIT", "BASE", "ABSORPTION", "PAIRED"])
+def test_standard_recordings_use_accelerator_without_setting_internal_rate(rig, phase):
+    vd2, events, _, generator, _, _, _ = rig
+    generator.settings["TRAT?"] = "190"
+    vd2.PrepareStandard()
+    vd2.SetStreakMode("Operate")
+
+    if phase == "PAIRED":
+        vd2.SetRate(10)
+        with pytest.raises(ValueError, match="Elyse accelerator trigger"):
+            vd2.ArmPaired(2)
+        configuration = json.loads(vd2.ArmPaired(1))
+        assert generator.settings["TSRC?"] == "5"
+        vd2.FirePaired()
+    else:
+        configuration = json.loads(vd2.StartPhase(phase))
+
+    assert generator.settings["TSRC?"] == "1"
+    assert configuration["dg_trigger_source"] == 1
+    assert configuration["ccd_trigger"] == "external"
+    vd2.StopLive()
+    assert generator.settings["TRAT?"] == "190"
+    assert generator.settings["TSRC?"] == "5"
+    assert generator.settings["BURM?"] == "0"
+    assert not any(isinstance(event, str) and event.startswith("TRAT ") for event in events)
 
 
 def test_exposure_rearms_live_and_preserves_closed_shutter(rig):

@@ -204,9 +204,13 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
     destination = Path(request.his_path)
     staged = destination.with_name(f".vd2-direct-{uuid4().hex}.his")
     paired_dark = request.paired_dark_trigger is not None
-    flash = uses_flash_lamp(json.loads(coordinator.GetState())["time_range"])
-    if paired_dark and (request.phase != "BRUIT" or (flash and not flash_lamp)):
-        raise Vd2ProtocolError("10 Hz flash-lamp Bruit requires the verified flash-lamp interlock")
+    state = json.loads(coordinator.GetState())
+    flash = uses_flash_lamp(state["time_range"])
+    if paired_dark and request.phase != "BRUIT":
+        raise Vd2ProtocolError("Paired dark capture is only available for Bruit")
+    if (flash and request.phase == "BRUIT" and (paired_dark or state.get("accelerator_sync"))
+            and not (flash_lamp and flash_lamp.target)):
+        raise Vd2ProtocolError("Externally triggered flash-lamp Bruit requires the verified flash-lamp interlock")
     started = False
     try:
         try:

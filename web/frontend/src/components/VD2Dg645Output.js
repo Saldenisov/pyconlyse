@@ -62,7 +62,7 @@ export default function VD2Dg645Output({ compact = false, disabled, enableBlocke
     ? output.trigger_source : Number.isFinite(output?.rate_hz) ? `${output.rate_hz} Hz` : '';
   const status = pending ? 'Applying…' : !output ? 'Unavailable'
     : enabled === true ? (activeSource ? `On · ${activeSource}` : 'On')
-    : enabled === false ? (compact ? 'Standby' : 'Standby (Internal)') : 'External or other trigger mode';
+    : enabled === false ? 'Standby' : 'Other trigger mode';
 
   return <div className="vd2-dg645-output" role="group" aria-label="DG645 Output">
     {compact ? (
