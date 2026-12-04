@@ -207,8 +207,8 @@ const ExperimentPreparation = () => {
     setJob(next);
     setError(next.error || (['failed', 'interrupted'].includes(next.status)
       ? 'Operation did not complete; equipment state is not verified.' : ''));
+    if (next.status === 'running' || (previous && previous.job_id !== next.job_id)) setRestored(false);
     if (next.status === 'running') {
-      setRestored(false);
       setPrepareChoice(false);
       setShutdownConfirmation(false);
     }
@@ -322,6 +322,9 @@ const ExperimentPreparation = () => {
     : 'Ready. Select Prepare or Unprepare.');
   const failed = Boolean(connectionError || error);
   const historical = restored && job?.status !== 'running' && !restoring;
+  const previousFailure = historical && !connectionError && ['failed', 'interrupted'].includes(job?.status);
+  const completedAt = previousFailure && Number.isFinite(job?.updated_at) ? new Date(job.updated_at * 1000) : null;
+  const stageProgress = <ExperimentStageProgress job={job} experiment={experiment} />;
 
   return (
     <main className="experiment-preparation-page">
@@ -346,13 +349,27 @@ const ExperimentPreparation = () => {
           <Link className="experiment-control-link" to={EXPERIMENTS[experiment].controlPath + (experiment === 'VD2' && job?.status === 'completed' && job.result?.restored
             ? `?tab=${job.result.restored.ui?.tab === 'alignment' ? 'alignment' : 'acquisition'}&restore_job=${encodeURIComponent(job.job_id)}` : '')}>Open {experiment} controls</Link>
         </div>
-        <p className={`experiment-current-action${failed ? ' is-error' : warnings.length ? ' is-warning' : ''}`}
-          role={failed ? 'alert' : 'status'} aria-live="polite" aria-atomic="true">
-          {historical && <span className="experiment-history-label">Last operation · </span>}{message}
-          {job?.status === 'running' && !starting ? <span role="timer" aria-label="Operation elapsed time" aria-live="off"> · {preparationElapsed(job, serverNow)}</span> : null}
-          {running && job?.wait_until && !failed ? <span role="timer" aria-label="Power-up wait"> · {remaining > 0 ? `${remaining} s remaining` : 'Checking power-up completion…'}</span> : null}
-        </p>
-        <ExperimentStageProgress job={job} experiment={experiment} />
+        {previousFailure ? (
+          <details className="experiment-current-action is-warning" key={job.job_id}>
+            <summary>
+              <span role="alert">Previous {experiment} {operation === 'shutdown' ? 'Unprepare' : 'Prepare'} {job.status}
+                {completedAt && <> · <time dateTime={completedAt.toISOString()}>
+                  {completedAt.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                </time></>}
+              </span>
+            </summary>
+            <p>{message}</p>
+            {stageProgress}
+          </details>
+        ) : <>
+          <p className={`experiment-current-action${failed ? ' is-error' : warnings.length ? ' is-warning' : ''}`}
+            role={failed ? 'alert' : 'status'} aria-live="polite" aria-atomic="true">
+            {historical && <span className="experiment-history-label">Last operation · </span>}{message}
+            {job?.status === 'running' && !starting ? <span role="timer" aria-label="Operation elapsed time" aria-live="off"> · {preparationElapsed(job, serverNow)}</span> : null}
+            {running && job?.wait_until && !failed ? <span role="timer" aria-label="Power-up wait"> · {remaining > 0 ? `${remaining} s remaining` : 'Checking power-up completion…'}</span> : null}
+          </p>
+          {stageProgress}
+        </>}
       </section>
       {shutdownConfirmation && <ShutdownConfirmation experiment={experiment} onCancel={() => setShutdownConfirmation(false)}
         onConfirm={() => { setShutdownConfirmation(false); run('shutdown'); }} />}

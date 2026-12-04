@@ -13,6 +13,8 @@
 .experiment-current-action { margin: 0; padding: 10px 12px; border-left: 3px solid #76b8ff; background: #252c35; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .experiment-current-action.is-error { border-color: #e87979; color: #ffc1b5; }
 .experiment-current-action.is-warning { border-color: #e1b84f; color: #ffe3a3; }
+details.experiment-current-action > summary { cursor: pointer; }
+details.experiment-current-action > p { white-space: pre-wrap; }
 .experiment-history-label { color: #c4ccd6; }
 .experiment-stage-progress { margin-top: 12px; font-size: 13px; }
 .experiment-progress-counts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 8px; }
