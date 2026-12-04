@@ -476,8 +476,8 @@ class DS_VD2(Device):
     @command(dtype_out=str)
     def SaveDg645M9(self):
         self._require_idle()
-        if self._prepared and not self._timing_ready:
-            raise RuntimeError("Verify the current prepared VD2 sweep before saving M9")
+        if self._time_range != "1 us" or not self._prepared or not self._timing_ready:
+            raise RuntimeError("Prepare the 1 us VD2 sweep before saving M9")
         dg = self._proxy(self.dg645_device)
         if dg.state() != DevState.ON:
             raise RuntimeError("DG645 must be ON before saving M9")
@@ -1202,8 +1202,12 @@ class DS_VD2(Device):
                            "frames": acquired_frames, "remaining_warmup_s": remaining,
                            "prepared": self._prepared, "trigger_rate_hz": self._rate_hz,
                            "dark_checkout": self._dark_checkout, "accelerator_sync": self._accelerator_sync,
-                           "timing_profile": {"ready": self._timing_ready, "saved_at": self._saved_timing_at,
-                                              "edited": self._timing_edited},
+                           "timing_profile": {
+                               "ready": self._timing_ready,
+                               "saved_at": self._saved_timing_at,
+                               "edited": self._timing_edited,
+                               "calibrated_delay_e_us": float(timing_for_range(self._time_range).delay_e_ms * 1000),
+                           },
                            "m9_saved_at": self._m9_saved_at,
                            "optics": self._optics, "values": {**self._camera_values, **self._timing_values},
                            "preview_configuration": None if preview_pending else self._preview_configuration,

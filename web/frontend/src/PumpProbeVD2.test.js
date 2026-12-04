@@ -111,7 +111,7 @@ test('crossing from a flash sweep asks before blocking and before moving the mir
 test('sweep timing and M9 are saved separately in DG645 hardware setup', async () => {
   const commands = [];
   const values = { time_range: '1 us', streak_mode: 'Operate', trigger_rate_hz: 5 };
-  const coordinator = { state: 'ON', prepared: true, timing_profile: { ready: true } };
+  const coordinator = { state: 'ON', prepared: true, timing_profile: { ready: true, calibrated_delay_e_us: 2206.5 } };
   const state = { success: true, connected: true, application_running: true, acquisition_status: 'idle',
     readout_backend: 'tango', coordinator, values };
   global.fetch = jest.fn(async (url, options) => {
@@ -127,6 +127,11 @@ test('sweep timing and M9 are saved separately in DG645 hardware setup', async (
       coordinator.m9_saved_at = '2026-12-03T14:00:05+00:00';
       payload = { ...state };
     }
+    if (url.endsWith('/parameter/time_range')) {
+      values.time_range = JSON.parse(options.body).value;
+      coordinator.timing_profile = { ready: true, calibrated_delay_e_us: 2205.4 };
+      payload = { ...state };
+    }
     return { ok: true, json: async () => payload };
   });
   const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -135,6 +140,7 @@ test('sweep timing and M9 are saved separately in DG645 hardware setup', async (
     await screen.findByText('DCAM dark readout');
     fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
     const sweep = await screen.findByRole('button', { name: 'Save sweep timing · 1 us' });
+    expect(screen.getByText('Calibrated timing loaded · E 2206.5 µs')).toBeVisible();
     fireEvent.click(sweep);
     await screen.findByText('Sweep timing saved');
     const memory = screen.getByRole('button', { name: 'Save to M9' });
@@ -144,8 +150,11 @@ test('sweep timing and M9 are saved separately in DG645 hardware setup', async (
     expect(commands).toEqual([{ value: '1 us' }]);
     fireEvent.click(memory);
     expect(confirm).toHaveBeenCalledTimes(2);
-    await screen.findByText('Saved to M9');
+    await screen.findByText('1 µs saved to M9');
     expect(commands).toEqual([{ value: '1 us' }, 'M9']);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), { target: { value: '2 us' } });
+    await screen.findByText('Calibrated timing loaded · E 2205.4 µs');
+    expect(memory).toBeDisabled();
   } finally {
     view.unmount();
     confirm.mockRestore();

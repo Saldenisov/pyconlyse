@@ -72,6 +72,15 @@ export function renderVd2Acquisition({
     enableBlocked: Boolean(state.coordinator.dark_checkout),
   };
   const timingProfile = state?.coordinator?.timing_profile;
+  const timingReady = Boolean(state?.coordinator?.prepared && timingProfile?.ready);
+  const calibratedDelayE = timingProfile?.calibrated_delay_e_us;
+  const calibrationLabel = Number.isFinite(calibratedDelayE) ? ' · E ' + calibratedDelayE + ' µs' : '';
+  let timingStatus = 'Calibrated timing available' + calibrationLabel;
+  if (timingReady) {
+    if (timingProfile.edited) timingStatus = 'Unsaved timing changes';
+    else if (timingProfile.saved_at) timingStatus = 'Sweep timing saved';
+    else timingStatus = 'Calibrated timing loaded' + calibrationLabel;
+  }
   const maximum = previewFresh && Number.isFinite(preview?.peak_counts) ? preview.peak_counts : null;
   const maximumToggle = (
     <button type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
@@ -492,20 +501,20 @@ export function renderVd2Acquisition({
                   {manualOutput && <VD2Dg645Output {...manualOutput} />}
                   {flashLamp && <VD2FlashLamp {...flashLamp} />}
                   {directTango && <div className="vd2-control-strip">
-                    <button type="button" disabled={alignmentControlsBlocked || !timingProfile?.ready
-                        || !state.coordinator.prepared}
+                    <button type="button" disabled={alignmentControlsBlocked || !timingReady}
                       onClick={() => writeParameter('save_timing_profile', values.time_range)}>
                       Save sweep timing · {values.time_range}
                     </button>
-                    <small role="status">{timingProfile?.edited ? 'Unsaved timing changes'
-                      : timingProfile?.saved_at ? 'Sweep timing saved' : 'No saved timing for this sweep'}</small>
-                    <button type="button" disabled={alignmentControlsBlocked || !acquisitionIdle}
+                    <small role="status">{timingStatus}</small>
+                    <button type="button"
+                      title="M9 is reserved for the prepared 1 µs sweep"
+                      disabled={alignmentControlsBlocked || !acquisitionIdle || !timingReady || values.time_range !== '1 us'}
                       onClick={() => {
                         if (window.confirm('Overwrite DG645 memory 9 with the current instrument settings?')) {
                           runCommand('SaveDg645M9');
                         }
                       }}>Save to M9</button>
-                    {state.coordinator.m9_saved_at && <small role="status">Saved to M9</small>}
+                    {state.coordinator.m9_saved_at && <small role="status">1 µs saved to M9</small>}
                   </div>}
                 </>}
               </ParameterCard>
