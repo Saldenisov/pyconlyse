@@ -181,11 +181,19 @@ test('poll failures keep controls locked and reconnect without another POST', as
   expect(global.fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 
-test.each(['failed', 'interrupted'])('%s snapshot is an error, never autostarted or shown as ready', async status => {
-  global.fetch.mockResolvedValue(snapshot({ status, operation: 'shutdown', error: 'Cannot confirm Focus; power retained' }));
-  show('VD2', '&autostart=1');
-  expect(await screen.findByRole('alert')).toHaveTextContent('Cannot confirm Focus; power retained');
-  expect(screen.getByRole('button', { name: 'Unprepare VD2' })).toBeEnabled();
+test.each(['failed', 'interrupted'])('%s snapshot shows date and details without autostart', async status => {
+  const error = 'V0 stage ownership-lock release unverified';
+  const date = '2026-11-23T16:24:32.000Z';
+  global.fetch.mockResolvedValue(snapshot({ status, operation: 'shutdown', error, updated_at: Date.parse(date) / 1000 }));
+  show('V0', '&autostart=1');
+  const summary = await screen.findByRole('alert');
+  expect(summary).toHaveTextContent('Previous V0 Unprepare ' + status);
+  expect(summary.querySelector('time')).toHaveAttribute('dateTime', date);
+  const details = screen.getByText(error);
+  expect(details).not.toBeVisible();
+  fireEvent.click(summary.closest('summary'));
+  expect(details).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Unprepare V0' })).toBeEnabled();
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });
 
