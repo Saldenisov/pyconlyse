@@ -534,6 +534,39 @@ def test_external_preview_switches_burst_on_and_off_without_reopening_readout(ri
     assert generator.settings["TSRC?"] == "5"
 
 
+def test_alignment_clears_acquisition_burst_and_preserves_rate_selection(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetRate(10)
+    vd2.StartLiveWithShutters()
+    assert generator.settings["BURM?"] == "1"
+    events.clear()
+
+    assert vd2.SetAlignmentBurst(False) is False
+    assert events == ["TSRC 5", "BURM 0", "TSRC 1"]
+    assert camera.AcquisitionActive
+    assert json.loads(vd2.GetState())["trigger_rate_hz"] == 10
+    assert json.loads(vd2.GetDg645Output())["rate_hz"] == 5
+
+    assert vd2.SetAlignmentBurst(True) is True
+    assert json.loads(vd2.GetDg645Output())["burst_enabled"] is True
+    vd2.SetDg645Output(False)
+    assert vd2.SetAlignmentBurst(False) is False
+    assert generator.settings["TSRC?"] == "5"
+    assert generator.settings["BURM?"] == "0"
+
+    vd2.StopLive()
+    vd2.SetStreakMode("Operate")
+    vd2.SetTimeRange("2 us")
+    vd2.StartAlignmentWithShutters()
+    assert generator.settings["BURM?"] == "0"
+    assert json.loads(vd2.GetState())["time_range"] == "2 us"
+    assert json.loads(vd2.GetDg645Output())["rate_hz"] == 5
+    vd2.StopLive()
+    vd2.SetLiveTriggerSource("Ext. rising")
+    vd2.StartLiveWithShutters()
+    assert generator.settings["BURM?"] == "1"
+
 def test_external_ten_hz_preview_starts_burst_after_arming_and_cleans_up(rig):
     vd2, events, camera, generator, _, _, _ = rig
     generator.settings["TRAT?"] = "190"

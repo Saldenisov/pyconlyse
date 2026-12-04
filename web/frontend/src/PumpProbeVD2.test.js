@@ -233,6 +233,63 @@ test('Hardware flash lamp controls are disabled during a managed capture', async
   }
 });
 
+test('Alignment clears Burst once on entry and places three hardware switches after Stop', async () => {
+  const commands = [];
+  let burst = true;
+  let outputEnabled = true;
+  const state = () => ({
+    success: true, connected: true, application_running: true, acquisition_status: 'busy',
+    acquisition_mode: 'Live', readout_backend: 'tango',
+    coordinator: { state: 'RUNNING', prepared: true, phase: 'live' },
+    values: { time_range: '1 us', streak_mode: 'Operate', trigger_rate_hz: 10,
+      delay_burst_mode: burst ? 'On' : 'Off' },
+  });
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) payload = state();
+    if (url.endsWith('/parameter/alignment_burst')) {
+      burst = JSON.parse(options.body).value;
+      commands.push(burst);
+      payload = state();
+    }
+    if (url.endsWith('/dg645/output')) {
+      if (options?.method === 'POST') outputEnabled = JSON.parse(options.body).enabled;
+      payload = { success: true, enabled: outputEnabled, burst_enabled: burst, trigger_source: 'Ext. rising' };
+    }
+    if (url.endsWith('/flash-lamp')) {
+      payload = { success: true, configured: true, relay_requested: true };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const view = render(<PumpProbeVD2 />);
+  try {
+    await screen.findByText('DCAM dark readout');
+    fireEvent.click(screen.getByRole('tab', { name: 'Alignment' }));
+    const stop = screen.getByRole('button', { name: 'Stop', exact: true });
+    const row = within(stop.closest('.vd2-live-average'));
+    const bulb = row.getByRole('button', { name: 'Flash Lamp' });
+    const output = row.getByRole('button', { name: 'DG645 Output' });
+    const burstSwitch = row.getByRole('button', { name: 'Burst' });
+    expect(row.getAllByRole('button').slice(-4)).toEqual([stop, bulb, output, burstSwitch]);
+    await waitFor(() => {
+      expect(commands).toEqual([false]);
+      expect(bulb).toHaveAttribute('aria-pressed', 'true');
+      expect(output).toHaveAttribute('aria-pressed', 'true');
+      expect(burstSwitch).toHaveAttribute('aria-pressed', 'false');
+      expect(burstSwitch).toBeEnabled();
+    });
+    fireEvent.click(burstSwitch);
+    await waitFor(() => expect(burstSwitch).toHaveAttribute('aria-pressed', 'true'));
+    expect(commands).toEqual([false, true]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Acquisition' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Alignment' }));
+    await waitFor(() => expect(commands).toEqual([false, true, false]));
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
 test('Live has separate round DG645 Output and Flash Lamp controls', async () => {
   const lampUrl = '/api/pump-probe-vd2/flash-lamp';
   const outputUrl = '/api/pump-probe-vd2/dg645/output';

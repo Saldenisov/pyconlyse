@@ -156,11 +156,22 @@ export function renderVd2Acquisition({
       monitorStart: String(clamp(bounds.y0, 0, stop - 2)), monitorRows: String(stop), confirmedReference: null,
     }));
   };
+  const startAlignment = () => {
+    if (!directTango) return startLive();
+    if (values.streak_mode === 'Operate') setConfirmShutters('alignment');
+    else runCommand('StartAlignment');
+  };
   const alignmentLiveControls = <>
-    <button type="button" onClick={startLive} disabled={alignmentControlsBlocked || !acquisitionIdle}>
+    <button type="button" onClick={startAlignment} disabled={alignmentControlsBlocked || !acquisitionIdle}>
       {liveStarting ? 'Starting Live…' : 'Live'}
     </button>
     <button type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')} disabled={alignmentControlsBlocked || acquisitionIdle}>Stop</button>
+    {flashLamp && <VD2FlashLamp compact keepBulb {...flashLamp}
+      enableBlocked={flashLamp.enableBlocked || !state.coordinator.prepared} />}
+    {manualOutput && <VD2Dg645Output compact {...manualOutput}
+      burstMode={values.delay_burst_mode} burstEnableBlocked={!live || values.streak_mode !== 'Operate'}
+      burstBlocked={!state.coordinator.prepared || state.coordinator.dark_checkout}
+      onBurst={enabled => writeParameter('alignment_burst', enabled)} />}
   </>;
   const framesPerHisControl = (
     <label><span>Frames / HIS</span><input aria-label="Frames / HIS" type="number" min="1" max="100000" step="1"
@@ -545,7 +556,10 @@ export function renderVd2Acquisition({
           <footer>
             <button type="button" autoFocus onClick={() => setConfirmShutters(false)}>Cancel</button>
             <button type="button" disabled={alignmentControlsBlocked || !acquisitionIdle || values.streak_mode !== 'Operate'}
-              onClick={() => { setConfirmShutters(false); runCommand('StartLiveWithShutters'); }}>Open shutters and start Live</button>
+              onClick={() => {
+                setConfirmShutters(false);
+                runCommand(confirmShutters === 'alignment' ? 'StartAlignmentWithShutters' : 'StartLiveWithShutters');
+              }}>Open shutters and start Live</button>
           </footer>
         </section>
       </div>}

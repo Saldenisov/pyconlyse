@@ -9,18 +9,19 @@ async function readLamp(response) {
   return result;
 }
 
-export default function VD2FlashLamp({ continuous = false, ...props }) {
-  if (continuous) return <span className="vd2-status">Continuous lamp</span>;
+export default function VD2FlashLamp({ continuous = false, keepBulb = false, ...props }) {
+  if (continuous) return keepBulb ? <VD2FlashLampControl {...props} continuous />
+    : <span className="vd2-status">Continuous lamp</span>;
   return <VD2FlashLampControl {...props} />;
 }
 
-function VD2FlashLampControl({ compact = false, disabled, enableBlocked }) {
+function VD2FlashLampControl({ compact = false, disabled, enableBlocked, continuous = false }) {
   const [lamp, setLamp] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (pending) return undefined;
+    if (pending || continuous) return undefined;
     const controller = new AbortController();
     let timer;
     async function refresh() {
@@ -38,7 +39,7 @@ function VD2FlashLampControl({ compact = false, disabled, enableBlocked }) {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [pending]);
+  }, [pending, continuous]);
 
   async function toggle(enabled) {
     setPending(true);
@@ -57,7 +58,7 @@ function VD2FlashLampControl({ compact = false, disabled, enableBlocked }) {
     }
   }
 
-  const active = lamp?.relay_requested === true;
+  const active = !continuous && lamp?.relay_requested === true;
   const locked = disabled || pending || !lamp?.configured || lamp.managed;
   const status = pending ? 'Applying…' : !lamp ? 'Unavailable' : !lamp.configured ? 'Flash gate not configured'
     : lamp.managed ? (active ? 'Flash permit on · Acquisition' : 'Acquisition controls lamp')
@@ -74,14 +75,14 @@ function VD2FlashLampControl({ compact = false, disabled, enableBlocked }) {
   return <div className="vd2-flash-lamp" role="group" aria-label="Flash Lamp">
     {!compact && <span>Flash Lamp</span>}
     <button type="button" className={`vd2-device-toggle vd2-flash-bulb${active ? ' is-active' : ''}`}
-      aria-pressed={typeof lamp?.relay_requested === 'boolean' ? active : undefined}
-      aria-label="Flash Lamp" title={[action, status, glow].filter(Boolean).join(' · ')}
-      disabled={locked || (!active && enableBlocked)} onClick={() => toggle(!active)}>{bulb}</button>
+      aria-pressed={continuous ? false : typeof lamp?.relay_requested === 'boolean' ? active : undefined}
+      aria-label="Flash Lamp" title={continuous ? 'Continuous lamp' : [action, status, glow].filter(Boolean).join(' · ')}
+      disabled={continuous || locked || (!active && enableBlocked)} onClick={() => toggle(!active)}>{bulb}</button>
     {!compact && <>
       <button type="button" disabled={locked || active || enableBlocked} onClick={() => toggle(true)}>Flash Active</button>
       <button type="button" disabled={locked || lamp?.relay_requested === false} onClick={() => toggle(false)}>Flash Deactivate</button>
       <output aria-live="polite">{[status, glow].filter(Boolean).join(' · ')}</output>
     </>}
-    {(error || lamp?.error) && <small role="alert">{error || lamp.error}</small>}
+    {!continuous && (error || lamp?.error) && <small role="alert">{error || lamp.error}</small>}
   </div>;
 }

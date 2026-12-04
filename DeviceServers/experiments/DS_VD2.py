@@ -67,6 +67,7 @@ class DS_VD2(Device):
         self._paired_source = None
         self._paired_dg_readbacks = None
         self._preview_burst = False
+        self._alignment_preview = False
         self._preview_configuration = None
         self._preview_first_frame = 0
         self._live_start_timings_ms = None
@@ -158,11 +159,15 @@ class DS_VD2(Device):
             if not math.isfinite(rate) or rate <= 0:
                 raise RuntimeError("DG645 did not return a valid internal trigger rate")
             supported = source in (LIVE_TRIGGER_NAMES if live else {0, 5})
-        return {
-            "enabled": source != 5 if supported else None,
-            "rate_hz": 10 if live and self._preview_burst else rate,
-            "trigger_source": LIVE_TRIGGER_NAMES.get(source),
-        }
+        burst = self._query(generator, "BURM?")
+        if burst not in {0, 1}:
+            raise RuntimeError("DG645 Burst readback is unavailable")
+        if live and burst:
+            rate = 10
+        elif self._alignment_preview:
+            rate = 5
+        return {"enabled": source != 5 if supported else None, "rate_hz": rate,
+                "trigger_source": LIVE_TRIGGER_NAMES.get(source), "burst_enabled": bool(burst)}
 
     @command(dtype_out=str)
     def GetDg645Output(self):
@@ -214,7 +219,7 @@ class DS_VD2(Device):
             self._timing_values["live_trigger_selection"] = mode
             if previous["enabled"] != enabled:
                 self._mark_preview_changed()
-        return json.dumps({"enabled": enabled, "rate_hz": previous["rate_hz"], "trigger_source": mode})
+        return json.dumps({**previous, "enabled": enabled, "trigger_source": mode})
 
     def _stop_manual_output(self):
         if self._manual_clock is not None:
@@ -227,7 +232,7 @@ class DS_VD2(Device):
         if value not in TRIGGER_RATES_HZ:
             raise ValueError("Choose 5 or 10 Hz")
         live = self._adjusting_live()
-        if live or self._prepared:
+        if (live or self._prepared) and not (live and self._alignment_preview):
             generator = self._clock if live else self._proxy(self.dg645_device)
             if not live:
                 self._verify_standby(generator)
@@ -236,7 +241,8 @@ class DS_VD2(Device):
             elif not self._accelerator_sync:
                 self._write_rate(generator, value)
         self._rate_hz = value
-        self._timing_values["delay_repetition_rate"] = value
+        if not (live and self._alignment_preview):
+            self._timing_values["delay_repetition_rate"] = value
         return value
 
     def _adjusting_live(self):
@@ -313,9 +319,8 @@ class DS_VD2(Device):
         burst = self._needs_preview_burst(rate, source)
         if self._query(generator, "TSRC?") != 5:
             self._set_clock(generator, 5)
-        if self._preview_burst and not burst:
-            generator.command_inout("scpi_write", "BURM 0")
-            self._verify_standby(generator)
+        if not burst:
+            self._disable_burst_in_standby(generator)
             self._preview_burst = False
         if not self._accelerator_sync:
             self._write_rate(generator, 5 if burst else rate)
@@ -329,6 +334,43 @@ class DS_VD2(Device):
         if source != 5:
             self._set_clock(generator, source)
         self._timing_values["delay_burst_mode"] = "On" if burst else "Off"
+
+    def _disable_burst_in_standby(self, generator):
+        if self._query(generator, "BURM?") != 0:
+            generator.command_inout("scpi_write", "BURM 0")
+        self._verify_standby(generator)
+
+    @command(dtype_in=bool, dtype_out=bool)
+    def SetAlignmentBurst(self, enabled):
+        if not self._prepared or not self._accelerator_sync or self._dark_checkout:
+            raise RuntimeError("Alignment Burst requires standard VD2 preparation")
+        if self._focus_preview and not enabled:
+            self._verify_standby(self._clock)
+            return False
+        live = self._adjusting_live()
+        if enabled and not live:
+            raise RuntimeError("Start Alignment Live before enabling Burst")
+        generator = self._clock if live else self._proxy(self.dg645_device)
+        if generator.state() != DevState.ON:
+            raise RuntimeError("DG645 is not ON")
+        source = self._query(generator, "TSRC?")
+        if source not in {ACCELERATOR_TRIGGER_SOURCE, 5}:
+            raise RuntimeError("DG645 is using another trigger source")
+        burst = self._query(generator, "BURM?")
+        if live:
+            if burst != int(enabled) or self._preview_burst != enabled:
+                self._change_preview_clock(generator, int(source), 10 if enabled else 5)
+                self._mark_preview_changed()
+            elif enabled:
+                self._verify_burst(generator)
+            self._alignment_preview = True
+            self._timing_values["delay_repetition_rate"] = 10 if enabled else 5
+        elif burst != 0:
+            if source != 5:
+                raise RuntimeError("Turn DG645 Output off before clearing Burst in standby")
+            self._disable_burst_in_standby(generator)
+        self._timing_values["delay_burst_mode"] = "On" if enabled else "Off"
+        return enabled
 
     def _change_preview_clock(self, generator, source, rate):
         try:
@@ -346,10 +388,11 @@ class DS_VD2(Device):
             streak_open = self._optics["streak_shutter"] == "Open"
             kymera_open = self._optics["spectrograph_shutter"] == "Open"
             gain = self._camera_values.get("mcp_gain", 0)
+            alignment = self._alignment_preview
             self.StopLive()
         yield
         if live:
-            self._start_live(streak_open=streak_open, kymera_open=kymera_open)
+            self._start_live(streak_open=streak_open, kymera_open=kymera_open, alignment=alignment)
             if streak_open and gain:
                 self.SetMcpGain(gain)
 
@@ -651,22 +694,22 @@ class DS_VD2(Device):
 
     @command
     def StartAlignment(self):
-        if not self._prepared:
-            raise RuntimeError("Prepare VD2 before starting Live")
-        if self._read_head_mode() == "Focus":
-            self._start_focus_preview()
-            return
-        if self._time_range != "1 us":
-            self.SetTimeRange("1 us")
-        self._start_live(streak_open=False, kymera_open=False)
+        self._start_alignment(open_shutters=False)
 
     @command
     def StartAlignmentWithShutters(self):
-        if self._read_head_mode() != "Operate":
+        self._start_alignment(open_shutters=True)
+
+    def _start_alignment(self, *, open_shutters):
+        mode = self._read_head_mode()
+        if open_shutters and mode != "Operate":
             raise RuntimeError("Select Operate before opening the shutters for Live")
-        if self._time_range != "1 us":
-            self.SetTimeRange("1 us")
-        self._start_live()
+        if self._accelerator_sync and not self._dark_checkout:
+            self.SetAlignmentBurst(False)
+        if mode == "Focus":
+            self._start_focus_preview()
+            return
+        self._start_live(streak_open=open_shutters, kymera_open=open_shutters, alignment=True)
 
     def _read_head_mode(self):
         self._require_idle()
@@ -809,7 +852,7 @@ class DS_VD2(Device):
         return result
 
     def _start_live(self, *, dark=False, recording=False, streak_open=True, kymera_open=True,
-                    hold_clock=False):
+                    hold_clock=False, alignment=False):
         timings = {}
         self._live_start_timings_ms = timings
         started = monotonic()
@@ -835,6 +878,7 @@ class DS_VD2(Device):
         self._verify_standby(dg)
         if not self._accelerator_sync and self._query(dg, "TRAT?") != self._rate_hz:
             raise RuntimeError(f"DG645 rate did not verify at {self._rate_hz} Hz")
+        preview_rate = 5 if alignment else self._rate_hz
         verified_delays = verify_timing(dg, timing_for_range(self._time_range), live=True)
         timings["standby_and_safety_checks"] = round((monotonic() - started) * 1000)
         ky = self._proxy(self.kymera_device)
@@ -846,7 +890,7 @@ class DS_VD2(Device):
             # Verify timing and optics before arming, in parallel with any readout setup.
             with ThreadPoolExecutor(max_workers=2) as readers:
                 timing_read = readers.submit(read_in_tango_thread, "dg645_delays", self._read_timing_values, dg,
-                                             verified_delays=verified_delays, source=5, rate=self._rate_hz, burst=False)
+                                             verified_delays=verified_delays, source=5, rate=preview_rate, burst=False)
                 optics_read = readers.submit(read_in_tango_thread, "kymera_optics", self._read_optics, ky)
                 exposure_ms = 10.0 if recording else self._live_exposure_ms
                 self._configure_readout(camera, exposure_ms, parked, measure)
@@ -877,14 +921,15 @@ class DS_VD2(Device):
             source = self._recording_trigger_source() if recording else self._live_trigger_source
             if dark or hold_clock:
                 source = 5
-            if not (recording or dark or hold_clock) and self._needs_preview_burst(self._rate_hz, source):
-                measure("enable_clock", self._configure_preview_clock, dg, source, self._rate_hz)
+            if not (recording or dark or hold_clock) and self._needs_preview_burst(preview_rate, source):
+                measure("enable_clock", self._configure_preview_clock, dg, source, preview_rate)
             elif source != 5:
                 measure("enable_clock", self._set_clock, dg, source)
             mode = next(name for name, code in LIVE_TRIGGER_SOURCES.items() if code == source)
             self._timing_values.update(delay_trigger_mode=mode, dg_output="Standby" if source == 5 else "On")
         except Exception as exc:
             self._fail_live(exc)
+        self._alignment_preview = alignment
         self._fault = ""
         timings["total"] = round((monotonic() - started) * 1000)
         self.set_state(DevState.RUNNING)
@@ -1149,6 +1194,7 @@ class DS_VD2(Device):
         self._warmup_frame = None
         self._preview_configuration = None
         self._focus_preview = False
+        self._alignment_preview = False
         self._preview_first_frame = 0
         self._camera_values["streak_trigger_status"] = "Idle"
         if not errors:
