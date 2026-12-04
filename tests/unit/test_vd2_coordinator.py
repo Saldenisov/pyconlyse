@@ -157,7 +157,7 @@ def test_sweep_profiles_persist_and_restore_a_through_h_on_change_and_prepare(ri
     assert [float(generator.settings[f"DLAY? {channel}"].split(",")[1])
             for channel in (2, 6, 9)] == [.0021887, .002207, .00006]
     assert json.loads(vd2.GetState())["timing_profile"] == {
-        "ready": True, "saved_at": saved_one, "edited": False,
+        "ready": True, "saved_at": saved_one, "edited": False, "calibrated_delay_e_us": 2206.5,
     }
     vd2.Unprepare()
     generator.settings["DLAY? 2"] = "0,0.0020417"
@@ -172,7 +172,16 @@ def test_sweep_profiles_persist_and_restore_a_through_h_on_change_and_prepare(ri
 
 def test_save_m9_is_explicit_and_does_not_create_a_sweep_profile(rig):
     vd2, events, _, generator, _, _, _ = rig
+    with pytest.raises(RuntimeError, match="Prepare the 1 us VD2 sweep"):
+        vd2.SaveDg645M9()
+    assert "*SAV 9" not in events
     vd2.PrepareStandard()
+    vd2.SetTimeRange("2 us")
+    assert json.loads(vd2.GetState())["timing_profile"]["calibrated_delay_e_us"] == 2205.4
+    with pytest.raises(RuntimeError, match="Prepare the 1 us VD2 sweep"):
+        vd2.SaveDg645M9()
+    assert "*SAV 9" not in events
+    vd2.SetTimeRange("1 us")
     events.clear()
     saved = vd2.SaveDg645M9()
     assert events == ["*SAV 9"]

@@ -67,6 +67,7 @@ ADJUSTMENT_CONFLICTS = {
     "Wait for verified Live settings before adjusting II-Gain",
     "II-Gain is outside the configured VD2 Live range",
     "Finish the VD2 measurement before changing Live settings",
+    "Prepare the 1 us VD2 sweep before saving M9",
     "VD2 Live is no longer active. Stop Live and retry.",
     "DG645 delay must be between 0 and 2000 seconds",
     "Enter a numerical DG645 delay in seconds",
