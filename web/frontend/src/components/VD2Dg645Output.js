@@ -11,7 +11,8 @@ async function readOutput(response) {
   return result;
 }
 
-export default function VD2Dg645Output({ compact = false, disabled, enableBlocked }) {
+export default function VD2Dg645Output({ compact = false, disabled, enableBlocked,
+  onBurst, burstMode, burstEnableBlocked, burstBlocked }) {
   const [output, setOutput] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -35,7 +36,7 @@ export default function VD2Dg645Output({ compact = false, disabled, enableBlocke
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [pending]);
+  }, [pending, burstMode]);
 
   const toggle = async enabled => {
     setPending(true);
@@ -56,7 +57,17 @@ export default function VD2Dg645Output({ compact = false, disabled, enableBlocke
     }
   };
 
+  const toggleBurst = async enabled => {
+    setPending(true);
+    try {
+      if (await onBurst(enabled)) setOutput(current => ({ ...current, burst_enabled: enabled }));
+    } finally {
+      setPending(false);
+    }
+  };
+
   const enabled = output?.enabled;
+  const burst = output?.burst_enabled;
   const locked = disabled || pending || typeof enabled !== 'boolean';
   const activeSource = output?.trigger_source?.startsWith('Ext.')
     ? output.trigger_source : Number.isFinite(output?.rate_hz) ? `${output.rate_hz} Hz` : '';
@@ -70,10 +81,10 @@ export default function VD2Dg645Output({ compact = false, disabled, enableBlocke
         aria-label="DG645 Output" aria-pressed={typeof enabled === 'boolean' ? enabled : undefined}
         title={`DG645 Output · ${status}`} disabled={locked || (enableBlocked && !enabled)}
         onClick={() => toggle(!enabled)}>
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none"
+        {onBurst ? 'DG645' : <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none"
           stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d="M12 3v9m-4.9-6.2a8 8 0 1 0 9.8 0" />
-        </svg>
+        </svg>}
       </button>
     ) : <>
       <span>DG645 Output</span>
@@ -83,6 +94,12 @@ export default function VD2Dg645Output({ compact = false, disabled, enableBlocke
         disabled={locked || enabled === false} onClick={() => toggle(false)}>Off</button>
       <output aria-live="polite">{status}</output>
     </>}
+    {onBurst && <button type="button"
+      className={'vd2-device-toggle vd2-output-toggle' + (burst === true ? ' is-active' : '')}
+      aria-label="Burst" aria-pressed={typeof burst === 'boolean' ? burst : undefined}
+      disabled={disabled || pending || burstBlocked || typeof burst !== 'boolean' || (!burst && burstEnableBlocked)}
+      title={burst ? 'Burst on' : burstEnableBlocked ? 'Start Alignment Live to enable Burst' : 'Burst off'}
+      onClick={() => toggleBurst(!burst)}>Burst</button>}
     {error && <small role="alert">{error}</small>}
   </div>;
 }

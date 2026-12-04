@@ -69,6 +69,25 @@ def test_manual_dg645_output_checks_approval_before_contacting_coordinator(monke
     }]
 
 
+def test_alignment_burst_requires_boolean_and_approval_before_contacting_coordinator(monkeypatch):
+    device = "vd2/experiment/controller"
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
+    calls = []
+    _deny(monkeypatch, calls)
+
+    url = "/api/pump-probe-vd2/parameter/alignment_burst"
+    assert _client().post(url, json={"value": "false"}).status_code == 400
+    assert _client().post(url, json={"value": False}).status_code == 428
+    assert calls == [{
+        "action": "coordinator.SetAlignmentBurst",
+        "targets": [{"device": device, "command": "SetAlignmentBurst"}],
+        "args": {"value": False},
+        "route_id": "vd2.coordinator",
+        "wrapper_fields": {"value"},
+    }]
+
+
 def test_flash_lamp_requires_approval_before_opening_usb(monkeypatch):
     from vd2_flash_lamp import FlashLamp
 

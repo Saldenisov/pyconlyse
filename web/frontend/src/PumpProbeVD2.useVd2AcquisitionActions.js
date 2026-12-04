@@ -33,7 +33,8 @@ export function useVd2AcquisitionActions({
   }, [setProtocol, setPreviewEnabled, previewPaused, setMeasurementRate]);
 
   const runRequest = useCallback(async (path, body) => {
-    const startingLive = ['/command/StartLive', '/command/StartLiveWithShutters'].includes(path);
+    const startingLive = ['/command/StartLive', '/command/StartLiveWithShutters',
+      '/alignment/start', '/alignment/confirmed-start'].includes(path);
     const stopping = ['/command/StopAcquisition', '/command/StopSequence', '/command/StopApplication',
       '/command/ShutdownRemoteEx', '/command/Disconnect'].includes(path);
     const wasPaused = previewPaused.current;
@@ -83,7 +84,7 @@ export function useVd2AcquisitionActions({
         if (startingLive) stateReadEpoch.current += 1;
         setState(payload);
       }
-      if (['/command/StartLive', '/command/StartLiveWithShutters', '/command/StartSequence', '/command/Acquire', '/command/AcquireSingle'].includes(path)) {
+      if (startingLive || ['/command/StartSequence', '/command/Acquire', '/command/AcquireSingle'].includes(path)) {
         previewPaused.current = false;
         setPreviewEnabled(true);
         setPreviewError('');
@@ -123,6 +124,8 @@ export function useVd2AcquisitionActions({
     if (name === 'StopAcquisition' && protocol?.paired?.active) {
       return runRequest('/paired/stop', { job_id: protocol.paired.job_id });
     }
+    if (name === 'StartAlignment') return runRequest('/alignment/start');
+    if (name === 'StartAlignmentWithShutters') return runRequest('/alignment/confirmed-start');
     return runRequest('/command/' + name);
   }, [protocol?.paired, runRequest]);
   const refreshAll = useCallback(async () => {

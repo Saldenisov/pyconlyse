@@ -62,6 +62,12 @@
   border-color: #dbb745;
 }
 
+.vd2-live-average .vd2-dg645-output .vd2-device-toggle {
+  border-radius: 4px;
+  min-width: 46px;
+  font-size: 11px;
+}
+
 .vd2-dg645-output .vd2-output-toggle.is-active {
   color: #8af0ac;
   background: #19372b;

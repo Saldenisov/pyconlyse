@@ -35,6 +35,7 @@ def exposure_ms(value):
 
 PARAMETERS = {
     "/parameter/measurement_rate": ("SetRate", int),
+    "/parameter/alignment_burst": ("SetAlignmentBurst", bool),
     "/parameter/time_range": ("SetTimeRange", str),
     "/parameter/save_timing_profile": ("SaveTimingProfile", str),
     "/parameter/streak_mode": ("SetStreakMode", str),
@@ -51,7 +52,7 @@ PREVIEW_MEDIA_TYPE = "application/vnd.pyconlyse.vd2-preview"
 PREVIEW_PNG_TYPE = "application/vnd.pyconlyse.vd2-preview+png"
 PREVIEW_ADJUSTMENTS = {
     "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetMcpGain", "SetDelay", "SetRate",
-    "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode",
+    "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode", "SetAlignmentBurst",
 }
 ADJUSTMENT_CONFLICTS = {
     "Finish the VD2 measurement before adjusting Kymera",
@@ -68,6 +69,9 @@ ADJUSTMENT_CONFLICTS = {
     "II-Gain is outside the configured VD2 Live range",
     "Finish the VD2 measurement before changing Live settings",
     "Prepare the 1 us VD2 sweep before saving M9",
+    "Alignment Burst requires standard VD2 preparation",
+    "Start Alignment Live before enabling Burst",
+    "Turn DG645 Output off before clearing Burst in standby",
     "VD2 Live is no longer active. Stop Live and retry.",
     "DG645 delay must be between 0 and 2000 seconds",
     "Enter a numerical DG645 delay in seconds",
@@ -279,7 +283,10 @@ def install_vd2_coordinator_routes(api):
                 args = []
             else:
                 raw_value = payload.get("value")
-                if raw_value is None or isinstance(raw_value, bool):
+                if converter is bool:
+                    if type(raw_value) is not bool:
+                        raise ValueError("Choose value true or false")
+                elif raw_value is None or isinstance(raw_value, bool):
                     raise ValueError("A parameter value is required")
                 if converter is int and not (type(raw_value) is int or
                                              isinstance(raw_value, str) and raw_value.isdecimal()):
@@ -308,6 +315,11 @@ def install_vd2_coordinator_routes(api):
         )
         if blocked is not None:
             return blocked
+        if command in {"SetAlignmentBurst", "StartAlignment", "StartAlignmentWithShutters"}:
+            from pump_probe_v0_api import v0_uses_dg645
+
+            if v0_uses_dg645(api.DG645_DEVICE):
+                return jsonify(success=False, error="DG645 is in use by Pump Probe V0"), 409
         coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 85000)
         adjusts_preview = command in PREVIEW_ADJUSTMENTS
         with api._preview_lock if adjusts_preview else nullcontext():
