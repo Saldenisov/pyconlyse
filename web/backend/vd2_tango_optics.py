@@ -4,7 +4,7 @@ from decimal import Decimal
 import math
 from pathlib import Path
 
-from DeviceServers.instruments.dg645.vd2_timing import recall9_snapshot
+from DeviceServers.instruments.dg645.vd2_timing import startup_defaults
 
 
 VD2_GRATING_BLAZE_NM = {1: 300, 2: 800, 3: 500}
@@ -227,7 +227,7 @@ def pause_internal_clock(dg645):
 
 def restore_vd2_output_defaults(dg645):
     """Restore VD2 output levels and prescales with the trigger held in standby."""
-    values = recall9_snapshot()
+    values = startup_defaults()
 
     def numbers(reply):
         result = tuple(Decimal(value.strip()) for value in reply.split(","))

@@ -67,6 +67,10 @@ def timing_for_range(value):
         raise ValueError(f"No VD2 DG645 timing calibration for {value}; no interpolation permitted") from None
 
 
+def startup_defaults():
+    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))["automatic_startup"]
+
+
 def recall9_snapshot():
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     filename = config["memory_programming"]["verified_snapshot_file"]

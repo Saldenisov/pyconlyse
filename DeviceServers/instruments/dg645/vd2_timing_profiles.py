@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .vd2_timing import recall9_snapshot, timing_for_range
+from .vd2_timing import startup_defaults, timing_for_range
 
 
 CHANNELS = tuple(range(2, 10))
@@ -49,12 +49,10 @@ def read_delays(generator):
 
 
 def default_delays(profile):
-    defaults = recall9_snapshot()
+    defaults = startup_defaults()
     delays = {str(channel): defaults[f"DLAY?{channel}"] for channel in CHANNELS}
     delays["6"] = f"0,{profile.delay_e_ms / 1000:f}"
-    if profile.time_range == "1 us":
-        # Read back on the installed VD2 DG645 at 1 µs on 2026-12-03.
-        delays["2"] = "0,0.0021887"
+    delays["2"] = defaults.get(f"DLAY?2:{profile.time_range}", delays["2"])
     return delays
 
 
