@@ -1,10 +1,6 @@
 #!/usr/bin/env python
 
 
-
-from sys import modules as _refactor_modules
-
-import ast
 import os
 import sys
 from pathlib import Path
@@ -15,25 +11,20 @@ app_folder = Path(p).resolve().parents[0]
 app_folder1 = Path(p).resolve().parents[3]
 sys.path.append(str(app_folder1))
 
-from DeviceServers.motion.owis.owis_ps90_parts_ps90tcpadapter import _bind_owis_ps90_parts_ps90tcpadapter
-from DeviceServers.motion.owis.owis_ps90_methods_pos1 import _bind_owis_ps90_methods_pos1
-from DeviceServers.motion.owis.owis_ps90_methods_read_position_axis_local import _bind_owis_ps90_methods_read_position_axis_local
-from DeviceServers.motion.owis.owis_ps90_methods_motor_on_ps90 import _bind_owis_ps90_methods_motor_on_ps90
-
-import ctypes
-import time
 from threading import Thread
 from time import sleep
-from typing import Optional, Tuple, Union
+from typing import Tuple, Union
 
 from tango import AttrWriteType, DevState, DeviceProxy, DispLevel
 from tango.server import attribute, device_property, command
 
-from utilities.tools.decorators import development_mode
-
-dev_mode = False
-# Strange delay for ps90.dll
-time_ps_delay = 0.005
+from DeviceServers.motion.owis.ps90_connection import (
+    check_controller_connection,
+    discover_controller,
+    recover_controller_connection,
+)
+from DeviceServers.motion.owis.ps90_tcp_adapter import _PS90TcpAdapter
+from DeviceServers.motion.owis.ps90_vendor import PS90VendorCalls
 
 try:
     from DeviceServers.base.motor import DS_MOTORIZED_MULTI_AXES
@@ -46,12 +37,7 @@ except ModuleNotFoundError:
     from base.hardware_lifecycle import HardwareConnectionState, InitializationState
 
 
-_owis_ps90_parts_ps90tcpadapter = _bind_owis_ps90_parts_ps90tcpadapter(_refactor_modules[__name__])
-_PS90TcpAdapter = _owis_ps90_parts_ps90tcpadapter["_PS90TcpAdapter"]
-del _owis_ps90_parts_ps90tcpadapter
-
-
-class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES):
+class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
     """ "
     Device Server (Tango) which controls the OWIS delay lines using ps90.dll
     """
@@ -106,48 +92,81 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES):
     _model_ = "OWIS controller PS90 multi-axes 4 axes"
     recovery_fault_threshold = 3
 
-    _owis_ps90_methods_pos1 = _bind_owis_ps90_methods_pos1(_refactor_modules[__name__])
-    pos1 = (attribute(
+    @attribute(
         label="Axis 1 pos",
         dtype=float,
         display_level=DispLevel.OPERATOR,
         access=AttrWriteType.READ_WRITE,
         polling_period=DS_MOTORIZED_MULTI_AXES.polling,
-    ))(_owis_ps90_methods_pos1["pos1"])
+    )
+    def pos1(self):
+        if 1 not in self._delay_lines_parameters:
+            return float("nan")
+        return self._delay_lines_parameters[1]["position"]
 
-    write_pos1 = _owis_ps90_methods_pos1["write_pos1"]
+    def write_pos1(self, pos):
+        if 1 not in self._delay_lines_parameters:
+            self.error(f"{self.device_name} has no axis 1 configured.")
+            return
+        self.move_axis([1, pos])
 
-    pos2 = (attribute(
+    @attribute(
         label="Axis 2 pos",
         dtype=float,
         display_level=DispLevel.OPERATOR,
         access=AttrWriteType.READ_WRITE,
         polling_period=DS_MOTORIZED_MULTI_AXES.polling,
-    ))(_owis_ps90_methods_pos1["pos2"])
+    )
+    def pos2(self):
+        if 2 not in self._delay_lines_parameters:
+            return float("nan")
+        return self._delay_lines_parameters[2]["position"]
 
-    write_pos2 = _owis_ps90_methods_pos1["write_pos2"]
+    def write_pos2(self, pos):
+        if 2 not in self._delay_lines_parameters:
+            self.error(f"{self.device_name} has no axis 2 configured.")
+            return
+        self.move_axis([2, pos])
 
-    pos3 = (attribute(
+    @attribute(
         label="Axis 3 pos",
         dtype=float,
         display_level=DispLevel.OPERATOR,
         access=AttrWriteType.READ_WRITE,
         polling_period=DS_MOTORIZED_MULTI_AXES.polling,
-    ))(_owis_ps90_methods_pos1["pos3"])
+    )
+    def pos3(self):
+        if 3 not in self._delay_lines_parameters:
+            return float("nan")
+        return self._delay_lines_parameters[3]["position"]
 
-    write_pos3 = _owis_ps90_methods_pos1["write_pos3"]
+    def write_pos3(self, pos):
+        if 3 not in self._delay_lines_parameters:
+            self.error(f"{self.device_name} has no axis 3 configured.")
+            return
+        self.move_axis([3, pos])
 
-    pos4 = (attribute(
+    @attribute(
         label="Axis 4 pos",
         dtype=float,
         display_level=DispLevel.OPERATOR,
         access=AttrWriteType.READ_WRITE,
         polling_period=DS_MOTORIZED_MULTI_AXES.polling,
-    ))(_owis_ps90_methods_pos1["pos4"])
+    )
+    def pos4(self):
+        # Some installations use only 3 axes for this device instance.
+        if 4 not in self._delay_lines_parameters:
+            return float("nan")
+        return self._delay_lines_parameters[4]["position"]
 
-    write_pos4 = _owis_ps90_methods_pos1["write_pos4"]
+    def write_pos4(self, pos):
+        if 4 not in self._delay_lines_parameters:
+            self.error(f"{self.device_name} has no axis 4 configured.")
+            return
+        self.move_axis([4, pos])
 
-    get_pos = _owis_ps90_methods_pos1["get_pos"]
+    def get_pos(self, axis):
+        return self._delay_lines_parameters[axis]["position"]
 
     def init_device(self):
         super().init_device()
@@ -168,26 +187,39 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES):
         """
         return super()._read_power_dependency_state()
 
-    _power_dependency_proxy = (staticmethod)(_owis_ps90_methods_pos1["_power_dependency_proxy"])
+    @staticmethod
+    def _power_dependency_proxy(device_name: str):
+        return DeviceProxy(device_name)
 
-    _handle_power_dependency_off = _owis_ps90_methods_pos1["_handle_power_dependency_off"]
+    def _handle_power_dependency_off(self, detail: str) -> None:
+        self._set_off_for_unpowered_controller(detail)
 
     def _handle_power_dependency_unavailable(self, detail: str) -> None:
         self._controller_connection_status = f"Power dependency is unavailable: {detail}"
         super()._handle_power_dependency_unavailable(detail)
 
-    probe_powered_hardware = _owis_ps90_methods_pos1["probe_powered_hardware"]
+    def probe_powered_hardware(self) -> Union[int, str]:
+        """Restore PS90 transport only; never initialise axes from a PDU event."""
+        self.find_device()
+        if self._device_id_internal == -1:
+            return "OWIS controller did not respond after power was restored"
+        return 0
 
-    _set_off_for_unpowered_controller = _owis_ps90_methods_pos1["_set_off_for_unpowered_controller"]
+    def _set_off_for_unpowered_controller(self, detail: str) -> str:
+        message = f"OWIS controller power is OFF ({detail}); connection is intentionally skipped."
+        self._controller_connection_status = message
+        return self._mark_hardware_power_off(message)
 
-    controller_connection_status = (attribute(
+    @attribute(
         label="Controller connection status",
         dtype=str,
         display_level=DispLevel.OPERATOR,
         access=AttrWriteType.READ,
         polling_period=DS_MOTORIZED_MULTI_AXES.polling,
         doc="Power-aware OWIS connection diagnostic without initiating recovery.",
-    ))(_owis_ps90_methods_pos1["controller_connection_status"])
+    )
+    def controller_connection_status(self):
+        return getattr(self, "_controller_connection_status", "initialising")
 
     def register_variables_for_archive(self):
         from functools import partial
@@ -198,298 +230,485 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES):
             archive_items[f"position_axis_{axis}"] = (partial(self.get_pos, axis), "float16")
         self.archive_state.update(archive_items)
 
-    find_device = _owis_ps90_methods_pos1["find_device"]
+    def find_device(self):
+        discover_controller(self)
 
-    turn_on_local = _owis_ps90_methods_pos1["turn_on_local"]
+    def turn_on_local(self) -> Union[int, str]:
+        power_is_on, power_detail = self._read_power_dependency_state()
+        if power_is_on is False:
+            return self._set_off_for_unpowered_controller(power_detail)
+        if self._device_id_internal == -1:
+            self.info(f"Searching for device: {self.device_id}", True)
+            self.find_device()
 
-    turn_off_local = _owis_ps90_methods_pos1["turn_off_local"]
+        if self._device_id_internal == -1:
+            self.set_state(DevState.FAULT)
+            return f"Could NOT turn on {self.device_name}: Device could not be found."
 
-    _attempt_recover_connection = _owis_ps90_methods_pos1["_attempt_recover_connection"]
+        self.set_state(DevState.ON)
+        self.set_hardware_lifecycle(
+            HardwareConnectionState.CONNECTED,
+            InitializationState.IN_PROGRESS,
+            "OWIS transport connected; axis initialisation is in progress",
+        )
+        init_errors = []
+        for axis in sorted(self._delay_lines_parameters.keys()):
+            try:
+                res = self.init_axis_local(int(axis))
+            except Exception as e:
+                res = f"exception during init: {e}"
+            if res != 0:
+                err = f"axis {axis} init failed: {res}"
+                init_errors.append(err)
+                self.error(f"{self.device_name} {err}")
+        if init_errors:
+            self.set_state(DevState.FAULT)
+            self.set_hardware_lifecycle(
+                HardwareConnectionState.CONNECTED,
+                InitializationState.FAILED,
+                "; ".join(init_errors),
+            )
+            return (
+                f"Could NOT turn on {self.device_name}: "
+                + "; ".join(init_errors)
+            )
+        self.set_hardware_lifecycle(
+            HardwareConnectionState.READY,
+            InitializationState.SUCCEEDED,
+            "OWIS controller connected and configured axes are initialised",
+        )
+        return 0
 
-    is_ensure_on_allowed = _owis_ps90_methods_pos1["is_ensure_on_allowed"]
+    def turn_off_local(self) -> Union[int, str]:
+        self._device_id_internal = -1
+        res, comments = self._disconnect_ps90(self.control_unit_id)
+        if res:
+            self.set_state(DevState.OFF)
+            return 0
+        self.set_state(DevState.FAULT)
+        return comments
 
-    ensure_on = (command)(_owis_ps90_methods_pos1["ensure_on"])
+    def _attempt_recover_connection(self) -> bool:
+        return recover_controller_connection(self)
 
-    get_controller_status_local = _owis_ps90_methods_pos1["get_controller_status_local"]
+    def is_ensure_on_allowed(self):
+        return self.get_state() in self.RULES.get("ensure_on", [])
 
-    _is_tcp_backend_active = _owis_ps90_methods_pos1["_is_tcp_backend_active"]
+    @command
+    def ensure_on(self):
+        """Ensure the controller is ON (idempotent).
 
-    _keep_motor_powered = _owis_ps90_methods_pos1["_keep_motor_powered"]
+        If already ON, this is a no-op. Otherwise, delegates to turn_on().
+        """
+        state_ok = self.check_func_allowance(self.ensure_on)
+        if state_ok == 1:
+            if self.get_state() != DevState.ON:
+                self.turn_on()
+            else:
+                self.info(f"{self.device_name} already ON; ensure_on is a no-op.", True)
 
-    init_axis_local = _owis_ps90_methods_pos1["init_axis_local"]
+    def get_controller_status_local(self) -> Union[int, str]:
+        result, read_axes = check_controller_connection(self)
+        if read_axes:
+            for axis in self._delay_lines_parameters.keys():
+                self.get_status_axis_local(axis)
+                self.read_position_axis_local(axis)
+        return result
 
-    get_status_axis_local = _owis_ps90_methods_pos1["get_status_axis_local"]
-    del _owis_ps90_methods_pos1
+    def _is_tcp_backend_active(self) -> bool:
+        return isinstance(getattr(self, "lib", None), _PS90TcpAdapter)
 
-    _owis_ps90_methods_read_position_axis_local = _bind_owis_ps90_methods_read_position_axis_local(_refactor_modules[__name__])
-    read_position_axis_local = _owis_ps90_methods_read_position_axis_local["read_position_axis_local"]
+    def _keep_motor_powered(self, axis: int) -> bool:
+        if self._is_tcp_backend_active() and bool(
+            getattr(self, "ovis_tcp_keep_motor_on", True)
+        ):
+            return True
+        param = self._delay_lines_parameters.get(axis, {})
+        return bool(param.get("keep_on", False))
 
-    set_param_axis_local = _owis_ps90_methods_read_position_axis_local["set_param_axis_local"]
+    def init_axis_local(self, axis: int) -> Union[int, str]:
+        res, comments = self._motor_init_ps90(self.control_unit_id, axis)
+        if not res:
+            result = f"ERROR: Device {self.device_name} motor_init for axis {axis} func did NOT work: {comments}."
+            self.error(result)
+            self._delay_lines_parameters[axis]["state"] = DevState.FAULT
+        else:
+            res, comments = self._set_target_mode_ps90(self.control_unit_id, axis, 1)
+            if not res:
+                result = (
+                    f"ERROR: Device {self.device_name} set_target_mode to ABS for axis {axis} "
+                    f"did NOT work {comments}."
+                )
+                self.error(result)
+            else:
+                self._delay_lines_parameters[axis]["state"] = DevState.INIT
+                res = self.set_param_axis(axis)
+                if res == "0":
+                    result = 0
+                else:
+                    result = res
+            if not self._keep_motor_powered(axis):
+                self._motor_off_ps90(self.control_unit_id, axis)
+        return result
 
-    _set_axis_acceleration_local = _owis_ps90_methods_read_position_axis_local["_set_axis_acceleration_local"]
+    def get_status_axis_local(self, axis: int) -> Union[int, str]:
+        res, comments = self._get_axis_state_ps90(self.control_unit_id, axis)
+        if res == 0:
+            result = DevState.OFF
+        elif res == 1:
+            result = DevState.STANDBY
+        elif res == 2:
+            result = DevState.INIT
+        elif res == 3:
+            result = DevState.ON
+        else:
+            error = f"ERROR: {comments}"
+            self.error(error)
+            result = DevState.FAULT
+        self._delay_lines_parameters[axis]["state"] = result
+        return 0
 
-    _amps_to_percent = _owis_ps90_methods_read_position_axis_local["_amps_to_percent"]
+    def read_position_axis_local(self, axis: int) -> Union[int, str]:
+        res, com = self._get_pos_ex_ps90(self.control_unit_id, axis)
+        if not com:
+            self._delay_lines_parameters[axis]["position"] = res
+            self.info(f"Reading position localy for axis {axis}: {res}", False)
+            result = 0
+        else:
+            result = f"Device {self.device_name} reading position of axis {axis} was not successful."
+            self.error(result)
+        return result
 
-    _apply_axis_currents_local = _owis_ps90_methods_read_position_axis_local["_apply_axis_currents_local"]
+    def set_param_axis_local(self, axis: int) -> Union[int, str]:
+        param = self._delay_lines_parameters[axis]
+        pitch = param["pitch"]
+        revolution = param["revolution"]
+        gear_ratio = param["gear_ratio"]
+        speed = param["speed"]
+        limit_min = param["limit_min"]
+        limit_max = param["limit_max"]
 
-    _axis_state_name = _owis_ps90_methods_read_position_axis_local["_axis_state_name"]
+        res1, com1 = self._set_stage_attributes_ps90(
+            self.control_unit_id, axis, pitch, revolution, gear_ratio
+        )
+        res2, com2 = self._set_pos_velocity_ps90(self.control_unit_id, axis, speed)
+        res_acc, com_acc = self._set_axis_acceleration_local(axis)
+        res3, com3 = self._set_limit_min_ps90(self.control_unit_id, axis, limit_min)
+        res4, com4 = self._set_limit_max_ps90(self.control_unit_id, axis, limit_max)
+        currents_res = self._apply_axis_currents_local(axis)
 
-    _refresh_axis_state = _owis_ps90_methods_read_position_axis_local["_refresh_axis_state"]
+        if all([res1, res2, res_acc, res3, res4]) and currents_res == 0:
+            result = 0
+        else:
+            result = f"ERROR: {com1}:{com2}:{com_acc}:{com3}:{com4}:{currents_res}"
+            self.error(result)
+        return result
 
-    _ensure_axis_ready_for_motion = _owis_ps90_methods_read_position_axis_local["_ensure_axis_ready_for_motion"]
+    def _set_axis_acceleration_local(self, axis: int) -> Tuple[bool, str]:
+        param = self._delay_lines_parameters[axis]
+        acceleration = param.get("acceleration")
+        if acceleration is None:
+            return True, "No acceleration override"
 
-    turn_on_axis_local = _owis_ps90_methods_read_position_axis_local["turn_on_axis_local"]
+        controller = getattr(self.lib, "_controller", None)
+        if controller is None:
+            # DLL backend path currently has no dedicated acceleration hook here.
+            return True, "Acceleration override skipped for DLL backend"
 
-    turn_off_axis_local = _owis_ps90_methods_read_position_axis_local["turn_off_axis_local"]
+        try:
+            acc_value = max(1, int(round(float(acceleration))))
+            controller.set_acceleration(axis, acc_value)
+            return True, f"Axis {axis} acceleration set to {acc_value}"
+        except Exception as e:
+            return False, f"Axis {axis} acceleration set failed: {e}"
 
-    move_axis_local = _owis_ps90_methods_read_position_axis_local["move_axis_local"]
+    def _amps_to_percent(self, axis: int, amps: float) -> int:
+        """Convert current in Amps to DLL percent value.
 
-    follow_after_moving = _owis_ps90_methods_read_position_axis_local["follow_after_moving"]
+        Values > 10 are assumed to already be percent (legacy format).
+        Low current level (0): max 2.4 A = 100%.
+        High current level (1): max 5.45 A, capped at 66% = 3.6 A.
 
-    stop_axis_local = _owis_ps90_methods_read_position_axis_local["stop_axis_local"]
+        If the requested current exceeds the low-level range and
+        *allow_high_current_level* is set, the level is switched to high
+        automatically (matching the TCP adapter behaviour).
+        """
+        v = abs(float(amps))
+        if v > 10.0:
+            # Legacy / already-percent value
+            return max(0, min(100, int(round(v))))
 
-    define_position_axis_local = _owis_ps90_methods_read_position_axis_local["define_position_axis_local"]
+        # Determine current level from controller
+        level_res, _ = self._get_current_level_ps90(self.control_unit_id, axis)
+        level = level_res if level_res in (0, 1) else 0
+
+        allow_high = bool(getattr(self, "allow_high_current_level", False))
+        if allow_high and v > 2.4 and level == 0:
+            res_set, _ = self._set_current_level_ps90(
+                self.control_unit_id, axis, 1
+            )
+            if res_set:
+                level = 1
+                self.info(
+                    f"Axis {axis}: switched to high current level for {v:.2f} A",
+                    True,
+                )
+
+        if level == 0:
+            pct = int(round((v / 2.4) * 100.0))
+            return max(0, min(100, pct))
+
+        pct = int(round((v / 5.45) * 100.0))
+        return max(0, min(66, pct))
+
+    def _apply_axis_currents_local(self, axis: int) -> Union[int, str]:
+        if (
+            self._is_tcp_backend_active()
+            and bool(getattr(self, "ovis_tcp_strict_init_profile", True))
+            and hasattr(self.lib, "apply_ovis_current_profile")
+        ):
+            ok, comment = self.lib.apply_ovis_current_profile(axis)
+            if ok:
+                return 0
+            return (
+                f"ERROR: Device {self.device_name} could not apply OVIS TCP current "
+                f"profile for axis {axis}: {comment}"
+            )
+
+        param = self._delay_lines_parameters[axis]
+        drive_current = float(param["drive_current"])
+        hold_current = float(param["hold_current"])
+
+        drive_pct = self._amps_to_percent(axis, drive_current)
+        hold_pct = self._amps_to_percent(axis, hold_current)
+        self.info(
+            f"Axis {axis} currents: drive={drive_current}A -> {drive_pct}%, "
+            f"hold={hold_current}A -> {hold_pct}%",
+            True,
+        )
+
+        res_drive, com_drive = self._set_drive_current_ex_ps90(
+            self.control_unit_id, axis, drive_pct
+        )
+        res_hold, com_hold = self._set_hold_current_ex_ps90(
+            self.control_unit_id, axis, hold_pct
+        )
+        if res_drive and res_hold:
+            return 0
+
+        return (
+            f"ERROR: Device {self.device_name} could not apply currents for axis {axis}: "
+            f"drive={drive_current}A={drive_pct}% ({com_drive}), "
+            f"hold={hold_current}A={hold_pct}% ({com_hold})"
+        )
+
+    def _axis_state_name(self, state) -> str:
+        names = {
+            DevState.ON: "ON",
+            DevState.OFF: "OFF",
+            DevState.INIT: "INIT",
+            DevState.STANDBY: "STANDBY",
+            DevState.FAULT: "FAULT",
+            DevState.MOVING: "MOVING",
+            DevState.RUNNING: "RUNNING",
+        }
+        return names.get(state, str(state))
+
+    def _refresh_axis_state(self, axis: int):
+        res = self.get_status_axis_local(axis)
+        if res != 0:
+            return None
+        return self._delay_lines_parameters[axis]["state"]
+
+    def _ensure_axis_ready_for_motion(self, axis: int, force_reinit: bool = False) -> Union[int, str]:
+        state = self._refresh_axis_state(axis)
+        if state is None:
+            return f"ERROR: Device {self.device_name} could not read state for axis {axis}."
+
+        if state == DevState.ON and not force_reinit:
+            return 0
+
+        if not force_reinit:
+            turn_on_res = self.turn_on_axis_local(axis)
+            if turn_on_res == 0:
+                sleep(0.05)
+                state = self._refresh_axis_state(axis)
+                if state == DevState.ON:
+                    return 0
+
+        self.info(
+            f"{self.device_name} axis {axis} is not ready for motion "
+            f"(state={self._axis_state_name(state)}), reinitializing axis.",
+            True,
+        )
+        init_res = self.init_axis_local(axis)
+        if init_res != 0:
+            return (
+                f"ERROR: Device {self.device_name} axis {axis} reinit failed: "
+                f"{init_res}"
+            )
+
+        turn_on_res = self.turn_on_axis_local(axis)
+        if turn_on_res != 0:
+            return (
+                f"ERROR: Device {self.device_name} axis {axis} could not be turned on "
+                f"after reinit: {turn_on_res}"
+            )
+
+        sleep(0.05)
+        state = self._refresh_axis_state(axis)
+        if state != DevState.ON:
+            return (
+                f"ERROR: Device {self.device_name} axis {axis} is still "
+                f"{self._axis_state_name(state)} after reinit."
+            )
+        return 0
+
+    def turn_on_axis_local(self, axis: int) -> Union[int, str]:
+        res, comments = self._motor_on_ps90(self.control_unit_id, axis)
+        if not res:
+            result = f"ERROR: Device {self.device_name} turn_on_axis for axis {axis} func did NOT work {comments}."
+            self.error(result)
+        else:
+            sleep(0.05)
+            axis_state = self._refresh_axis_state(axis)
+            if axis_state == DevState.ON:
+                result = 0
+            else:
+                result = (
+                    f"ERROR: Device {self.device_name} axis {axis} turn_on did not "
+                    f"reach ON state (state={self._axis_state_name(axis_state)})."
+                )
+                self.error(result)
+        return result
+
+    def turn_off_axis_local(self, axis: int) -> Union[int, str]:
+        res, comments = self._motor_off_ps90(self.control_unit_id, axis)
+        if not res:
+            # OWIS may report "axis is in wrong state" when it's already effectively off.
+            if isinstance(comments, str) and "wrong state" in comments.lower():
+                self._delay_lines_parameters[axis]["state"] = DevState.OFF
+                result = 0
+            else:
+                result = f"ERROR: Device {self.device_name} turn_off_axis for axis {axis} func did NOT work {comments}."
+                self.error(result)
+        else:
+            self._delay_lines_parameters[axis]["state"] = DevState.OFF
+            result = 0
+        return result
+
+    def move_axis_local(self, args) -> Union[int, str]:
+        axis = int(args[0])
+        pos: float = args[1]
+
+        ready_res = self._ensure_axis_ready_for_motion(axis)
+        if ready_res != 0:
+            return ready_res
+
+        set_res, set_comments = self._set_target_ex_ps90(self.control_unit_id, axis, pos)
+        if not set_res:
+            result = (
+                f"ERROR: Device {self.device_name} set_target_ex to {pos} for axis {axis} "
+                f"did NOT work {set_comments}."
+            )
+            self.error(result)
+            return result
+
+        res, comments = self._go_target_ps90(self.control_unit_id, axis)
+        if (not res) and isinstance(comments, str) and ("wrong state" in comments.lower()):
+            self.info(
+                f"{self.device_name} axis {axis} reported wrong state on go_target; "
+                "retrying once after reinit.",
+                True,
+            )
+            ready_res = self._ensure_axis_ready_for_motion(axis, force_reinit=True)
+            if ready_res == 0:
+                set_res, set_comments = self._set_target_ex_ps90(self.control_unit_id, axis, pos)
+                if not set_res:
+                    result = (
+                        f"ERROR: Device {self.device_name} set_target_ex retry to {pos} "
+                        f"for axis {axis} did NOT work {set_comments}."
+                    )
+                    self.error(result)
+                    return result
+                res, comments = self._go_target_ps90(self.control_unit_id, axis)
+            else:
+                return ready_res
+
+        if res:
+            self.info(
+                f"Device {self.device_name} axis {axis} started moving to {pos}.",
+                True,
+            )
+            if axis not in self.follow:
+                self.follow[axis] = Thread(
+                    target=self.follow_after_moving, args=(axis,), daemon=True
+                )
+                self.follow[axis].start()
+            result = 0
+        else:
+            if not self._keep_motor_powered(axis):
+                self.turn_off_axis(axis)
+            result = f"ERROR: Device {self.device_name} axis {axis} did NOT start moving: {comments}."
+            self.error(result)
+        return result
+
+    def follow_after_moving(self, axis, wait=1.0, stable_needed=5, eps=1e-4, max_wait_s=180.0):
+        stable = 0
+        checks = 0
+        max_checks = max(1, int(max_wait_s / wait))
+        try:
+            while checks < max_checks:
+                if axis not in self._delay_lines_parameters:
+                    break
+                pos_prev = float(self._delay_lines_parameters[axis]["position"])
+                sleep(wait)
+                pos_now = float(self._delay_lines_parameters[axis]["position"])
+                if abs(pos_now - pos_prev) <= eps:
+                    stable += 1
+                    if stable >= stable_needed:
+                        if not self._keep_motor_powered(axis):
+                            self.turn_off_axis(axis)
+                        break
+                else:
+                    stable = 0
+                checks += 1
+            if checks >= max_checks:
+                self.info(
+                    f"follow_after_moving timeout for axis {axis}, leaving motor state unchanged.",
+                    True,
+                )
+        finally:
+            self.follow.pop(axis, None)
+
+    def stop_axis_local(self, axis: int) -> Union[int, str]:
+        res, comments = self._stop_axis_ps90(self.control_unit_id, axis)
+        if not res:
+            result = (
+                f"ERROR: Device {self.device_name} stop_axis axis {axis} "
+                f"did NOT work {comments}."
+            )
+            self.error(result)
+        else:
+            result = 0
+        return result
+
+    def define_position_axis_local(self, args) -> Union[int, str]:
+        axis = int(args[0])
+        pos = float(args[1])
+        res, comments = self._set_position_ex_ps90(self.control_unit_id, axis, pos)
+        if not res:
+            result = (
+                f"ERROR: Device {self.device_name} define_pos axis {axis} "
+                f"did NOT work {comments}."
+            )
+            self.error(result)
+        else:
+            result = 0
+        return result
 
     # Hardware controller functions
     # Be aware that OWIS PS90 counts axis from 1, not from 0!!!
-    _connect_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_connect_ps90"])
-
-    _connect_simple_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_connect_simple_ps90"])
-
-    _convert_axis_state_format_ps90 = _owis_ps90_methods_read_position_axis_local["_convert_axis_state_format_ps90"]
-
-    _disconnect_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_disconnect_ps90"])
-
-    _free_switch_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_free_switch_ps90"])
-
-    _get_connection_info = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_get_connection_info"])
-
-    @development_mode(dev=dev_mode, with_return=(True, "DEV MODE"))
-    def _get_serial_number_ps90(self, control_unit: int) -> Tuple[Union[bool, str]]:
-        """Synopsis
-                    long PS90_GetSerNumber (long Index, char* pszBuffer, long Length)
-
-
-        Description
-        read serial number of the control unit
-
-
-        Parameters
-        ----------
-        Index control unit index (1-10)
-        pszBuffer address of the buffer for reading
-        Length length of the buffer
-
-
-
-        Returns
-        -------
-        length of the string
-
-
-        Example
-        Read serial number of the control unit (Index=1):
-        char szString[25];
-        long len = PS90_GetSerNumber(1, 1, szString, 25);
-        long error = PS90_GetReadError(1);
-
-        """
-        buf = ctypes.create_string_buffer(25)
-        control_unit_c = ctypes.c_long(control_unit)
-        try:
-            self.lib.PS90_GetSerNumber(control_unit_c, buf, 25)
-            error = self.__get_read_error_ps90(control_unit)
-            if error != 0:
-                return -1
-            result = buf.value.decode("utf-8", errors="ignore").strip()
-            if not result:
-                return -1
-            return int(result)
-        except Exception:
-            return -1
-
-    @development_mode(dev=dev_mode, with_return=(3, "DEV MODE"))
-    def _get_axis_state_ps90(
-        self, control_unit: int, axis: int
-    ) -> Tuple[Union[int, bool, str]]:
-        """Long PS90_GetAxisState (long Index, long AxisId)
-        Description
-        read axis state
-        Example
-            Read axis state of the control unit (Index=1, Axis=1):
-            long ready = PS90_GetAxisState(1,1);
-            long error = PS90_GetReadError(1);
-        :param control_unit: Index control unit index (1-10)
-        :param axis: AxisId=0 read state of all axes AxisId=1...9 read state of an axis
-        :return: AxisId Value Meaning
-                 0      0     any axis is not active
-                        1     any axis is not initialized
-                        2     any axis is switch off
-                        3     all axes are active and initialized and switched on
-                1...9   0     axis is not active
-                        1     axis is not initialized
-                        2     axis is switched off
-                        3     axis is active and initialized and switched on
-        """
-        control_unit = ctypes.c_long(control_unit)
-        axis = int(axis)
-        axis = ctypes.c_long(axis)
-        sleep(time_ps_delay)
-        res = self.lib.PS90_GetAxisState(control_unit, axis)
-        error = self.__get_read_error_ps90(control_unit)
-        if error != 0:
-            res = False
-        return res, self._error_OWIS_ps90(error, 1)
-
-    @development_mode(dev=dev_mode, with_return=(0.0, "DEV MODE"))
-    def _get_target_ex_ps90(
-        self, control_unit: int, axis: int
-    ) -> Tuple[Union[float, bool, str]]:
-        """Double PS90_GetTargetEx (long Index, long AxisId)
-        Description
-        read target position or distance of an axis (values in selected unit)
-
-        Parameters
-        ----------
-        Index control unit index (1-10)
-        AxisId axis number (1...9)
-        Example
-        Read target position or distance of an axis of the control unit (Index=1, Axis=1):
-        long error = PS90_SetCalcResol(1,1,0.0001);
-        double dValue = PS90_GetTargetEx(1,1);
-        error = PS90_GetReadError(1);
-        :param control_unit: Index control unit index (1-10)
-        :param axis: AxisId axis number (1...9)
-        :return: target position or distance (values in selected unit)
-
-
-        """
-        if not control_unit:
-            control_unit = self.control_unit_id
-        control_unit = ctypes.c_long(control_unit)
-        axis = int(axis)
-        axis = ctypes.c_long(axis)
-        res = self.lib.PS90_GetTargetEx(control_unit, axis) / 10000
-        sleep(time_ps_delay)
-        error = self.__get_read_error_ps90(control_unit)
-        if error != 0:
-            res = False
-        return res, self._error_OWIS_ps90(error, 1)
-
-    @development_mode(dev=dev_mode, with_return=(0.0, "DEV MODE"))
-    def _get_pos_ex_ps90(
-        self, control_unit: int, axis: int
-    ) -> Tuple[Union[float, bool, str]]:
-        """Double PS90_GetPositionEx (long Index, long AxisId)
-        Description
-        read current value of a position counter of an axis (values in selected unit)
-
-        Example:
-        Read current position of an axis of the control unit (Index=1, Axis=1):
-        long error = PS90_SetCalcResol(1,1,0.0001);
-        double dValue = PS90_GetPositionEx(1,1);
-        error = PS90_GetReadError(1);
-        :param control_unit: Index control unit index (1-10)
-        :param axis: AxisId axis number (1...9)
-        :return: value of the current position (values in selected unit) or False if error
-
-        """
-        if not control_unit:
-            control_unit = self.control_unit_id
-        control_unit = ctypes.c_long(control_unit)
-        axis = int(axis)
-        pitch = self._delay_lines_parameters[axis]["pitch"]
-        axis = ctypes.c_long(axis)
-        sleep(time_ps_delay)
-        res = self.lib.PS90_GetPosition(control_unit, axis) / 10000 * pitch
-        error = self.__get_read_error_ps90(control_unit)
-        if error != 0:
-            res = False
-        error = self._error_OWIS_ps90(error, 1)
-        return res, error
-
-    @development_mode(dev=dev_mode, with_return=(0.0, "DEV MODE"))
-    def _get_target_mode_ps90(
-        self, control_unit: int, axis: int
-    ) -> Tuple[Union[float, bool, str]]:
-        """Description
-        read target mode of an axis
-        Parameters
-        Index control unit index (1-10)
-        AxisId axis number (1...9)
-
-        Returns:
-        0 – relative positioning (target value is distance)
-        1 – absolute positioning (target value is target position)
-
-        Example:
-        Read target mode of an axis of the control unit (Index=1, Axis=1):
-        long mode = PS90_GetTargetMode(1,1);
-        long error = PS90_GetReadError(1);
-        :param control_unit: Index control unit index (1-10)
-        :param axis: AxisId axis number (1...9)
-
-        """
-        if not control_unit:
-            control_unit = self.control_unit_id
-        control_unit = ctypes.c_long(control_unit)
-        axis = int(axis)
-        axis = ctypes.c_long(axis)
-        sleep(time_ps_delay)
-        res = self.lib.PS90_GetTargetMode(control_unit, axis)
-        error = self.__get_read_error_ps90(control_unit)
-        if error != 0:
-            res = False
-        return res, self._error_OWIS_ps90(error, 1)
-
-    _go_target_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_go_target_ps90"])
-
-    @development_mode(dev=dev_mode, with_return=(True, "DEV MODE"))
-    def __get_read_error_ps90(self, control_unit: int) -> int:
-        if not isinstance(control_unit, ctypes.c_long):
-            control_unit = ctypes.c_long(control_unit)
-        sleep(time_ps_delay)
-        res = self.lib.PS90_GetReadError(control_unit)
-        return res
-
-    _motor_init_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_read_position_axis_local["_motor_init_ps90"])
-    del _owis_ps90_methods_read_position_axis_local
-
-    _owis_ps90_methods_motor_on_ps90 = _bind_owis_ps90_methods_motor_on_ps90(_refactor_modules[__name__])
-    _motor_on_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_motor_on_ps90"])
-
-    _motor_off_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_motor_off_ps90"])
-
-    _stop_axis_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_stop_axis_ps90"])
-
-    _set_limit_min_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_limit_min_ps90"])
-
-    _set_limit_max_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_limit_max_ps90"])
-
-    _set_position_ex_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_position_ex_ps90"])
-
-    _set_pos_mode_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_pos_mode_ps90"])
-
-    _set_pos_velocity_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_pos_velocity_ps90"])
-
-    _set_stage_attributes_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_stage_attributes_ps90"])
-
-    _set_target_mode_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_target_mode_ps90"])
-
-    _set_target_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_target_ps90"])
-
-    _set_target_ex_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_target_ex_ps90"])
-
-    _set_drive_current_ex_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_drive_current_ex_ps90"])
-
-    _set_hold_current_ex_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_hold_current_ex_ps90"])
-
-    _set_current_level_ps90 = (development_mode(dev=dev_mode, with_return=(True, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_set_current_level_ps90"])
-
-    _get_current_level_ps90 = (development_mode(dev=dev_mode, with_return=(0, "DEV MODE")))(_owis_ps90_methods_motor_on_ps90["_get_current_level_ps90"])
-
-    _error_OWIS_ps90 = _owis_ps90_methods_motor_on_ps90["_error_OWIS_ps90"]
-    del _owis_ps90_methods_motor_on_ps90
 
 
 def main(device_name=None):

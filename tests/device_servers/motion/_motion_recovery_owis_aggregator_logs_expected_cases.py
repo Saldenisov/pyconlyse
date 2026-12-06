@@ -3,13 +3,13 @@
 if __package__:
     from .test_motion_recovery import (
         _make_owis_delay_line_stub,
-        aggregator_module,
+        aggregator_backends,
         types,
     )
 else:
     from test_motion_recovery import (
         _make_owis_delay_line_stub,
-        aggregator_module,
+        aggregator_backends,
         types,
     )
 
@@ -18,19 +18,17 @@ def test_owis_aggregator_logs_expected_power_off_as_information():
     logs = []
     device = types.SimpleNamespace(
         device_name="OWIS Aggregator",
-        _backend_alive={"three": True},
-        _backend_proxies={"three": object()},
-        _backend_reason={"three": ""},
         info=lambda message, *_args: logs.append(("info", message)),
         error=lambda message: logs.append(("error", message)),
     )
+    connections = aggregator_backends.AggregatorBackendConnections(device)
+    connections._backend_proxies["three"] = object()
+    connections._backend_alive["three"] = True
 
-    aggregator_module.DS_OWIS_Aggregator._mark_backend_down(
-        device, "three", "OWIS controller power is OFF (PDU output 2)"
-    )
+    connections._mark_backend_down("three", "OWIS controller power is OFF (PDU output 2)")
 
-    assert device._backend_alive["three"] is False
-    assert device._backend_proxies["three"] is None
+    assert connections._backend_alive["three"] is False
+    assert connections._backend_proxies["three"] is None
     assert logs == [
         (
             "info",
