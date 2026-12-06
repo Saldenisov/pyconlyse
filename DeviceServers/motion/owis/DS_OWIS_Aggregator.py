@@ -13,6 +13,8 @@ p = os.path.realpath(__file__)
 app_folder1 = Path(p).resolve().parents[3]
 sys.path.append(str(app_folder1))
 
+from DeviceServers.motion.owis.aggregator_backends import AggregatorBackendConnections
+
 try:
     from DeviceServers.base.motor import DS_MOTORIZED_MULTI_AXES
     from DeviceServers.base.hardware_lifecycle import (
@@ -53,7 +55,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             # This is a virtual routing device. OFF can mean that a reachable
             # backend controller had no PDU power, not that its Tango server
             # disappeared. Keep read-only health polling alive to reconnect
-            # when that power returns; _refresh_backends never activates axes.
+            # when that power returns. Polling only probes the backends.
             DevState.OFF,
             DevState.STANDBY,
             DevState.ON,
@@ -151,11 +153,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         self.move_axis([4, pos])
 
     def init_device(self):
-        self._backend_proxies = {"three": None, "four": None}
-        self._backend_alive = {"three": False, "four": False}
-        self._backend_reason = {"three": "", "four": ""}
-        self._next_recovery_attempt_ts = 0.0
-        self._last_recovery_wait_log_ts = 0.0
+        self._backend_connections = AggregatorBackendConnections(self)
         super().init_device()
         # Startup validates dependencies only.  It must not call ensure_on on
         # a backend whose physical controller may be intentionally unpowered.
@@ -175,13 +173,6 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
 
     def _get_pos_cached(self, axis: int):
         return float(self._delay_lines_parameters[axis]["position"])
-
-    def _backend_name(self, backend_kind: str) -> str:
-        if backend_kind == "three":
-            return str(self.backend_three_axes_device).strip()
-        if backend_kind == "four":
-            return str(self.backend_fourth_axis_device).strip()
-        return ""
 
     def _axis_route(self, axis: int) -> Tuple[Optional[str], Optional[int], Optional[str]]:
         axis_i = int(axis)
@@ -237,154 +228,16 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         txt = str(result).strip()
         return txt in ("0", "0.0", "")
 
-    def _mark_backend_down(self, backend_kind: str, reason: str = ""):
-        self._backend_alive[backend_kind] = False
-        self._backend_proxies[backend_kind] = None
-        previous_reason = self._backend_reason.get(backend_kind, "")
-        self._backend_reason[backend_kind] = reason
-        if reason and reason != previous_reason:
-            message = f"{self.device_name}: backend '{backend_kind}' is down: {reason}"
-            if "power is OFF" in reason:
-                self.info(message, True)
-            else:
-                self.error(message)
-
-    def _backend_connection_detail(self, proxy: DeviceProxy) -> str:
-        try:
-            return str(proxy.read_attribute("controller_connection_status").value)
-        except Exception:
-            return ""
-
-    def _unpowered_backend_reason(self) -> str:
-        for backend_kind, reason in self._backend_reason.items():
-            if "power is OFF" in reason:
-                return f"backend '{backend_kind}' is intentionally OFF: {reason}"
-        return ""
-
     def _set_off_for_unpowered_backend(self, reason: str) -> str:
         message = f"OWIS aggregator is OFF because {reason}"
         return self._mark_hardware_power_off(message)
-
-    @staticmethod
-    def _backend_is_ready(state: DevState) -> bool:
-        return state in (DevState.ON, DevState.STANDBY, DevState.MOVING, DevState.RUNNING)
-
-    def _connect_backend(
-        self, backend_kind: str, *, activate: bool = False
-    ) -> Tuple[bool, str]:
-        name = self._backend_name(backend_kind)
-        if not name:
-            return False, f"empty device property for backend '{backend_kind}'"
-        try:
-            proxy = DeviceProxy(name)
-            proxy.set_timeout_millis(int(self.backend_timeout_ms))
-            proxy.ping()
-            state = proxy.state()
-            if activate and state != DevState.ON:
-                # Activation is permitted only by an explicit aggregator
-                # turn_on/ensure_on command, never by polling or startup.
-                proxy.command_inout("ensure_on")
-                state = proxy.state()
-            if not self._backend_is_ready(state):
-                detail = self._backend_connection_detail(proxy)
-                if detail:
-                    detail = f"; {detail}"
-                return (
-                    False,
-                    f"{name} is {state}; controller may be unpowered or unreachable. "
-                    f"No automatic recovery or axis initialisation was issued{detail}",
-                )
-            self._backend_proxies[backend_kind] = proxy
-            self._backend_alive[backend_kind] = True
-            self._backend_reason[backend_kind] = ""
-            self.info(
-                f"{self.device_name}: connected backend '{backend_kind}' -> {name}",
-                True,
-            )
-            return True, "ok"
-        except Exception as e:
-            self._backend_proxies[backend_kind] = None
-            self._backend_alive[backend_kind] = False
-            return False, str(e)
-
-    def _ping_backend(self, backend_kind: str) -> bool:
-        proxy = self._backend_proxies.get(backend_kind)
-        if proxy is None:
-            return False
-        try:
-            proxy.ping()
-            state = proxy.state()
-            if not self._backend_is_ready(state):
-                detail = self._backend_connection_detail(proxy)
-                suffix = f"; {detail}" if detail else ""
-                self._mark_backend_down(
-                    backend_kind,
-                    f"{self._backend_name(backend_kind)} is {state}; "
-                    f"controller may be unpowered{suffix}",
-                )
-                return False
-            self._backend_alive[backend_kind] = True
-            self._backend_reason[backend_kind] = ""
-            return True
-        except Exception as e:
-            self._mark_backend_down(backend_kind, str(e))
-            return False
-
-    def _refresh_backends(self, force: bool = False, *, activate: bool = False) -> bool:
-        now = time.monotonic()
-        if (not force) and now < self._next_recovery_attempt_ts:
-            return all(self._backend_alive.values())
-
-        # Validate current proxies first.
-        for backend_kind in ("three", "four"):
-            self._ping_backend(backend_kind)
-
-        attempts = max(1, int(self.recovery_connect_attempts))
-        attempt_delay = max(0.1, float(self.recovery_attempt_delay_seconds))
-        for backend_kind in ("three", "four"):
-            if self._backend_alive.get(backend_kind):
-                continue
-            ok = False
-            last_comment = ""
-            for attempt in range(1, attempts + 1):
-                ok, last_comment = self._connect_backend(backend_kind, activate=activate)
-                if ok:
-                    break
-                if attempt < attempts:
-                    time.sleep(attempt_delay)
-            if not ok and last_comment != self._backend_reason.get(backend_kind, ""):
-                self._backend_reason[backend_kind] = last_comment
-                message = (
-                    f"{self.device_name}: backend '{backend_kind}' connect failed: "
-                    f"{last_comment}"
-                )
-                if "power is OFF" in last_comment:
-                    self.info(message, True)
-                else:
-                    self.error(message)
-
-        all_ok = all(self._backend_alive.values())
-        if all_ok:
-            self._next_recovery_attempt_ts = 0.0
-            self._last_recovery_wait_log_ts = 0.0
-            return True
-
-        self._next_recovery_attempt_ts = now + max(
-            1.0, float(self.reconnect_interval_seconds)
-        )
-        return False
 
     def _resolve_axis_proxy(self, axis: int) -> Tuple[Optional[DeviceProxy], Optional[int], Optional[str]]:
         backend_kind, backend_axis, route_error = self._axis_route(axis)
         if route_error:
             return None, None, route_error
 
-        proxy = self._backend_proxies.get(backend_kind)
-        if proxy is not None and self._ping_backend(backend_kind):
-            return proxy, backend_axis, None
-
-        self._refresh_backends(force=True)
-        proxy = self._backend_proxies.get(backend_kind)
+        proxy = self._backend_connections.resolve(backend_kind)
         if proxy is None:
             return None, None, (
                 f"Backend '{backend_kind}' for axis {axis} is unavailable."
@@ -398,7 +251,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             self.set_state(DevState.FAULT)
             return
 
-        if self._refresh_backends(force=True):
+        if self._backend_connections.refresh(force=True):
             self._device_id_internal, self._uri = 1, b"OWIS Aggregator"
             self.set_hardware_lifecycle(
                 HardwareConnectionState.CONNECTED,
@@ -407,7 +260,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             )
             self.set_state(DevState.STANDBY)
         else:
-            reason = self._unpowered_backend_reason()
+            reason = self._backend_connections.unpowered_reason()
             if reason:
                 self.set_hardware_lifecycle(
                     HardwareConnectionState.POWER_OFF,
@@ -429,8 +282,8 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         if self.get_state() == DevState.ON:
             return 0
 
-        if not self._refresh_backends(force=True, activate=True):
-            reason = self._unpowered_backend_reason()
+        if not self._backend_connections.refresh(force=True, activate=True):
+            reason = self._backend_connections.unpowered_reason()
             if reason:
                 self.set_hardware_lifecycle(
                     HardwareConnectionState.POWER_OFF,
@@ -466,8 +319,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         return 0
 
     def turn_off_local(self) -> Union[int, str]:
-        self._backend_proxies = {"three": None, "four": None}
-        self._backend_alive = {"three": False, "four": False}
+        self._backend_connections.clear_connections()
         self._device_id_internal, self._uri = -1, b""
         self.set_hardware_lifecycle(
             HardwareConnectionState.DISCONNECTED,
@@ -488,8 +340,8 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
 
     def get_controller_status_local(self) -> Union[int, str]:
         now = time.monotonic()
-        if not self._refresh_backends(force=False):
-            reason = self._unpowered_backend_reason()
+        if not self._backend_connections.refresh(force=False):
+            reason = self._backend_connections.unpowered_reason()
             if reason:
                 self.set_hardware_lifecycle(
                     HardwareConnectionState.POWER_OFF,
@@ -504,20 +356,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
                 "one or more OWIS backend transports are unavailable",
             )
             self.set_state(DevState.FAULT)
-            if now - self._last_recovery_wait_log_ts >= 1.0:
-                remain = max(0.0, self._next_recovery_attempt_ts - now)
-                self.info(
-                    f"{self.device_name}: waiting {remain:.1f}s before next reconnect attempt.",
-                    True,
-                )
-                self._last_recovery_wait_log_ts = now
-            missing = [
-                kind for kind, alive in self._backend_alive.items() if not bool(alive)
-            ]
-            return (
-                f"Backends unavailable ({', '.join(missing)}). "
-                f"Will retry in {max(0.0, self._next_recovery_attempt_ts - now):.1f}s."
-            )
+            return self._backend_connections.unavailable_status(now)
 
         any_moving = False
         for axis in sorted(self._delay_lines_parameters.keys()):

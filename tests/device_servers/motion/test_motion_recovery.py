@@ -92,6 +92,7 @@ _install_tango_stub()
 
 from DeviceServers.motion.owis import DS_OWIS_PS90 as owis_module
 from DeviceServers.motion.owis import DS_OWIS_Aggregator as aggregator_module
+from DeviceServers.motion.owis import aggregator_backends
 from DeviceServers.motion.standa import DS_Standa_Motor as standa_module
 from DeviceServers.motion.standa.discovery_cache import store_discovery_map
 
@@ -609,6 +610,114 @@ def _fill_standa_status(status_ptr):
     return standa_module.Result.Ok
 
 
+def test_owis_tcp_discovery_connects_without_axis_initialisation(monkeypatch):
+    import owis_ps90_tcp
+
+    device = _make_owis()
+    device.transport = "tcp"
+    device.controller_ip = "192.0.2.10"
+    device.serial_number = 12345
+    device.tcp_velocity_scale_map = "{1: 2.0}"
+    device._read_power_dependency_state = lambda: (True, "test supply")
+    device.check_func_allowance = lambda command: command.__name__ == "find_device"
+    device.init_axis_local = lambda axis: pytest.fail(f"Unexpected axis {axis} init")
+    endpoint_calls = []
+
+    class TestTcpController:
+        connected = False
+
+        def __init__(self, *, ip, port, timeout):
+            endpoint_calls.append((ip, port, timeout))
+
+        def connect(self):
+            self.connected = True
+            return True
+
+    monkeypatch.setattr(owis_ps90_tcp, "OwisPS90TCP", TestTcpController)
+
+    device.find_device()
+
+    assert endpoint_calls == [("192.0.2.10", device.controller_port, device.tcp_timeout)]
+    assert device.lib._controller.connected
+    assert device.lib._controller.command_delay == device.tcp_command_delay
+    assert device.lib._velocity_scale_for_axis(1) == 2.0
+    assert device._device_id_internal == device.control_unit_id
+    assert device._uri == b"12345"
+    assert device.get_state() == owis_module.DevState.STANDBY
+    assert device.hardware_connection_state() == "CONNECTED"
+    assert device.initialization_state() == "NOT_REQUESTED"
+
+
+@pytest.mark.parametrize("ip", ["192.0.2.10", ""])
+def test_owis_dll_discovery_uses_the_configured_interface(monkeypatch, tmp_path, ip):
+    device = _make_owis()
+    device.transport = "dll"
+    device.serial_number = 12345
+    device.controller_ip = ip
+    device.dll_path = str(tmp_path / "ps90.dll")
+    Path(device.dll_path).touch()
+    device._read_power_dependency_state = lambda: (True, "test supply")
+    device.check_func_allowance = lambda command: command.__name__ == "find_device"
+    dll_calls = []
+
+    class TestDll:
+        def PS90_SimpleConnect(self, control_unit, address):
+            dll_calls.append((control_unit.value, address.value))
+            return 0
+
+        def PS90_Connect(self, *args):
+            dll_calls.append(tuple(arg.value for arg in args))
+            return 0
+
+    def load_dll(path):
+        assert path == str(device.dll_path)
+        return TestDll()
+
+    monkeypatch.setattr(ctypes, "WinDLL", load_dll, raising=False)
+
+    device.find_device()
+
+    if ip:
+        assert dll_calls == [(device.control_unit_id, b"net:192.0.2.10:8777")]
+    else:
+        assert dll_calls == [
+            (device.control_unit_id, device.interface, device.com_port, device.baudrate, 0, 0, 0, 0)
+        ]
+    assert device._device_id_internal == device.control_unit_id
+    assert device.get_state() == owis_module.DevState.STANDBY
+
+
+def test_owis_vendor_preserves_target_types_and_readback_errors():
+    device = _make_owis()
+    device._delay_lines_parameters[2]["pitch"] = 2.0
+    read_error = 0
+
+    class TestDll:
+        def PS90_SetTargetEx(self, unit, axis, target):
+            assert isinstance(unit, ctypes.c_long) and unit.value == 1
+            assert isinstance(axis, ctypes.c_long) and axis.value == 2
+            assert isinstance(target, ctypes.c_double) and target.value == 3.75
+            return -4
+
+        def PS90_GetPosition(self, unit, axis):
+            assert isinstance(unit, ctypes.c_long) and unit.value == 1
+            assert isinstance(axis, ctypes.c_long) and axis.value == 2
+            return 25000
+
+        def PS90_GetReadError(self, unit):
+            assert isinstance(unit, ctypes.c_long) and unit.value == 1
+            return read_error
+
+    device.lib = TestDll()
+
+    assert device._set_target_ex_ps90(1, 2, 3.75) == (False, "axis is in wrong state")
+    assert device.read_position_axis_local(2) == 0
+    assert device.get_pos(2) == 5.0
+
+    read_error = -2
+    assert device._get_pos_ex_ps90(1, 2) == (False, "communication error")
+
+
 def test_owis_status_success_resets_fault_counter():
     device = _make_owis()
     status_calls = []
@@ -633,6 +742,8 @@ def test_owis_status_failure_triggers_recovery_after_threshold():
 
     device._get_serial_number_ps90 = lambda _control_unit: -1
     device._attempt_recover_connection = lambda: calls.append(True) or True
+    device.get_status_axis_local = lambda axis: pytest.fail(f"Unexpected axis {axis} status")
+    device.read_position_axis_local = lambda axis: pytest.fail(f"Unexpected axis {axis} position read")
     device._status_check_fault = device.recovery_fault_threshold
 
     result = device.get_controller_status_local()
@@ -734,23 +845,15 @@ def test_owis_aggregator_does_not_activate_faulted_backend_during_health_check(
             )
 
     device = types.SimpleNamespace(
+        backend_three_axes_device="manip/general/DS_OWIS_PS90_IP",
         backend_timeout_ms=3000,
-        _backend_proxies={"three": None},
-        _backend_alive={"three": False},
-        _backend_reason={"three": ""},
         device_name="OWIS Aggregator",
-        _backend_name=lambda _kind: "manip/general/DS_OWIS_PS90_IP",
         info=lambda *_args, **_kwargs: None,
     )
-    device._backend_is_ready = aggregator_module.DS_OWIS_Aggregator._backend_is_ready
-    device._backend_connection_detail = lambda proxy: (
-        aggregator_module.DS_OWIS_Aggregator._backend_connection_detail(device, proxy)
-    )
-    monkeypatch.setattr(aggregator_module, "DeviceProxy", lambda _name: BackendProxy())
+    connections = aggregator_backends.AggregatorBackendConnections(device)
+    monkeypatch.setattr(aggregator_backends, "DeviceProxy", lambda _name: BackendProxy())
 
-    ok, reason = aggregator_module.DS_OWIS_Aggregator._connect_backend(
-        device, "three"
-    )
+    ok, reason = connections._connect_backend("three")
 
     assert ok is False
     assert "may be unpowered" in reason
@@ -772,8 +875,10 @@ def test_owis_aggregator_marks_unpowered_backend_as_hardware_power_off():
     device = types.SimpleNamespace(
         _device_id_internal=-1,
         _uri=b"",
-        _refresh_backends=lambda **_kwargs: False,
-        _unpowered_backend_reason=lambda: "backend three power PDU output 2 is OFF",
+        _backend_connections=types.SimpleNamespace(
+            refresh=lambda **_kwargs: False,
+            unpowered_reason=lambda: "backend three power PDU output 2 is OFF",
+        ),
         _set_off_for_unpowered_backend=lambda _reason: None,
         set_state=lambda value: state.__setitem__("value", value),
         set_hardware_lifecycle=lambda connection, initialization, detail: lifecycle.update(
@@ -798,8 +903,10 @@ def test_owis_aggregator_marks_unpowered_backend_as_hardware_power_off():
 def test_owis_aggregator_treats_unpowered_backend_as_successful_status_poll():
     events = []
     device = types.SimpleNamespace(
-        _refresh_backends=lambda **_kwargs: False,
-        _unpowered_backend_reason=lambda: "backend three power PDU output 2 is OFF",
+        _backend_connections=types.SimpleNamespace(
+            refresh=lambda **_kwargs: False,
+            unpowered_reason=lambda: "backend three power PDU output 2 is OFF",
+        ),
         set_hardware_lifecycle=lambda *args: events.append(("lifecycle", args)),
         _set_off_for_unpowered_backend=lambda reason: events.append(("off", reason)),
     )
@@ -831,25 +938,90 @@ def test_owis_aggregator_logs_expected_power_off_as_information():
     logs = []
     device = types.SimpleNamespace(
         device_name="OWIS Aggregator",
-        _backend_alive={"three": True},
-        _backend_proxies={"three": object()},
-        _backend_reason={"three": ""},
         info=lambda message, *_args: logs.append(("info", message)),
         error=lambda message: logs.append(("error", message)),
     )
+    connections = aggregator_backends.AggregatorBackendConnections(device)
+    connections._backend_proxies["three"] = object()
+    connections._backend_alive["three"] = True
 
-    aggregator_module.DS_OWIS_Aggregator._mark_backend_down(
-        device, "three", "OWIS controller power is OFF (PDU output 2)"
-    )
+    connections._mark_backend_down("three", "OWIS controller power is OFF (PDU output 2)")
 
-    assert device._backend_alive["three"] is False
-    assert device._backend_proxies["three"] is None
+    assert connections._backend_alive["three"] is False
+    assert connections._backend_proxies["three"] is None
     assert logs == [
         (
             "info",
             "OWIS Aggregator: backend 'three' is down: "
             "OWIS controller power is OFF (PDU output 2)",
         )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("axis", "backend_property"),
+    [(3, "backend_three_axes_device"), (4, "backend_fourth_axis_device")],
+)
+def test_owis_aggregator_routes_axis_after_reconnecting_backend(
+    monkeypatch, axis, backend_property
+):
+    device = aggregator_module.DS_OWIS_Aggregator()
+    device._backend_connections = aggregator_backends.AggregatorBackendConnections(device)
+    device._delay_lines_parameters = {
+        axis: {"position": 0.0, "state": aggregator_module.DevState.STANDBY},
+    }
+    device.check_func_allowance = lambda _command: 1
+    device.info = lambda *_args: None
+    device.error = lambda *_args: None
+    opened = []
+    commands = []
+
+    class BackendProxy:
+        connected = True
+
+        def __init__(self, name):
+            self.name = name
+
+        def set_timeout_millis(self, timeout):
+            assert timeout == device.backend_timeout_ms
+
+        def ping(self):
+            if not self.connected:
+                raise RuntimeError("Proxy disconnected")
+
+        def state(self):
+            return aggregator_module.DevState.STANDBY
+
+        def command_inout(self, command, argument=None):
+            commands.append((self.name, command, argument))
+            return 3.75 if command == "read_position_axis" else 0
+
+    backend_names = [device.backend_three_axes_device, device.backend_fourth_axis_device]
+    active = {name: BackendProxy(name) for name in backend_names}
+
+    def new_proxy(name):
+        opened.append(name)
+        return active[name]
+
+    monkeypatch.setattr(aggregator_backends, "DeviceProxy", new_proxy)
+    device.find_device()
+    assert device.get_state() == aggregator_module.DevState.STANDBY
+    assert commands == []
+    assert opened == backend_names
+
+    selected = getattr(device, backend_property)
+    active[selected].connected = False
+    active[selected] = BackendProxy(selected)
+    opened.clear()
+
+    assert device.move_axis_local([axis, 4.0]) == 0
+    assert device._delay_lines_parameters[axis]["state"] == aggregator_module.DevState.MOVING
+    assert device.read_position_axis_local(axis) == 0
+    assert device._delay_lines_parameters[axis]["position"] == 3.75
+    assert opened == [selected]
+    assert commands == [
+        (selected, "move_axis", [float(axis), 4.0]),
+        (selected, "read_position_axis", axis),
     ]
 
 
