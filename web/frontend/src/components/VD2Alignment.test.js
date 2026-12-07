@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ITestPSUClient from './ITestPSUClient';
-import { AlignmentKinetics, AlignmentOptics } from './VD2Alignment';
+import { AlignmentKinetics, AlignmentOdKinetics, AlignmentOptics } from './VD2Alignment';
 import { AlignmentSignalBuffer } from '../vd2AlignmentSearch';
 import io from 'socket.io-client';
 
@@ -12,6 +12,20 @@ afterEach(() => { global.fetch = originalFetch; });
 const region = { wavelengthMin: 500, wavelengthMax: 700, topPercent: 0, bottomPercent: 20 };
 const geometry = { timeUnit: 'us', timeMin: 0, timeMax: 0.79 };
 const auto = { baseline: [0.25, 0.34], signal: [0.35, 0.39] };
+
+test('Alignment OD marks zero and the fresh positive peak from the selected region', () => {
+  const geometry = { timeUnit: 'us', bounds: { x0: 0, x1: 1, y0: 0, y1: 3 } };
+  const preview = { display_mode: 'od', calibration: { wavelengths: [540, 550], timedelays: [-0.1, 0, 0.1, 0.2] },
+    od_profiles: { bounds: [0, 1, 0, 3], kinetics: [-60, 1, null, 50] } };
+  const view = render(<AlignmentOdKinetics preview={preview} geometry={geometry} fresh />);
+  expect(screen.getByLabelText('0 mOD baseline')).toBeInTheDocument();
+  expect(screen.getByLabelText('Calibrated time zero')).toBeInTheDocument();
+  expect(screen.getByLabelText('Positive OD peak')).toHaveTextContent('50.0 mOD');
+  expect(screen.getByLabelText('Positive OD peak')).toHaveTextContent('0.2 us');
+  view.rerender(<AlignmentOdKinetics preview={preview} geometry={geometry} fresh={false} />);
+  expect(screen.queryByLabelText('Positive OD peak')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('waiting for a fresh frame');
+});
 
 function serverReply(url) {
   const params = new URL(url, 'http://localhost').searchParams;

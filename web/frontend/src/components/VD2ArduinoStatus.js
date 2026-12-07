@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const API = '/api/pump-probe-vd2/arduino/status';
 
@@ -10,9 +10,10 @@ async function readStatus(signal, manual = false) {
   return result;
 }
 
-export default function VD2ArduinoStatus() {
+export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Arduino', showControlLink = false }) {
   const [status, setStatus] = useState(null);
   const [checking, setChecking] = useState(false);
+  const initialCheck = useRef(checkOnOpen);
 
   useEffect(() => {
     if (checking) return undefined;
@@ -20,7 +21,9 @@ export default function VD2ArduinoStatus() {
     let timer;
     async function refresh() {
       try {
-        const result = await readStatus(request.signal);
+        const manual = initialCheck.current;
+        initialCheck.current = false;
+        const result = await readStatus(request.signal, manual);
         if (!request.signal.aborted) setStatus(result);
       } catch (error) {
         if (!request.signal.aborted) setStatus({ error: error.message });
@@ -50,13 +53,23 @@ export default function VD2ArduinoStatus() {
     : status?.configured === false ? 'Unconfigured' : status?.error ? 'Unavailable' : 'Awaiting status';
   const level = status?.input_d2 === true ? 'HIGH' : status?.input_d2 === false ? 'LOW' : '—';
   const permit = status?.relay_requested === true ? 'On' : status?.relay_requested === false ? 'Off' : '—';
-  return <section className="vd2-arduino-status" aria-label="Arduino">
-    <strong>Arduino</strong>
-    <output aria-live="polite" title={status?.observed_at || undefined}>
-      {link} · D2 <strong>{level}</strong> · Flash permit {permit}
-    </output>
-    <button type="button" disabled={checking || status?.configured === false}
-      onClick={checkStatus}>{checking ? 'Checking…' : 'Check status'}</button>
-    {status?.error && <small role="alert">{status.error}</small>}
+  return <section className="vd2-card vd2-card-arduino" aria-label="Arduino status">
+    <header>
+      <h2>{heading}</h2>
+      {showControlLink && <a className="vd2-header-link" href="/pump-probe-vd2/arduino">Arduino control</a>}
+    </header>
+    <dl className="vd2-table" aria-live="polite">
+      <div className="vd2-table-row"><dt>Connection</dt><dd className="vd2-readonly">{link}</dd></div>
+      <div className="vd2-table-row"><dt>D2 input</dt><dd className="vd2-readonly">{level}</dd></div>
+      <div className="vd2-table-row"><dt>Flash permit</dt><dd className="vd2-readonly">{permit}</dd></div>
+    </dl>
+    <div className="vd2-arduino-status-actions">
+      <button type="button" disabled={checking || status?.configured === false}
+        onClick={checkStatus}>{checking ? 'Checking…' : 'Check status'}</button>
+      {status?.observed_at && <small>
+        Last reading <time dateTime={status.observed_at}>{new Date(status.observed_at).toLocaleTimeString()}</time>
+      </small>}
+      {status?.error && <small role="alert">{status.error}</small>}
+    </div>
   </section>;
 }

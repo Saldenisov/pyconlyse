@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fetchWithHardwareApproval } from './api/csrfRequest';
 import VD2ConversionQueue from './components/VD2ConversionQueue';
 import VD2FolderPicker from './components/VD2FolderPicker';
@@ -98,6 +98,8 @@ const directParameters = new Set([
   'wavelength_nm', 'grating', 'spectrograph_shutter',
 ]);
 
+export const VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE = new Set(['mcp_gain', 'live_exposure_time']);
+
 export function directVd2Card(card, values, live) {
   return {
     ...card,
@@ -110,7 +112,15 @@ export function directVd2Card(card, values, live) {
         case 'mcp_gain':
           return { ...field, max: values.live_mcp_gain_max || 0,
             readOnly: !live || !(values.live_mcp_gain_max > 0),
-            reason: values.live_mcp_gain_max > 0 ? 'Adjust during Live' : 'Tango II-Gain limit is 0' };
+            reason: !live || values.streak_mode === 'Focus' ? 'Start Operate Live to adjust II-Gain'
+              : values.live_mcp_gain_max > 0 ? 'Adjust during Operate Live'
+                : 'The Tango gain limit is zero or its readback is unavailable' };
+        case 'gate_mode':
+          return { ...field, readOnly: true, reason: 'Synchronized C13410 readout requires Normal gate mode' };
+        case 'streak_trigger_mode':
+          return { ...field, readOnly: true, reason: 'Synchronized C13410 readout uses a single sweep per trigger' };
+        case 'streak_trigger_status':
+          return { ...field, reason: 'Trigger readback. Use Live On or Live Off to control readout.' };
         case 'time_range':
           return { ...field, options: field.options.filter(value => value !== '0.5 ns') };
         case 'live_exposure_time':
@@ -236,7 +246,7 @@ export function EditableField({ field, value, onApply, busy }) {
   );
 }
 
-function ParameterCard({ card, values, onApply, busy, compact = false, disabledFields, children }) {
+function ParameterCard({ card, values, onApply, busy, compact = false, disabledFields, enabledWhileBusy, leadingRow, children }) {
   const fields = card.fields.map((field) => (
     field.key === 'grating' && Array.isArray(values.grating_options)
       ? { ...field, key: 'grating_index', options: values.grating_options, fixedOptions: true }
@@ -254,12 +264,13 @@ function ParameterCard({ card, values, onApply, busy, compact = false, disabledF
           <span role="columnheader">Parameter</span>
           <span role="columnheader">Value</span>
         </div>}
+        {leadingRow}
         {fields.map((field) => (
           <div className="vd2-table-row" role="row" key={field.key}>
             <label role="cell" htmlFor={`vd2-${field.key}`}>{field.label}</label>
             <div role="cell">
               <EditableField field={field} value={values[field.key]} onApply={onApply}
-                busy={busy || disabledFields?.includes(field.key)} />
+                busy={(busy && !enabledWhileBusy?.has(field.key)) || disabledFields?.includes(field.key)} />
             </div>
           </div>
         ))}
@@ -304,9 +315,16 @@ function buildLut(palette, minimum, maximum) {
   const span = Math.max(1, maximum - minimum);
   for (let intensity = 0; intensity < 256; intensity += 1) {
     const normalized = clamp((intensity - minimum) / span, 0, 1);
-    const color = palette === 'grayscale'
-      ? [Math.round(normalized * 255), Math.round(normalized * 255), Math.round(normalized * 255)]
-      : rainbowColor(normalized);
+    let color;
+    if (palette === 'od') {
+      const zero = [242, 242, 242];
+      const edge = intensity < 128 ? [38, 89, 190] : [192, 34, 57];
+      const amount = Math.abs(intensity - 128) / 127;
+      color = intensity === 0 ? [25, 27, 32]
+        : zero.map((component, index) => Math.round(component + amount * (edge[index] - component)));
+    } else {
+      color = palette === 'grayscale' ? Array(3).fill(Math.round(normalized * 255)) : rainbowColor(normalized);
+    }
     const index = intensity * 3;
     lut[index] = color[0];
     lut[index + 1] = color[1];
@@ -403,6 +421,11 @@ function roiBounds(roi, width, height) {
   return { x0, x1, y0, y1 };
 }
 
+export function activeOdRoi(rois, selectedId, width, height) {
+  const roi = rois.find(item => item.id === selectedId) || rois.at(-1);
+  return roi && { id: roi.id, key: Object.values(roiBounds(roi, width, height)).join(',') };
+}
+
 function decodePreviewPixels(preview) {
   if (preview?.pixels) return preview.pixels;
   if (!preview?.pixels_b64) return null;
@@ -466,7 +489,7 @@ export function updateRoisFromBounds(rois, id, next, linked, width, height) {
   });
 }
 
-function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLegend = false, summary }) {
+function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLegend = false, summary, unit, zero, peak }) {
   const container = useRef(null);
   const [size, setSize] = useState({ width: 600, height: 400 });
   useEffect(() => {
@@ -481,12 +504,13 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
   }, [scale]);
   const { width, height } = size;
   const padding = { left: 42, right: 12, top: 14, bottom: 30 };
-  const points = series.flatMap(trace => trace.points);
+  const points = series.flatMap(trace => trace.points).filter(p => Number.isFinite(p.y));
   const errorAt = point => Number.isFinite(point.error) ? point.error : 0;
-  const minimum = Math.min(...points.map(p => p.y - errorAt(p)));
-  const maximum = Math.max(...points.map(p => p.y + errorAt(p)));
-  const xmin = Math.min(...points.map(p => p.x));
-  const xmax = Math.max(...points.map(p => p.x));
+  const minimum = Math.min(zero ? 0 : Infinity, ...points.map(p => p.y - errorAt(p)));
+  const maximum = Math.max(zero ? 0 : -Infinity, ...points.map(p => p.y + errorAt(p)));
+  const coordinates = series.flatMap(trace => trace.points.map(p => p.x));
+  const xmin = Math.min(...coordinates);
+  const xmax = Math.max(...coordinates);
   const span = Math.max(1, maximum - minimum);
   const graphWidth = width - padding.left - padding.right;
   const graphHeight = height - padding.top - padding.bottom;
@@ -495,7 +519,7 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
 
   return (
     <section className="vd2-profile" aria-label={title}>
-      <header><strong>{title}</strong><span>{summary ?? `${minimum.toFixed(1)} - ${maximum.toFixed(1)}`}</span></header>
+      <header><strong>{title}</strong><span>{summary ?? `${minimum.toFixed(1)} – ${maximum.toFixed(1)}${unit ? ` ${unit}` : ''}`}</span></header>
       {!hideLegend && <div className="vd2-roi-legend" aria-label={`${title} regions`}>
         {series.map(trace => <button type="button" key={trace.id} aria-pressed={trace.id === selectedId}
           style={{ color: trace.color }} onClick={() => onSelect?.(trace.id)}>ROI {trace.index + 1}</button>)}
@@ -509,42 +533,72 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
           return <g key={i}><line x1={padding.left - 4} y1={py(value)} x2={width - padding.right} y2={py(value)} className="vd2-roi-grid" />
             <text x={padding.left - 7} y={py(value) + 3} textAnchor="end">{value.toFixed(1)}</text></g>;
         })}
+        {zero && <line aria-label="0 mOD baseline" x1={padding.left} y1={py(0)}
+          x2={width - padding.right} y2={py(0)} strokeDasharray="4 3" />}
+        {zero && xmin <= 0 && xmax >= 0 && <line aria-label="Calibrated time zero" x1={px(0)} y1={padding.top}
+          x2={px(0)} y2={height - padding.bottom} strokeDasharray="4 3" />}
         {series.filter(trace => trace.points.every(point => Number.isFinite(point.error))).map(trace =>
           <polygon key={trace.id} aria-label="Pointwise standard error" fill={trace.color} fillOpacity={0.22}
             points={[...trace.points.map(p => `${px(p.x)},${py(p.y + p.error)}`),
               ...trace.points.slice().reverse().map(p => `${px(p.x)},${py(p.y - p.error)}`)].join(' ')} />)}
-        {series.map(trace => <polyline key={trace.id} role="button" tabIndex="0"
+        {series.map(trace => <path key={trace.id} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined} fill="none"
           aria-label={`ROI ${trace.index + 1} ${title.toLowerCase()}`} aria-pressed={trace.id === selectedId}
-          points={trace.points.map(p => `${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')}
+          d={trace.points.map((p, index) => !Number.isFinite(p.y) ? ''
+            : `${Number.isFinite(trace.points[index - 1]?.y) ? 'L' : 'M'}${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')}
           stroke={trace.color} style={{ strokeWidth: trace.id === selectedId ? 2.5 : 1.5 }}
           onClick={() => onSelect?.(trace.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect?.(trace.id); } }} />)}
         {series.filter(trace => trace.points.length === 1).map(trace =>
           <circle key={trace.id} cx={px(trace.points[0].x)} cy={py(trace.points[0].y)} r={3} fill={trace.color} />)}
+        {peak && <g aria-label="Positive OD peak">
+          <title>{Number(peak.x.toPrecision(4))} {peak.timeUnit}</title>
+          <circle cx={px(peak.x)} cy={py(peak.y)} r={4} fill="#ffe176" />
+          <text x={px(peak.x) + (peak.x < (xmin + xmax) / 2 ? 7 : -7)} y={Math.max(padding.top + 10, py(peak.y) - 7)}
+            textAnchor={peak.x < (xmin + xmax) / 2 ? 'start' : 'end'}>{peak.y.toFixed(1)} mOD</text>
+        </g>}
         <text x={padding.left} y={height - 6}>{axis}</text>
-        <text x={padding.left} y={height - 17}>{xmin}</text><text x={width - padding.right} y={height - 17} textAnchor="end">{xmax}</text>
+        <text x={padding.left} y={height - 17}>{Number(xmin.toPrecision(6))}</text><text x={width - padding.right} y={height - 17} textAnchor="end">{Number(xmax.toPrecision(6))}</text>
       </svg>
       </div>
     </section>
   );
 }
 
-export function RoiProfiles({ preview, rois, selectedId, onSelect }) {
+export function RoiProfiles({ preview, rois, selectedId, onSelect, calibratedAxes = false, odView = false }) {
   const [scale, setScale] = useState(1);
-  const profiles = useMemo(() => rois.map((roi, index) => ({ roi, index, profile: roiProfiles(preview, roi) }))
-    .filter(item => item.profile), [preview, rois]);
+  const profiles = useMemo(() => {
+    if (!odView) return rois.map((roi, index) => ({ roi, index, profile: roiProfiles(preview, roi) }))
+      .filter(item => item.profile);
+    const data = preview?.od_profiles;
+    if (preview?.display_mode !== 'od' || !data) return [];
+    const active = activeOdRoi(rois, selectedId, preview.width, preview.height);
+    if (!active || data.bounds?.join(',') !== active.key) return [];
+    const index = rois.findIndex(roi => roi.id === active.id);
+    const [x0, , y0] = data.bounds;
+    return [{ roi: rois[index], index, profile: { ...data, bounds: { x0, y0 } } }];
+  }, [preview, rois, selectedId, odView]);
   if (!profiles.length) {
-    return <div className="vd2-profile-empty">Draw an ROI, then select it to inspect its live profile.</div>;
+    return <div className="vd2-profile-empty">{odView && rois.length ? 'Waiting for an OD profile for the selected region.'
+      : 'Draw an ROI, then select it to inspect its live profile.'}</div>;
   }
-  const traces = (kind, excluded, offset) => profiles.filter(item => item.roi.type !== excluded).map(({ roi, index, profile }) => ({
-    id: roi.id, index, color: roiColor(index), points: profile[kind].map((y, i) => ({ x: profile.bounds[offset] + i, y })),
-  }));
-  const spectra = traces('spectrum', 'vertical', 'x0');
-  const kinetics = traces('kinetics', 'horizontal', 'y0');
+  const calibration = calibratedAxes ? preview.calibration : null;
+  const wavelengthAxis = calibration?.wavelengths;
+  const timeAxis = calibration?.timedelays;
+  const wavelengths = wavelengthAxis?.length === preview.width && wavelengthAxis.every(Number.isFinite) ? wavelengthAxis : null;
+  const times = timeAxis?.length === preview.height && timeAxis.every(Number.isFinite) && calibration.time_unit ? timeAxis : null;
+  const traces = (kind, excluded, offset, coordinates) => profiles.filter(item => item.roi.type !== excluded).map(({ roi, index, profile }) => ({
+    id: roi.id, index, color: roiColor(index), points: profile[kind].map((y, i) => {
+      const pixel = profile.bounds[offset] + i;
+      return { x: coordinates ? coordinates[pixel] : pixel, y };
+    }),
+  })).filter(trace => trace.points.some(point => Number.isFinite(point.y)));
+  const spectra = traces('spectrum', 'vertical', 'x0', wavelengths);
+  const kinetics = traces('kinetics', 'horizontal', 'y0', times);
   return (
     <div className="vd2-profiles">
       <label className="vd2-profile-height">Plot height<input aria-label="ROI plot height" type="range" min="0.75" max="2" step="0.05" value={scale} onChange={event => setScale(Number(event.target.value))} /></label>
-      {spectra.length > 0 && <ProfilePlot title="Spectrum" series={spectra} axis="camera X, px" selectedId={selectedId} onSelect={onSelect} scale={scale} />}
-      {kinetics.length > 0 && <ProfilePlot title="Kinetics" series={kinetics} axis="camera Y, px" selectedId={selectedId} onSelect={onSelect} scale={scale} />}
+      {spectra.length > 0 && <ProfilePlot title="Spectrum" series={spectra} axis={wavelengths ? 'Wavelength, nm' : 'camera X, px'} selectedId={selectedId} onSelect={onSelect} scale={scale} unit={odView ? 'mOD' : undefined} />}
+      {kinetics.length > 0 && <ProfilePlot title="Kinetics" series={kinetics} axis={times ? 'Time, ' + calibration.time_unit : 'camera Y, px'} selectedId={selectedId} onSelect={onSelect} scale={scale} unit={odView ? 'mOD' : undefined} />}
+      {odView && !spectra.length && !kinetics.length && <p className="vd2-profile-empty">No valid OD values in the selected region.</p>}
     </div>
   );
 }
@@ -563,6 +617,8 @@ function phaseProgress(job) {
 export function Vd2PhaseProtocol({ pairedMode = false, showNoiseSource = true, triggerRate = 5, protocol, settings, disabled, settingsDisabled=disabled, onChange, onPhaseClick, onPhaseDoubleClick, project, flashLamp, sampleHolder, serverWorkspace }) {
   const active = protocolHardwareBusy(protocol);
   const [folderMenu, setFolderMenu] = useState(null);
+  const [projectExpanded, setProjectExpanded] = useState(true);
+  const projectSettingsId = useId();
   const actualFolder = protocol?.sample_folder || protocol?.his_path?.replace(/[\\/][^\\/]+$/, '') || plannedRunFolder(settings);
   const treatmentUrl=folder=>protocol?.is_replacement&&protocol?.manifest_path&&folder===actualFolder
     ?`/datatreatment?${new URLSearchParams({profile:'VD2',manifest:protocol.manifest_path})}`:treatmentFolderUrl(folder);
@@ -597,41 +653,46 @@ export function Vd2PhaseProtocol({ pairedMode = false, showNoiseSource = true, t
   return (
     <section className="vd2-phase-protocol" aria-label="VD2 Bruit Base Absorption protocol">
       <header>
-        <div>
-          <h2>{pairedMode ? 'Project and sample' : `Standard measurement · ${triggerRate} Hz`}</h2>
-        </div>
+        <h2>{pairedMode
+          ? <button type="button" className="vd2-project-toggle" aria-expanded={projectExpanded} aria-controls={projectSettingsId}
+            onClick={() => setProjectExpanded(current => !current)}><span aria-hidden="true">{projectExpanded ? '▾' : '▸'}</span> Project and sample</button>
+          : `Standard measurement · ${triggerRate} Hz`}</h2>
+        {pairedMode && !projectExpanded && <span className="vd2-project-sample" title={settings.runName}>{settings.runName}</span>}
         <div className={`vd2-protocol-state is-${protocol?.status || 'idle'}`}>
           {active ? `${protocol.phase_label || protocol.phase} ${protocol.status}` : (protocol?.status || 'idle')}
         </div>
       </header>
-      {serverWorkspace&&<div className="vd2-server-workspace">
-        <ServerSessionPicker load={serverWorkspace.history} onRestore={serverWorkspace.restore} disabled={settingsDisabled||active} />
-        {serverWorkspace.error?<small role="alert">{serverWorkspace.error}</small>:<small role="status">{serverWorkspace.message||'This window has its own session.'}</small>}
-      </div>}
-      <div className="vd2-protocol-settings">
-        <div className="vd2-project-folder" onContextMenu={event => openFolderMenu(event, plannedRunFolder(settings))}>
-          <span>Everest folder</span>
-          <VD2FolderPicker value={settings.outputRoot} disabled={settingsDisabled || active} onChange={value=>onChange('outputRoot',value)} />
+      <div id={projectSettingsId} hidden={pairedMode && !projectExpanded}>
+        {serverWorkspace&&<div className="vd2-server-workspace">
+          <ServerSessionPicker load={serverWorkspace.history} onRestore={serverWorkspace.restore} disabled={settingsDisabled||active} />
+          {serverWorkspace.error?<small role="alert">{serverWorkspace.error}</small>:<small role="status">{serverWorkspace.message||'This window has its own session.'}</small>}
+        </div>}
+        <div className="vd2-protocol-settings">
+          <div className="vd2-project-folder" onContextMenu={event => openFolderMenu(event, plannedRunFolder(settings))}>
+            <span>Everest folder</span>
+            <VD2FolderPicker value={settings.outputRoot} disabled={settingsDisabled || active} onChange={value=>onChange('outputRoot',value)} />
+          </div>
+          <label>
+            <span>Sample name</span>
+            <input value={settings.runName} disabled={settingsDisabled || active} onChange={(event) => onChange('runName', event.target.value)} />
+          </label>
         </div>
-        <label>
-          <span>Sample name</span>
-          <input value={settings.runName} disabled={settingsDisabled || active} onChange={(event) => onChange('runName', event.target.value)} />
-        </label>
+        <div className="vd2-protocol-settings vd2-sample-details">
+          <label><span>Sample details</span><textarea rows="2" maxLength="4000" placeholder="Optional sample description" value={settings.sampleDescription || ''}
+            disabled={settingsDisabled || active} onChange={event => onChange('sampleDescription', event.target.value)} /></label>
+          {showNoiseSource && <label><span>Noise Source</span><select value={noiseSource} disabled={settingsDisabled || active}
+            onChange={event => onChange('reuseBruit', event.target.value)}>
+            <option value="latest">Latest completed Bruit in project</option>
+            <option value="none">Bruit for each sample</option>
+            {explicitSource && <option value={noiseSource}>
+              {selectedSource ? `Bruit from ${selectedSource.sample}` : 'Selected Bruit'}
+            </option>}
+          </select></label>}
+        </div>
+        {pairedMode && sampleHolder && <div className="vd2-phase-buttons">{sampleHolder}</div>}
       </div>
-      <div className="vd2-protocol-settings vd2-sample-details">
-        <label><span>Sample details</span><textarea rows="2" maxLength="4000" placeholder="Optional sample description" value={settings.sampleDescription || ''}
-          disabled={settingsDisabled || active} onChange={event => onChange('sampleDescription', event.target.value)} /></label>
-        {showNoiseSource && <label><span>Noise Source</span><select value={noiseSource} disabled={settingsDisabled || active}
-          onChange={event => onChange('reuseBruit', event.target.value)}>
-          <option value="latest">Latest completed Bruit in project</option>
-          <option value="none">Bruit for each sample</option>
-          {explicitSource && <option value={noiseSource}>
-            {selectedSource ? `Bruit from ${selectedSource.sample}` : 'Selected Bruit'}
-          </option>}
-        </select></label>}
-      </div>
-      <div className="vd2-phase-buttons">
-        {!pairedMode && Object.entries(PHASE_PROTOCOLS).map(([phase, definition]) => {
+      {!pairedMode && <div className="vd2-phase-buttons">
+        {Object.entries(PHASE_PROTOCOLS).map(([phase, definition]) => {
           const latest = protocol?.phase === phase && protocol.sample_name === settings.runName ? protocol
             : protocol?.processing_jobs?.findLast(job => job.phase === phase && job.sample_name === settings.runName);
           const progress = phaseProgress(latest);
@@ -650,11 +711,11 @@ export function Vd2PhaseProtocol({ pairedMode = false, showNoiseSource = true, t
             {progress && <small>{progress.label}</small>}
           </button>
         );})}
-        {!pairedMode && flashLamp}
+        {flashLamp}
         {sampleHolder}
-      </div>
+      </div>}
       <VD2ConversionQueue jobs={protocol?.processing_jobs} />
-      <details className="vd2-project-history">
+      <details className="vd2-project-history" hidden={pairedMode && !projectExpanded}>
         <summary>Previous measurements{project?.samples?.length?` · ${project.samples.length} samples`:''}</summary>
         {protocol?.manifest_path&&serverPathParent(protocol.manifest_path)!==cleanServerPath(settings.outputRoot)&&
           <button type="button" disabled={settingsDisabled||active} onClick={()=>{

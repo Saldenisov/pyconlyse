@@ -1,5 +1,4 @@
 import { CARDS, ParameterCard, directVd2Card } from '../PumpProbeVD2.API_BASE';
-import VD2LiveAverage from './VD2LiveAverage';
 import VD2FlashLamp from './VD2FlashLamp';
 import VD2Dg645Output from './VD2Dg645Output';
 
@@ -19,8 +18,8 @@ const liveCards = CARDS.map(card => ({
   )),
 }));
 
-export default function VD2LiveSettings({ values, onApply, disabled, live, legacyAverage, directTango,
-  flashLamp, manualOutput, onAverageReadError }) {
+export default function VD2LiveSettings({ values, onApply, disabled, live, directTango, flashLamp, manualOutput,
+  kymeraActivity, enabledWhileBusy }) {
   const liveValues = { ...values };
   if (directTango && liveValues.slit_width_um == null) liveValues.slit_width_um = 'Readback unavailable';
   for (const key of delays) {
@@ -42,17 +41,24 @@ export default function VD2LiveSettings({ values, onApply, disabled, live, legac
 
   return (
     <aside className="vd2-live-settings" aria-label="Live instrument settings">
+      {kymeraActivity && <small role="status">{kymeraActivity}</small>}
       {liveCards.map(card => {
         const settings = directTango ? directVd2Card(card, values, live) : card;
-        return <ParameterCard key={card.tone} card={settings} values={liveValues} onApply={apply}
-          compact busy={disabled} disabledFields={!directTango && live ? ['time_range'] : undefined}>
-          {card.tone === 'timing' && (flashLamp || manualOutput) && <div className="vd2-timing-switches">
-            {manualOutput && <VD2Dg645Output compact {...manualOutput} />}
-            {flashLamp && <VD2FlashLamp compact {...flashLamp} />}
-          </div>}
+        const renderCard = (switches, triggerSource) => <ParameterCard key={card.tone} card={settings}
+          values={liveValues} onApply={apply} compact busy={disabled} enabledWhileBusy={enabledWhileBusy}
+          disabledFields={!directTango && live ? ['time_range'] : undefined}
+          leadingRow={triggerSource && <div className="vd2-table-row" role="row">
+            <label role="cell" htmlFor="vd2-dg645-trigger-source">Trigger source</label>
+            <div role="cell">{triggerSource}</div>
+          </div>}>
+          {switches && <div className="vd2-timing-switches">{switches}</div>}
         </ParameterCard>;
+        if (card.tone !== 'timing') return renderCard();
+        const lamp = manualOutput?.lamp ?? (flashLamp && <VD2FlashLamp compact {...flashLamp} />);
+        return manualOutput
+          ? <VD2Dg645Output key={card.tone} compact {...manualOutput} lamp={lamp} renderLayout={renderCard} />
+          : renderCard(lamp);
       })}
-      {legacyAverage && <VD2LiveAverage disabled={disabled} onReadError={onAverageReadError} />}
     </aside>
   );
 }

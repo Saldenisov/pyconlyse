@@ -202,39 +202,61 @@ test('the bulb beside Live can toggle the lamp during Live and locks during pair
   }
 });
 
-test('Do Measurement fills one progress bar across Bruit, Faraday confirmation, warm-up, capture and saving', () => {
+test('Do Measurement requests water setup only when the spectral reference needs to be found', async () => {
+  fetchVd2.mockClear();
+  fetchVd2.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) });
+  const onStartReference = jest.fn();
+  const guided = { ...props, directTango: true, onStartReference };
+  const view = render(<VD2PairedCapture {...guided} referenceConfirmed={false} referenceCalibrationKey={null} />);
+  const start = screen.getByRole('button', { name: 'Do Measurement' });
+  expect(start).toBeEnabled();
+  fireEvent.click(start);
+  expect(onStartReference).toHaveBeenCalledWith(expect.objectContaining({ sample_name: 'sample',
+    band: { delay_range: null, precision_axis: 'kinetics' } }));
+  expect(fetchVd2).not.toHaveBeenCalled();
+  view.rerender(<VD2PairedCapture {...guided} />);
+  fireEvent.click(start);
+  await waitFor(() => expect(fetchVd2).toHaveBeenCalledTimes(1));
+  expect(onStartReference).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetchVd2.mock.calls[0][1].body).reference_calibration_key).toBe(props.referenceCalibrationKey);
+});
+
+test('Do Measurement fills one progress bar from water positioning through saving', () => {
   const measurement = { job_id: 'workflow', bruit_job_id: 'dark', status: 'bruit', bruit_frames: 100 };
   const guided = { ...props, directTango: true, run: { active: true, mode: 'fixed', status: 'acquiring',
     stage: 'Recording 10 Hz pairs', pair_limit: 200, pairs_recorded: 60, first_map_with_electrons: true,
     trigger_source: 'external_rising', warmup_frames: 100, band } };
-  const view = render(<VD2PairedCapture {...guided} protocol={{
+  const view = render(<VD2PairedCapture {...guided} run={null}
+    referenceRun={{ stage: 'position', pending: 'move', measurementDraft: { measure_bruit: true } }} />);
+  expect(screen.getByRole('progressbar', { name: 'Moving OWIS to water' })).toHaveAttribute('value', '3');
+  view.rerender(<VD2PairedCapture {...guided} protocol={{
     paired_measurement: measurement, job_id: 'dark', status: 'acquiring', frames_recorded: 50,
   }} />);
   const action = screen.getByRole('button', { name: 'Do Measurement' }).parentElement;
   const dark = screen.getByRole('progressbar', { name: 'Recording Bruit' });
   expect(action).toContainElement(dark);
-  expect(dark).toHaveAttribute('value', '10');
+  expect(dark).toHaveAttribute('value', '35');
   view.rerender(<VD2PairedCapture {...guided} protocol={{
     paired_measurement: measurement, job_id: 'dark', status: 'processing', process_percent: 60,
   }} />);
-  expect(screen.getByRole('progressbar', { name: 'Saving Bruit to H5' })).toHaveAttribute('value', '23');
+  expect(screen.getByRole('progressbar', { name: 'Saving Bruit to H5' })).toHaveAttribute('value', '48');
   view.rerender(<VD2PairedCapture {...guided} run={null}
     protocol={{ paired_measurement: { ...measurement, status: 'awaiting_faraday' } }} />);
-  expect(screen.getByRole('progressbar', { name: 'Waiting for Faraday confirmation' })).toHaveAttribute('value', '25');
+  expect(screen.getByRole('progressbar', { name: 'Waiting for Faraday confirmation' })).toHaveAttribute('value', '50');
   const paired = { paired_measurement: { ...measurement, status: 'paired' } };
   view.rerender(<VD2PairedCapture {...guided}
     protocol={paired} run={{ ...guided.run, stage: 'Warming lamp at 10 Hz', warmup_frames_recorded: 40 }} />);
-  expect(screen.getByRole('progressbar', { name: 'Warming lamp' })).toHaveAttribute('value', '31');
+  expect(screen.getByRole('progressbar', { name: 'Warming lamp' })).toHaveAttribute('value', '56');
   view.rerender(<VD2PairedCapture {...guided} protocol={paired} />);
-  const pairs = screen.getByRole('progressbar', { name: 'ABS/BASE pairs recorded' });
+  const pairs = screen.getByRole('progressbar', { name: 'Recording ABS/BASE pairs' });
   expect(action).toContainElement(pairs);
-  expect(Number(pairs.value)).toBeCloseTo(56.5);
-  expect(pairs.max).toBe(100);
+  expect(Number(pairs.value)).toBeCloseTo(81.5);
+  expect(pairs.max).toBe(125);
   view.rerender(<VD2PairedCapture {...guided} protocol={paired} run={{ ...guided.run, status: 'saving' }} />);
-  expect(screen.getByRole('progressbar', { name: 'Saving ABS/BASE to H5' })).toHaveAttribute('value', '95');
+  expect(screen.getByRole('progressbar', { name: 'Saving ABS/BASE to H5' })).toHaveAttribute('value', '120');
   view.rerender(<VD2PairedCapture {...guided} run={null}
     protocol={{ paired_measurement: { ...measurement, status: 'completed', close_faraday: true } }} />);
-  expect(screen.getByRole('progressbar', { name: 'Measurement complete' })).toHaveAttribute('value', '100');
+  expect(screen.getByRole('progressbar', { name: 'Measurement complete' })).toHaveAttribute('value', '125');
   view.rerender(<VD2PairedCapture {...guided} run={null} />);
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
 });
