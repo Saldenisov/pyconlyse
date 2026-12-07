@@ -69,20 +69,43 @@ def test_manual_dg645_output_checks_approval_before_contacting_coordinator(monke
     }]
 
 
-def test_alignment_burst_requires_boolean_and_approval_before_contacting_coordinator(monkeypatch):
+@pytest.mark.parametrize(("parameter", "command"), [
+    ("alignment_burst", "SetAlignmentBurst"),
+    ("dg645_burst", "SetDg645Burst"),
+])
+def test_burst_requires_boolean_and_approval_before_contacting_coordinator(monkeypatch, parameter, command):
     device = "vd2/experiment/controller"
     monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
     monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
     calls = []
     _deny(monkeypatch, calls)
 
-    url = "/api/pump-probe-vd2/parameter/alignment_burst"
+    url = f"/api/pump-probe-vd2/parameter/{parameter}"
     assert _client().post(url, json={"value": "false"}).status_code == 400
     assert _client().post(url, json={"value": False}).status_code == 428
     assert calls == [{
-        "action": "coordinator.SetAlignmentBurst",
-        "targets": [{"device": device, "command": "SetAlignmentBurst"}],
+        "action": f"coordinator.{command}",
+        "targets": [{"device": device, "command": command}],
         "args": {"value": False},
+        "route_id": "vd2.coordinator",
+        "wrapper_fields": {"value"},
+    }]
+
+
+def test_dg645_trigger_source_requires_known_mode_and_exact_hardware_approval(monkeypatch):
+    device = "vd2/experiment/controller"
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
+    calls = []
+    _deny(monkeypatch, calls)
+
+    url = "/api/pump-probe-vd2/parameter/dg645_trigger_source"
+    assert _client().post(url, json={"value": "Standby"}).status_code == 400
+    assert _client().post(url, json={"value": "Ext. falling"}).status_code == 428
+    assert calls == [{
+        "action": "coordinator.SetDg645TriggerSource",
+        "targets": [{"device": device, "command": "SetDg645TriggerSource"}],
+        "args": {"value": "Ext. falling"},
         "route_id": "vd2.coordinator",
         "wrapper_fields": {"value"},
     }]

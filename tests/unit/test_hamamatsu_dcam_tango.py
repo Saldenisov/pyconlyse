@@ -1,5 +1,6 @@
 import importlib
 import json
+import struct
 import sys
 import threading
 import time
@@ -109,7 +110,7 @@ class FakeCamera:
 
     def start_acquisition(self, *, mode, nframes):
         self.record_thread()
-        assert mode == "sequence" and nframes == 8
+        assert mode == "sequence" and nframes == (16 if self.trigger == "int" else 8)
         self.running = True
         self.buffer_allocated = True
 
@@ -233,7 +234,8 @@ def test_dark_software_trigger_uses_the_selected_sweep(session, monkeypatch, shu
                                  "open_shutter": shutter == "Open"})]
 
 
-def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(session, monkeypatch):
+@pytest.mark.parametrize("recording", [False, True])
+def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(session, monkeypatch, recording):
     dcam, proxy, camera, _ = session
     camera.properties = dict.fromkeys(dcam.SWEEP_SENSOR_PROPERTIES, 0)
     head_values = {"ALL": "verified", "OPE": "OPE", "VSR": "VSR 1US", "SHT": "SHT C", "MCP": "MCP 0",
@@ -268,9 +270,11 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     armed = json.loads(proxy.ReadoutConfiguration())["streak_head_arm_readbacks"]
     assert armed == head_values
     assert [reads.count(key) for key in ("VSR", "GMD", "VTM", "VTS", "VTL")] == [1, 1, 1, 1, 1]
+    if recording:
+        proxy.BufferContinuousSequence()
     for stamp in (7, 8):
-        frame = np.ones((2, 2), dtype=np.uint16)
-        camera.pending_frames.append((frame, SimpleNamespace(timestamp_us=stamp * 200_000, framestamp=stamp)))
+        frame = np.full((2, 2), 10 if stamp == 7 else 100, dtype=np.uint16)
+        camera.pending_frames.append((frame, SimpleNamespace(timestamp_us=stamp * 100_000, framestamp=stamp)))
     assert received.wait(1)
     deadline = time.monotonic() + 1
     while proxy.sweep_frame_count() != 2 and time.monotonic() < deadline:
@@ -279,6 +283,21 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     for _ in range(2):
         np.testing.assert_array_equal(proxy.raw_frame(), frame)
     assert proxy.frame_stamp() == 8
+    encoding, display = proxy.ReadLiveDisplay([5, 1, 1, 0])
+    assert encoding == "vd2-live-display-v1"
+    assert dcam.LIVE_DISPLAY_HEADER.unpack_from(display) == (800_000, 8, 2, 2, 1)
+    np.testing.assert_array_equal(np.frombuffer(display, dtype="<f4", offset=dcam.LIVE_DISPLAY_HEADER.size),
+                                  np.full(4, 1000))
+    assert proxy.ReadOpticalDensityFrames([2, 1, 1, 1, 0]) == ("vd2-live-wait", b"")
+    encoding, alternate = proxy.ReadOpticalDensityFrames([1, 1, 1, 1, 0])
+    assert encoding == "vd2-od-means-v1"
+    np.testing.assert_array_equal(np.frombuffer(alternate, dtype="<f4", offset=dcam.LIVE_DISPLAY_HEADER.size),
+                                  [10] * 4 + [100] * 4)
+    if recording:
+        encoding, captured = proxy.ReadSequenceFrame()
+        assert encoding == "vd2-frame-v1"
+        assert struct.unpack_from("<qq", captured) == (700_000, 7)
+        np.testing.assert_array_equal(np.frombuffer(captured, dtype="<u2", offset=16), np.full(4, 10))
     assert proxy.sweep_vrt_count() == 3
     proxy.StopLive()
     assert commands == ["SHT O", "VRT", "VRT", "VRT", "SHT C", "closed"]

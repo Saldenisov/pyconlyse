@@ -187,13 +187,20 @@ def _wait_ready(coordinator, phase, *, dark_checkout=False):
     raise Vd2ProtocolError("VD2 did not verify the synchronized trigger and warm-up")
 
 
+def require_paired_operate(state):
+    if state.get("values", {}).get("streak_mode") != "Operate":
+        raise Vd2ProtocolError("Select Operate in Hardware setup before starting 10 Hz measurement.")
+
+
 def stop_live_for_paired(coordinator):
     state = json.loads(coordinator.GetState())
     if not state["prepared"] or state.get("dark_checkout"):
         raise Vd2ProtocolError("10 Hz measurement requires standard VD2 preparation")
+    require_paired_operate(state)
     recording_time_profile(state["time_range"])
     if state["state"] == "RUNNING" and state["phase"] in {"live", "waiting_for_trigger"}:
         coordinator.StopLive()
+        require_paired_operate(json.loads(coordinator.GetState()))
     elif state["state"] != "ON" or state["phase"] != "idle":
         raise Vd2ProtocolError("Stop the current VD2 operation before starting the 10 Hz measurement")
 
@@ -208,6 +215,8 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
     flash = uses_flash_lamp(state["time_range"])
     if paired_dark and request.phase != "BRUIT":
         raise Vd2ProtocolError("Paired dark capture is only available for Bruit")
+    if paired_dark:
+        require_paired_operate(state)
     if (flash and request.phase == "BRUIT" and (paired_dark or state.get("accelerator_sync"))
             and not (flash_lamp and flash_lamp.target)):
         raise Vd2ProtocolError("Externally triggered flash-lamp Bruit requires the verified flash-lamp interlock")

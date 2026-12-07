@@ -5,7 +5,7 @@ import json
 from flask import jsonify
 
 from DeviceServers.instruments.dg645.vd2_timing import ACCELERATOR_TRIGGER_SOURCE, uses_flash_lamp
-from vd2_direct_recording import recording_time_profile
+from vd2_direct_recording import recording_axes, recording_time_profile, require_paired_operate, verify_reference_calibration
 from vd2_measurement_protocol import Vd2ProtocolError
 from vd2_paired_acquisition import PairedRequest, TRIGGER_SOURCES, target_error
 
@@ -50,7 +50,12 @@ def install_paired_routes(api):
                 raise Vd2ProtocolError("The spectral reference needs at least two time rows")
             coordinator = api.DeviceProxy(api.VD2_COORDINATOR_DEVICE)
             coordinator.set_timeout_millis(5000)
-            time_range = json.loads(coordinator.GetState())["time_range"]
+            state = json.loads(coordinator.GetState())
+            require_paired_operate(state)
+            configuration = state.get("preview_configuration")
+            if configuration:
+                verify_reference_calibration(recording_axes(configuration), configuration, key)
+            time_range = state["time_range"]
             recording_time_profile(time_range)
             flash = uses_flash_lamp(time_range)
             if flash and not api._flash_lamp.target:
