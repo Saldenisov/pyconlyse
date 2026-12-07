@@ -48,7 +48,7 @@ PARAMETERS = {
     "/parameter/live_exposure_time": ("SetLiveExposure", exposure_ms),
     "/parameter/wavelength_nm": ("SetWavelength", float),
     "/parameter/grating_index": ("SetGrating", int),
-    "/parameter/mcp_gain": ("SetMcpGain", int),
+    "/parameter/mcp_gain": ("SetOperatingMcpGain", int),
     "/parameter/streak_shutter": ("SetStreakShutter", str),
     "/parameter/spectrograph_shutter": ("SetSpectrographShutter", str),
     **{f"/parameter/delay_{channel}": ("SetDelay", str, channel) for channel in "abcdefgh"},
@@ -57,7 +57,7 @@ PREVIEW_HEADER = struct.Struct("<qqHH")
 PREVIEW_MEDIA_TYPE = "application/vnd.pyconlyse.vd2-preview"
 PREVIEW_PNG_TYPE = "application/vnd.pyconlyse.vd2-preview+png"
 PREVIEW_ADJUSTMENTS = {
-    "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetMcpGain", "SetDelay", "SetRate",
+    "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetOperatingMcpGain", "SetDelay", "SetRate",
     "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode", "SetAlignmentBurst",
     "SetDg645Burst", "SetDg645TriggerSource",
 }

@@ -56,6 +56,7 @@ class DS_VD2(Device):
         self._live_trigger_source = 0
         self._live_output_resume_source = 0
         self._live_exposure_ms = 10.0
+        self._operating_mcp_gain = 0
         self._prepared = False
         self._dark_checkout = False
         self._accelerator_sync = False
@@ -495,6 +496,7 @@ class DS_VD2(Device):
             streak_open = self._optics["streak_shutter"] == "Open"
             kymera_open = self._optics["spectrograph_shutter"] == "Open"
             gain = self._camera_values.get("mcp_gain", 0)
+            flash = uses_flash_lamp(self._time_range)
             alignment = self._alignment_preview
             preview_rate = 10 if self._preview_burst else 5
             self.StopLive()
@@ -502,7 +504,8 @@ class DS_VD2(Device):
         if live:
             self._start_live(streak_open=streak_open, kymera_open=kymera_open, alignment=alignment,
                              preview_rate=preview_rate)
-            if streak_open and gain:
+            if (streak_open and gain != self._camera_values.get("mcp_gain")
+                    and flash == uses_flash_lamp(self._time_range)):
                 self.SetMcpGain(gain)
 
     @command
@@ -583,6 +586,7 @@ class DS_VD2(Device):
     @command
     def Unprepare(self):
         self._prepared = False
+        self._operating_mcp_gain = 0
         self._dark_checkout = False
         self._keep_readout_ready = False
         self._stop_live(keep_shutters=False)
@@ -661,6 +665,7 @@ class DS_VD2(Device):
             self._proxy(self.head_device).command_inout("Park")
             self._optics["streak_shutter"] = "Closed"
             self._camera_values["mcp_gain"] = 0
+            self._operating_mcp_gain = 0
         elif value == "Operate":
             self._set_time_range(self._time_range, preserve_delays=self._timing_ready)
         else:
@@ -709,6 +714,8 @@ class DS_VD2(Device):
             self._timing_values["delay_e"] = float(profile.delay_e_ms) / 1000
             self._saved_timing_at = None
             self._timing_edited = False
+        if uses_flash_lamp(actual) != uses_flash_lamp(self._time_range):
+            self._operating_mcp_gain = 0
         self._time_range = actual
         self._camera_values["streak_mode"] = "Operate"
         self._timing_ready = True
@@ -934,13 +941,25 @@ class DS_VD2(Device):
         optics = self._preview_configuration["optics"]
         self._preview_configuration = None
         try:
-            actual = int(self._camera.command_inout("SetLiveMcpGain", value))
-            if actual != value:
-                raise RuntimeError("DCAM returned a different II-Gain")
+            actual = self._write_live_mcp_gain(self._camera, value)
             self._refresh_preview_configuration(optics)
         except Exception as exc:
             self._fail_live(RuntimeError(f"Could not confirm II-Gain. VD2 Live stopped. {exc}"))
         self._camera_values["mcp_gain"] = actual
+        return actual
+
+    @command(dtype_in=int, dtype_out=int)
+    def SetOperatingMcpGain(self, value):
+        """Apply the operator's II-Gain for Live and subsequent captures."""
+        actual = self.SetMcpGain(value)
+        self._operating_mcp_gain = actual
+        return actual
+
+    @staticmethod
+    def _write_live_mcp_gain(camera, value):
+        actual = int(camera.command_inout("SetLiveMcpGain", value))
+        if actual != value:
+            raise RuntimeError("DCAM returned a different II-Gain")
         return actual
 
     @command(dtype_in=str, dtype_out=str)
@@ -1017,7 +1036,7 @@ class DS_VD2(Device):
                                              verified_delays=verified_delays, source=source if retain_external else 5,
                                              rate=preview_rate, burst=False)
                 optics_read = readers.submit(read_in_tango_thread, "kymera_optics", self._read_optics, ky)
-                exposure_ms = 10.0 if recording else self._live_exposure_ms
+                exposure_ms = 10.0 if recording and self._dark_checkout else self._live_exposure_ms
                 self._configure_readout(camera, exposure_ms, parked, measure)
                 timing_read.result()
                 optics = optics_read.result()
@@ -1031,7 +1050,17 @@ class DS_VD2(Device):
             if camera.state() != DevState.RUNNING or not camera.AcquisitionActive:
                 raise RuntimeError("CCD did not confirm synchronized Live")
             self._optics["streak_shutter"] = "Open" if streak_open else "Closed"
+            optics["shutter"] = measure("kymera_shutter", self._set_kymera_shutter, ky,
+                                        "Open" if kymera_open else "Closed")
+            gain = self._operating_mcp_gain if streak_open and kymera_open and not self._dark_checkout else 0
+            if gain:
+                if dark or gain > int(camera.LiveMcpGainMax):
+                    raise RuntimeError("The selected II-Gain is unavailable for this VD2 capture")
+                measure("restore_mcp_gain", self._write_live_mcp_gain, camera, gain)
+                self._mark_preview_changed()
             self._preview_configuration = self._read_calibration_configuration(optics)
+            if self._preview_configuration["camera"].get("mcp_gain", 0) != gain:
+                raise RuntimeError("CCD did not verify the selected II-Gain")
             self._camera_values.update(
                 streak_mode="Operate", gate_mode="Normal", streak_trigger_mode="Single",
                 mcp_gain=self._preview_configuration["camera"].get("mcp_gain", 0),
@@ -1040,8 +1069,6 @@ class DS_VD2(Device):
                 streak_trigger_status="Software" if dark else "External")
             if not recording:
                 self._camera_values["live_exposure_time"] = f'{self._preview_configuration["camera"]["exposure_ms"]:.9g} ms'
-            optics["shutter"] = measure("kymera_shutter", self._set_kymera_shutter, ky,
-                                        "Open" if kymera_open else "Closed")
             self._clock = dg
             if retain_external:
                 self._manual_clock = None
@@ -1377,6 +1404,7 @@ class DS_VD2(Device):
         return json.dumps({"state": state, "phase": phase, "time_range": self._time_range,
                            "frames": acquired_frames, "remaining_warmup_s": remaining,
                            "prepared": self._prepared, "trigger_rate_hz": self._rate_hz,
+                           "operating_mcp_gain": self._operating_mcp_gain,
                            "dark_checkout": self._dark_checkout, "accelerator_sync": self._accelerator_sync,
                            "timing_profile": {
                                "ready": self._timing_ready,

@@ -308,6 +308,34 @@ def test_alignment_burst_is_independent_of_flash_lamp_power(rig):
     assert lamp.states[0] == 0
 
 
+@pytest.mark.parametrize("phase", ["BRUIT", "ABSORPTION", "PAIRED"])
+def test_recording_and_next_live_use_operator_gain_and_exposure(rig, phase):
+    vd2, events, ccd, _, _, _, _ = rig
+    ccd.LiveMcpGainMax = 63
+    vd2.PrepareStandard()
+    vd2.SetLiveExposure(12.5)
+    vd2.StartLiveWithShutters()
+    assert vd2.SetOperatingMcpGain(10) == 10
+    assert vd2.SetMcpGain(30) == 30  # A reference probe must not overwrite the operator's gain.
+
+    if phase == "PAIRED":
+        vd2.StopLive()
+        assert ccd.gain == 0
+    events.clear()
+    configuration = json.loads(vd2.ArmPaired(1) if phase == "PAIRED" else vd2.StartPhase(phase))
+    assert configuration["camera"]["mcp_gain"] == 10
+    assert configuration["camera"]["exposure_ms"] == pytest.approx(12.5)
+    first_trigger = ("BufferContinuousSequence", None) if phase == "PAIRED" else "TSRC 1"
+    assert events.index(("SetLiveMcpGain", 10)) < events.index(first_trigger)
+
+    vd2.StopLive()
+    assert ccd.gain == 0
+    assert json.loads(vd2.GetState())["operating_mcp_gain"] == 10
+    vd2.StartLiveWithShutters()
+    assert json.loads(vd2.GetState())["values"]["mcp_gain"] == 10
+    assert ccd.ExposureMs == pytest.approx(12.5)
+
+
 @pytest.mark.parametrize("sweep", ["1 us", "10 us", "50 us", "2 ms"])
 def test_paired_mode_arms_before_the_first_burst_and_returns_to_five_hz(rig, sweep):
     vd2, events, ccd, generator, _, lamp, _ = rig
