@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
 import { useVd2AcquisitionState } from "./PumpProbeVD2.useVd2AcquisitionState";
 import { useVd2AcquisitionActions } from "./PumpProbeVD2.useVd2AcquisitionActions";
@@ -112,7 +112,6 @@ function PumpProbeVD2() {
     if (measurementRate === null && pairedAvailable && currentClockIsPaired) setMeasurementRate('10');
   }, [measurementRate, pairedAvailable, currentClockIsPaired]);
 
-  const alignmentEntered = useRef(false);
   const {
     writeParameter, kymeraActivity, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
@@ -133,18 +132,6 @@ function PumpProbeVD2() {
     previewController, previewOverlay, nextRoiId, phaseClickTimer, lastPollError,
     reportError, resolveReadErrors, loadPreview, setMeasurementRate,
   });
-
-  useEffect(() => {
-    if (activeTab !== 'alignment') {
-      alignmentEntered.current = false;
-      return;
-    }
-    if (alignmentEntered.current || alignmentControlsBlocked || preparedPhase
-        || state?.readout_backend !== 'tango' || !state.coordinator?.prepared || state.coordinator.dark_checkout) return;
-    alignmentEntered.current = true;
-    writeParameter('alignment_burst', false);
-  }, [activeTab, alignmentControlsBlocked, preparedPhase, state?.readout_backend,
-    state?.coordinator?.prepared, state?.coordinator?.dark_checkout, writeParameter]);
 
   function requestParameter(name, value) {
     if (name === 'time_range' && state?.readout_backend === 'tango'

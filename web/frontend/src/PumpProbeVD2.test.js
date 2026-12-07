@@ -321,7 +321,7 @@ test('Alignment reports a non-JSON confirmation failure with the route and HTTP 
   }
 });
 
-test.each([true, false])('Burst controls work with the flash lamp off (dedicated route %s)', async dedicated => {
+test.each([true, false])('switching tabs preserves Burst and its manual controls (dedicated route %s)', async dedicated => {
   const commands = [];
   const dg645Changes = [];
   let burst = true;
@@ -374,22 +374,22 @@ test.each([true, false])('Burst controls work with the flash lamp off (dedicated
     const burstSwitch = row.getByRole('button', { name: 'Burst' });
     expect(row.getAllByRole('button').slice(-4)).toEqual([stop, output, bulb, burstSwitch]);
     await waitFor(() => {
-      expect(commands).toEqual([false]);
+      expect(commands).toEqual([]);
       expect(bulb).toHaveAttribute('aria-pressed', 'false');
       expect(output).toHaveAttribute('aria-pressed', 'true');
-      expect(burstSwitch).toHaveAttribute('aria-pressed', 'false');
+      expect(burstSwitch).toHaveAttribute('aria-pressed', 'true');
       expect(burstSwitch).toBeEnabled();
     });
+    fireEvent.click(burstSwitch);
+    await waitFor(() => expect(burstSwitch).toHaveAttribute('aria-pressed', 'false'));
     fireEvent.click(burstSwitch);
     await waitFor(() => expect(burstSwitch).toHaveAttribute('aria-pressed', 'true'));
     expect(commands).toEqual([false, true]);
     fireEvent.click(screen.getByRole('tab', { name: 'Acquisition' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Alignment' }));
-    await waitFor(() => expect(commands).toEqual([false, true, false]));
     const alignmentBurst = screen.getByRole('button', { name: 'Burst' });
-    await waitFor(() => expect(alignmentBurst).toHaveAttribute('aria-pressed', 'false'));
-    fireEvent.click(alignmentBurst);
     await waitFor(() => expect(alignmentBurst).toHaveAttribute('aria-pressed', 'true'));
+    expect(commands).toEqual([false, true]);
     fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
     const hardwareBurst = await screen.findByRole('button', { name: 'Burst' });
     const hardwareRow = within(hardwareBurst.closest('.vd2-dg645-output'));
@@ -404,7 +404,7 @@ test.each([true, false])('Burst controls work with the flash lamp off (dedicated
     expect(hardwareRow.getByRole('option', { name: 'Internal' })).toBeDisabled();
     fireEvent.click(hardwareBurst);
     await waitFor(() => expect(hardwareBurst).toHaveAttribute('aria-pressed', 'false'));
-    expect(commands).toEqual(dedicated ? [false, true, false, true] : [false, true, false, true, false]);
+    expect(commands).toEqual(dedicated ? [false, true] : [false, true, false]);
     expect(dg645Changes).toEqual(dedicated ? [false] : []);
     expect(global.fetch.mock.calls.some(([url, options]) =>
       url.endsWith('/flash-lamp') && options?.method === 'POST'
@@ -434,8 +434,12 @@ test.each([true, false])('Burst controls work with the flash lamp off (dedicated
     fireEvent.click(liveBurst);
     await waitFor(() => expect(liveBurst).toHaveAttribute('aria-pressed', 'true'));
     expect(dg645Changes).toEqual(dedicated ? [false, true] : []);
-    if (!dedicated) expect(commands).toEqual([false, true, false, true, false, true]);
+    if (!dedicated) expect(commands).toEqual([false, true, false, true]);
     expect(sourceChanges).toEqual(['Internal', 'Ext. rising']);
+    const writesBeforeAlignment = commands.length + dg645Changes.length;
+    fireEvent.click(screen.getByRole('tab', { name: 'Alignment' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Burst' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(commands.length + dg645Changes.length).toBe(writesBeforeAlignment);
   } finally {
     view.unmount();
     global.fetch = originalFetch;
