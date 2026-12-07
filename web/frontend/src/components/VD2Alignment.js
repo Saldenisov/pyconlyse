@@ -386,7 +386,25 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
   );
 }
 
+function smoothOdKinetics(points) {
+  return points.map((point, index) => {
+    if (!Number.isFinite(point.y)) return point;
+    let sum = 3 * point.y;
+    let weight = 3;
+    for (const direction of [-1, 1]) {
+      for (let distance = 1; distance <= 2; distance += 1) {
+        const neighbor = points[index + direction * distance];
+        if (!Number.isFinite(neighbor?.y)) break;
+        sum += (3 - distance) * neighbor.y;
+        weight += 3 - distance;
+      }
+    }
+    return { ...point, y: sum / weight };
+  });
+}
+
 export function AlignmentOdKinetics({ preview, geometry, fresh }) {
+  const [smooth, setSmooth] = useState(true);
   const { bounds, timeUnit } = geometry;
   const data = preview?.od_profiles;
   const calibration = preview?.calibration;
@@ -397,15 +415,28 @@ export function AlignmentOdKinetics({ preview, geometry, fresh }) {
   const hasData = points.some(point => Number.isFinite(point.y));
   const peak = fresh ? points.reduce((best, point) => point.y > (best?.y || 0) ? point : best, null) : null;
   const wavelengthRange = bounds && calibration?.wavelengths?.slice(bounds.x0, bounds.x1 + 1);
+  const series = [{ id: 'alignment-raw', index: 0, color: '#9299a1', label: 'Measured OD', points,
+    markers: smooth, strokeWidth: smooth ? 2 : 1.5 }];
+  if (smooth) series.push({ id: 'alignment-smooth', index: 0, color: '#ffd84a', label: 'Smoothed OD',
+    points: smoothOdKinetics(points), strokeWidth: 3 });
   return (
-    <section className="vd2-alignment-kinetics" aria-label="Alignment kinetics">
+    <section className="vd2-alignment-kinetics vd2-alignment-od-kinetics" aria-label="Alignment kinetics">
       {!hasData ? <p role="status">{matches ? 'No valid OD values in the alignment region.' : 'Waiting for an OD profile in the alignment region.'}</p>
         : <>
           {!fresh && <p role="status">Last OD profile · waiting for a fresh frame</p>}
           {fresh && !peak && <p role="status">No positive peak in the selected region</p>}
-          {wavelengthRange?.length > 0 && <p>{Math.min(...wavelengthRange).toFixed(1)}–{Math.max(...wavelengthRange).toFixed(1)} nm</p>}
-          <ProfilePlot title="OD kinetics" series={[{ id: 'alignment', index: 0, color: '#70e7ff', points }]}
-            axis={`Time, ${timeUnit}`} selectedId="alignment" scale={1} hideLegend unit="mOD" zero
+          <div className="vd2-od-kinetics-toolbar">
+            <label title="Weighted average of up to five adjacent time samples">
+              <input type="checkbox" checked={smooth} onChange={event => setSmooth(event.target.checked)} /> Smooth curve
+            </label>
+            {wavelengthRange?.length > 0 && <span>{Math.min(...wavelengthRange).toFixed(1)}–{Math.max(...wavelengthRange).toFixed(1)} nm</span>}
+            {peak && <strong className="vd2-od-peak" aria-label="Positive OD peak"
+              title={`Measured peak at ${Number(peak.x.toPrecision(4))} ${timeUnit}`}>
+              {peak.y.toFixed(1)} <span>mOD</span>
+            </strong>}
+          </div>
+          <ProfilePlot title="OD kinetics" series={series}
+            axis={`Time, ${timeUnit}`} scale={1} hideLegend unit="mOD" zero
             peak={peak && { ...peak, timeUnit }} />
         </>}
     </section>

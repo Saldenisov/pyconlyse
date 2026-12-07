@@ -13,15 +13,25 @@ const region = { wavelengthMin: 500, wavelengthMax: 700, topPercent: 0, bottomPe
 const geometry = { timeUnit: 'us', timeMin: 0, timeMax: 0.79 };
 const auto = { baseline: [0.25, 0.34], signal: [0.35, 0.39] };
 
-test('Alignment OD marks zero and the fresh positive peak from the selected region', () => {
-  const geometry = { timeUnit: 'us', bounds: { x0: 0, x1: 1, y0: 0, y1: 3 } };
-  const preview = { display_mode: 'od', calibration: { wavelengths: [540, 550], timedelays: [-0.1, 0, 0.1, 0.2] },
-    od_profiles: { bounds: [0, 1, 0, 3], kinetics: [-60, 1, null, 50] } };
+test('Alignment OD keeps the measured peak while optionally smoothing the trace', () => {
+  const geometry = { timeUnit: 'us', bounds: { x0: 0, x1: 1, y0: 0, y1: 5 } };
+  const preview = { display_mode: 'od', calibration: { wavelengths: [540, 550], timedelays: [-0.1, 0, 0.1, 0.2, 0.3, 0.4] },
+    od_profiles: { bounds: [0, 1, 0, 5], kinetics: [-60, 1, null, 20, 50, 5] } };
   const view = render(<AlignmentOdKinetics preview={preview} geometry={geometry} fresh />);
   expect(screen.getByLabelText('0 mOD baseline')).toBeInTheDocument();
   expect(screen.getByLabelText('Calibrated time zero')).toBeInTheDocument();
   expect(screen.getByLabelText('Positive OD peak')).toHaveTextContent('50.0 mOD');
-  expect(screen.getByLabelText('Positive OD peak')).toHaveTextContent('0.2 us');
+  expect(screen.getByLabelText('Positive OD peak')).toHaveAttribute('title', 'Measured peak at 0.3 us');
+  const smoothing = screen.getByRole('checkbox', { name: 'Smooth curve' });
+  expect(smoothing).toBeChecked();
+  expect(screen.getByLabelText('Measured OD')).toHaveAttribute('stroke', '#9299a1');
+  const smoothPath = screen.getByLabelText('Smoothed OD');
+  expect(smoothPath).toHaveAttribute('stroke', '#ffd84a');
+  expect(smoothPath.getAttribute('d').match(/M/g)).toHaveLength(2);
+  fireEvent.click(smoothing);
+  expect(screen.queryByLabelText('Smoothed OD')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Measured OD')).toBeInTheDocument();
+  expect(screen.getByLabelText('Positive OD peak')).toHaveTextContent('50.0 mOD');
   view.rerender(<AlignmentOdKinetics preview={preview} geometry={geometry} fresh={false} />);
   expect(screen.queryByLabelText('Positive OD peak')).not.toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('waiting for a fresh frame');

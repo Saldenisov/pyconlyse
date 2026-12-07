@@ -90,6 +90,19 @@
 .vd2-alignment-kinetics svg .vd2-kinetics-labels text { paint-order: stroke; stroke: #111820; stroke-width: 5px; stroke-linejoin: round; }
 .vd2-alignment-kinetics svg .vd2-kinetics-grid { stroke: #34404b; stroke-width: 0.5; }
 .vd2-alignment-kinetics svg .vd2-drop-marker { stroke: #fff2ad; stroke-width: 3; }
+.vd2-alignment-od-kinetics .vd2-profile-plot svg { height: 100%; min-height: 0; }
+.vd2-od-kinetics-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #c3cbd4; font-size: 11px; }
+.vd2-od-kinetics-toolbar label { display: inline-flex; align-items: center; gap: 4px; }
+.vd2-od-peak {
+  margin-left: auto;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: #080a0c;
+  color: #ffde43;
+  font: 700 clamp(1.75rem, 3vw, 2.125rem)/1.1 ui-monospace, monospace;
+  white-space: nowrap;
+}
+.vd2-od-peak span { font-size: 0.7em; }
 .vd2-drop-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 7px 0; font-size: 10px; }
 .vd2-drop-controls label { display: flex; align-items: center; gap: 5px; }
 .vd2-drop-controls input { width: 48px; height: 24px; background: #111820; color: #eef3f8; border: 1px solid #657380; }

@@ -542,18 +542,21 @@ function ProfilePlot({ title, series, axis, selectedId, onSelect, scale, hideLeg
             points={[...trace.points.map(p => `${px(p.x)},${py(p.y + p.error)}`),
               ...trace.points.slice().reverse().map(p => `${px(p.x)},${py(p.y - p.error)}`)].join(' ')} />)}
         {series.map(trace => <path key={trace.id} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined} fill="none"
-          aria-label={`ROI ${trace.index + 1} ${title.toLowerCase()}`} aria-pressed={trace.id === selectedId}
-          d={trace.points.map((p, index) => !Number.isFinite(p.y) ? ''
-            : `${Number.isFinite(trace.points[index - 1]?.y) ? 'L' : 'M'}${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')}
-          stroke={trace.color} style={{ strokeWidth: trace.id === selectedId ? 2.5 : 1.5 }}
+          aria-label={trace.label || `ROI ${trace.index + 1} ${title.toLowerCase()}`} aria-pressed={onSelect ? trace.id === selectedId : undefined}
+          d={trace.points.map((p, index) => {
+            if (!Number.isFinite(p.y)) return '';
+            const coordinate = `${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`;
+            if (trace.markers) return `M${coordinate}h0.01`;
+            return `${Number.isFinite(trace.points[index - 1]?.y) ? 'L' : 'M'}${coordinate}`;
+          }).join(' ')}
+          stroke={trace.color} strokeLinecap={trace.markers ? 'round' : undefined}
+          style={{ strokeWidth: trace.strokeWidth ?? (trace.id === selectedId ? 2.5 : 1.5) }}
           onClick={() => onSelect?.(trace.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect?.(trace.id); } }} />)}
-        {series.filter(trace => trace.points.length === 1).map(trace =>
+        {series.filter(trace => !trace.markers && trace.points.length === 1).map(trace =>
           <circle key={trace.id} cx={px(trace.points[0].x)} cy={py(trace.points[0].y)} r={3} fill={trace.color} />)}
-        {peak && <g aria-label="Positive OD peak">
+        {peak && <g aria-label="Measured peak marker">
           <title>{Number(peak.x.toPrecision(4))} {peak.timeUnit}</title>
           <circle cx={px(peak.x)} cy={py(peak.y)} r={4} fill="#ffe176" />
-          <text x={px(peak.x) + (peak.x < (xmin + xmax) / 2 ? 7 : -7)} y={Math.max(padding.top + 10, py(peak.y) - 7)}
-            textAnchor={peak.x < (xmin + xmax) / 2 ? 'start' : 'end'}>{peak.y.toFixed(1)} mOD</text>
         </g>}
         <text x={padding.left} y={height - 6}>{axis}</text>
         <text x={padding.left} y={height - 17}>{Number(xmin.toPrecision(6))}</text><text x={width - padding.right} y={height - 17} textAnchor="end">{Number(xmax.toPrecision(6))}</text>
