@@ -109,12 +109,13 @@ export function directVd2Card(card, values, live) {
       switch (field.key) {
         case 'streak_mode':
           return { ...field, readOnly: live };
-        case 'mcp_gain':
-          return { ...field, max: values.live_mcp_gain_max || 0,
-            readOnly: !live || !(values.live_mcp_gain_max > 0),
-            reason: !live || values.streak_mode === 'Focus' ? 'Start Operate Live to adjust II-Gain'
-              : values.live_mcp_gain_max > 0 ? 'Adjust during Operate Live'
-                : 'The Tango gain limit is zero or its readback is unavailable' };
+        case 'mcp_gain': {
+          const canSetWhileIdle = values.operating_mcp_gain != null && values.operating_mcp_gain_max > 0;
+          const max = canSetWhileIdle ? values.operating_mcp_gain_max : values.live_mcp_gain_max || 0;
+          return { ...field, max, valueKey: canSetWhileIdle ? 'operating_mcp_gain' : field.key,
+            readOnly: values.streak_mode !== 'Operate' || !(max > 0) || (!live && !canSetWhileIdle),
+            reason: 'Prepare VD2 in Operate with II-Gain enabled' };
+        }
         case 'gate_mode':
           return { ...field, readOnly: true, reason: 'Synchronized C13410 readout requires Normal gate mode' };
         case 'streak_trigger_mode':
@@ -269,7 +270,7 @@ function ParameterCard({ card, values, onApply, busy, compact = false, disabledF
           <div className="vd2-table-row" role="row" key={field.key}>
             <label role="cell" htmlFor={`vd2-${field.key}`}>{field.label}</label>
             <div role="cell">
-              <EditableField field={field} value={values[field.key]} onApply={onApply}
+              <EditableField field={field} value={values[field.valueKey ?? field.key]} onApply={onApply}
                 busy={(busy && !enabledWhileBusy?.has(field.key)) || disabledFields?.includes(field.key)} />
             </div>
           </div>

@@ -85,6 +85,49 @@ jest.mock('./useVd2ServerWorkspace',()=>({...jest.requireActual('./useVd2ServerW
 const originalFetch = global.fetch;
 beforeEach(()=>window.localStorage.clear());
 
+test('II-Gain keeps the selected value and accepts edits with Live off', async () => {
+  let selectedGain = 10;
+  let live = true;
+  const state = () => ({ success: true, connected: true, application_running: true,
+    acquisition_status: live ? 'busy' : 'idle', acquisition_mode: live ? 'Live' : null,
+    state: live ? 'RUNNING' : 'ON', readout_backend: 'tango', coordinator: { prepared: true },
+    values: { streak_mode: 'Operate', mcp_gain: live ? selectedGain : 0,
+      live_mcp_gain_max: live ? 63 : 0, operating_mcp_gain_max: 63, operating_mcp_gain: selectedGain },
+  });
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) payload = state();
+    if (url.endsWith('/command/StopAcquisition')) {
+      live = false;
+      payload = state();
+    }
+    if (url.endsWith('/parameter/mcp_gain')) {
+      selectedGain = Number(JSON.parse(options.body).value);
+      payload = state();
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const view = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
+    const gain = await screen.findByRole('spinbutton', { name: 'II-Gain' });
+    await waitFor(() => expect(gain).toHaveValue(10));
+    fireEvent.click(screen.getByRole('button', { name: 'Live Off', exact: true }));
+    await waitFor(() => expect(live).toBe(false));
+    await waitFor(() => expect(gain).toBeEnabled());
+    expect(gain).toHaveValue(10);
+    fireEvent.focus(gain);
+    fireEvent.change(gain, { target: { value: '8' } });
+    fireEvent.blur(gain);
+    await waitFor(() => expect(selectedGain).toBe(8));
+    fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'II-Gain' })).toHaveValue(8));
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
 test.each([['500 ns', 'Flash Lamp'], ['5 µs', 'Flash Lamp'], ['10 us', 'Continuous lamp'], ['1 ms', 'Continuous lamp']])(
   'at %s the paired Live row shows %s', async (time_range, indicator) => {
     global.fetch = jest.fn(async url => {

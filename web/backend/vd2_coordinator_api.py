@@ -71,6 +71,7 @@ ADJUSTMENT_CONFLICTS = {
     "Kymera moved, but shutter reopening is unverified. Check the shutter.",
     "Kymera settings changed. Live calibration is unavailable. Restart Live to retry.",
     "Finish the VD2 measurement before adjusting II-Gain",
+    "Prepare VD2 in Operate before setting II-Gain",
     "Start VD2 Live before adjusting II-Gain",
     "Wait for verified Live settings before adjusting II-Gain",
     "II-Gain is outside the configured VD2 Live range",
@@ -150,6 +151,7 @@ def install_vd2_coordinator_routes(api):
                 "live_exposure_time": "10 ms" if active else None,
                 **state.get("optics", {}),
                 **state.get("values", {}),
+                "operating_mcp_gain": state.get("operating_mcp_gain"),
                 "grating_options": [
                     {"value": index, "label": f"{index} · Blaze {blaze} nm"}
                     for index, blaze in api.tango_optics.VD2_GRATING_BLAZE_NM.items()

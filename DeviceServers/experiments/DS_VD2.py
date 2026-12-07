@@ -549,6 +549,7 @@ class DS_VD2(Device):
                                         lambda name, operation, *args: operation(*args))
                 if camera.state() != DevState.ON or camera.AcquisitionActive:
                     raise RuntimeError("CCD did not verify idle after preparation")
+                self._camera_values["operating_mcp_gain_max"] = int(camera.LiveMcpGainMax)
             except Exception as exc:
                 self._prepared = False
                 self._fail_live(exc)
@@ -950,10 +951,19 @@ class DS_VD2(Device):
 
     @command(dtype_in=int, dtype_out=int)
     def SetOperatingMcpGain(self, value):
-        """Apply the operator's II-Gain for Live and subsequent captures."""
-        actual = self.SetMcpGain(value)
-        self._operating_mcp_gain = actual
-        return actual
+        """Set the II-Gain to use for synchronized Live and recording."""
+        if not self._prepared or self._dark_checkout or self._camera_values.get("streak_mode") != "Operate":
+            raise RuntimeError("Prepare VD2 in Operate before setting II-Gain")
+        if self._adjusting_live():
+            value = self.SetMcpGain(value)
+        else:
+            camera = self._parked_camera if self._parked_camera is not None else self._proxy(self.ccd_device)
+            limit = int(camera.LiveMcpGainMax)
+            if not 0 <= value <= limit:
+                raise ValueError("II-Gain is outside the configured VD2 Live range")
+            self._camera_values["operating_mcp_gain_max"] = limit
+        self._operating_mcp_gain = value
+        return value
 
     @staticmethod
     def _write_live_mcp_gain(camera, value):
@@ -1053,8 +1063,9 @@ class DS_VD2(Device):
             optics["shutter"] = measure("kymera_shutter", self._set_kymera_shutter, ky,
                                         "Open" if kymera_open else "Closed")
             gain = self._operating_mcp_gain if streak_open and kymera_open and not self._dark_checkout else 0
+            gain_limit = int(camera.LiveMcpGainMax)
             if gain:
-                if dark or gain > int(camera.LiveMcpGainMax):
+                if dark or gain > gain_limit:
                     raise RuntimeError("The selected II-Gain is unavailable for this VD2 capture")
                 measure("restore_mcp_gain", self._write_live_mcp_gain, camera, gain)
                 self._mark_preview_changed()
@@ -1064,7 +1075,7 @@ class DS_VD2(Device):
             self._camera_values.update(
                 streak_mode="Operate", gate_mode="Normal", streak_trigger_mode="Single",
                 mcp_gain=self._preview_configuration["camera"].get("mcp_gain", 0),
-                live_mcp_gain_max=int(camera.LiveMcpGainMax),
+                live_mcp_gain_max=gain_limit, operating_mcp_gain_max=gain_limit,
                 acquire_exposure_time=f'{self._preview_configuration["camera"]["exposure_ms"]:.9g} ms',
                 streak_trigger_status="Software" if dark else "External")
             if not recording:

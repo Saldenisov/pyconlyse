@@ -308,6 +308,30 @@ def test_alignment_burst_is_independent_of_flash_lamp_power(rig):
     assert lamp.states[0] == 0
 
 
+def test_operator_can_change_ii_gain_while_live_is_off(rig):
+    vd2, events, ccd, _, _, _, _ = rig
+    ccd.LiveMcpGainMax = 63
+    vd2.PrepareStandard()
+    events.clear()
+
+    assert vd2.SetOperatingMcpGain(10) == 10
+    state = json.loads(vd2.GetState())
+    assert state["operating_mcp_gain"] == 10
+    assert state["values"]["operating_mcp_gain_max"] == 63
+    assert state["values"]["mcp_gain"] == ccd.gain == 0
+    with pytest.raises(ValueError, match="outside the configured VD2 Live range"):
+        vd2.SetOperatingMcpGain(64)
+    assert events == []
+
+    vd2.StartLiveWithShutters()
+    assert ccd.gain == 10
+    vd2.StopLive()
+    assert json.loads(vd2.GetState())["operating_mcp_gain"] == 10
+    assert vd2.SetOperatingMcpGain(8) == 8
+    vd2.StartLiveWithShutters()
+    assert ccd.gain == 8
+
+
 @pytest.mark.parametrize("phase", ["BRUIT", "ABSORPTION", "PAIRED"])
 def test_recording_and_next_live_use_operator_gain_and_exposure(rig, phase):
     vd2, events, ccd, _, _, _, _ = rig
