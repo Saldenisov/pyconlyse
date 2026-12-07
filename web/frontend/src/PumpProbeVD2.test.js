@@ -1761,14 +1761,23 @@ test.each(['Live', 'Alignment', 'Acquisition'])('%s toggles OD on the image and 
   }
 });
 
-test.each([5, 10])('Live applies the rolling average next to Rectangle at %i Hz', async rate => {
+test.each([
+  { configured: 5, liveRate: undefined, frames: 4 },
+  { configured: 10, liveRate: undefined, frames: 8 },
+  { configured: 10, liveRate: 5, frames: 4 },
+  { configured: 5, liveRate: 10, frames: 8 },
+  { configured: 10, liveRate: 10, source: 'Ext. rising', burst: 'Off', frames: 4 },
+  { configured: 5, liveRate: 5, source: 'Ext. falling', burst: 'On', frames: 8 },
+])('Live rolling average uses $frames frames ($configured Hz configured, readback $liveRate, Burst $burst)',
+async ({ configured, liveRate, source, burst, frames }) => {
   global.fetch = jest.fn(async url => {
     let payload = { success: true, status: 'idle' };
     if (url.endsWith('/pump-probe-vd2/state')) {
       payload = { ...payload, connected: true, application_running: true, acquisition_status: 'busy',
         acquisition_mode: 'Live', readout_backend: 'tango', live_display_protocol: 3,
         coordinator: { state: 'RUNNING', live_display: { available: true } },
-        values: { trigger_rate_hz: rate } };
+        values: { trigger_rate_hz: configured, delay_repetition_rate: liveRate,
+          delay_trigger_mode: source, delay_burst_mode: burst } };
     } else if (url.includes('/preview')) {
       payload = { ...payload, frame_available: false, stream_state: 'waiting_for_frame' };
     }
@@ -1785,13 +1794,13 @@ test.each([5, 10])('Live applies the rolling average next to Rectangle at %i Hz'
     expect(count).toHaveValue(1);
     expect(enabled).not.toBeChecked();
     fireEvent.click(enabled);
-    if (rate === 10) {
+    if (frames === 8) {
       await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
         url.includes('/preview?display=counts&average=2&'))).toBe(true));
     }
-    fireEvent.change(count, { target: { value: '2' } });
+    fireEvent.change(count, { target: { value: '4' } });
     await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
-      url.includes(`/preview?display=counts&average=${rate === 10 ? 4 : 2}&`))).toBe(true));
+      url.includes(`/preview?display=counts&average=${frames}&`))).toBe(true));
   } finally {
     result.unmount();
     global.fetch = originalFetch;

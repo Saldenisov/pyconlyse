@@ -60,7 +60,14 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const odToggleAvailable = liveDisplayEnabled && (backgroundSupported || burstReady);
   const odView = odToggleAvailable && view === 'od';
   const tenHzTrigger = state?.values?.trigger_rate_hz === 10;
-  const samplesPerUnit = !odView && (tenHzTrigger || pairedCapture || burstReady) ? 2 : 1;
+  // With the external ELYSE trigger, Burst sets whether Live receives one or two frames per pulse.
+  const triggerMode = state?.values?.delay_trigger_mode;
+  const burstMode = state?.values?.delay_burst_mode;
+  const externalRate = ['Ext. rising', 'Ext. falling'].includes(triggerMode) && ['On', 'Off'].includes(burstMode)
+    ? (burstMode === 'On' ? 10 : 5) : null;
+  const liveRate = externalRate ?? state?.values?.delay_repetition_rate;
+  const tenHzCounts = liveRate == null ? tenHzTrigger || burstReady : liveRate === 10;
+  const samplesPerUnit = !odView && (pairedCapture || tenHzCounts) ? 2 : 1;
   const maxAverageWindow = 16 / samplesPerUnit;
   const averageWindow = clamp(Math.trunc(Number(averageInput)) || 1, 1, maxAverageWindow);
   const displayWindow = averaging ? averageWindow * samplesPerUnit : 1;
