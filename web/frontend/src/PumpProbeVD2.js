@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION } from './vd2RoiMath';
+import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
 import { useVd2AcquisitionState } from "./PumpProbeVD2.useVd2AcquisitionState";
 import { useVd2AcquisitionActions } from "./PumpProbeVD2.useVd2AcquisitionActions";
 import { renderVd2Acquisition } from "./PumpProbeVD2.renderVd2Acquisition";
@@ -10,6 +10,7 @@ import './css/PumpProbeVD2.css';
 
 const PAIRED_REFERENCE_KEY = 'pyconlyse.vd2.pairedReference';
 const MEASUREMENT_RATE_KEY = 'pyconlyse.vd2.measurementRate';
+const REFERENCE_SAMPLE_POSITION_KEY = 'pyconlyse.vd2.referenceSamplePosition';
 
 function readMeasurementRate() {
   try {
@@ -22,8 +23,10 @@ function readMeasurementRate() {
 function readPairedReference() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(PAIRED_REFERENCE_KEY));
-    if (saved?.confirmedReference?.context
-        && (saved.confirmedReference.defaultBandwidth === DEFAULT_CCD_REFERENCE_BANDWIDTH_NM
+    const confirmed = saved?.confirmedReference;
+    if (confirmed?.context
+        && (!Number.isFinite(confirmed.arrivalUs) || confirmed.automaticProtocol === VD2_AUTO_REFERENCE_PROTOCOL)
+        && (confirmed.defaultBandwidth === DEFAULT_CCD_REFERENCE_BANDWIDTH_NM
           || (saved.center != null && saved.bandwidth != null))) {
       return { ...DEFAULT_PAIRED_CORRECTION, ...saved };
     }
@@ -42,7 +45,33 @@ function PumpProbeVD2() {
     } catch { /* Keep the selection in memory. */ }
   }, [measurementRate]);
   const [pairedStopMode, setPairedStopMode] = useState('fixed');
+  const [odReferenceSetup, setOdReferenceSetup] = useState(null);
   const [pairedCorrection, setPairedCorrection] = useState(readPairedReference);
+  const [referenceRun, setReferenceRun] = useState(() => {
+    try {
+      const origin = JSON.parse(window.sessionStorage.getItem(REFERENCE_SAMPLE_POSITION_KEY));
+      return Number.isFinite(origin) ? { stage: 'recover', origin } : null;
+    } catch { return null; }
+  });
+  const referenceOrigin = referenceRun?.origin;
+  useEffect(() => {
+    try {
+      if (Number.isFinite(referenceOrigin)) {
+        window.sessionStorage.setItem(REFERENCE_SAMPLE_POSITION_KEY, JSON.stringify(referenceOrigin));
+      } else {
+        window.sessionStorage.removeItem(REFERENCE_SAMPLE_POSITION_KEY);
+      }
+    } catch { /* Keep the sample position in memory. */ }
+  }, [referenceOrigin]);
+  const [waterAtZero, setWaterAtZero] = useState(() => {
+    try { return window.localStorage.getItem('pyconlyse.vd2.waterAtZero') === 'true'; }
+    catch { return false; }
+  });
+  const changeWaterAtZero = value => {
+    setWaterAtZero(value);
+    try { window.localStorage.setItem('pyconlyse.vd2.waterAtZero', String(value)); }
+    catch { /* Keep the setting for this session. */ }
+  };
   useEffect(() => {
     try {
       if (pairedCorrection.confirmedReference?.context) {
@@ -56,7 +85,7 @@ function PumpProbeVD2() {
   const [lampSwitch, setLampSwitch] = useState(null);
   const [showMaximum, setShowMaximum] = useState(false);
   const {
-    state, setState, preview, previewAvailable, errors, setErrors, readFailures,
+    state, setState, preview, previewAvailable, liveDisplay, errors, setErrors, readFailures,
     activeErrorId, setActiveErrorId, previewError, setPreviewError, setAlignmentAverage,
     liveAverageReadError, setLiveAverageReadError, setPreviewEnabled, busy, setBusy, liveStarting, setLiveStarting,
     activeTab, setActiveTab, calibration, calibrationUpdating, calibrationError,
@@ -74,7 +103,7 @@ function PumpProbeVD2() {
     nextRoiId, phaseClickTimer, lastPollError, reportError, resolveReadErrors, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
     resizeImage,
-  } = useVd2AcquisitionState(measurementRate);
+  } = useVd2AcquisitionState(measurementRate, pairedCorrection);
 
   const currentClockIsPaired = state?.readout_backend === 'tango'
     && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout;
@@ -85,7 +114,7 @@ function PumpProbeVD2() {
 
   const alignmentEntered = useRef(false);
   const {
-    writeParameter, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, kymeraActivity, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
@@ -147,12 +176,14 @@ function PumpProbeVD2() {
   }
 
   return renderVd2Acquisition({
+    kymeraActivity,
     confirmShutters, setConfirmShutters,
     lampSwitch, confirmLampSwitch, cancelLampSwitch: () => setLampSwitch(null),
     showMaximum, setShowMaximum,
-    measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
+    measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection, referenceRun, setReferenceRun,
+    waterAtZero, changeWaterAtZero, odReferenceSetup, setOdReferenceSetup,
     pairedStopMode, setPairedStopMode,
-    state, preview, previewAvailable, errors, activeErrorId, previewError,
+    state, preview, previewAvailable, liveDisplay, errors, activeErrorId, previewError,
     setAlignmentAverage, setLiveAverageReadError, setPreviewEnabled, busy, liveStarting, activeTab,
     setActiveTab, calibration, calibrationUpdating, calibrationError, previewStream,
     alignmentRegion, setAlignmentRegion, alignmentMemoryError, imageRight, setImageRight,

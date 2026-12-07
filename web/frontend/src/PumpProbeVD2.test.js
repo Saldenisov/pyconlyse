@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PumpProbeVD2, { EditableField, fetchVd2, refreshVd2Passive, TIME_RANGES, Vd2PhaseProtocol } from './PumpProbeVD2';
 
-import { CARDS, ParameterCard } from './PumpProbeVD2.API_BASE';
+import { CARDS, ParameterCard, RoiProfiles } from './PumpProbeVD2.API_BASE';
 import VD2LiveSettings from './components/VD2LiveSettings';
 import VD2Dg645Output from './components/VD2Dg645Output';
 import VD2FlashLamp from './components/VD2FlashLamp';
@@ -24,6 +24,59 @@ test('Kymera shows three installed gratings and switches to blaze 500 by index',
     .toEqual(['1 · Blaze 300 nm', '2 · Blaze 800 nm', '3 · Blaze 500 nm']);
   fireEvent.change(select, { target: { value: '3' } });
   expect(apply).toHaveBeenCalledWith('grating_index', 3);
+});
+
+test.each([true, false])('Live accepts an II-Gain edit during Kymera motion (move verified: %s)', async verified => {
+  const writes = [];
+  let releaseGrating;
+  const values = {
+    streak_mode: 'Operate', live_mcp_gain_max: 63, mcp_gain: 0, grating_index: 1,
+    grating_options: [{ value: 1, label: 'Blaze 300 nm' }, { value: 2, label: 'Blaze 800 nm' }],
+  };
+  const state = {
+    success: true, connected: true, application_running: true, acquisition_status: 'busy',
+    acquisition_mode: 'Live', readout_backend: 'tango',
+  };
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) {
+      payload = { ...state, values: { ...values } };
+    } else if (url.endsWith('/parameter/grating_index')) {
+      writes.push('grating');
+      await new Promise(resolve => { releaseGrating = resolve; });
+      if (!verified) return { ok: false, json: async () => ({ success: false, error: 'Kymera did not verify.' }) };
+      values.grating_index = 2;
+      payload = { ...state, values: { ...values } };
+    } else if (url.endsWith('/parameter/mcp_gain')) {
+      values.mcp_gain = Number(JSON.parse(options.body).value);
+      writes.push(values.mcp_gain);
+      payload = { ...state, values: { ...values } };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
+    await screen.findByRole('option', { name: 'Blaze 800 nm' });
+    const grating = screen.getByRole('combobox', { name: 'Grating' });
+    const gain = screen.getByRole('spinbutton', { name: 'II-Gain' });
+    fireEvent.change(grating, { target: { value: '2' } });
+    await screen.findByText('Kymera is moving.');
+    expect(grating).toBeDisabled();
+    expect(gain).toBeEnabled();
+    fireEvent.focus(gain);
+    fireEvent.change(gain, { target: { value: '7' } });
+    fireEvent.blur(gain);
+    expect(screen.getByText('Camera settings queued until Kymera finishes.')).toBeVisible();
+    expect(writes).toEqual(['grating']);
+    await act(async () => releaseGrating());
+    await waitFor(() => expect(grating).toBeEnabled());
+    expect(writes).toEqual(verified ? ['grating', 7] : ['grating']);
+    expect(gain).toHaveValue(verified ? 7 : 0);
+  } finally {
+    result.unmount();
+    global.fetch = originalFetch;
+  }
 });
 
 jest.mock('./useVd2ServerWorkspace',()=>({...jest.requireActual('./useVd2ServerWorkspace'),__esModule:true,
@@ -177,11 +230,15 @@ test('DG645 Output can still be switched independently in Hardware Setup', async
   const view = render(<VD2Dg645Output disabled={false} enableBlocked={false} />);
   try {
     const output = within(screen.getByRole('group', { name: 'DG645 Output' }));
-    await output.findByText('Standby');
-    fireEvent.click(output.getByRole('button', { name: 'On' }));
-    await output.findByText('On · 5 Hz');
-    fireEvent.click(output.getByRole('button', { name: 'Off' }));
-    await output.findByText('Standby');
+    const toggle = output.getByRole('button', { name: 'DG645 Output' });
+    expect(output.getAllByRole('button')).toEqual([toggle]);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'false'));
+    expect(toggle).not.toHaveClass('is-active');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveClass('is-active'));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'false'));
+    expect(toggle).not.toHaveClass('is-active');
     expect(changes).toEqual([true, false]);
   } finally {
     view.unmount();
@@ -233,13 +290,47 @@ test('Hardware flash lamp controls are disabled during a managed capture', async
   }
 });
 
-test('Alignment clears Burst once on entry and places three hardware switches after Stop', async () => {
+test('Alignment reports a non-JSON confirmation failure with the route and HTTP status', async () => {
+  const idle = {
+    success: true, connected: true, application_running: true, acquisition_status: 'idle',
+    readout_backend: 'tango', coordinator: { state: 'ON', prepared: true, phase: 'idle' },
+    values: { time_range: '1 us', streak_mode: 'Operate', trigger_rate_hz: 5 },
+  };
+  global.fetch = jest.fn(async url => {
+    if (url.endsWith('/alignment/confirmed-start')) {
+      return { ok: false, status: 405, json: async () => { throw new SyntaxError('Unexpected token <'); } };
+    }
+    return { ok: true, json: async () => url.endsWith('/pump-probe-vd2/state')
+      || url.endsWith('/parameter/alignment_burst') ? idle : { success: true, status: 'idle' } };
+  });
+  const view = render(<PumpProbeVD2 />);
+  try {
+    await screen.findByText('DCAM dark readout');
+    fireEvent.click(screen.getByRole('tab', { name: 'Alignment' }));
+    const live = screen.getByRole('button', { name: 'Live', exact: true });
+    await waitFor(() => expect(live).toBeEnabled());
+    fireEvent.click(live);
+    fireEvent.click(screen.getByRole('button', { name: 'Open shutters and start Live' }));
+    expect(await screen.findByText(
+      'VD2 returned an invalid response for /alignment/confirmed-start (HTTP 405).'
+    )).toBeVisible();
+    expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/alignment/confirmed-start'))).toHaveLength(1);
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test.each([true, false])('Burst controls work with the flash lamp off (dedicated route %s)', async dedicated => {
   const commands = [];
+  const dg645Changes = [];
   let burst = true;
   let outputEnabled = true;
+  let triggerSource = 'Ext. rising';
+  const sourceChanges = [];
   const state = () => ({
     success: true, connected: true, application_running: true, acquisition_status: 'busy',
-    acquisition_mode: 'Live', readout_backend: 'tango',
+    acquisition_mode: 'Live', readout_backend: 'tango', dg645_manual_burst: dedicated,
     coordinator: { state: 'RUNNING', prepared: true, phase: 'live' },
     values: { time_range: '1 us', streak_mode: 'Operate', trigger_rate_hz: 10,
       delay_burst_mode: burst ? 'On' : 'Off' },
@@ -252,12 +343,23 @@ test('Alignment clears Burst once on entry and places three hardware switches af
       commands.push(burst);
       payload = state();
     }
+    if (url.endsWith('/parameter/dg645_burst')) {
+      burst = JSON.parse(options.body).value;
+      dg645Changes.push(burst);
+      payload = state();
+    }
+    if (url.endsWith('/parameter/dg645_trigger_source')) {
+      triggerSource = JSON.parse(options.body).value;
+      sourceChanges.push(triggerSource);
+      payload = { ...state(), value: triggerSource };
+    }
     if (url.endsWith('/dg645/output')) {
       if (options?.method === 'POST') outputEnabled = JSON.parse(options.body).enabled;
-      payload = { success: true, enabled: outputEnabled, burst_enabled: burst, trigger_source: 'Ext. rising' };
+      payload = { success: true, enabled: outputEnabled, burst_enabled: burst,
+        trigger_source: triggerSource, selected_trigger_source: triggerSource };
     }
     if (url.endsWith('/flash-lamp')) {
-      payload = { success: true, configured: true, relay_requested: true };
+      payload = { success: true, configured: true, relay_requested: false };
     }
     return { ok: true, json: async () => payload };
   });
@@ -270,10 +372,10 @@ test('Alignment clears Burst once on entry and places three hardware switches af
     const bulb = row.getByRole('button', { name: 'Flash Lamp' });
     const output = row.getByRole('button', { name: 'DG645 Output' });
     const burstSwitch = row.getByRole('button', { name: 'Burst' });
-    expect(row.getAllByRole('button').slice(-4)).toEqual([stop, bulb, output, burstSwitch]);
+    expect(row.getAllByRole('button').slice(-4)).toEqual([stop, output, bulb, burstSwitch]);
     await waitFor(() => {
       expect(commands).toEqual([false]);
-      expect(bulb).toHaveAttribute('aria-pressed', 'true');
+      expect(bulb).toHaveAttribute('aria-pressed', 'false');
       expect(output).toHaveAttribute('aria-pressed', 'true');
       expect(burstSwitch).toHaveAttribute('aria-pressed', 'false');
       expect(burstSwitch).toBeEnabled();
@@ -284,6 +386,56 @@ test('Alignment clears Burst once on entry and places three hardware switches af
     fireEvent.click(screen.getByRole('tab', { name: 'Acquisition' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Alignment' }));
     await waitFor(() => expect(commands).toEqual([false, true, false]));
+    const alignmentBurst = screen.getByRole('button', { name: 'Burst' });
+    await waitFor(() => expect(alignmentBurst).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.click(alignmentBurst);
+    await waitFor(() => expect(alignmentBurst).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
+    const hardwareBurst = await screen.findByRole('button', { name: 'Burst' });
+    const hardwareRow = within(hardwareBurst.closest('.vd2-dg645-output'));
+    expect(hardwareRow.getAllByRole('button')).toEqual([
+      hardwareRow.getByRole('button', { name: 'DG645 Output' }),
+      hardwareRow.getByRole('button', { name: 'Flash Lamp' }),
+      hardwareBurst,
+    ]);
+    const source = hardwareRow.getByRole('combobox', { name: 'Trigger source' });
+    await waitFor(() => expect(source).toHaveValue('Ext. rising'));
+    await waitFor(() => expect(hardwareBurst).toHaveAttribute('aria-pressed', 'true'));
+    expect(hardwareRow.getByRole('option', { name: 'Internal' })).toBeDisabled();
+    fireEvent.click(hardwareBurst);
+    await waitFor(() => expect(hardwareBurst).toHaveAttribute('aria-pressed', 'false'));
+    expect(commands).toEqual(dedicated ? [false, true, false, true] : [false, true, false, true, false]);
+    expect(dg645Changes).toEqual(dedicated ? [false] : []);
+    expect(global.fetch.mock.calls.some(([url, options]) =>
+      url.endsWith('/flash-lamp') && options?.method === 'POST'
+    )).toBe(false);
+    fireEvent.change(source, { target: { value: 'Internal' } });
+    await waitFor(() => expect(source).toHaveValue('Internal'));
+    expect(sourceChanges).toEqual(['Internal']);
+    expect(hardwareBurst).toBeDisabled();
+    expect(outputEnabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
+    const liveBurst = await screen.findByRole('button', { name: 'Burst' });
+    const liveRow = within(liveBurst.closest('.vd2-dg645-output'));
+    expect(liveRow.getAllByRole('button')).toEqual([
+      liveRow.getByRole('button', { name: 'DG645 Output' }),
+      liveRow.getByRole('button', { name: 'Flash Lamp' }),
+      liveBurst,
+    ]);
+    const delayTable = screen.getByRole('table', { name: 'DG645 delay generator parameters' });
+    const [sourceRow, delayARow] = within(delayTable).getAllByRole('row');
+    const liveSource = within(sourceRow).getByRole('combobox', { name: 'Trigger source' });
+    expect(within(delayARow).getByText('Delay A')).toBeVisible();
+    expect(liveRow.queryByRole('combobox', { name: 'Trigger source' })).toBeNull();
+    await waitFor(() => expect(liveSource).toHaveValue('Internal'));
+    fireEvent.change(liveSource, { target: { value: 'Ext. rising' } });
+    await waitFor(() => expect(liveBurst).toBeEnabled());
+    fireEvent.click(liveBurst);
+    await waitFor(() => expect(liveBurst).toHaveAttribute('aria-pressed', 'true'));
+    expect(dg645Changes).toEqual(dedicated ? [false, true] : []);
+    if (!dedicated) expect(commands).toEqual([false, true, false, true, false, true]);
+    expect(sourceChanges).toEqual(['Internal', 'Ext. rising']);
   } finally {
     view.unmount();
     global.fetch = originalFetch;
@@ -389,7 +541,7 @@ async function openRepeat() {
   return screen.findByRole('dialog',{name:'Repeat Absorption'});
 }
 
-test('the Live tab shows only preview and compact hardware controls, with delays in microseconds', async () => {
+test('the Live tab shows preview, ROI profiles and compact hardware controls, with delays in microseconds', async () => {
   const image = { data: new Uint8ClampedArray(16) };
   const draw = jest.fn();
   const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -440,7 +592,7 @@ test('the Live tab shows only preview and compact hardware controls, with delays
     expect(tabs.slice(0, 3).map(tab => tab.textContent)).toEqual(['Acquisition', 'Live', 'Hardware setup']);
     fireEvent.click(tabs[1]);
     expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('region', { name: 'ROI analysis' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Live ROI profiles' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Absorption' })).not.toBeInTheDocument();
     const controls = within(screen.getByRole('complementary', { name: 'Live instrument settings' }));
     expect(controls.getByRole('table', { name: 'Streak camera parameters' })).toBeInTheDocument();
@@ -449,12 +601,17 @@ test('the Live tab shows only preview and compact hardware controls, with delays
     expect(await dg.findByDisplayValue('2041.7')).toBeEnabled();
     expect(commands).toEqual([]);
 
-    const on = screen.getByRole('button', { name: 'Live On' });
-    const off = screen.getByRole('button', { name: 'Live Off' });
+    const toolbar = within(screen.getByLabelText('ROI tools'));
+    const on = toolbar.getByRole('button', { name: 'Live On' });
+    const off = toolbar.getByRole('button', { name: 'Live Off' });
+    expect(toolbar.getByRole('button', { name: 'Show maximum value' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Live image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh frame' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for (the first )?frame/)).not.toBeInTheDocument();
     expect(off).toBeDisabled();
     fireEvent.click(on);
     expect(screen.getByRole('button', { name: 'Starting Live…' })).toBeDisabled();
-    expect(screen.getByText('Starting camera…')).toBeInTheDocument();
+    expect(screen.queryByText('Starting camera…')).not.toBeInTheDocument();
     expect(draw).not.toHaveBeenCalled();
     await waitFor(() => expect(acknowledgeLive).toBeDefined());
     acknowledgeLive();
@@ -485,7 +642,7 @@ test('the Live tab shows only preview and compact hardware controls, with delays
   }
 });
 
-test('Acquisition shows averaging then 100 Frames / HIS; timing controls stay in Hardware setup', async () => {
+test('Acquisition shows averaging beside the ROI tools and retains Frames / HIS', async () => {
   repeatFixture();
   const view = render(<PumpProbeVD2 />);
   try {
@@ -493,7 +650,10 @@ test('Acquisition shows averaging then 100 Frames / HIS; timing controls stay in
     const frames = screen.getByRole('spinbutton', { name: 'Frames / HIS' });
     expect(frames).toHaveValue(100);
     const averaging = await screen.findByRole('checkbox', { name: 'Rolling average' });
-    expect(averaging.compareDocumentPosition(frames) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const tools = screen.getByLabelText('ROI tools');
+    expect(tools).toContainElement(averaging);
+    expect(within(tools).getByRole('button', { name: 'Rectangle' }).compareDocumentPosition(averaging)
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const name of ['Live exposure', 'Acquire exposure', 'Integrations', 'Sequence loops']) {
       expect(screen.queryByLabelText(name)).not.toBeInTheDocument();
     }
@@ -506,12 +666,15 @@ test('Acquisition shows averaging then 100 Frames / HIS; timing controls stay in
   } finally { view.unmount(); global.fetch = originalFetch; }
 });
 
-test('Hardware setup shows the active bulb inside the DG645 card', async () => {
+test('Hardware setup shows the DG645 bulb and the Arduino status card', async () => {
   repeatFixture();
   const fetchFixture = global.fetch.getMockImplementation();
   global.fetch.mockImplementation(async (url, options) => {
     if (url.endsWith('/flash-lamp')) return { ok: true, json: async () => ({
       success: true, configured: true, relay_requested: true,
+    }) };
+    if (url.endsWith('/arduino/status?refresh=1')) return { ok: true, json: async () => ({
+      success: true, configured: true, connected: true, mode: 'manual', input_d2: true,
     }) };
     const response = await fetchFixture(url, options);
     if (url !== '/api/pump-probe-vd2/state') return response;
@@ -526,6 +689,11 @@ test('Hardware setup shows the active bulb inside the DG645 card', async () => {
     const bulb = await within(card).findByRole('button', { name: 'Flash Lamp' });
     await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'true'));
     expect(bulb).toHaveClass('is-active');
+    const hardware = screen.getByRole('region', { name: 'Hardware setup' });
+    const arduino = within(hardware).getByRole('region', { name: 'Arduino status' });
+    expect(await within(arduino).findByText('HIGH')).toBeVisible();
+    expect(within(arduino).getByRole('link', { name: 'Arduino control' }))
+      .toHaveAttribute('href', '/pump-probe-vd2/arduino');
     expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   } finally { view.unmount(); global.fetch = originalFetch; }
 });
@@ -732,7 +900,7 @@ test.each([false, true])('Refresh clears resolved connection errors, retains unc
     expect(screen.getByText('Acquisition write outcome unknown')).toBeInTheDocument();
     await waitFor(() => expect(refresh).toBeEnabled());
     expect(Boolean(screen.queryByText('Preview link lost'))).toBe(previewStillFailed);
-    expect(Boolean(screen.queryByText('Waiting for first frame'))).toBe(!previewStillFailed);
+    expect(screen.queryByText('Waiting for first frame')).not.toBeInTheDocument();
     expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/command/Acquire'))).toHaveLength(1);
     expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/refresh'))).toHaveLength(2);
   } finally {
@@ -807,9 +975,9 @@ test('Refresh waits for an older preview request and verifies a new frame read a
     fireEvent.click(refresh);
     await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/refresh'))).toBe(true));
     await act(async () => { finishOldPreview({ ok: false, json: async () => ({ success: false, error: 'Old preview failed' }) }); });
-    await screen.findByText('Waiting for first frame');
+    await waitFor(() => expect(previewReads).toBe(2));
     expect(screen.queryByText('Old preview failed')).not.toBeInTheDocument();
-    expect(previewReads).toBe(2);
+    expect(screen.queryByText('Waiting for first frame')).not.toBeInTheDocument();
   } finally {
     view.unmount(); global.fetch = originalFetch;
   }
@@ -859,7 +1027,7 @@ test('no current image clears an old error, stays passive and resumes when a fra
     let payload = { success: true, status: 'idle' };
     if (url.endsWith('/state') && !url.endsWith('/protocol/state') && !url.endsWith('/runtime/state')) {
       payload = { success: true, state: 'ON', connected: true, application_running: true,
-        remoteex_status: 'idle', acquisition_status: 'idle', values: {} };
+        remoteex_status: 'busy', acquisition_status: 'busy', values: {} };
     } else if (url.endsWith('/preview')) {
       payload = mode === 'error' ? { success: false, error: 'Camera link lost' }
         : mode === 'empty' ? { success: true, frame_available: false, stream_state: 'no_valid_image' }
@@ -871,23 +1039,21 @@ test('no current image clears an old error, stays passive and resumes when a fra
   const view = render(<PumpProbeVD2 />);
   try {
     await screen.findByText('Camera link lost');
+    expect(screen.queryByRole('button', { name: 'Refresh frame' })).not.toBeInTheDocument();
     mode = 'empty';
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame', exact: true }));
-    await screen.findByText('No image available yet. Start Live or acquire a frame.');
-    expect(screen.queryByText('Camera link lost')).not.toBeInTheDocument();
-    expect(screen.getByText('Waiting for first frame')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Camera link lost')).not.toBeInTheDocument());
+    expect(screen.queryByText('No image available yet. Start Live or acquire a frame.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Waiting for first frame')).not.toBeInTheDocument();
+    expect(screen.queryByText('Waiting for frame')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Frame display rate')).toHaveTextContent('Display 0.0 Hz');
     mode = 'frame';
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame', exact: true }));
     await screen.findByText('2 x 2');
     expect(screen.queryByText('No image available yet. Start Live or acquire a frame.')).not.toBeInTheDocument();
     expect(context.putImageData).toHaveBeenCalledTimes(1);
     mode = 'empty';
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame', exact: true }));
     await screen.findByText('No current image · Previous frame');
     expect(context.putImageData).toHaveBeenCalledTimes(1);
     mode = 'error';
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame', exact: true }));
     await screen.findByText('Camera link lost');
     expect(global.fetch.mock.calls.every(([, options]) => !options?.method)).toBe(true);
   } finally {
@@ -1004,10 +1170,8 @@ test('the Live maximum follows fresh detector peaks across Acquisition and Live'
     fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
     expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
     peak = 19308;
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame' }));
     expect(await screen.findByRole('img', { name: 'Maximum detector counts 19308' })).toHaveTextContent('19308');
     peak = null;
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame' }));
     expect(await screen.findByRole('img', { name: 'Maximum detector counts unavailable' })).toHaveTextContent('—');
     fireEvent.click(screen.getByRole('button', { name }));
     expect(screen.queryByRole('img', { name: /^Maximum detector counts/ })).not.toBeInTheDocument();
@@ -1072,7 +1236,6 @@ test('paired Acquisition Live previews and confirms the two regions independentl
     expect(rectangles().map(rectangle => rectangle.classList.contains('is-fixed'))).toEqual([true, false]);
 
     calibrationKey = 'new-optics';
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh frame' }));
     await waitFor(() => expect(screen.getByLabelText('Lamp reference rows')).toBeEnabled());
     expect(rectangles().map(rectangle => rectangle.classList.contains('is-fixed'))).toEqual([false, false]);
   } finally {
@@ -1089,13 +1252,14 @@ test('paired Reset restores a wide 30-row reference and shows a guide without ca
     createImageData: () => ({ data: new Uint8ClampedArray(width * height * 4) }), putImageData: jest.fn(),
   });
   let calibrated = false;
+  let timing = { delay_a: 0.02, delay_c: 0.01, delay_e: 0.002 };
   const wavelengths = Array.from({ length: width }, (_, index) => 400 + index * 2.5);
   global.fetch = jest.fn(async url => {
     let payload = { success: true };
     if (url.endsWith('/protocol/state')) payload = { ...payload, status: 'idle', paired_available: true };
-    else if (url.endsWith('/pump-probe-vd2/state')) payload = { ...payload, connected: true,
+    else if (url.endsWith('/pump-probe-vd2/state') || url.endsWith('/pump-probe-vd2/refresh')) payload = { ...payload, connected: true,
       application_running: true, acquisition_status: 'busy', acquisition_mode: 'Live', readout_backend: 'tango',
-      coordinator: { state: 'RUNNING', prepared: true }, values: { trigger_rate_hz: 10, time_range: '1 us' } };
+      coordinator: { state: 'RUNNING', prepared: true }, values: { trigger_rate_hz: 10, time_range: '1 us', ...timing } };
     else if (url.endsWith('/preview')) payload = { ...payload, frame_available: true, width, height,
       received_at: new Date().toISOString(), pixels_b64: window.btoa('0'.repeat(width * height)),
       ...(calibrated ? { calibration_key: 'axes', calibration: { width, height, wavelengths, center_wavelength_nm: 525,
@@ -1122,9 +1286,19 @@ test('paired Reset restores a wide 30-row reference and shows a guide without ca
     expect(screen.getByLabelText('Bandwidth (nm)')).toHaveValue(225);
     expect(screen.getByRole('button', { name: 'Move Spectral reference' })).toHaveAttribute('height', '30');
     fireEvent.click(fix);
+    const refresh = screen.getByRole('button', { name: 'Refresh', exact: true });
+    timing = { ...timing, delay_c: 0.015 };
+    fireEvent.click(refresh);
+    await waitFor(() => expect(refresh).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Edit reference' })).toBeVisible();
+    timing = { ...timing, delay_e: 0.003 };
+    fireEvent.click(refresh);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fix reference' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Fix reference' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset', exact: true }));
     expect(screen.getByRole('button', { name: 'Fix reference' })).toBeEnabled();
-    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+    expect(global.fetch.mock.calls.filter(([, options]) => options?.method === 'POST').map(([url]) => url))
+      .toEqual(['/api/pump-probe-vd2/refresh', '/api/pump-probe-vd2/refresh']);
   } finally {
     view.unmount();
     canvas.mockRestore();
@@ -1541,5 +1715,305 @@ test('native busy Live keeps preview polling when Tango cache says idle', async 
     view.unmount();
     global.fetch = originalFetch;
     jest.useRealTimers();
+  }
+});
+
+test.each(['Live', 'Alignment', 'Acquisition'])('%s toggles OD on the image and averages Burst pairs', async tab => {
+  const request = '/preview?display=od&average=5&first_abs=1&span=50'
+    + (tab === 'Alignment' ? '&alignment=1' : '');
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) {
+      payload = { ...payload, connected: true, application_running: true, acquisition_status: 'busy',
+        readout_backend: 'tango', live_display_protocol: 2,
+        coordinator: { state: 'RUNNING', live_display: { available: true, burst_first_frame: 1 } },
+        values: { time_range: '1 us', delay_burst_mode: 'On' } };
+    } else if (url.includes('/preview')) {
+      payload = { success: true, frame_available: false, stream_state: 'waiting_for_frame' };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: tab, exact: true }));
+    const display = await screen.findByRole('button', { name: 'Show OD map' });
+    expect(display.closest('.vd2-image-stage').querySelector('canvas')).toBeInTheDocument();
+    fireEvent.click(display);
+    expect(display).toHaveAttribute('aria-pressed', 'true');
+    if (tab !== 'Live') expect(screen.getByRole('heading', { name: /Live OD map/ })).toBeVisible();
+    const enabled = screen.getByRole('checkbox', { name: 'Rolling average' });
+    const average = screen.getByRole('spinbutton', { name: 'Rolling average window' });
+    expect(enabled).not.toBeChecked();
+    expect(average).toHaveValue(1);
+    fireEvent.change(average, { target: { value: '5' } });
+    fireEvent.click(enabled);
+    if (tab !== 'Alignment') expect(screen.getByLabelText('ROI tools')).toContainElement(average);
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.endsWith(request))).toBe(true));
+    fireEvent.click(display);
+    expect(display).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    result.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test.each([5, 10])('Live applies the rolling average next to Rectangle at %i Hz', async rate => {
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) {
+      payload = { ...payload, connected: true, application_running: true, acquisition_status: 'busy',
+        acquisition_mode: 'Live', readout_backend: 'tango', live_display_protocol: 3,
+        coordinator: { state: 'RUNNING', live_display: { available: true } },
+        values: { trigger_rate_hz: rate } };
+    } else if (url.includes('/preview')) {
+      payload = { ...payload, frame_available: false, stream_state: 'waiting_for_frame' };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
+    const toolbar = within(screen.getByLabelText('ROI tools'));
+    const average = await toolbar.findByRole('group', { name: 'Live rolling average' });
+    expect(toolbar.getByRole('button', { name: 'Rectangle' }).nextElementSibling).toBe(average);
+    const count = within(average).getByRole('spinbutton', { name: 'Rolling average window' });
+    const enabled = within(average).getByRole('checkbox', { name: 'Rolling average' });
+    expect(count).toHaveValue(1);
+    expect(enabled).not.toBeChecked();
+    fireEvent.click(enabled);
+    if (rate === 10) {
+      await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
+        url.includes('/preview?display=counts&average=2&'))).toBe(true));
+    }
+    fireEvent.change(count, { target: { value: '2' } });
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
+      url.includes(`/preview?display=counts&average=${rate === 10 ? 4 : 2}&`))).toBe(true));
+  } finally {
+    result.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test.each(['1 us', '50 us'])('at 5 Hz and %s Optical Density counts pairs and requests Bruit', async timeRange => {
+  const flash = timeRange === '1 us';
+  const calls = [];
+  let background = flash ? 'measure_flash' : 'block_light';
+  global.fetch = jest.fn(async (url, options) => {
+    let payload = { success: true, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) {
+      payload = { ...payload, connected: true, application_running: true, acquisition_status: 'busy',
+        acquisition_mode: 'Live', readout_backend: 'tango', live_display_protocol: 3,
+        coordinator: { state: 'RUNNING', live_display: { available: true, od: true } },
+        values: { time_range: timeRange, trigger_rate_hz: 5, delay_burst_mode: 'Off' } };
+    } else if (url.endsWith('/live/od-background')) {
+      const request = JSON.parse(options.body);
+      calls.push(request);
+      background = flash || request.action === 'resume' ? 'ready' : 'restore_light';
+    } else if (url.includes('/preview')) {
+      payload = { success: true, frame_available: false, stream_state: 'display_unavailable',
+        od_background: { key: 'settings', status: background, flash, can_measure: true } };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    const display = await screen.findByRole('button', { name: 'Show OD map' });
+    expect(display).toBeEnabled();
+    fireEvent.click(display);
+    const toolbar = within(screen.getByLabelText('ROI tools'));
+    const average = toolbar.getByRole('spinbutton', { name: 'Rolling average window' });
+    const enabled = toolbar.getByRole('checkbox', { name: 'Rolling average' });
+    expect(average).toHaveValue(1);
+    expect(enabled).not.toBeChecked();
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
+      url.includes('/preview?display=od&average=1&'))).toBe(true));
+    fireEvent.change(average, { target: { value: '2' } });
+    fireEvent.click(enabled);
+    fireEvent.change(screen.getByRole('combobox', { name: 'OD calculation method' }), { target: { value: 'spectral' } });
+    const dialog = within(screen.getByRole('dialog', { name: 'Spectral reference on water' }));
+    expect(dialog.getByText(/There is no fixed reference/)).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: 'Use default (first 30 rows)' }));
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
+      url.includes('/preview?display=od&average=2') && url.includes('od_method=spectral'))).toBe(true));
+    if (!flash) {
+      expect(calls).toEqual([]);
+      fireEvent.click(await screen.findByRole('button', { name: 'Light is blocked' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Light is restored' }));
+    }
+    await screen.findByRole('button', { name: 'Remeasure background' });
+    expect(calls.map(call => call.action)).toEqual(flash ? ['measure'] : ['measure', 'resume']);
+    expect(calls[0].light_blocked).toBe(!flash);
+
+    global.fetch.mockClear();
+    fireEvent.click(enabled);
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) =>
+      url.includes('/preview?display=od&average=1&') && url.includes('od_method=spectral'))).toBe(true));
+    const method = screen.getByRole('combobox', { name: 'OD calculation method' });
+    fireEvent.change(method, { target: { value: 'mean' } });
+    fireEvent.change(method, { target: { value: 'spectral' } });
+    const referenceSetup = screen.getByRole('dialog', { name: 'Spectral reference on water' });
+    expect(display).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(referenceSetup).getByRole('button', { name: 'Cancel' }));
+    expect(referenceSetup).not.toBeInTheDocument();
+    expect(display).toHaveAttribute('aria-pressed', 'false');
+    expect(display).toHaveTextContent('Photons');
+  } finally {
+    result.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test('OD rectangle plots calibrated spectrum and kinetics only for the matching server ROI', () => {
+  const roi = { id: 'roi-1', type: 'rectangle', x0: 0, x1: 1, y0: 0, y1: 1 };
+  const preview = { width: 2, height: 2, display_mode: 'od',
+    calibration: { wavelengths: [540, 550], timedelays: [0, 0.1], time_unit: 'us' },
+    od_profiles: { bounds: [0, 1, 0, 1], spectrum: [-52, 75], kinetics: [4, 19] } };
+  const view = render(<RoiProfiles preview={preview} rois={[roi]} calibratedAxes odView />);
+  expect(screen.getByRole('region', { name: 'Spectrum' })).toHaveTextContent('-52.0');
+  expect(screen.getByRole('region', { name: 'Spectrum' })).toHaveTextContent('75.0 mOD');
+  expect(screen.getByRole('img', { name: 'Spectrum dynamic profile' })).toHaveTextContent('Wavelength, nm');
+  expect(screen.getByRole('img', { name: 'Kinetics dynamic profile' })).toHaveTextContent('Time, us');
+  view.rerender(<RoiProfiles preview={preview} rois={[{ ...roi, y0: 1 }]} calibratedAxes odView />);
+  expect(screen.queryByRole('img', { name: 'Kinetics dynamic profile' })).not.toBeInTheDocument();
+});
+
+test('draws a Live rectangle and shows calibrated kinetics and spectrum underneath', async () => {
+  const width = 12;
+  const height = 12;
+  const calibration = { width, height, time_unit: 'us',
+    wavelengths: Array.from({ length: width }, (_, index) => 400 + index * 2.5),
+    timedelays: Array.from({ length: height }, (_, index) => index / 10) };
+  const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    createImageData: () => ({ data: new Uint8ClampedArray(width * height * 4) }), putImageData: jest.fn(),
+  });
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) payload = { ...payload, status: 'idle' };
+    if (url.endsWith('/pump-probe-vd2/state')) payload = { ...payload, connected: true, application_running: true,
+      acquisition_status: 'busy', acquisition_mode: 'Live', values: {} };
+    if (url.endsWith('/preview')) payload = { ...payload, frame_available: true, width, height, calibration,
+      calibration_key: 'axes', minimum: 0, maximum: 255, stream_state: 'acquiring',
+      received_at: new Date().toISOString(), pixels_b64: window.btoa('0'.repeat(width * height)) };
+    return { ok: true, headers: { get: () => new Date().toUTCString() }, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    fireEvent.click(screen.getByRole('tab', { name: 'Live', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rectangle', exact: true }));
+    const preview = screen.getByRole('region', { name: 'Live streak-camera preview' });
+    await waitFor(() => expect(preview.querySelector('.vd2-roi-overlay')).toBeInTheDocument());
+    const overlay = preview.querySelector('.vd2-roi-overlay');
+    overlay.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 120 });
+    overlay.setPointerCapture = jest.fn();
+    const point = (type, x, y) => new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
+    fireEvent(overlay, point('pointerdown', 20, 20));
+    fireEvent(overlay, point('pointerup', 80, 90));
+    const profiles = screen.getByRole('region', { name: 'Live ROI profiles' });
+    expect(within(profiles).getByRole('img', { name: 'Spectrum dynamic profile' })).toHaveTextContent('Wavelength, nm');
+    expect(within(profiles).getByRole('img', { name: 'Kinetics dynamic profile' })).toHaveTextContent('Time, us');
+    expect(preview.nextElementSibling).toBe(profiles);
+    fireEvent.click(within(preview).getByRole('button', { name: 'Clear' }));
+    expect(within(profiles).queryByRole('img', { name: 'Kinetics dynamic profile' })).not.toBeInTheDocument();
+    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  } finally {
+    result.unmount();
+    canvas.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
+test('switching to OD offers automatic setup and waits for Prepare VD2 before moving', async () => {
+  let prepared = false;
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) payload = { ...payload, status: 'idle', paired_available: true };
+    if (url.endsWith('/pump-probe-vd2/state') || url.endsWith('/pump-probe-vd2/refresh')) {
+      payload = { ...payload, connected: true, application_running: true,
+        acquisition_status: 'idle', readout_backend: 'tango', live_display_protocol: 3, spectral_reference_protocol: 3,
+        coordinator: { state: 'ON', prepared, live_display: { available: true } },
+        values: { wavelength_nm: 525, grating_index: 1, time_range: '1 us', delay_a: 1, delay_e: 2, trigger_rate_hz: 5 } };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    const toggle = await screen.findByRole('button', { name: 'Show OD map' });
+    fireEvent.click(toggle);
+    const prompt = within(screen.getByRole('dialog', { name: 'Spectral reference on water' }));
+    expect(prompt.queryByRole('button', { name: 'Use average ABS/BASE' })).not.toBeInTheDocument();
+    expect(prompt.getByRole('button', { name: 'Use default (first 30 rows)' })).toBeVisible();
+    expect(prompt.queryByRole('button', { name: 'Select manually' })).not.toBeInTheDocument();
+    fireEvent.keyDown(prompt.getByRole('button', { name: 'Use default (first 30 rows)' }), { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Spectral reference on water' })).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.contextMenu(toggle);
+    const menu = within(screen.getByRole('menu', { name: 'OD calculation method' }));
+    expect(menu.getByRole('menuitemradio', { name: 'Spectral correction ABS/BASE' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(menu.getByRole('menuitemradio', { name: 'Average ABS/BASE' }));
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('dialog', { name: 'Spectral reference on water' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('dialog', { name: 'Spectral reference on water' })).not.toBeInTheDocument();
+    fireEvent.keyDown(toggle, { key: 'F10', shiftKey: true });
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Spectral correction ABS/BASE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find automatically on water' }));
+    const setup = within(screen.getByRole('dialog', { name: 'Water position' }));
+    expect(setup.getByRole('link', { name: 'Prepare VD2' })).toHaveAttribute('href', '/experiment-preparation?experiment=VD2');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const action = setup.getByRole('button', { name: 'Faraday closed · Move to water' });
+    expect(action).toBeDisabled();
+    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+
+    fireEvent.change(setup.getByLabelText('Water position (mm)'), { target: { value: '4.5' } });
+    expect(action).toBeDisabled();
+    prepared = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh', exact: true }));
+    await waitFor(() => expect(action).toBeEnabled());
+    expect(setup.getByLabelText('Water position (mm)')).toHaveValue(4.5);
+  } finally {
+    result.unmount();
+    global.fetch = originalFetch;
+  }
+});
+
+test('the 10 Hz Project and sample panel folds independently of acquisition and the reference strip', async () => {
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) payload = { ...payload, status: 'idle', paired_available: true };
+    if (url.endsWith('/pump-probe-vd2/state')) payload = { ...payload, connected: true, application_running: true,
+      acquisition_status: 'idle', readout_backend: 'tango', live_display_protocol: 3, spectral_reference_protocol: 3,
+      coordinator: { state: 'ON', prepared: true, live_display: { available: true } },
+      values: { wavelength_nm: 525, grating_index: 1, time_range: '1 us', delay_a: 1, delay_e: 2, trigger_rate_hz: 10 } };
+    else if (url.endsWith('/preview')) payload = { ...payload, stream_state: 'no_valid_image', frame_available: false };
+    return { ok: true, json: async () => payload };
+  });
+  const result = render(<PumpProbeVD2 />);
+  try {
+    const toggle = await screen.findByRole('button', { name: 'Project and sample' });
+    const sample = screen.getByLabelText('Sample name');
+    fireEvent.change(sample, { target: { value: 'sample-a' } });
+    expect(sample).toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(sample).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Do Measurement' })).toBeVisible();
+    expect(screen.getByLabelText('Measurement rate')).toHaveValue('10');
+
+    const reference = within(screen.getByRole('region', { name: 'Spectral reference' }));
+    const automatic = reference.getByRole('button', { name: 'Find reference automatically' });
+    const manual = reference.getByRole('button', { name: 'Manual reference' });
+    expect(automatic.closest('.vd2-reference-row')).toBe(manual.closest('.vd2-reference-row'));
+    fireEvent.click(manual);
+    expect(reference.getByRole('spinbutton', { name: 'End row (exclusive)' })).toBeVisible();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(sample).toBeVisible();
+    expect(sample).toHaveValue('sample-a');
+  } finally {
+    result.unmount();
+    global.fetch = originalFetch;
   }
 });

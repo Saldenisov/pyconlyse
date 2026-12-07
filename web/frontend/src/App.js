@@ -21,6 +21,7 @@ import LaserPointingClients from './LaserPointingClients';
 import ElectronicsClients from './ElectronicsClients';
 import PumpProbeV0 from './PumpProbeV0';
 import PumpProbeVD2 from './PumpProbeVD2';
+import VD2ArduinoPage from './VD2ArduinoPage';
 import ZaberStagePage from './ZaberStagePage';
 import ExperimentPreparation from './ExperimentPreparation';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
@@ -50,6 +51,7 @@ function App() {
           <Route path="/electronics-clients" element={<ElectronicsClients />} />
           <Route path="/pump-probe-v0" element={<PumpProbeV0 />} />
           <Route path="/pump-probe-vd2" element={<PumpProbeVD2 />} />
+          <Route path="/pump-probe-vd2/arduino" element={<VD2ArduinoPage />} />
           <Route path="/zaber-stage" element={<ZaberStagePage />} />
           <Route path="/experiment-preparation" element={<ExperimentPreparation />} />
           {/* Fallback route */}

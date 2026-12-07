@@ -7,6 +7,7 @@ import { useVd2AlignmentReadout } from '../useVd2AlignmentReadout';
 import { AlignmentSignalBuffer } from '../vd2AlignmentSearch';
 import VD2AlignmentSearch from './VD2AlignmentSearch';
 import {alignmentTimeMemoryKey,useVd2Memory,validAlignmentWindows} from '../vd2AlignmentMemory';
+import { ProfilePlot } from '../PumpProbeVD2.API_BASE';
 
 function plotPoint(svg, event) {
   const matrix = svg.getScreenCTM?.();
@@ -381,6 +382,32 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
         <text x="270" y="448">Time, {timeUnit}</text>
       </svg>
       </div>
+    </section>
+  );
+}
+
+export function AlignmentOdKinetics({ preview, geometry, fresh }) {
+  const { bounds, timeUnit } = geometry;
+  const data = preview?.od_profiles;
+  const calibration = preview?.calibration;
+  const matches = preview?.display_mode === 'od' && bounds
+    && data?.bounds?.join(',') === Object.values(bounds).join(',');
+  const samples = matches ? data.kinetics.map((y, index) => ({ x: calibration?.timedelays?.[bounds.y0 + index], y })) : [];
+  const points = samples.filter(point => Number.isFinite(point.x));
+  const hasData = points.some(point => Number.isFinite(point.y));
+  const peak = fresh ? points.reduce((best, point) => point.y > (best?.y || 0) ? point : best, null) : null;
+  const wavelengthRange = bounds && calibration?.wavelengths?.slice(bounds.x0, bounds.x1 + 1);
+  return (
+    <section className="vd2-alignment-kinetics" aria-label="Alignment kinetics">
+      {!hasData ? <p role="status">{matches ? 'No valid OD values in the alignment region.' : 'Waiting for an OD profile in the alignment region.'}</p>
+        : <>
+          {!fresh && <p role="status">Last OD profile · waiting for a fresh frame</p>}
+          {fresh && !peak && <p role="status">No positive peak in the selected region</p>}
+          {wavelengthRange?.length > 0 && <p>{Math.min(...wavelengthRange).toFixed(1)}–{Math.max(...wavelengthRange).toFixed(1)} nm</p>}
+          <ProfilePlot title="OD kinetics" series={[{ id: 'alignment', index: 0, color: '#70e7ff', points }]}
+            axis={`Time, ${timeUnit}`} selectedId="alignment" scale={1} hideLegend unit="mOD" zero
+            peak={peak && { ...peak, timeUnit }} />
+        </>}
     </section>
   );
 }

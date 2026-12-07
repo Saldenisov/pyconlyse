@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchWithCsrfToken } from './api/csrfRequest';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
 import { API_BASE } from "./PumpProbeVD2.API_BASE";
-import { fetchVd2, guidedMeasurementActive } from "./PumpProbeVD2.API_BASE";
+import { fetchVd2, guidedMeasurementActive, VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE } from "./PumpProbeVD2.API_BASE";
 import { PHASE_PROTOCOLS } from "./PumpProbeVD2.API_BASE";
 import { clamp } from "./PumpProbeVD2.API_BASE";
 import { roiBounds } from "./PumpProbeVD2.API_BASE";
@@ -19,6 +19,9 @@ export function useVd2AcquisitionActions({
   previewController, previewOverlay, nextRoiId, phaseClickTimer, lastPollError,
   reportError, resolveReadErrors, loadPreview, setMeasurementRate,
 }) {
+  const kymeraCameraQueue = useRef(null);
+  const [kymeraActivity, setKymeraActivity] = useState('');
+  const directTango = state?.readout_backend === 'tango';
   const updatePairedCapture = useCallback((paired, measurement) => {
     if (measurement) setMeasurementRate('10');
     setProtocol(current => {
@@ -55,7 +58,12 @@ export function useVd2AcquisitionActions({
         credentials: 'include',
         body: body ? JSON.stringify(body) : undefined,
       });
-      const payload = await response.json();
+      const payload = await response.json().catch(() => {
+        if (response.redirected && response.url && new URL(response.url, window.location.origin).pathname === '/login') {
+          throw new Error('Your Web session expired. Sign in again.');
+        }
+        throw new Error(`VD2 returned an invalid response for ${path} (HTTP ${response.status}).`);
+      });
       if (!response.ok || !payload.success) {
         const failure = new Error(payload.error || 'Control request failed');
         if (payload.code === 'READBACK_UNAVAILABLE' && payload.command_acknowledged === true) failure.scope = 'state';
@@ -116,9 +124,38 @@ export function useVd2AcquisitionActions({
     }
   }, [reportError, updatePairedCapture]);
 
-  const writeParameter = useCallback((name, value, options = {}) => (
-    runRequest(`/parameter/${name}`, { value, ...options })
-  ), [runRequest]);
+  const writeParameter = useCallback(async (name, value, options = {}) => {
+    const body = { value, ...options };
+    const pending = kymeraCameraQueue.current;
+    if (pending && VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE.has(name)) {
+      pending.set(name, body);
+      setKymeraActivity('Camera settings queued until Kymera finishes.');
+      return;
+    }
+    if (!directTango || (name !== 'grating_index' && name !== 'wavelength_nm')) {
+      return runRequest(`/parameter/${name}`, body);
+    }
+    if (pending) return;
+
+    const queued = new Map();
+    kymeraCameraQueue.current = queued;
+    setKymeraActivity('Kymera is moving.');
+    let updated;
+    try {
+      updated = await runRequest(`/parameter/${name}`, body);
+    } finally {
+      kymeraCameraQueue.current = null;
+      setKymeraActivity('');
+    }
+    if (!updated) {
+      if (queued.size) reportError('Queued camera settings were discarded because Kymera did not verify.', 'Control');
+      return;
+    }
+    for (const [parameter, changes] of queued) {
+      if (!(await runRequest(`/parameter/${parameter}`, changes))) break;
+    }
+    return updated;
+  }, [directTango, reportError, runRequest]);
   const moveContinuousLamp = useCallback(() => runRequest('/alignment/continuous-lamp', {}), [runRequest]);
   const runCommand = useCallback((name) => {
     if (name === 'StopAcquisition' && protocol?.paired?.active) {
@@ -386,7 +423,7 @@ export function useVd2AcquisitionActions({
   };
 
   return {
-    writeParameter, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, kymeraActivity, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,

@@ -3,18 +3,20 @@ import VD2PDUControl from './components/VD2PDUControl';
 import VD2RoiEditor from './components/VD2RoiEditor';
 import VD2LiveAverage from './components/VD2LiveAverage';
 import VD2LiveSettings from './components/VD2LiveSettings';
+import VD2OdDisplayToggle from './components/VD2OdDisplayToggle';
 import VD2Dg645Output from './components/VD2Dg645Output';
 import VD2FlashLamp from './components/VD2FlashLamp';
 import VD2ArduinoStatus from './components/VD2ArduinoStatus';
 import { hasVd2Preview } from './vd2AlignmentMath';
 import VD2PairedCapture from './components/VD2PairedCapture';
+import VD2AutomaticReference from './components/VD2AutomaticReference';
 import VD2ReadDiagnostics from './components/VD2ReadDiagnostics';
 import FrameDisplayRate from './components/FrameDisplayRate';
 import { alignmentRegionFromBounds, DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION,
-  pairedSpectralRegion, uncalibratedReferenceBounds } from './vd2RoiMath';
-import { AlignmentKinetics, AlignmentRegion, VD2AlignmentMagnets } from './components/VD2Alignment';
+  pairedSpectralRegion, uncalibratedReferenceBounds, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
+import { AlignmentKinetics, AlignmentOdKinetics, AlignmentRegion, VD2AlignmentMagnets } from './components/VD2Alignment';
 import { CARDS, guidedMeasurementActive, usesContinuousLamp } from "./PumpProbeVD2.API_BASE";
-import { ParameterCard, directVd2Card } from "./PumpProbeVD2.API_BASE";
+import { ParameterCard, directVd2Card, VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE } from "./PumpProbeVD2.API_BASE";
 import { ROI_TOOLS } from "./PumpProbeVD2.API_BASE";
 import { clamp } from "./PumpProbeVD2.API_BASE";
 import { LutControl } from "./PumpProbeVD2.API_BASE";
@@ -28,12 +30,13 @@ import { Vd2RepeatDialog } from "./PumpProbeVD2.API_BASE";
 import { Vd2ErrorTray } from "./PumpProbeVD2.Vd2ErrorTray";
 
 export function renderVd2Acquisition({
-  measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
+  measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection, referenceRun, setReferenceRun,
+  waterAtZero, changeWaterAtZero, odReferenceSetup, setOdReferenceSetup,
   pairedStopMode, setPairedStopMode,
   confirmShutters, setConfirmShutters,
   lampSwitch, confirmLampSwitch, cancelLampSwitch,
   showMaximum, setShowMaximum,
-  state, preview, previewAvailable, errors, activeErrorId, previewError,
+  state, preview, previewAvailable, liveDisplay, errors, activeErrorId, previewError,
   setAlignmentAverage, setLiveAverageReadError, setPreviewEnabled, busy, liveStarting, activeTab,
   setActiveTab, calibration, calibrationUpdating, calibrationError, previewStream,
   alignmentRegion, setAlignmentRegion, alignmentMemoryError, imageRight, setImageRight,
@@ -44,7 +47,7 @@ export function renderVd2Acquisition({
   serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
   alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
   previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
-  resizeImage, writeParameter, runCommand, refreshAll, updateProtocolSetting,
+  resizeImage, writeParameter, kymeraActivity, runCommand, refreshAll, updateProtocolSetting,
   startProtocolPhase, cancelPreparedPhase,
   prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
   updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
@@ -53,6 +56,8 @@ export function renderVd2Acquisition({
   showPreviousError, showNextError, dismissError, clearErrors, copyError, updatePairedCapture,
 }) {
   const liveTab = activeTab === 'live';
+  const acquisitionTab = activeTab === 'acquisition';
+  const roiView = liveTab || acquisitionTab;
   const directTango = state?.readout_backend === 'tango';
   const pairedActive = Boolean(protocol?.paired?.active);
   const measurement = protocol?.paired_measurement;
@@ -60,6 +65,10 @@ export function renderVd2Acquisition({
   const pairedMode = pairedActive || guidedPaired || (protocol?.paired_available && (measurementRate === '10'
     || (measurementRate == null && directTango && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout)));
   const live = state?.acquisition_status === 'busy' && String(state?.acquisition_mode).toLowerCase() === 'live';
+  const cameraEditsDuringKymeraMove =
+    kymeraActivity && state?.connected && state.application_running && (acquisitionIdle || live)
+      && !protocolHardwareActive && !protocolStarting && !preparedPhase
+      ? VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE : undefined;
   const manualOutput = state?.coordinator && {
     disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)
       || (state.coordinator.state === 'RUNNING' && !live),
@@ -70,6 +79,24 @@ export function renderVd2Acquisition({
     continuous: usesContinuousLamp(values.time_range),
     disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase),
     enableBlocked: Boolean(state.coordinator.dark_checkout),
+  };
+  const burstControls = {
+    burstMode: values.delay_burst_mode,
+    burstEnableBlocked: !live || values.streak_mode !== 'Operate' ? 'Start Operate Live to enable Burst' : '',
+    burstBlocked: !state?.coordinator?.prepared || state?.coordinator?.dark_checkout,
+    onBurst: enabled => writeParameter('alignment_burst', enabled),
+  };
+  const timingControls = {
+    ...manualOutput,
+    ...burstControls,
+    lamp: flashLamp && <VD2FlashLamp compact keepBulb {...flashLamp}
+      enableBlocked={flashLamp.enableBlocked || !state.coordinator.prepared} />,
+  };
+  const dg645Controls = {
+    ...timingControls,
+    onBurst: enabled => writeParameter(state?.dg645_manual_burst ? 'dg645_burst' : 'alignment_burst', enabled),
+    onTriggerSource: source => writeParameter('dg645_trigger_source', source),
+    allowIdleBurst: state?.coordinator?.state === 'ON',
   };
   const timingProfile = state?.coordinator?.timing_profile;
   const timingReady = Boolean(state?.coordinator?.prepared && timingProfile?.ready);
@@ -106,7 +133,7 @@ export function renderVd2Acquisition({
   const { fixed, confirmedReference } = pairedCorrection;
   const calibrationKey = preview?.calibration_key;
   const referenceKey = directTango ? calibration?.reference_calibration_key : calibrationKey;
-  const referenceContext = directTango && state?.coordinator?.prepared
+  const referenceContext = directTango && state?.coordinator?.prepared && !state.coordinator.dark_checkout
     ? JSON.stringify([values.wavelength_nm, values.grating_index, values.time_range, values.delay_a, values.delay_e])
     : null;
   const liveRange = pairedMode && calibration ? pairedSpectralRegion(calibration, pairedCorrection, directTango) : null;
@@ -122,6 +149,62 @@ export function renderVd2Acquisition({
   const canFixCorrection = canReview && Boolean(pairedRange.bounds);
   const canConfirmReference = canReview && Boolean(pairedRange.band) && (!directTango
     || Boolean(referenceContext && referenceKey && pairedRange.bounds.x1 - pairedRange.bounds.x0 + 1 >= 4));
+  const supportsAutomaticReference = state?.spectral_reference_protocol === VD2_AUTO_REFERENCE_PROTOCOL;
+  const referenceBlocked = busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)
+    || liveDisplay.background.pending;
+  const referencePreparationNeeded = directTango && !referenceContext;
+  const referencePreparation = referencePreparationNeeded
+    ? <p><a href="/experiment-preparation?experiment=VD2" target="_blank" rel="noreferrer">Prepare VD2</a> to use an illuminated water reference.</p>
+    : null;
+  const beginReference = (measurementDraft, fromDisplay = false) => setReferenceRun({
+    stage: 'position', measurementDraft, fromDisplay, waterPosition: waterAtZero ? '0' : '', context: referenceContext,
+  });
+  const chooseOdMethod = (method, activate = false) => {
+    if (method === 'spectral' && !referenceConfirmed) {
+      setOdReferenceSetup('spectral');
+    } else {
+      liveDisplay.setOdMethod(method);
+      if (activate) liveDisplay.setView('od');
+    }
+  };
+  const showSpectralOd = () => {
+    liveDisplay.setOdMethod('spectral');
+    liveDisplay.setView('od');
+    setOdReferenceSetup(null);
+  };
+  const toggleOdView = () => {
+    if (liveDisplay.odView) {
+      liveDisplay.setView('counts');
+    } else if (liveDisplay.odMethod === 'spectral' && !referenceConfirmed && !referenceBlocked) {
+      setOdReferenceSetup('spectral');
+    } else {
+      liveDisplay.setView('od');
+    }
+  };
+  const beginDisplayReference = () => {
+    if (referenceBlocked) return;
+    liveDisplay.setView('counts');
+    setOdReferenceSetup(null);
+    beginReference(null, true);
+  };
+  const cancelOdReferenceSetup = () => {
+    liveDisplay.setView('counts');
+    setOdReferenceSetup(null);
+  };
+  const applyAutomaticReference = result => {
+    if (!referenceContext || !referenceKey || result.key !== referenceKey) throw new Error('Reference calibration changed. Restart detection.');
+    const { wavelength_min_nm: low, wavelength_max_nm: high } = result;
+    const settings = { ...DEFAULT_PAIRED_CORRECTION, center: String((low + high) / 2),
+      bandwidth: String(high - low), monitorStart: String(result.start), monitorRows: String(result.stop) };
+    const range = pairedSpectralRegion(calibration, settings, true);
+    if (!range.band || range.bounds.x1 - range.bounds.x0 + 1 < 4) {
+      throw new Error('No valid pre-pulse reference. Restart detection.');
+    }
+    setPairedCorrection({ ...settings, confirmedReference: { key: referenceKey, context: referenceContext,
+      start: result.start, rows: result.stop, range, arrivalUs: result.arrival_us,
+      automaticProtocol: VD2_AUTO_REFERENCE_PROTOCOL } });
+    return range.band;
+  };
   const correctionBounds = pairedActive && !directTango ? fixed?.bounds : pairedRange.bounds;
   const displayedRows = pairedActive ? protocol.paired.band?.monitor_rows : pairedRange.referenceRows;
   const showCorrection = pairedMode && activeTab === 'acquisition' && preview;
@@ -156,6 +239,19 @@ export function renderVd2Acquisition({
       monitorStart: String(clamp(bounds.y0, 0, stop - 2)), monitorRows: String(stop), confirmedReference: null,
     }));
   };
+  const automaticReference = supportsAutomaticReference && <VD2AutomaticReference
+    run={referenceRun} setRun={setReferenceRun} referenceKey={referenceKey} referenceContext={referenceContext}
+    waterAtZero={waterAtZero} onWaterAtZero={changeWaterAtZero}
+    onBegin={() => beginReference(null)} canMeasure={canReview && Boolean(referenceKey)} live={live}
+    onLive={startLive} liveStarting={liveStarting} continuous={usesContinuousLamp(values.time_range)}
+    blocked={referenceBlocked || referencePreparationNeeded} preparationNotice={referencePreparation}
+    confirmed={referenceConfirmed ? confirmedReference : null}
+    onReference={result => {
+      const band = applyAutomaticReference(result);
+      if (referenceRun?.fromDisplay) showSpectralOd();
+      return band;
+    }} onMeasurement={updatePairedCapture} />;
+  const referenceInPairedCapture = pairedMode && activeTab === 'acquisition';
   const startAlignment = () => {
     if (!directTango) return startLive();
     if (values.streak_mode === 'Operate') setConfirmShutters('alignment');
@@ -166,13 +262,23 @@ export function renderVd2Acquisition({
       {liveStarting ? 'Starting Live…' : 'Live'}
     </button>
     <button type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')} disabled={alignmentControlsBlocked || acquisitionIdle}>Stop</button>
-    {flashLamp && <VD2FlashLamp compact keepBulb {...flashLamp}
-      enableBlocked={flashLamp.enableBlocked || !state.coordinator.prepared} />}
-    {manualOutput && <VD2Dg645Output compact {...manualOutput}
-      burstMode={values.delay_burst_mode} burstEnableBlocked={!live || values.streak_mode !== 'Operate'}
-      burstBlocked={!state.coordinator.prepared || state.coordinator.dark_checkout}
-      onBurst={enabled => writeParameter('alignment_burst', enabled)} />}
+    {manualOutput && <VD2Dg645Output {...timingControls} />}
   </>;
+  const rollingAverage = <>
+    <label><input type="checkbox" checked={liveDisplay.averaging}
+      onChange={event => liveDisplay.setAveraging(event.target.checked)} /> Rolling average</label>
+    <input type="number" aria-label="Rolling average window" min="1" max={liveDisplay.maxAverageWindow}
+      step="1" value={liveDisplay.averageInput}
+      onChange={event => liveDisplay.setAverageInput(event.target.value)}
+      onBlur={() => { if (liveDisplay.averageInput === '') liveDisplay.setAverageInput('1'); }} />
+  </>;
+  const previewStatus = liveStarting ? 'Starting camera…'
+    : live && state.coordinator?.phase === 'waiting_for_trigger' && !previewFresh ? 'Waiting for a trigger'
+    : previewStream === 'no_valid_image' ? (preview ? 'No current image · Previous frame' : acquisitionTab ? '' : 'Waiting for first frame')
+    : protocolSaving ? protocol.status
+    : preview && previewStream === 'acquiring' && !previewFresh ? 'Waiting for a new frame'
+    : state?.acquisition_status === 'busy' || previewStream === 'acquiring' ? 'Acquiring'
+    : preview || !acquisitionTab ? 'Last frame' : '';
   const framesPerHisControl = (
     <label><span>Frames / HIS</span><input aria-label="Frames / HIS" type="number" min="1" max="100000" step="1"
       value={protocolSettings.framesPerHis}
@@ -246,10 +352,9 @@ export function renderVd2Acquisition({
           {liveTab ? <VD2LiveSettings values={values} onApply={writeParameter} live={live}
             directTango={directTango}
             flashLamp={flashLamp}
-            manualOutput={manualOutput}
-            legacyAverage={Boolean(state && !directTango)}
-            disabled={alignmentControlsBlocked || (!acquisitionIdle && !live)}
-            onAverageReadError={setLiveAverageReadError} />
+            manualOutput={manualOutput && dg645Controls}
+            kymeraActivity={kymeraActivity} enabledWhileBusy={cameraEditsDuringKymeraMove}
+            disabled={alignmentControlsBlocked || (!acquisitionIdle && !live)} />
             : <div className="vd2-acquisition-sidebar">
             {activeTab === 'alignment' ? <>
               <AlignmentRegion region={alignmentRegion} onChange={(key, value) => setAlignmentRegion(current => ({ ...current, [key]: value }))}
@@ -260,9 +365,9 @@ export function renderVd2Acquisition({
                   {alignmentLiveControls}
                 </VD2LiveAverage>
                 : <div className="vd2-live-average">{alignmentLiveControls}</div>}
-              <VD2AlignmentMagnets measurements={alignmentMeasurements} live={state?.acquisition_status === 'busy' && String(state?.acquisition_mode).toLowerCase() === 'live'} />
+              <VD2AlignmentMagnets measurements={alignmentMeasurements} live={live && !liveDisplay.odView} />
             </> : <>
-            {protocol?.paired_available && <label className="vd2-control-strip">
+            {protocol?.paired_available && <label className="vd2-control-strip vd2-measurement-rate">
               <span>Measurement rate</span>
               <select value={pairedMode ? '10' : '5'} disabled={busy || protocolHardwareActive || Boolean(preparedPhase)}
                 onChange={changeMeasurementRate}>
@@ -284,11 +389,7 @@ export function renderVd2Acquisition({
                 <button type="button" onClick={() => runCommand('StartSequence')} disabled={busy || protocolHardwareActive}>Sequence</button>
                 <button type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')} disabled={busy}>Stop</button>
               </div>
-              {state && !directTango
-                ? <VD2LiveAverage onReadError={setLiveAverageReadError} disabled={busy || !state.connected || !state.application_running || protocolHardwareActive}>
-                  {framesPerHisControl}
-                </VD2LiveAverage>
-                : <div className="vd2-live-average">{framesPerHisControl}</div>}
+              <div className="vd2-live-average">{framesPerHisControl}</div>
             </section>}
             <Vd2PhaseProtocol
               pairedMode={pairedMode}
@@ -305,7 +406,7 @@ export function renderVd2Acquisition({
               onPhaseDoubleClick={startProtocolPhaseImmediately}
               flashLamp={flashLamp && <VD2FlashLamp compact {...flashLamp}
                 enableBlocked={flashLamp.enableBlocked || !state.coordinator.prepared} />}
-              sampleHolder={<VD2SampleHolder disabled={busy || protocolStarting || protocolHardwareActive} />}
+              sampleHolder={<VD2SampleHolder disabled={busy || protocolStarting || protocolHardwareActive || Boolean(referenceRun)} />}
             />
             {pairedMode && <VD2PairedCapture available={protocol?.paired_available} run={protocol?.paired} settings={protocolSettings}
               directTango={directTango} mode={pairedStopMode} onModeChange={setPairedStopMode}
@@ -316,9 +417,11 @@ export function renderVd2Acquisition({
               onLive={() => live ? runCommand('StopAcquisition') : startLive()}
               correction={pairedCorrection} correctionRange={pairedRange} correctionFixed={correctionFixed}
               referenceConfirmed={referenceConfirmed}
+              referenceRun={referenceRun}
+              onStartReference={supportsAutomaticReference && referenceContext ? beginReference : null}
+              automaticReference={automaticReference}
               referenceCalibrationKey={referenceConfirmed ? confirmedReference.key : null}
               onResetReference={() => setPairedCorrection(DEFAULT_PAIRED_CORRECTION)}
-              onInvalidateReference={() => setPairedCorrection(current => ({ ...current, confirmedReference: null }))}
               canFixCorrection={canFixCorrection} canConfirmReference={canConfirmReference}
               onChangeCorrection={(key, value) => setPairedCorrection(current => ({
                 ...current, [key]: value, ...(directTango ? { confirmedReference: null }
@@ -346,7 +449,8 @@ export function renderVd2Acquisition({
                   );
                 })}
               </aside>
-              <RoiProfiles preview={preview} rois={rois} selectedId={selectedRoiId} onSelect={setSelectedRoiId} />
+              <RoiProfiles preview={preview} rois={rois} selectedId={selectedRoiId} onSelect={setSelectedRoiId}
+                calibratedAxes={liveDisplay.odView} odView={liveDisplay.odView} />
             </section>
             </>}
           </div>}
@@ -356,86 +460,138 @@ export function renderVd2Acquisition({
           onKeyDown={event => { if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); setImageWidth(clamp(imageWidth + (event.key === 'ArrowRight' ? 20 : -20) * (imageRight ? -1 : 1), 320, 760)); } }} />}
         <div className="vd2-image-column">
         <section className="vd2-preview" aria-label="Live streak-camera preview">
-          <LutControl
+          {!liveDisplay.odView && <LutControl
             palette={lutPalette}
             range={lutRange}
             preview={preview}
             onPaletteChange={setLutPalette}
             onRangeChange={updateLutRange}
             onAutoscale={autoscaleLut}
-          />
-          <header>
-            <div>
-              {liveTab ? <h2>Live image</h2>
-                : <h2 draggable onDragStart={() => setDragPanel(true)} onDragEnd={() => setDragPanel(false)}
-                  title="Drag image panel to either side">↔ Live image</h2>}
-            </div>
+          />}
+          {referenceRun && !referenceInPairedCapture && automaticReference}
+          {(liveDisplay.odView || (!roiView && liveDisplay.available)) && <div className="vd2-live-average" role="group" aria-label="Image display settings">
+            {!roiView && rollingAverage}
+            {liveDisplay.useBackground && <>
+              <label>Method
+                <select aria-label="OD calculation method" value={liveDisplay.odMethod}
+                  onChange={event => chooseOdMethod(event.target.value)}>
+                  <option value="mean">Average ABS/BASE</option>
+                  <option value="spectral">Spectral correction</option>
+                </select>
+              </label>
+            </>}
+            {liveDisplay.odView && <>
+              <label><input type="checkbox" checked={liveDisplay.firstAbs} disabled={liveDisplay.phaseLocked}
+                onChange={event => liveDisplay.setFirstAbs(event.target.checked)} /> First frame with electrons</label>
+              <label>Scale
+                <select aria-label="OD color range" value={liveDisplay.odSpan}
+                  onChange={event => liveDisplay.setOdSpan(Number(event.target.value))}>
+                  {[10, 25, 50, 100, 250, 500].map(span => <option key={span} value={span}>±{span} mOD</option>)}
+                </select>
+              </label>
+              <span className="vd2-live-od-scale" title={liveDisplay.useBackground ? 'Optical density after Bruit subtraction' : 'Raw log₁₀(BASE / ABS)'}
+                aria-label={'OD scale −' + liveDisplay.odSpan + ' to +' + liveDisplay.odSpan + ' mOD'}>− · 0 · +</span>
+            </>}
+          </div>}
+          {liveDisplay.useBackground && <div className="vd2-live-average" role="group" aria-label="Optical density background">
+            {liveDisplay.background.pending ? <span role="status">Measuring background · 10 dark frames…</span> : <>
+              {liveDisplay.background.stage === 'block_light' && <>
+                <span>Block the continuous light, then confirm.</span>
+                <button type="button" onClick={liveDisplay.background.confirmDark}>Light is blocked</button>
+              </>}
+              {liveDisplay.background.stage === 'restore_light' &&
+                <button type="button" onClick={liveDisplay.background.confirmLight}>Light is restored</button>}
+              {liveDisplay.background.stage === 'measure_flash' && liveDisplay.background.error &&
+                <button type="button" onClick={liveDisplay.background.retry}>Retry background</button>}
+              {liveDisplay.background.stage === 'ready' && liveDisplay.background.canMeasure &&
+                <button type="button" onClick={liveDisplay.background.remeasure}>Remeasure background</button>}
+              {liveDisplay.background.error && <small role="alert">{liveDisplay.background.error}</small>}
+            </>}
+          </div>}
+          {!liveTab && <header className={acquisitionTab ? 'vd2-preview-compact' : undefined}>
+            {(!acquisitionTab || liveDisplay.odView) && <div>
+              <h2 draggable onDragStart={() => setDragPanel(true)} onDragEnd={() => setDragPanel(false)}
+                  title="Drag image panel to either side">{liveDisplay.odView ? '↔ Live OD map' : '↔ Live image'}</h2>
+            </div>}
             <div className="vd2-preview-meta">
-              <span>{preview ? `${preview.width} x ${preview.height}` : 'Waiting for frame'}</span>
-              <span role={liveStarting ? 'status' : undefined}>{liveStarting ? 'Starting camera…'
-                : live && state.coordinator?.phase === 'waiting_for_trigger' && !previewFresh ? 'Waiting for a trigger'
-                : previewStream === 'no_valid_image' ? (preview ? 'No current image · Previous frame' : 'Waiting for first frame')
-                : protocolSaving ? protocol.status
-                  : preview && previewStream === 'acquiring' && !previewFresh ? 'Waiting for a new frame'
-                    : state?.acquisition_status === 'busy' || previewStream === 'acquiring' ? 'Acquiring' : 'Last frame'}</span>
+              {(preview || !acquisitionTab) && <span>{preview ? `${preview.width} x ${preview.height}` : 'Waiting for frame'}</span>}
+              {previewStatus && <span role={liveStarting ? 'status' : undefined}>{previewStatus}</span>}
               {directTango && live && previewFresh && cameraHz != null &&
                 <span title="Measured from DCAM frame numbers and camera timestamps">Camera {cameraHz.toFixed(1)} Hz</span>}
-              {preview && (directTango && Number.isInteger(preview.peak_counts)
+              {preview && !liveDisplay.odView && (directTango && Number.isInteger(preview.peak_counts)
                 ? <span>Peak {preview.peak_counts} counts</span>
                 : <span>{preview.minimum} - {preview.maximum}</span>)}
-              <button type="button" onClick={() => { previewPaused.current = false; setPreviewEnabled(true); loadPreview(); }} disabled={busy}>Refresh frame</button>
-              {liveTab ? <div className="vd2-live-actions" role="group" aria-label="Live controls">
-                <button type="button" className={live ? 'is-live' : ''} aria-pressed={live}
-                  disabled={alignmentControlsBlocked || !acquisitionIdle}
-                  onClick={startLive}>{liveStarting ? 'Starting Live…' : 'Live On'}</button>
-                <button type="button" className="vd2-stop" disabled={alignmentControlsBlocked || !live}
-                  onClick={() => runCommand('StopAcquisition')}>Live Off</button>
-                {maximumToggle}
-              </div> : <button type="button" onClick={() => setImageRight(current => !current)}
-                aria-label="Swap image and controls" title="Move image to the other side">↔</button>}
+              {!acquisitionTab && <button type="button" onClick={() => { previewPaused.current = false; setPreviewEnabled(true); loadPreview(); }}
+                disabled={busy}>Refresh frame</button>}
+              <button type="button" onClick={() => setImageRight(current => !current)}
+                aria-label="Swap image and controls" title="Move image to the other side">↔</button>
             </div>
-          </header>
+          </header>}
           {previewError && <div className="vd2-preview-error" role="alert">{previewError}</div>}
-          {!previewError && previewStream === 'no_valid_image' && <div className="vd2-preview-status" role="status">
+          {liveDisplay.enabled && liveDisplay.message &&
+            <div className="vd2-preview-status" role="status">{liveDisplay.message}</div>}
+          {!roiView && !previewError && previewStream === 'no_valid_image' && <div className="vd2-preview-status" role="status">
             {state?.acquisition_status === 'busy' ? 'Waiting for a camera image.' : 'No image available yet. Start Live or acquire a frame.'}
           </div>}
-          {activeTab === 'acquisition' && <div className="vd2-roi-tools" aria-label="ROI tools">
+          {roiView && <div className="vd2-roi-tools" aria-label="ROI tools">
             <span>ROI integration</span>
-            {Object.entries(ROI_TOOLS).map(([tool, definition]) => (
-              <button
-                type="button"
-                key={tool}
-                className={roiTool === tool ? 'is-active' : ''}
-                onClick={() => setRoiTool(tool)}
-                title={`${definition.profile} ROI`}
-              >
-                {definition.label}
-              </button>
-            ))}
-            <span className="vd2-roi-hint">Drag on image. Select an ROI to view its profile.</span>
+            <div className="vd2-roi-selection">
+              {Object.entries(ROI_TOOLS).map(([tool, definition]) => (
+                <button
+                  type="button"
+                  key={tool}
+                  className={roiTool === tool ? 'is-active' : ''}
+                  onClick={() => setRoiTool(tool)}
+                  title={`${definition.profile} ROI`}
+                >
+                  {definition.label}
+                </button>
+              ))}
+              {liveDisplay.enabled
+                ? <div className="vd2-roi-average" role="group" aria-label="Live rolling average">
+                  {rollingAverage}
+                </div>
+                : state && !directTango && (liveTab || !pairedMode) && <VD2LiveAverage onReadError={setLiveAverageReadError}
+                  disabled={liveTab ? alignmentControlsBlocked || (!acquisitionIdle && !live)
+                    : busy || !state.connected || !state.application_running || protocolHardwareActive} />}
+            </div>
             <button type="button" className="vd2-roi-clear" onClick={() => { setRois([]); setSelectedRoiId(null); }} disabled={!rois.length}>Clear</button>
-            {maximumToggle}
+            {acquisitionTab && !liveDisplay.odView && maximumToggle}
+            {liveTab && <div className="vd2-live-actions" role="group" aria-label="Live controls">
+              <button type="button" className={live ? 'is-live' : ''} aria-pressed={live}
+                disabled={alignmentControlsBlocked || !acquisitionIdle}
+                onClick={startLive}>{liveStarting ? 'Starting Live…' : 'Live On'}</button>
+              <button type="button" className="vd2-stop" disabled={alignmentControlsBlocked || !live}
+                onClick={() => runCommand('StopAcquisition')}>Live Off</button>
+              {!liveDisplay.odView && maximumToggle}
+            </div>}
+            {liveTab && directTango && live && previewFresh && cameraHz != null &&
+              <span title="Measured from DCAM frame numbers and camera timestamps">Camera {cameraHz.toFixed(1)} Hz</span>}
           </div>}
           <div className="vd2-preview-canvas-wrap">
             <div className="vd2-image-stage">
               <canvas ref={previewCanvas} className="vd2-preview-canvas" />
-              {showMaximum && live && <span className="vd2-live-maximum" role="img"
+              {liveDisplay.enabled && <VD2OdDisplayToggle od={liveDisplay.odView}
+                method={liveDisplay.methodsAvailable ? liveDisplay.odMethod : null}
+                disabled={!liveDisplay.odToggleAvailable || Boolean(referenceRun?.fromDisplay)}
+                onToggle={toggleOdView} onMethod={method => chooseOdMethod(method, true)} />}
+              {showMaximum && live && !liveDisplay.odView && <span className="vd2-live-maximum" role="img"
                 aria-label={maximum === null ? 'Maximum detector counts unavailable' : `Maximum detector counts ${maximum}`}>
                 {maximum ?? '—'}
               </span>}
               <FrameDisplayRate hz={previewStride > 1 && !previewFresh ? 0 : previewHz} />
-              {preview && !liveTab && (
+              {preview && (
                 <svg
                   ref={previewOverlay}
                   className="vd2-roi-overlay"
                   viewBox={`0 0 ${preview.width} ${preview.height}`}
-                  onPointerDown={activeTab === 'acquisition' ? beginRoi : undefined}
-                  onPointerMove={activeTab === 'acquisition' ? updateRoi : undefined}
-                  onPointerUp={activeTab === 'acquisition' ? completeRoi : undefined}
+                  onPointerDown={roiView ? beginRoi : undefined}
+                  onPointerMove={roiView ? updateRoi : undefined}
+                  onPointerUp={roiView ? completeRoi : undefined}
                   onPointerCancel={() => setDrawingRoi(null)}
                 >
                   {showCorrection && directTango && referenceBounds
-                    && (canReview && !referenceGuide && !referenceConfirmed && !protocolHardwareActive && !busy
+                    && (canReview && !referenceGuide && !referenceConfirmed && !referenceBlocked
                       ? <VD2RoiEditor bounds={referenceBounds} width={preview.width} height={preview.height}
                           pointFromEvent={previewPoint} label="Spectral reference" onChange={editSpectralReference} />
                       : <g className="vd2-correction-overlay">
@@ -463,7 +619,7 @@ export function renderVd2Acquisition({
                   {activeTab === 'alignment' && alignment.bounds && <VD2RoiEditor bounds={alignment.bounds}
                     width={preview.width} height={preview.height} pointFromEvent={previewPoint} label="Alignment ROI"
                     onChange={bounds => setAlignmentRegion(alignmentRegionFromBounds(bounds, calibration))} />}
-                  {(activeTab === 'acquisition' ? [...rois, ...(drawingRoi ? [{ ...drawingRoi, id: 'drawing' }] : [])] : []).map((roi, index) => {
+                  {(roiView ? [...rois, ...(drawingRoi ? [{ ...drawingRoi, id: 'drawing' }] : [])] : []).map((roi, index) => {
                     const bounds = roiBounds(roi, preview.width, preview.height);
                     const definition = ROI_TOOLS[roi.type];
                     const selected = roi.id === selectedRoiId;
@@ -484,9 +640,15 @@ export function renderVd2Acquisition({
             </div>
           </div>
         </section>
-        {activeTab === 'alignment' && <AlignmentKinetics geometry={alignment} region={alignmentRegion} context={alignmentContext}
-          frameId={preview?.received_at} fresh={previewFresh}
-          freshnessMessage={previewError || previewTiming.reason} measurements={alignmentMeasurements} />}
+        {liveTab && <section className="vd2-live-roi-profiles" aria-label="Live ROI profiles">
+          <RoiProfiles preview={preview} rois={rois} selectedId={selectedRoiId} onSelect={setSelectedRoiId}
+            calibratedAxes odView={liveDisplay.odView} />
+        </section>}
+        {activeTab === 'alignment' && (liveDisplay.odView
+          ? <AlignmentOdKinetics preview={preview} geometry={alignment} fresh={previewFresh} />
+          : <AlignmentKinetics geometry={alignment} region={alignmentRegion} context={alignmentContext}
+              frameId={preview?.display_mode === 'counts' ? preview?.alignment_frame_id : preview?.received_at}
+              fresh={previewFresh} freshnessMessage={previewError || previewTiming.reason} measurements={alignmentMeasurements} />)}
         </div>
         </div>
       )}
@@ -499,18 +661,22 @@ export function renderVd2Acquisition({
               onClick={directTango ? refreshAll : () => runCommand('RefreshStatus')}
               disabled={busy || !state?.application_running || state?.remoteex_status === 'busy'}
             >
-              Read hardware
+              Refresh hardware
             </button>
-            <VD2ArduinoStatus />
+            {kymeraActivity && <small role="status">{kymeraActivity}</small>}
           </div>
-          <section className="vd2-grid" aria-label="Hardware setup">
+          <section className="vd2-grid vd2-hardware-grid" aria-label="Hardware setup">
             {CARDS.map((card) => (
-              <ParameterCard card={directTango ? directVd2Card(card, values, live) : card}
+              <ParameterCard card={directTango ? directVd2Card(
+                card.tone === 'timing' && manualOutput
+                  ? { ...card, fields: card.fields.filter(field => field.key !== 'delay_burst_mode') } : card,
+                values, live,
+              ) : card}
                 values={values}
-                onApply={writeParameter} busy={busy || protocolHardwareActive} key={card.title}>
+                onApply={writeParameter} busy={busy || protocolHardwareActive}
+                enabledWhileBusy={cameraEditsDuringKymeraMove} key={card.title}>
                 {card.tone === 'timing' && <>
-                  {manualOutput && <VD2Dg645Output {...manualOutput} />}
-                  {flashLamp && <VD2FlashLamp {...flashLamp} />}
+                  {manualOutput && <VD2Dg645Output {...dg645Controls} />}
                   {directTango && <div className="vd2-control-strip">
                     <button type="button" disabled={alignmentControlsBlocked || !timingReady}
                       onClick={() => writeParameter('save_timing_profile', values.time_range)}>
@@ -530,6 +696,7 @@ export function renderVd2Acquisition({
                 </>}
               </ParameterCard>
             ))}
+            <VD2ArduinoStatus checkOnOpen showControlLink />
           </section>
         </>
       )}
@@ -548,6 +715,20 @@ export function renderVd2Acquisition({
         onCancel={cancelPreparedPhase}
         onStart={startProtocolPhase}
       />
+      {odReferenceSetup && <div className="vd2-modal-backdrop">
+        <section role="dialog" aria-modal="true" aria-labelledby="vd2-od-reference-title" className="vd2-phase-dialog vd2-od-reference-dialog"
+          onKeyDown={event => { if (event.key === 'Escape') cancelOdReferenceSetup(); }}>
+          <header><h2 id="vd2-od-reference-title">Spectral reference on water</h2></header>
+          <p>There is no fixed reference for these settings.</p>
+          {referenceBlocked && <p>Reference setup is available after the acquisition finishes.</p>}
+          <footer>
+            <button type="button" onClick={cancelOdReferenceSetup}>Cancel</button>
+            <button type="button" autoFocus onClick={showSpectralOd}>Use default (first 30 rows)</button>
+            <button type="button" disabled={referenceBlocked || !supportsAutomaticReference}
+              onClick={beginDisplayReference}>Find automatically on water</button>
+          </footer>
+        </section>
+      </div>}
       {confirmShutters && <div className="vd2-modal-backdrop">
         <section role="dialog" aria-modal="true" aria-label="Open shutters for Live" className="vd2-phase-dialog"
           onKeyDown={event => { if (event.key === 'Escape') setConfirmShutters(false); }}>

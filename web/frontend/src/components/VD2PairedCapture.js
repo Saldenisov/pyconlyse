@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API_BASE, fetchVd2, guidedMeasurementActive, ProfilePlot, roiBounds } from '../PumpProbeVD2.API_BASE';
 import VD2FlashLamp from './VD2FlashLamp';
+import { referenceProgress } from './VD2AutomaticReference';
 
 const SPECTRAL_METHOD = 'pair_cubic_pool';
 const METHODS = [
@@ -24,14 +25,17 @@ function odPoints(profile, axis) {
     ? [{ x: profile[axis][index], y, error: profile.se_mod?.[index] }] : []) ?? [];
 }
 
-function measurementProgress(measurement, protocol, run, pending) {
-  const bruit = measurement?.bruit_frames ? 25 : 0;
+function measurementProgress(measurement, protocol, run, pending, referenceRun) {
+  const reference = 25;
+  const bruit = (referenceRun?.measurementDraft ? referenceRun.measurementDraft.measure_bruit : measurement?.bruit_frames) ? 25 : 0;
   const warmup = 15;
   const capture = 55;
   const saving = 5;
-  const max = bruit + warmup + capture + saving;
+  const max = reference + bruit + warmup + capture + saving;
   const ratio = (count, total) => total > 0 ? Math.max(0, Math.min(1, (count ?? 0) / total)) : 0;
-  const progress = (label, value) => ({ label, value, max });
+  const progress = (label, value) => ({ label, value: reference + value, max });
+  const searching = referenceProgress(referenceRun);
+  if (searching) return { label: searching[0], value: searching[1], max };
 
   switch (measurement?.status) {
     case 'awaiting_bruit_block':
@@ -46,16 +50,16 @@ function measurementProgress(measurement, protocol, run, pending) {
     case 'awaiting_faraday':
       return progress('Waiting for Faraday confirmation', bruit);
     case 'paired':
-      if (run?.status === 'saving') return progress('Saving ABS/BASE to H5', max - saving);
+      if (run?.status === 'saving') return progress('Saving ABS/BASE to H5', bruit + warmup + capture);
       if (run?.status !== 'acquiring') return progress('Preparing ABS/BASE', bruit);
       if (run.stage === 'Warming lamp at 10 Hz') {
         return progress('Warming lamp', bruit + warmup * ratio(run.warmup_frames_recorded, run.warmup_frames));
       }
-      return progress('ABS/BASE pairs recorded', bruit + warmup + capture * ratio(run.pairs_recorded, run.pair_limit));
+      return progress('Recording ABS/BASE pairs', bruit + warmup + capture * ratio(run.pairs_recorded, run.pair_limit));
     case 'completed':
-      return measurement.close_faraday ? progress('Measurement complete', max) : null;
+      return measurement.close_faraday ? { label: 'Measurement complete', value: max, max } : null;
     default:
-      return pending ? progress('Starting measurement', 0) : null;
+      return pending ? progress('Using saved spectral reference · Starting measurement', 0) : null;
   }
 }
 
@@ -64,7 +68,8 @@ export default function VD2PairedCapture({
   cameraIdle, live, liveStarting, liveBlocked, onLive, flashLamp, correction, correctionRange, correctionFixed,
   referenceConfirmed, canFixCorrection, canConfirmReference,
   onChangeCorrection, onFixCorrection, onConfirmReference, onBruitFrames,
-  referenceCalibrationKey, onResetReference, onInvalidateReference,
+  referenceCalibrationKey, onResetReference,
+  automaticReference, referenceRun, onStartReference,
 }) {
   const [first, setFirst] = useState(true);
   const [pairs, setPairs] = useState(directTango ? '200' : '100');
@@ -76,6 +81,7 @@ export default function VD2PairedCapture({
   const [delayEnd, setDelayEnd] = useState('');
   const [samSurface, setSamSurface] = useState('3');
   const [measureBruit, setMeasureBruit] = useState(true);
+  const [manualReferenceOpen, setManualReferenceOpen] = useState(false);
   const [bruitAttempt, setBruitAttempt] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -137,23 +143,31 @@ export default function VD2PairedCapture({
     }
   };
   const bruitFrames = Number(settings.framesPerHis ?? 100);
-  const start = () => send(directTango ? 'measurement/start' : 'start', {
-    output_root: settings.outputRoot,
-    sample_name: settings.runName,
-    sample_description: settings.sampleDescription || '',
-    reuse_bruit: directTango ? 'latest' : settings.reuseBruit || 'latest',
-    mode,
-    first_map_with_electrons: first,
-    pair_limit: pairLimit,
-    target_mod: mode === 'precision' ? Number(target) : null,
-    ...(!directTango && { trigger_source: 'external_rising' }),
-    roi: selected,
-    band: corrected ? { ...band, delay_range: delayRange, precision_axis: fixedCorrection ? 'kinetics' : precisionAxis } : band,
-    method: measurementMethod,
-    sam_surface_percent: measurementMethod.startsWith('sam_') ? Number(samSurface) : 3,
-    ...(directTango && { measure_bruit: measureBruit, bruit_frames: measureBruit ? bruitFrames : null,
-      reference_calibration_key: referenceCalibrationKey }),
-  });
+  const start = () => {
+    const analysisBand = corrected ? { delay_range: delayRange, precision_axis: fixedCorrection ? 'kinetics' : precisionAxis } : {};
+    const body = {
+      output_root: settings.outputRoot,
+      sample_name: settings.runName,
+      sample_description: settings.sampleDescription || '',
+      reuse_bruit: directTango ? 'latest' : settings.reuseBruit || 'latest',
+      mode,
+      first_map_with_electrons: first,
+      pair_limit: pairLimit,
+      target_mod: mode === 'precision' ? Number(target) : null,
+      ...(!directTango && { trigger_source: 'external_rising' }),
+      roi: selected,
+      band: band ? { ...band, ...analysisBand } : null,
+      method: measurementMethod,
+      sam_surface_percent: measurementMethod.startsWith('sam_') ? Number(samSurface) : 3,
+      ...(directTango && { measure_bruit: measureBruit, bruit_frames: measureBruit ? bruitFrames : null,
+        reference_calibration_key: referenceCalibrationKey }),
+    };
+    if (directTango && !referenceConfirmed && onStartReference) {
+      onStartReference({ ...body, band: analysisBand });
+    } else {
+      send(directTango ? 'measurement/start' : 'start', body);
+    }
+  };
   const control = async (path, body, next) => {
     setPending(true);
     setError('');
@@ -188,15 +202,12 @@ export default function VD2PairedCapture({
   const validLimit = pairLimit === null || (Number.isInteger(pairLimit) && pairLimit >= 1 && pairLimit <= 10000);
   const validBruit = !directTango || !measureBruit
     || (Number.isInteger(bruitFrames) && bruitFrames >= (mode === 'precision' ? 8 : 2) && bruitFrames <= 65535);
-  const cannotStart = locked || (!cameraIdle && !(directTango && live)) || !settings.runName?.trim() || !validLimit || !validBruit
-    || !band || !referenceConfirmed || (directTango ? !referenceCalibrationKey : !correctionFixed)
+  const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
+  const cannotStart = locked || Boolean(referenceRun) || (!cameraIdle && !(directTango && live)) || !settings.runName?.trim() || !validLimit || !validBruit
+    || (!hasReference && !onStartReference)
     || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
     || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
-  const progress = directTango ? measurementProgress(measurement, protocol, run, pending) : null;
-  const changeDelay = (set, value) => {
-    set(value);
-    if (directTango && referenceConfirmed) onInvalidateReference();
-  };
+  const progress = directTango ? measurementProgress(measurement, protocol, run, pending, referenceRun) : null;
   const confirmOperatorStep = () => {
     const job_id = measurement.job_id;
     if (waitingForLightBlock) return send('measurement/bruit', { job_id, light_blocked: true });
@@ -204,39 +215,49 @@ export default function VD2PairedCapture({
       ...(lightBlockRequired && { light_restored: true }) });
     return send('measurement/acknowledge', { job_id, action: 'closed' });
   };
+  const manualReference = <div className="vd2-protocol-settings vd2-paired-reference">
+      <div className="vd2-paired-reference-fields">
+        <label><span>Center (nm)</span><input type="number" min="1" step="any" value={displayedCenter ?? ''}
+          disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('center', event.target.value)} /></label>
+        <label><span>Bandwidth (nm)</span><input type="number" min="0.1" step="any" value={displayedBandwidth ?? ''}
+          disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('bandwidth', event.target.value)} /></label>
+        <label><span>Start row</span><input type="number" min="0" step="1"
+          value={active ? band?.monitor_start ?? correction.monitorStart ?? '0' : correction.monitorStart ?? '0'}
+          disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('monitorStart', event.target.value)} /></label>
+        <label><span title="Exclusive">End row</span><input aria-label="End row (exclusive)" type="number" min="2" step="1"
+          value={active ? band?.monitor_rows ?? correction.monitorRows : correction.monitorRows}
+          disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('monitorRows', event.target.value)} /></label>
+      </div>
+      <div className="vd2-paired-reference-actions">
+        <button type="button" disabled={locked || (!referenceConfirmed && !canConfirmReference)}
+          onClick={onConfirmReference}>{referenceConfirmed ? 'Edit reference' : 'Fix reference'}</button>
+        <button type="button" disabled={locked} onClick={onResetReference}>Reset</button>
+      </div>
+    </div>;
+  const manualReferenceHint = !referenceConfirmed && !active && (live && preview?.calibration_error
+      ? <small role="alert">The dashed box is a pixel guide. {preview.calibration_error}.</small>
+      : <small role="status">{!live
+        ? 'Start Live on the water reference.'
+        : canConfirmReference
+          ? 'Drag the reference box on the live image, then click Fix reference.'
+          : 'A fresh calibrated frame and a valid pre-pulse window are required.'}</small>);
   return (
-    <section className="vd2-phase-protocol" aria-label="Paired ABS/BASE acquisition">
+    <section className="vd2-phase-protocol vd2-paired-capture" aria-label="Paired ABS/BASE acquisition">
       <header><h2>Paired ABS/BASE · 10 Hz</h2><small role="status">{measurement?.status === 'bruit'
         ? (protocol?.status === 'processing' ? 'Saving Bruit to H5' : 'Recording Bruit at 10 Hz')
         : run?.stage || STOP_LABELS[run?.stop_reason] || ''}</small></header>
-      <div className="vd2-protocol-settings">
+      <div className="vd2-protocol-settings vd2-paired-settings">
         <label><span>Stop condition</span><select value={currentMode} disabled={locked} onChange={event => onModeChange(event.target.value)}>
           <option value="fixed">Fixed pair count</option>
           <option value="precision">Target error</option>
         </select></label>
-        <label><span>{currentMode === 'fixed' ? 'Pairs' : 'Pair limit'}</span><input type="number" min="1" max="10000" step="1"
+        <label><span className="vd2-paired-count-label">
+          <span>{currentMode === 'fixed' ? 'Pairs' : 'Pair limit'}</span>
+          {currentMode === 'fixed' && <small aria-hidden="true">{2 * (active ? run.pair_limit : pairLimit)} frames</small>}
+        </span><input type="number" min="1" max="10000" step="1"
           placeholder={currentMode === 'precision' ? 'No frame limit' : undefined}
           value={active ? run.pair_limit ?? '' : mode === 'fixed' ? pairs : limit} disabled={locked}
           onChange={event => (mode === 'fixed' ? setPairs : setLimit)(event.target.value)} /></label>
-        {currentMode === 'fixed' && <small>{2 * (active ? run.pair_limit : pairLimit)} frames</small>}
-        <div className="vd2-paired-live">
-          <label><input type="checkbox" checked={active ? run.first_map_with_electrons : first}
-            disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
-          <button type="button" aria-pressed={live} disabled={locked || liveBlocked || (!live && !cameraIdle)}
-            onClick={onLive}>{liveStarting ? 'Starting Live…' : 'Live'}</button>
-          {flashLamp && <VD2FlashLamp compact continuous={flashLamp.continuous} disabled={locked || flashLamp.disabled}
-            enableBlocked={!live || flashLamp.enableBlocked} />}
-          {directTango && <span className="vd2-measure-action">
-            <button type="button" className="vd2-measure-button" disabled={cannotStart} onClick={start}>Do Measurement</button>
-            {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}
-          </span>}
-        </div>
-        {directTango && <label><input type="checkbox" checked={measureBruit} disabled={locked}
-          onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>}
-        {directTango && (measureBruit
-          ? <label><span>Bruit frames</span><input type="number" min={mode === 'precision' ? 8 : 2} max="65535" step="1"
-            value={settings.framesPerHis ?? '100'} disabled={locked} onChange={event => onBruitFrames(event.target.value)} /></label>
-          : <small>Latest compatible completed Bruit in project</small>)}
         {!fixedCorrection && <label><span>OD method</span><select value={active ? run.method : method} disabled={locked} onChange={event => setMethod(event.target.value)}>
           {METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
@@ -256,6 +277,30 @@ export default function VD2PairedCapture({
           </select>
         </label>}
       </div>
+      <div className="vd2-protocol-settings vd2-paired-options">
+        <label className="vd2-paired-check"><input type="checkbox" checked={active ? run.first_map_with_electrons : first}
+          disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
+        {directTango && <div className="vd2-paired-bruit">
+          <label className="vd2-paired-check"><input type="checkbox" checked={measureBruit} disabled={locked}
+            onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>
+          {measureBruit
+            ? <label className="vd2-paired-bruit-count"><span>Bruit frames</span><input type="number"
+              min={mode === 'precision' ? 8 : 2} max="65535" step="1" value={settings.framesPerHis ?? '100'}
+              disabled={locked} onChange={event => onBruitFrames(event.target.value)} /></label>
+            : <small>Latest compatible completed Bruit in project</small>}
+        </div>}
+      </div>
+      <div className="vd2-paired-live">
+        <button type="button" aria-pressed={live} disabled={locked || liveBlocked || (!live && !cameraIdle)}
+          onClick={onLive}>{liveStarting ? 'Starting Live…' : 'Live'}</button>
+        {flashLamp && <VD2FlashLamp compact continuous={flashLamp.continuous} disabled={locked || flashLamp.disabled}
+          enableBlocked={!live || flashLamp.enableBlocked} />}
+        {directTango && <span className="vd2-measure-action">
+          <button type="button" className="vd2-measure-button" disabled={cannotStart} onClick={start}>Do Measurement</button>
+          {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}
+        </span>}
+      </div>
+      {progress && <small className="vd2-measure-status" role="status">{progress.label}</small>}
       {!directTango && <fieldset className={`vd2-spectral-correction vd2-spectral-range ${correctionFixed || active ? 'is-fixed' : ''}`}>
         <legend>{corrected ? 'OD wavelength range' : 'Spectral Correction Range'}</legend>
         <div className="vd2-protocol-settings">
@@ -281,10 +326,10 @@ export default function VD2PairedCapture({
         <div className="vd2-protocol-settings">
           <label><span>Start delay</span><input type="number" step="any" placeholder="After reference"
             value={active ? run.delay_range?.[0] ?? '' : delayStart} disabled={locked}
-            onChange={event => changeDelay(setDelayStart, event.target.value)} /></label>
+            onChange={event => setDelayStart(event.target.value)} /></label>
           <label><span>End delay</span><input type="number" step="any" placeholder="End of trace"
             value={active ? run.delay_range?.[1] ?? '' : delayEnd} disabled={locked}
-            onChange={event => changeDelay(setDelayEnd, event.target.value)} /></label>
+            onChange={event => setDelayEnd(event.target.value)} /></label>
         </div>
       </fieldset>}
       {!directTango && <fieldset className={`vd2-spectral-correction ${referenceConfirmed || active ? 'is-fixed' : ''}`}>
@@ -298,31 +343,16 @@ export default function VD2PairedCapture({
         </div>
         {corrected && <small>Use rows before the signal.</small>}
       </fieldset>}
-      {directTango && <fieldset className={`vd2-spectral-correction vd2-spectral-range ${referenceConfirmed || active ? 'is-fixed' : ''}`}>
-        <legend>Spectral reference</legend>
-        <div className="vd2-protocol-settings">
-          <label><span>Center (nm)</span><input type="number" min="1" step="any" value={displayedCenter ?? ''}
-            disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('center', event.target.value)} /></label>
-          <label><span>Bandwidth (nm)</span><input type="number" min="0.1" step="any" value={displayedBandwidth ?? ''}
-            disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('bandwidth', event.target.value)} /></label>
-          <label><span>Start row</span><input type="number" min="0" step="1"
-            value={active ? band?.monitor_start ?? correction.monitorStart ?? '0' : correction.monitorStart ?? '0'}
-            disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('monitorStart', event.target.value)} /></label>
-          <label><span>End row (exclusive)</span><input type="number" min="2" step="1"
-            value={active ? band?.monitor_rows ?? correction.monitorRows : correction.monitorRows}
-            disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('monitorRows', event.target.value)} /></label>
-          <button type="button" disabled={locked || (!referenceConfirmed && !canConfirmReference)}
-            onClick={onConfirmReference}>{referenceConfirmed ? 'Edit reference' : 'Fix reference'}</button>
-          <button type="button" disabled={locked} onClick={onResetReference}>Reset</button>
+      {directTango && <section aria-label="Spectral reference" className={`vd2-spectral-correction vd2-spectral-range ${referenceConfirmed || active ? 'is-fixed' : ''}`}>
+        <div className={referenceRun ? 'vd2-reference-row is-running' : 'vd2-reference-row'}>
+          <strong>Spectral reference</strong>
+          {automaticReference || manualReference}
+          {automaticReference && !referenceRun && <button type="button" className="vd2-manual-reference-toggle"
+            aria-expanded={manualReferenceOpen} onClick={() => setManualReferenceOpen(current => !current)}>Manual reference</button>}
         </div>
-        {!referenceConfirmed && !active && (live && preview?.calibration_error
-          ? <small role="alert">The dashed box is a pixel guide. {preview.calibration_error}.</small>
-          : <small role="status">{!live
-            ? 'Start Live on the water reference.'
-            : canConfirmReference
-              ? 'Drag the reference box on the live image, then click Fix reference.'
-              : 'A fresh calibrated frame and a valid pre-pulse window are required.'}</small>)}
-      </fieldset>}
+        {automaticReference && !referenceRun && manualReferenceOpen && manualReference}
+        {(!automaticReference || (!referenceRun && manualReferenceOpen)) && manualReferenceHint}
+      </section>}
       {!directTango && correctionFixed && referenceConfirmed && live && <small>Stop Live before starting Measurement.</small>}
       <div className="vd2-phase-buttons">
         {!directTango && !needsBruit && <button type="button" className="vd2-measure-button" disabled={cannotStart} onClick={start}>Measurement</button>}
