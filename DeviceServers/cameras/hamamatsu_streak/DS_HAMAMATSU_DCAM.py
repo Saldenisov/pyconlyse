@@ -23,6 +23,13 @@ from DeviceServers.cameras.hamamatsu_streak.c13410_usb import (
     set_streak_shutter,
 )
 from DeviceServers.instruments.dg645.vd2_timing import timing_for_range
+from DeviceServers.cameras.hamamatsu_streak.live_display import (
+    LIVE_DISPLAY_HEADER,
+    MAX_LIVE_AVERAGE,
+    OD_BACKGROUND_FRAMES,
+    alternating_means,
+    reduce_live_display,
+)
 
 
 SDK_TIMEOUT_S = 5.0
@@ -59,6 +66,7 @@ class DS_HAMAMATSU_DCAM(Device):
         self._sweep_frame = None
         self._sweep_frame_count = 0
         self._sweep_vrt_count = 0
+        self._display_frames = deque(maxlen=2 * MAX_LIVE_AVERAGE)
         self._capture_buffer = None
         self._capture_remaining = 0
         self._software_period = None
@@ -248,7 +256,7 @@ class DS_HAMAMATSU_DCAM(Device):
         try:
             if self._camera.set_trigger_mode("int") != "int":
                 raise RuntimeError("DCAM internal trigger did not verify")
-            self._camera.start_acquisition(mode="sequence", nframes=8)
+            self._camera.start_acquisition(mode="sequence", nframes=MAX_LIVE_AVERAGE)
         except Exception:
             self._stop()
             raise
@@ -313,6 +321,7 @@ class DS_HAMAMATSU_DCAM(Device):
         self._sweep_frame = None
         self._sweep_frame_count = 0
         self._sweep_vrt_count = 0
+        self._display_frames.clear()
         self._sweep_head = head = C13410Usb()
         try:
             _, head_readbacks = configure_synchronized_sweep(head, time_range, accept_open=accept_open)
@@ -373,7 +382,13 @@ class DS_HAMAMATSU_DCAM(Device):
                 self._sweep_head.rearm()
                 self._sweep_vrt_count += 1
                 self._sweep_frame_count += 1
-                self._sweep_frame = (int(info.timestamp_us), stamp, pixels.copy(order="C"))
+                timestamp = int(info.timestamp_us)
+                previous = self._sweep_frame
+                self._sweep_frame = (timestamp, stamp, pixels.copy(order="C"))
+                last_gap = self._display_frames[-1][1] if self._display_frames else 0
+                if previous is not None and abs(timestamp - previous[0] - 100_000) > 5_000:
+                    last_gap = self._sweep_frame_count
+                self._display_frames.append((self._sweep_frame_count, last_gap, self._sweep_frame))
                 if self._capture_remaining != 0:
                     if len(self._capture_buffer) == self._capture_buffer.maxlen:
                         raise RuntimeError("DCAM recording buffer overflowed; sequence incomplete")
@@ -445,6 +460,85 @@ class DS_HAMAMATSU_DCAM(Device):
         height, width = pixels.shape
         return "vd2-preview-v1", struct.pack("<qqHH", timestamp, stamp, width, height) + pixels.astype("<u2", copy=False).tobytes()
 
+    @command(dtype_in=(DevLong64,), dtype_out="DevEncoded")
+    def ReadLiveDisplay(self, settings):
+        """Reduce the latest raw Live frames independently of the recording buffer."""
+        if len(settings) != 4:
+            raise ValueError("Specify the window, Burst start, phase order and first valid frame")
+        window, burst_start, first_abs, first_valid = map(int, settings)
+        if not 1 <= window <= MAX_LIVE_AVERAGE or burst_start < 0 or first_valid < 0 or first_abs not in (0, 1):
+            raise ValueError("Invalid Live display settings")
+        if self.get_state() != DevState.RUNNING:
+            return "vd2-live-wait", b""
+        if self._sweep_head is None:
+            if burst_start:
+                return "vd2-live-wait", b""
+            frames = self._sdk(self._read_focus_history, window)
+        else:
+            frames = tuple(self._display_frames)
+        if burst_start and frames and frames[-1][1] > burst_start:
+            return "vd2-live-phase-lost", b""
+        reduced = reduce_live_display(frames, window, burst_start, bool(first_abs), first_valid)
+        if reduced is None:
+            return "vd2-live-wait", b""
+        (timestamp, stamp, _), used, image = reduced
+        height, width = image.shape
+        header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, used)
+        return "vd2-live-display-v1", header + image.astype("<f4", copy=False).tobytes()
+
+    @command(dtype_in=(DevLong64,), dtype_out="DevEncoded")
+    def ReadOpticalDensityFrames(self, settings):
+        """Return full phase means or the first ten dark frames' mean."""
+        if len(settings) != 5:
+            raise ValueError("Specify window, phase origin, phase order, frame floor and Burst verification")
+        window, phase_start, first_abs, floor, burst = map(int, settings)
+        if (not 1 <= window <= MAX_LIVE_AVERAGE or phase_start < 0 or floor < 1
+                or first_abs not in (0, 1) or burst not in (0, 1)
+                or (phase_start == 0 and window != OD_BACKGROUND_FRAMES)):
+            raise ValueError("Invalid OD frame window")
+        if self.get_state() != DevState.RUNNING or self._sweep_head is None:
+            return "vd2-live-wait", b""
+        frames = tuple(self._display_frames)
+        usable = [(number, frame) for number, _, frame in frames if number >= max(phase_start, floor)]
+        if phase_start:
+            if burst and frames and frames[-1][1] > phase_start:
+                return "vd2-live-phase-lost", b""
+            reduced = alternating_means(usable, window, phase_start, bool(first_abs))
+            if reduced is None:
+                return "vd2-live-wait", b""
+            (timestamp, stamp, _), count, image = reduced
+            encoding = "vd2-od-means-v1"
+        else:
+            if self._capture_buffer is not None:
+                raise RuntimeError("Finish the recording before collecting a preview background")
+            if usable and usable[0][0] != floor:
+                raise RuntimeError("DCAM no longer holds the first requested dark frame")
+            if len(usable) < window:
+                return "vd2-live-wait", b""
+            dark = usable[:window]
+            timestamp, stamp, _ = dark[-1][1]
+            count = window
+            image = np.mean([frame[2] for _, frame in dark], axis=0, dtype=np.float32)
+            encoding = "vd2-od-bruit-v1"
+        height, width = image.shape[-2:]
+        header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, count)
+        return encoding, header + image.astype("<f4", copy=False).tobytes()
+
+    def _read_focus_history(self, window):
+        acquired = self._camera.get_frames_status().acquired
+        if not acquired:
+            return ()
+        images, metadata = self._camera.read_multiple_images(
+            (max(0, acquired - window), acquired), peek=True, return_info=True)
+        if images is None or metadata is None:
+            return ()
+        frames = []
+        for image, info in zip(images, metadata):
+            self._validate_frame(image, info)
+            frames.append((int(info.frame_index) + 1, 0,
+                           (int(info.timestamp_us), int(info.framestamp), image.copy(order="C"))))
+        return frames
+
     def _take_sequence_frame(self):
         if self._capture_buffer is None:
             raise RuntimeError("DCAM sequence has not started")
@@ -469,6 +563,7 @@ class DS_HAMAMATSU_DCAM(Device):
     def _stop(self, keep_shutter=False):
         errors = []
         self._capture_buffer = None
+        self._display_frames.clear()
         self._capture_remaining = 0
         self._software_period = None
         self._next_software_trigger = None

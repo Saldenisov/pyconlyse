@@ -54,6 +54,15 @@ def test_direct_50us_uses_its_native_time_axis_and_reference_identity(tmp_path):
     assert delays[[0, 30, -1]] == pytest.approx([0, 2.938921, 49.519047])
     key = reference_calibration_key(axes, configuration)
     verify_reference_calibration(axes, configuration, key)
+    for channel in "ae":
+        changed = {**configuration, "dg_delay_seconds": {channel: 0.1}}
+        with pytest.raises(Vd2ProtocolError, match="calibration changed"):
+            verify_reference_calibration(axes, changed, key)
+    for channel in "bcdfgh":
+        verify_reference_calibration(axes, {**configuration, "dg_delay_seconds": {channel: 0.1}}, key)
+    shifted_spectrum = {**configuration, "optics": {**configuration["optics"], "wavelength_nm": 390}}
+    with pytest.raises(Vd2ProtocolError, match="calibration changed"):
+        verify_reference_calibration(recording_axes(shifted_spectrum), shifted_spectrum, key)
 
     path = tmp_path / "sequence.his"
     frame = np.zeros((len(delays), len(spectral[0])), dtype=np.uint16)
@@ -95,12 +104,14 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
 ):
     import vd2_direct_recording
     import vd2_paired_export
+    from vd2_project_manifest import MANIFEST_NAME, SCHEMA, load_manifest, record_paired_project_run
     from DeviceServers.cameras.hamamatsu_streak import spectral_calibration
 
     wave, delays = np.linspace(490, 610, 7), np.linspace(0, 1, 36)
     configuration = json.dumps({"time_range": time_range})
+    operating_state = json.dumps({"time_range": time_range, "values": {"streak_mode": "Operate"}})
     coordinator = SimpleNamespace(
-        set_timeout_millis=lambda _: None, GetState=lambda: configuration, ArmPaired=lambda _: configuration,
+        set_timeout_millis=lambda _: None, GetState=lambda: operating_state, ArmPaired=lambda _: configuration,
         FirePaired=lambda: None, PairedConfiguration=lambda: configuration, StopPaired=lambda: None,
     )
     lamp_actions = []
@@ -126,12 +137,11 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
 
     dark = DarkReference("dark", {"h5": {"path": "BRUIT.h5"}}, np.zeros((len(wave), len(delays))),
                          (), wave, delays, "us", "")
-    manifest_rows = []
-    def write_manifest(_root, _sample, _path, result):
-        manifest_rows.append(result["spectral_reference"])
-        return "manifest"
-    run = PairedAcquisition(dark_reader=lambda *_, **_options: dark, project_writer=write_manifest)
-    key = vd2_direct_recording.reference_calibration_key(axes, {})
+    manifest_path = tmp_path / MANIFEST_NAME
+    manifest_path.write_text(json.dumps({"schema": SCHEMA, "version": 1, "project_id": "project",
+                                         "samples": {}, "artifacts": {}}), encoding="utf-8")
+    run = PairedAcquisition(dark_reader=lambda *_, **_options: dark, project_writer=record_paired_project_run)
+    key = vd2_direct_recording.reference_calibration_key(axes, json.loads(configuration))
     request = PairedRequest(str(tmp_path), "sample", "latest", "fixed", True, 2, None, "external_rising", None,
                             band=SpectralBand(550., half_width, 4, monitor_start=1),
                             method=SPECTRAL_METHOD, guided=True, reference_calibration_key=key)
@@ -144,10 +154,12 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     assert result["warmup_frames_recorded"] == warmup_frames
     assert lamp_actions == (["BLOCK", "ARM"] if warmup_frames else [])
     assert result["h5_path"].endswith("sample.h5")
+    assert result["manifest_path"] == str(manifest_path)
+    record = load_manifest(manifest_path)["samples"]["sample"]["paired_runs"][0]
     with h5py.File(result["h5_path"]) as file:
         assert json.loads(file["metadata"].attrs["configuration"])["band"] == expected_band
         reference = json.loads(file["metadata"].attrs["spectral_reference"])
-        assert reference == manifest_rows[0]
+        assert reference == record["spectral_reference"]
         assert (reference["start"], reference["stop"], reference["column_start"], reference["column_stop"]) == (1, 4, 1, 6)
         assert reference["wavelength_axis_extrapolated"] is extrapolated
     assert key != vd2_direct_recording.reference_calibration_key(axes, {"dg_delay_seconds": {"a": 0.1}})
@@ -182,7 +194,8 @@ def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
 
     coordinator = SimpleNamespace(set_timeout_millis=lambda _: None, StopLive=lambda: stopped.append(True),
                                   GetState=lambda: json.dumps(
-                                      {"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us"}))
+                                      {"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us",
+                                       "values": {"streak_mode": "Operate"}}))
     control = SimpleNamespace(
         VD2_COORDINATOR_DEVICE="coordinator",
         DeviceProxy=lambda _: coordinator,
