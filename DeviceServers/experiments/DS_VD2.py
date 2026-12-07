@@ -574,6 +574,7 @@ class DS_VD2(Device):
         self._prepare(keep_readout_ready=True)
         self.SetStreakMode("Focus")
         self._dark_checkout = True
+        self._camera_values.pop("operating_mcp_gain_max", None)
 
     @command
     def PrepareStandard(self):
@@ -588,6 +589,7 @@ class DS_VD2(Device):
     def Unprepare(self):
         self._prepared = False
         self._operating_mcp_gain = 0
+        self._camera_values.pop("operating_mcp_gain_max", None)
         self._dark_checkout = False
         self._keep_readout_ready = False
         self._stop_live(keep_shutters=False)
@@ -666,7 +668,6 @@ class DS_VD2(Device):
             self._proxy(self.head_device).command_inout("Park")
             self._optics["streak_shutter"] = "Closed"
             self._camera_values["mcp_gain"] = 0
-            self._operating_mcp_gain = 0
         elif value == "Operate":
             self._set_time_range(self._time_range, preserve_delays=self._timing_ready)
         else:
@@ -952,8 +953,8 @@ class DS_VD2(Device):
     @command(dtype_in=int, dtype_out=int)
     def SetOperatingMcpGain(self, value):
         """Set the II-Gain to use for synchronized Live and recording."""
-        if not self._prepared or self._dark_checkout or self._camera_values.get("streak_mode") != "Operate":
-            raise RuntimeError("Prepare VD2 in Operate before setting II-Gain")
+        if not self._prepared or self._dark_checkout:
+            raise RuntimeError("Prepare standard VD2 before setting II-Gain")
         if self._adjusting_live():
             value = self.SetMcpGain(value)
         else:
@@ -1075,7 +1076,8 @@ class DS_VD2(Device):
             self._camera_values.update(
                 streak_mode="Operate", gate_mode="Normal", streak_trigger_mode="Single",
                 mcp_gain=self._preview_configuration["camera"].get("mcp_gain", 0),
-                live_mcp_gain_max=gain_limit, operating_mcp_gain_max=gain_limit,
+                live_mcp_gain_max=gain_limit,
+                operating_mcp_gain_max=0 if self._dark_checkout else gain_limit,
                 acquire_exposure_time=f'{self._preview_configuration["camera"]["exposure_ms"]:.9g} ms',
                 streak_trigger_status="Software" if dark else "External")
             if not recording:

@@ -110,11 +110,11 @@ export function directVd2Card(card, values, live) {
         case 'streak_mode':
           return { ...field, readOnly: live };
         case 'mcp_gain': {
-          const canSetWhileIdle = values.operating_mcp_gain != null && values.operating_mcp_gain_max > 0;
-          const max = canSetWhileIdle ? values.operating_mcp_gain_max : values.live_mcp_gain_max || 0;
-          return { ...field, max, valueKey: canSetWhileIdle ? 'operating_mcp_gain' : field.key,
-            readOnly: values.streak_mode !== 'Operate' || !(max > 0) || (!live && !canSetWhileIdle),
-            reason: 'Prepare VD2 in Operate with II-Gain enabled' };
+          const configured = values.operating_mcp_gain_max != null && values.operating_mcp_gain != null;
+          const max = configured ? values.operating_mcp_gain_max : values.live_mcp_gain_max || 0;
+          return { ...field, max, valueKey: configured ? 'operating_mcp_gain' : field.key,
+            readOnly: !(max > 0) || (live ? values.streak_mode === 'Focus' : !configured),
+            reason: 'II-Gain applies in synchronized Operate Live' };
         }
         case 'gate_mode':
           return { ...field, readOnly: true, reason: 'Synchronized C13410 readout requires Normal gate mode' };

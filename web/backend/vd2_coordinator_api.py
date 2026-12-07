@@ -71,7 +71,7 @@ ADJUSTMENT_CONFLICTS = {
     "Kymera moved, but shutter reopening is unverified. Check the shutter.",
     "Kymera settings changed. Live calibration is unavailable. Restart Live to retry.",
     "Finish the VD2 measurement before adjusting II-Gain",
-    "Prepare VD2 in Operate before setting II-Gain",
+    "Prepare standard VD2 before setting II-Gain",
     "Start VD2 Live before adjusting II-Gain",
     "Wait for verified Live settings before adjusting II-Gain",
     "II-Gain is outside the configured VD2 Live range",

@@ -312,6 +312,7 @@ def test_operator_can_change_ii_gain_while_live_is_off(rig):
     vd2, events, ccd, _, _, _, _ = rig
     ccd.LiveMcpGainMax = 63
     vd2.PrepareStandard()
+    vd2.SetStreakMode("Focus")
     events.clear()
 
     assert vd2.SetOperatingMcpGain(10) == 10
@@ -323,6 +324,7 @@ def test_operator_can_change_ii_gain_while_live_is_off(rig):
         vd2.SetOperatingMcpGain(64)
     assert events == []
 
+    vd2.SetStreakMode("Operate")
     vd2.StartLiveWithShutters()
     assert ccd.gain == 10
     vd2.StopLive()
