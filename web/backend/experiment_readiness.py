@@ -12,6 +12,14 @@ def _has_reason(error, reason):
     return reason.lower().replace("_", " ") in text
 
 
+def is_transient_transport_error(error):
+    return any(_has_reason(error, reason) for reason in (
+        "API_DeviceTimedOut", "API_CommandTimedOut", "TRANSIENT_CallTimedout",
+        "API_CorbaException", "API_CommunicationFailed", "API_CantConnectToDevice",
+        "API_DeviceNotExported",
+    ))
+
+
 def start_managed_server(starter, server, wait_ready, timeout_s=25.0, on_progress=None, *, restart_existing=True, observe_existing=None):
     """Start a stopped server or restart an unhealthy one after confirmed stop.
 
@@ -93,7 +101,7 @@ def recover_device(proxy, is_ready, commands=("recover", "Init", "turn_on"), on_
                 on_progress(f"Recovery {command} failed: {exc}")
             # A timed-out command may still own the device's SDK/lifecycle
             # lock. Do not enqueue another Init or turn_on into that process.
-            if _has_reason(exc, "API_DeviceTimedOut") or _has_reason(exc, "TRANSIENT_CallTimedout"):
+            if is_transient_transport_error(exc):
                 return False, errors
     return False, errors
 

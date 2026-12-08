@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 
 
-def prepare_acquisition(api, progress=None):
+def prepare_acquisition(api, progress=None, *, clock_ready=True):
     controller = api._emulator
     config = controller.hardware_config()
     folder = Path.home() / ".pyconlyse" / "v0-timing"
@@ -27,18 +27,20 @@ def prepare_acquisition(api, progress=None):
     phase("Confirming V0 CCD power and detector servers")
     output = next(item for item in api.REQUIRED_NETIO_OUTPUTS if item["key"] == "uv_vis")
     power_ok = record(controller._check_netio_output(output, fix=True))
-    camera_ok = False
-    for label, name in [("Andor CCD", config["andor_device"]),
-                        ("Andor Shamrock", config["spectrograph_device"])]:
-        phase(f"Checking {label}")
-        check = (controller._check_device(label, name, fix=True, starter_name=api.V0_STARTER_DEVICE)
-                 if power_ok else api._json_fail(label, "CCD/UV-vis power is unverified", blocked=True))
-        if label == "Andor CCD":
-            camera_ok = check.get("ok")
-        record(check)
+    phase("Checking Andor CCD")
+    camera_check = controller._check_device(
+        "Andor CCD", config["andor_device"], fix=True, starter_name=api.V0_STARTER_DEVICE
+    ) if power_ok else api._json_fail("Andor CCD", "CCD/UV-vis power is unverified", blocked=True)
+    camera_ok = record(camera_check)
 
-    if not camera_ok:
-        record(api._json_fail("V0 synchronization", "Andor CCD is unavailable; clock was not changed"))
+    phase("Checking Andor Shamrock")
+    spectrograph_check = controller._check_device(
+        "Andor Shamrock", config["spectrograph_device"], fix=True, starter_name=api.V0_STARTER_DEVICE
+    ) if camera_ok else api._json_fail("Andor Shamrock", "Newton CCD is not ready for I2C", blocked=True)
+    spectrograph_ok = record(spectrograph_check)
+
+    if not (camera_ok and spectrograph_ok and clock_ready):
+        record(api._json_fail("V0 synchronization", "DG645 or Andor optics are unverified; clock retained", blocked=True))
         return checks
 
     generator = None

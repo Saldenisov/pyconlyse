@@ -1,5 +1,7 @@
 """V0 preflight controller operations."""
 
+from experiment_readiness import is_transient_transport_error
+
 
 def bind(api):
     class V0Preflight:
@@ -59,8 +61,8 @@ def bind(api):
             errors = []
             server_name = None
 
-            def ready(proxy):
-                state = str(proxy.state()).upper().rsplit(".", 1)[-1]
+            def ready(proxy, state=None):
+                state = normalize_state(proxy.state()) if state is None else state
                 if state not in {"ON", "RUNNING", "MOVING"}:
                     return False
                 if device_name == self._hardware_config["dg645_device"]:
@@ -68,6 +70,57 @@ def bind(api):
                 if device_name in api.V0_PDU_DEVICES:
                     return bool(list(proxy.read_attribute("ids").value))
                 return True
+
+            def normalize_state(state):
+                return str(state).upper().rsplit(".", 1)[-1]
+
+            def initialization_pending(proxy, state):
+                if state == "INIT":
+                    return True
+                try:
+                    return str(proxy.read_attribute("initialization_state").value) in {"PENDING", "IN_PROGRESS"}
+                except Exception as exc:
+                    if is_transient_transport_error(exc):
+                        raise
+                    return False
+
+            andor = device_name in {
+                self._hardware_config.get("andor_device"), self._hardware_config.get("spectrograph_device"),
+            }
+            recovery_timeout_ms = 60000 if andor else 5000
+
+            def observe_device(wait_for_transport, *, verify_recovery=False):
+                # Any request inside this loop is a read. Never use a transport
+                # timeout as permission to repeat a recovery command.
+                deadline = api.time.monotonic() + (60 if wait_for_transport or andor else 25)
+                timeout_ms = 3000 if wait_for_transport else recovery_timeout_ms
+                proxy = None
+                announced = False
+                while True:
+                    try:
+                        if proxy is None:
+                            proxy = api._tango_proxy(device_name, timeout_ms=timeout_ms)
+                        state = normalize_state(proxy.state())
+                        if ready(proxy, state):
+                            return state, True, False
+                        if not verify_recovery and not initialization_pending(proxy, state):
+                            return state, False, False
+                    except Exception as exc:
+                        if not wait_for_transport or not is_transient_transport_error(exc):
+                            raise
+                        state = "UNREACHABLE"
+                        proxy = None
+                        message = str(exc)
+                        if not errors or errors[-1] != message:
+                            errors.append(message)
+                    remaining = deadline - api.time.monotonic()
+                    if remaining <= 0:
+                        errors.append("Existing power recovery/initialisation did not finish before its deadline")
+                        return state, False, True
+                    if not announced and on_progress:
+                        on_progress(f"Waiting for {device_name} power recovery and initialisation")
+                        announced = True
+                    api.time.sleep(min(1.1 if wait_for_transport else 0.5, remaining))
 
             try:
                 server_name = api._server_name_for_device(device_name)
@@ -94,37 +147,29 @@ def bind(api):
                         on_progress(f"Starting missing server {server_name} on {starter_name}")
                     repair = api._restart_server_for_device(device_name, preferred_starter=starter_name)
                     starter_running.add(server_name)
-                try:
-                    # Newton SDK cold initialization and I2C optical discovery
-                    # exceed the generic 5 s RPC deadline. Keep one bounded
-                    # call in flight; a timeout must not trigger a second Init.
-                    timeout_ms = 60000 if device_name in {
-                        self._hardware_config.get('andor_device'),
-                        self._hardware_config.get('spectrograph_device'),
-                    } else 5000
-                    proxy = api._tango_proxy(device_name, timeout_ms=timeout_ms)
-                    ok = ready(proxy)
-                    if not ok:
-                        errors.append(f"Initial state={proxy.state()}")
-                except Exception as exc:
-                    proxy = None
-                    ok = False
-                    errors.append(str(exc))
-                if not ok and fix and proxy is not None:
+                wait_for_transport = fix and (andor or device_name == self._hardware_config["dg645_device"])
+                state, ok, pending = observe_device(wait_for_transport)
+                if not ok and state != "UNREACHABLE":
+                    errors.append(f"Initial state={state}")
+                if not ok and not pending and fix:
+                    proxy = api._tango_proxy(device_name, timeout_ms=recovery_timeout_ms)
                     ok, recovery_errors = api.recover_device(
                         proxy, ready, ("recover", "turn_on", "Init", "turn_on"),
                         on_progress=on_progress,
                     )
                     errors.extend(recovery_errors)
+                    uncertain = not ok and any(is_transient_transport_error(error) for error in recovery_errors)
+                    if uncertain and wait_for_transport:
+                        state, ok, pending = observe_device(wait_for_transport, verify_recovery=True)
+                    elif not uncertain:
+                        state = normalize_state(proxy.state())
                     if ok:
                         repair = repair or {"action": "reinitialized"}
-                # Never stop an existing SDK process or replay a timed-out Init.
-                # Report this branch and continue checking independent equipment.
-                state = str(proxy.state()) if proxy is not None else "UNREACHABLE"
                 device_error = ""
-                if not ok and proxy is not None:
+                if not ok and not pending and state != "UNREACHABLE":
                     try:
-                        device_error = str(proxy.read_attribute("last_error").value or "").strip()
+                        diagnostics = api._tango_proxy(device_name, timeout_ms=3000)
+                        device_error = str(diagnostics.read_attribute("last_error").value or "").strip()
                     except Exception:
                         pass
                     if device_error and device_error not in errors:
