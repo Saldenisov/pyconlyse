@@ -13,12 +13,13 @@ import numpy as np
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QDialog, QDialogButtonBox, QMessageBox, QSpinBox
+from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QMessageBox, QSpinBox, QTabWidget
 
 import avantes_dual_viewer as viewer_module
 from avantes_analysis import fit_mcr
 from avantes_data_window import ArchiveWindow
 from avantes_live_mcr import align_components, fit_live_snapshot, read_live_snapshot
+from avantes_mcr_residuals import ReconstructionErrorPlots
 from avantes_od_map import ODHeatmapWindow
 from avantes_run import AvantesRun
 from avantes_run_view import read_od_view
@@ -201,13 +202,29 @@ class ViewerIntegrationTests(unittest.TestCase):
             self.wait_for(lambda: live.result is not None, "Live MCR result")
             initial_time = live.result["time"][-1]
             self.assertIn("No repeated reference", live.summary.text())
+            before_archive = run.info()[-1]
             with patch("avantes_data_window.QFileDialog.getOpenFileName", return_value=(str(archive.path), "")):
-                window.open_archive()
+                data_menu = next(action.menu() for action in window.menuBar().actions() if action.text() == "Data")
+                next(action for action in data_menu.actions() if action.text().startswith("Open HDF5 for Analysis")).trigger()
             old = window.findChild(ArchiveWindow)
             self.assertIsNotNone(old)
             self.assertIs(window.collection_run, run)
             self.assertEqual(old.total_rows, 12)
             self.assertTrue(window.data_collection_active)
+            measured = old.heatmap.copy()
+            old.od_source.setCurrentIndex(old.od_source.findData("od_corrected"))
+            self.assertTrue(old.image_item.isVisible())
+            self.assertFalse(np.allclose(old.heatmap, measured, equal_nan=True))
+            old.od_source.setCurrentIndex(old.od_source.findData("blank_drift"))
+            self.assertTrue(old.image_item.isVisible())
+            old.od_source.setCurrentIndex(old.od_source.findData("od_corrected"))
+            old.wavelength_region.setRegion((288, 312))
+            old.time_region.setRegion((20, 40))
+            self.assertEqual(old.kinetics_curve.getData()[0].size, old.total_rows)
+            self.assertEqual(old.spectrum_curve.getData()[0].size, len(old.wavelengths))
+            extra = old.add_profile_region(0, (320, 344))
+            self.assertFalse(np.allclose(old.kinetics_curve.getData()[1],
+                                         old.profile_curves[extra].getData()[1], equal_nan=True))
             with patch("avantes_data_window.QFileDialog.getOpenFileName", return_value=(str(archive.path), "")):
                 window.open_archive()
             self.assertEqual(window.findChildren(ArchiveWindow), [old])
@@ -234,10 +251,19 @@ class ViewerIntegrationTests(unittest.TestCase):
             QTest.qWait(25)
             old.mcr_action.trigger()
             options = old.findChild(QDialog)
+            options.findChild(QSpinBox).setValue(2)
             options.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok).click()
             self.wait_for(lambda: old.worker is None and old.statusBar().currentMessage() == "Archive fit complete.",
                           "Archive MCR completes")
-            self.assertFalse(old.findChild(QDialog).isModal())
+            archived_fit = old.findChild(QDialog)
+            self.assertFalse(archived_fit.isModal())
+            archived_fit.findChild(QTabWidget).setCurrentIndex(1)
+            archived_fit.findChild(QCheckBox).click()
+            errors = archived_fit.findChild(ReconstructionErrorPlots)
+            self.assertTrue(errors.isVisible())
+            self.assertTrue(np.isfinite(errors.time_curve.getData()[1]).all())
+            self.wait_for(lambda: window.collection_point_index >= before_archive + 3,
+                          "Acquisition continues with the corrected archive and two-component fit open")
 
             old.show_fricke()
             fricke = old.fricke_dialog
@@ -253,24 +279,34 @@ class ViewerIntegrationTests(unittest.TestCase):
             self.assertIs(window.collection_run, run)
             with h5py.File(run.path, "r") as file:
                 count = int(file["entry/acquisition"].attrs["committed_rows"])
-                self.assertGreater(count, 3)
+                self.assertGreaterEqual(count, before_archive + 3)
                 elapsed = file["entry/acquisition/time"][:count]
                 self.assertTrue(np.all(np.diff(elapsed) > 0))
                 self.assertLess(float(np.median(np.diff(elapsed))), 1.25)
+                self.assertLess(float(np.max(np.diff(elapsed))), 1.75)
                 self.assertEqual(len(file["entry/processing"]), 0)
                 np.testing.assert_array_equal(file["entry/instrument/detector_1/averages_set"][:count], 40)
 
-            self.assertTrue(window.spec1_widget.averages_spin.isEnabled())
+            settings = window.spectrometer_settings_window
+            start_geometry = window.plot_od.geometry()
+            settings_menu = next(action.menu() for action in window.menuBar().actions() if action.text() == "Settings")
+            next(action for action in settings_menu.actions() if action.text() == "Spectrometer Settings…").trigger()
+            self.assertTrue(settings.isVisible())
+            self.assertFalse(settings.isModal())
+            self.assertEqual(window.plot_od.geometry(), start_geometry)
+            self.assertTrue(window.spec1_widget.averages_spin.isReadOnly())
             self.wait_for(lambda: window.current_measurement_role == "collection", "Readout in flight")
             in_flight = window.collection_point_index
             window.spec1_widget.averages_spin.setValue(49)
-            self.assertEqual(window.spec2_widget.averages_spin.value(), 49)
-            self.wait_for(lambda: window.collection_point_index >= in_flight + 2, "New averages recorded")
-            self.assertEqual(window.collection_rate_spin.value(), 1.23)
+            self.assertEqual(window.spec1_widget.averages_spin.value(), 40)
+            self.assertEqual(window.spec2_widget.averages_spin.value(), 40)
+            self.wait_for(lambda: window.collection_point_index >= in_flight + 2, "Fixed averages recorded")
+            self.assertEqual(window.collection_rate_spin.value(), 1.00)
+            settings.close()
             with h5py.File(run.path, "r") as file:
                 for detector in ("detector_1", "detector_2"):
                     definition = file[f"entry/instrument/{detector}"]
-                    np.testing.assert_array_equal(definition["averages_set"][in_flight:in_flight + 2], [40, 49])
+                    np.testing.assert_array_equal(definition["averages_set"][in_flight:in_flight + 2], [40, 40])
                     np.testing.assert_allclose(definition["count_time_set"][in_flight:in_flight + 2], 0.001)
 
             fricke.reject()
@@ -312,14 +348,12 @@ class ViewerIntegrationTests(unittest.TestCase):
             try:
                 old.show_saved_mcr()
                 self.assertEqual(old.findChild(QDialog).windowTitle(), "MCR-ALS")
-                with patch("avantes_data_window.fit_mcr", side_effect=ValueError("Cannot fit this archive")):
-                    old.mcr_action.setEnabled(False)
-                    with self.assertLogs("avantes_analysis_task", level="ERROR"):
-                        old.start_fit({"components": 1})
-                        old.run_mcr()
-                        self.assertFalse(old.close())
-                        self.wait_for(lambda: old.worker is None, "Failed worker ended")
-                self.assertIn("Cannot fit this archive", old.statusBar().currentMessage())
+                old.mcr_action.setEnabled(False)
+                old.start_fit({"components": 0})
+                old.run_mcr()
+                self.assertFalse(old.close())
+                self.wait_for(lambda: old.worker is None, "Failed worker ended")
+                self.assertIn("Components and iteration limit must be positive", old.statusBar().currentMessage())
                 self.assertTrue(old.mcr_action.isEnabled())
                 with patch("avantes_data_window.FrickeDoseRateDialog.load_file", side_effect=ValueError("No references")), patch(
                     "avantes_data_window.QMessageBox.warning"

@@ -3,7 +3,9 @@
 import numpy as np
 import pyqtgraph as pg
 from PyQt5.QtCore import QRectF, Qt, pyqtSignal
-from PyQt5.QtWidgets import QComboBox, QHBoxLayout, QMainWindow, QPushButton, QSplitter, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QComboBox, QHBoxLayout, QMainWindow, QMenu, QPushButton, QSplitter, QVBoxLayout, QWidget
+
+from avantes_map_regions import ProfileRegion, ProfileViewBox
 
 
 class ODHeatmapWindow(QMainWindow):
@@ -23,6 +25,10 @@ class ODHeatmapWindow(QMainWindow):
         self._regions_initialized = False
         self.detail_range = None
         self.follow_data = True
+        self.profile_regions = [[], []]
+        self.profile_curves = {}
+        self.next_region = [1, 1]
+        self.region_menu = QMenu(self)
 
         central_widget = QWidget()
         central_layout = QVBoxLayout(central_widget)
@@ -50,7 +56,7 @@ class ODHeatmapWindow(QMainWindow):
         controls.addWidget(overview)
         central_layout.addLayout(controls)
 
-        self.plot = pg.PlotWidget(title="OD Time Map")
+        self.plot = pg.PlotWidget(title="OD Time Map", viewBox=ProfileViewBox(self.regions_at))
         self.plot.setLabel('left', 'Time', units='s')
         self.plot.setLabel('bottom', 'Wavelength', units='nm')
         self.plot.getAxis('left').enableAutoSIPrefix(False)
@@ -61,14 +67,6 @@ class ODHeatmapWindow(QMainWindow):
         self.image_item.setColorMap(pg.colormap.get("viridis"))
         self.plot.addItem(self.image_item)
 
-        self.wavelength_region = pg.LinearRegionItem([350, 450], orientation='vertical')
-        self.time_region = pg.LinearRegionItem([0, 1], orientation='horizontal')
-        self.wavelength_region.setZValue(10)
-        self.time_region.setZValue(11)
-        self.wavelength_region.sigRegionChanged.connect(self.update_profiles)
-        self.time_region.sigRegionChanged.connect(self.update_profiles)
-        self.plot.addItem(self.wavelength_region)
-        self.plot.addItem(self.time_region)
         self.plot.setYRange(0, 1, padding=0)
         self.plot.getViewBox().sigRangeChangedManually.connect(self.stop_following)
         self.vertical_splitter = QSplitter(Qt.Vertical)
@@ -77,26 +75,89 @@ class ODHeatmapWindow(QMainWindow):
 
         self.profile_splitter = profile_splitter = QSplitter(Qt.Horizontal)
         profile_splitter.setChildrenCollapsible(False)
-        self.kinetics_plot = pg.PlotWidget(title="Kinetics: mean OD over wavelength band")
+        self.kinetics_plot = pg.PlotWidget(title="Kinetics by wavelength band")
         self.kinetics_plot.setLabel('left', 'OD', units='AU')
         self.kinetics_plot.setLabel('bottom', 'Time', units='s')
         self.kinetics_plot.getAxis('bottom').enableAutoSIPrefix(False)
         self.kinetics_plot.showGrid(x=True, y=True)
-        self.kinetics_curve = self.kinetics_plot.plot(pen=pg.mkPen('y', width=2), symbol='o', symbolSize=4)
         profile_splitter.addWidget(self.kinetics_plot)
 
-        self.spectrum_plot = pg.PlotWidget(title="Spectrum: mean OD over time band")
+        self.spectrum_plot = pg.PlotWidget(title="Spectra by time window")
         self.spectrum_plot.setLabel('left', 'OD', units='AU')
         self.spectrum_plot.setLabel('bottom', 'Wavelength', units='nm')
         self.spectrum_plot.getAxis('bottom').enableAutoSIPrefix(False)
         self.spectrum_plot.showGrid(x=True, y=True)
-        self.spectrum_curve = self.spectrum_plot.plot(pen=pg.mkPen('c', width=2))
         profile_splitter.addWidget(self.spectrum_plot)
         self.vertical_splitter.addWidget(profile_splitter)
         self.vertical_splitter.setStretchFactor(0, 1)
         self.vertical_splitter.setStretchFactor(1, 2)
         self.vertical_splitter.setSizes([220, 480])
         central_layout.addWidget(self.vertical_splitter, 1)
+        self.profile_plots = self.kinetics_plot, self.spectrum_plot
+        self.profile_legends = tuple(plot.addLegend() for plot in self.profile_plots)
+        self.add_profile_region(0, (350, 450))
+        self.add_profile_region(1, (0, 1))
+
+    @property
+    def wavelength_region(self):
+        return self.profile_regions[0][0]
+
+    @property
+    def time_region(self):
+        return self.profile_regions[1][0]
+
+    @property
+    def kinetics_curve(self):
+        return self.profile_curves[self.wavelength_region]
+
+    @property
+    def spectrum_curve(self):
+        return self.profile_curves[self.time_region]
+
+    def add_profile_region(self, axis, limits):
+        region = ProfileRegion(self.next_region[axis], axis, limits)
+        self.next_region[axis] += 1
+        self.profile_regions[axis].append(region)
+        self.plot.addItem(region, ignoreBounds=True)
+        curve = self.profile_plots[axis].plot(
+            name=region.legend_label, pen=pg.mkPen(region.color, width=2), connect="finite",
+            **({"symbol": "o", "symbolSize": 4, "symbolBrush": region.color} if axis == 0 else {}),
+        )
+        self.profile_curves[region] = curve
+        region.sigRegionChanged.connect(self.update_profile)
+        region.menu_requested.connect(self.open_region_menu)
+        self.update_profile(region)
+        return region
+
+    def regions_at(self, point):
+        """Find the selection bands in the map that contain a plotted point."""
+        coordinates = point.x(), point.y()
+        return [region for region in self.profile_curves
+                if region.getRegion()[0] <= coordinates[region.axis] <= region.getRegion()[1]]
+
+    def open_region_menu(self, region, screen_position, scene_position):
+        """Capture the clicked coordinate before opening the context menu."""
+        axis = region.axis
+        point = self.plot.getViewBox().mapSceneToView(scene_position)
+        center = point.x() if axis == 0 else point.y()
+        low, high = region.getRegion()
+        half_width = (high - low) / 2
+        self.region_menu.clear()
+        self.region_menu.addSection(region.legend_label)
+        self.region_menu.addAction("Add", lambda: self.add_profile_region(axis, (center - half_width, center + half_width)))
+        remove = self.region_menu.addAction("Remove", lambda: self.remove_profile_region(region))
+        remove.setEnabled(len(self.profile_regions[axis]) > 1)
+        self.region_menu.popup(screen_position)
+
+    def remove_profile_region(self, region):
+        regions = self.profile_regions[region.axis]
+        if len(regions) == 1:
+            return
+        regions.remove(region)
+        curve = self.profile_curves.pop(region)
+        self.profile_plots[region.axis].removeItem(curve)
+        self.plot.removeItem(region)
+        region.deleteLater()
 
     def closeEvent(self, event):
         """Hide the window while retaining its cursor regions and viewport."""
@@ -129,8 +190,7 @@ class ODHeatmapWindow(QMainWindow):
         self.heatmap = np.array(rows, dtype=float) if len(rows) else None
         if self.heatmap is None:
             self.image_item.setVisible(False)
-            self.kinetics_curve.setData([], [])
-            self.spectrum_curve.setData([], [])
+            self.update_profiles()
             self.plot.setTitle("OD Time Map (no points in range)")
             return
 
@@ -194,35 +254,28 @@ class ODHeatmapWindow(QMainWindow):
         self._regions_initialized = True
 
     def update_profiles(self):
-        """Update kinetics and spectrum from cursor-selected regions."""
-        if self.heatmap is None or self.wavelengths is None or self.times is None:
-            return
+        """Update all curves when the map receives a new measurement."""
+        for region in self.profile_curves:
+            self.update_profile(region)
 
-        wl_min, wl_max = self.wavelength_region.getRegion()
-        time_min, time_max = self.time_region.getRegion()
-        wl_mask = (self.wavelengths >= min(wl_min, wl_max)) & (self.wavelengths <= max(wl_min, wl_max))
-        time_mask = (self.times >= min(time_min, time_max)) & (self.times <= max(time_min, time_max))
-
-        if np.any(wl_mask):
-            kinetics = self.mean_profile(self.heatmap[:, wl_mask], axis=1)
-            if np.isfinite(kinetics).any():
-                self.kinetics_curve.setData(self.times, kinetics)
-            else:
-                self.kinetics_curve.setData([], [])
-            self.kinetics_plot.setTitle(
-                f"Kinetics: mean OD {min(wl_min, wl_max):.1f}-{max(wl_min, wl_max):.1f} nm"
-            )
-        else:
-            self.kinetics_curve.setData([], [])
-
-        if np.any(time_mask):
-            spectrum = self.mean_profile(self.heatmap[time_mask, :], axis=0)
-            self.spectrum_curve.setData(self.wavelengths, spectrum)
-            self.spectrum_plot.setTitle(
-                f"Spectrum: mean OD {min(time_min, time_max):.1f}-{max(time_min, time_max):.1f} s"
-            )
-        else:
-            self.spectrum_curve.setData([], [])
+    def update_profile(self, region):
+        """Update one curve and its labelled interval when a selection moves."""
+        curve = self.profile_curves[region]
+        label = self.profile_legends[region.axis].getLabel(curve)
+        if label.text != region.legend_label:
+            label.setText(region.legend_label)
+        if self.heatmap is not None:
+            axes = self.wavelengths, self.times
+            selected = axes[region.axis]
+            low, high = region.getRegion()
+            mask = (selected >= low) & (selected <= high)
+            if mask.any():
+                values = self.heatmap[:, mask] if region.axis == 0 else self.heatmap[mask, :]
+                profile = self.mean_profile(values, axis=1 - region.axis)
+                if np.isfinite(profile).any():
+                    curve.setData(axes[1 - region.axis], profile)
+                    return
+        curve.setData([], [])
 
     @staticmethod
     def mean_profile(values, axis):

@@ -145,7 +145,7 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
         self.collection_point_start_time = api.time.time()
         self.statusBar().showMessage(f"Collecting point {self.collection_point_index + 1} (avg={n_avg})...")
         self.update_collection_countdown_label()
-        if not self.single_measurement(averages_override=n_avg, measurement_role="collection"):
+        if not self.single_measurement(measurement_role="collection"):
             self.pause_collection_after_error("spectrometer not ready")
 
     def schedule_next_collection_point(self):
@@ -280,7 +280,7 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
             self.save_folder_input.setText(folder)
 
     def update_loaded_collection_label(self, path: api.Optional[api.Path]):
-        """Show loaded collection path in the Data Collection panel."""
+        """Show the loaded collection path in the Run panel."""
         if not hasattr(self, "loaded_collection_label"):
             return
         if path is None:
@@ -478,17 +478,7 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
         self.irradiation_action.setEnabled(can_show_mcr)
         self.irradiation_action.setText("Mark irradiation off" if irradiating else "Mark irradiation on")
         self.irradiation_btn.setEnabled(can_show_mcr)
-        self.irradiation_btn.setChecked(bool(self.collection_run is not None and irradiating))
-        self.irradiation_btn.setText(
-            ("Radiation present" if irradiating else "Radiation absent")
-            if self.collection_run is not None else "Irradiation marker"
-        )
-        color = "#a32624" if irradiating else "#23713e"
-        style = f"QPushButton {{ background-color: {color}; color: white; font-weight: bold; }}"
-        if self.collection_run is None:
-            style = ""
-        if self.irradiation_btn.styleSheet() != style:
-            self.irradiation_btn.setStyleSheet(style)
+        self.irradiation_btn.set_state(self.collection_run is not None, irradiating)
         if api.np.isfinite(rate):
             self.irradiation_action.setToolTip(f"Recording state for {rate:g} Gy/h")
         else:
@@ -499,7 +489,6 @@ def _bind_avantes_dual_viewer_methods_toggle_data_collection(api):
             widget.connect_btn.setEnabled(not running and not busy)
             widget.integration_spin.setEnabled(not running and not busy)
             widget.trigger_combo.setEnabled(not running and not busy)
-            widget.averages_spin.setEnabled(self.calibration_capture is None and self.analysis_worker is None)
 
     def clear_zero_baseline(self):
         """Clear the stored OD zero baseline."""

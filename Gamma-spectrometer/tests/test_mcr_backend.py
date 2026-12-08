@@ -69,6 +69,8 @@ class MCRBackendTests(unittest.TestCase):
             self.assertEqual(result["backend"], "SK-Ana Python")
             self.assertTrue(result["subtract_first"])
             np.testing.assert_allclose(result["amplitudes"] @ result["spectra"], growth, atol=1e-10)
+            np.testing.assert_allclose(result["residual"], growth - (result["amplitudes"] @ result["spectra"]),
+                                       atol=1e-14)
             with h5py.File(run.path, "r+") as file:
                 saved = file[path]
                 self.assertEqual(saved["parameters/backend_commit"].asstr()[()], COMMIT)
@@ -76,8 +78,10 @@ class MCRBackendTests(unittest.TestCase):
                 np.testing.assert_array_equal(file[result["source"]][:], measured)
                 del saved["parameters/subtract_first"]
                 del saved["contribution_norms"]
+                del saved["data/residual_od"]
             legacy = read_mcr(run, path)
             self.assertFalse(legacy["subtract_first"])
+            self.assertIsNone(legacy["residual"])
             np.testing.assert_allclose(legacy["contribution_norms"], result["contribution_norms"])
 
 

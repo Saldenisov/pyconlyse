@@ -1,8 +1,5 @@
 """Menus for acquisition, live plots and separate archive analysis."""
 
-from PyQt5.QtWidgets import QMenu
-
-
 def create_menu_bar(self):
     """Create top-level application menus."""
     data_menu = self.menuBar().addMenu("Data")
@@ -28,16 +25,19 @@ def create_menu_bar(self):
     settings_menu = self.menuBar().addMenu("Settings")
     self.populate_settings_menu(settings_menu)
 
-def create_settings_menu(self, parent=None):
-    """Create settings menu for toolbar button."""
-    menu = QMenu(parent or self)
-    self.populate_settings_menu(menu)
-    return menu
-
 def populate_settings_menu(self, menu):
     """Populate settings actions."""
+    menu.addAction("Spectrometer Settings…", self.open_spectrometer_settings)
     menu.addAction("Collection Settings...", self.open_collection_settings)
     menu.addSeparator()
     menu.addAction("Load JSON...", self.load_settings_json)
     menu.addAction("Save JSON As...", self.save_settings_json_as)
     menu.addAction("Update JSON", self.update_settings_json)
+
+
+def open_spectrometer_settings(self):
+    """Show the existing detector controls without resizing the main plots."""
+    window = self.spectrometer_settings_window
+    window.show()
+    window.raise_()
+    window.activateWindow()

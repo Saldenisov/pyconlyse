@@ -9,7 +9,7 @@ Features:
 - Independent connection to two Avantes spectrometers
 - Real-time parallel measurement and display
 - Live plotting with pyqtgraph
-- Configurable integration time, averaging, and trigger modes
+- Configurable integration time and trigger modes, with 40 detector averages
 - Export data to CSV
 - Hardware trigger support
 
@@ -75,7 +75,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit, QSpinBox, QDoubleSpinBox,
     QComboBox, QGroupBox, QGridLayout, QFileDialog, QMessageBox,
-    QCheckBox, QSplitter, QMenu, QDialog, QDialogButtonBox, QFormLayout,
+    QCheckBox, QSplitter, QMenu, QDialog, QDialogButtonBox, QFormLayout, QPlainTextEdit, QToolButton,
     QSizePolicy, QInputDialog
 )
 from PyQt5.QtCore import QLocale, QLockFile, QTimer, Qt, pyqtSignal, QThread
@@ -108,7 +108,7 @@ from avantes_h5 import (
 from avantes_mcr_view import ask_mcr_options, show_mcr_dialog
 from avantes_od_map import ODHeatmapWindow
 from avantes_recovery import CollectionRecovery
-from avantes_viewer_menu import create_menu_bar, create_settings_menu, populate_settings_menu
+from avantes_viewer_menu import create_menu_bar, open_spectrometer_settings, populate_settings_menu
 from avantes_run import AvantesRun, mean_counts, optical_density, valid_counts
 from avantes_emulator import (
     ARDUINO_TRIGGER_HZ,
@@ -119,6 +119,7 @@ from avantes_emulator import (
 
 
 DEFAULT_SETTINGS_JSON = Path(__file__).with_name("avantes_dual_viewer_settings.json")
+DETECTOR_AVERAGES = 40
 
 
 _avantes_dual_viewer_parts_env_bool = _bind_avantes_dual_viewer_parts_env_bool(_refactor_modules[__name__])
@@ -179,17 +180,15 @@ class SpectrometerWidget(QGroupBox):
         self.integration_spin.setValue(1.0)  # Default 1ms
         self.integration_spin.setSingleStep(1.0)
         self.integration_spin.setDecimals(1)
-        self.integration_spin.valueChanged.connect(self.on_settings_changed)
         layout.addWidget(self.integration_spin, 2, 1)
 
         # Number of averages
         layout.addWidget(QLabel("Averages:"), 3, 0)
         self.averages_spin = QSpinBox()
-        self.averages_spin.setRange(1, 100)
-        self.averages_spin.setValue(40)
-        self.averages_spin.setKeyboardTracking(False)
-        self.averages_spin.setToolTip("Both detectors use this average count on the next spectrum.")
-        self.averages_spin.valueChanged.connect(self.on_settings_changed)
+        self.averages_spin.setRange(DETECTOR_AVERAGES, DETECTOR_AVERAGES)
+        self.averages_spin.setReadOnly(True)
+        self.averages_spin.setButtonSymbols(QSpinBox.NoButtons)
+        self.averages_spin.setToolTip("Fixed at 40 hardware averages per spectrum on both channels.")
         layout.addWidget(self.averages_spin, 3, 1)
 
         # Trigger mode
@@ -197,7 +196,6 @@ class SpectrometerWidget(QGroupBox):
         self.trigger_combo = QComboBox()
         self.trigger_combo.addItems(["Software", "Hardware", "Synchronous"])
         self.trigger_combo.setCurrentIndex(1)  # Default to Hardware for Arduino sync
-        self.trigger_combo.currentIndexChanged.connect(self.on_settings_changed)
         layout.addWidget(self.trigger_combo, 4, 1)
 
         # Info labels
@@ -361,7 +359,7 @@ class SpectrometerWidget(QGroupBox):
             cfg = self.create_meas_config()
             cfg.m_StopPixel = self.spec.get_num_pixels() - 1
             cfg.m_IntegrationTime = float(self.integration_spin.value())
-            cfg.m_NrAverages = self.averages_spin.value()
+            cfg.m_NrAverages = DETECTOR_AVERAGES
 
             trigger = self.create_trigger_config()
             trigger_mode = self.trigger_combo.currentIndex()
@@ -388,34 +386,6 @@ class SpectrometerWidget(QGroupBox):
         if msl_avantes is not None and not self.emulate_hardware:
             return msl_avantes.TriggerType()
         return self.spec.TriggerType()
-
-    def on_settings_changed(self):
-        """Called when integration time, averages, or trigger mode changes."""
-        # Settings will be applied on next measurement
-        # No need to stop/restart - new config used automatically
-        parent = self.parent()
-        if parent and hasattr(parent, "update_live_preview_interval"):
-            parent.update_live_preview_interval()
-        pass
-
-    def update_od_axis_limits(self):
-        """Update OD plot axis limits based on auto/manual settings."""
-        # Enable/disable manual controls based on auto checkboxes
-        self.od_x_min_spin.setEnabled(not self.od_x_auto_check.isChecked())
-        self.od_x_max_spin.setEnabled(not self.od_x_auto_check.isChecked())
-        self.od_y_min_spin.setEnabled(not self.od_y_auto_check.isChecked())
-        self.od_y_max_spin.setEnabled(not self.od_y_auto_check.isChecked())
-
-        # Apply limits
-        if not self.od_x_auto_check.isChecked():
-            self.plot_od.setXRange(self.od_x_min_spin.value(), self.od_x_max_spin.value(), padding=0)
-        else:
-            self.plot_od.enableAutoRange(axis='x')
-
-        if not self.od_y_auto_check.isChecked():
-            self.plot_od.setYRange(self.od_y_min_spin.value(), self.od_y_max_spin.value(), padding=0)
-        else:
-            self.plot_od.enableAutoRange(axis='y')
 
     def update_statistics(self, data: np.ndarray):
         """Update statistics display."""
@@ -650,12 +620,12 @@ class AvantesDualViewer(QMainWindow):
     init_ui = _avantes_dual_viewer_methods_init_ui["init_ui"]
     create_control_panel = _avantes_dual_viewer_methods_init_ui["create_control_panel"]
     create_menu_bar = create_menu_bar
-    create_settings_menu = create_settings_menu
     populate_settings_menu = populate_settings_menu
+    open_spectrometer_settings = open_spectrometer_settings
     open_archive = open_archive
     show_live_mcr = show_live_mcr
     update_od_axis_limits = _avantes_dual_viewer_methods_init_ui["update_od_axis_limits"]
-    link_detector_averages = _avantes_dual_viewer_methods_init_ui["link_detector_averages"]
+    link_detector_triggers = _avantes_dual_viewer_methods_init_ui["link_detector_triggers"]
     get_live_preview_interval_ms = _avantes_dual_viewer_methods_init_ui["get_live_preview_interval_ms"]
     update_live_preview_interval = _avantes_dual_viewer_methods_init_ui["update_live_preview_interval"]
     get_collection_min_rate_s = _avantes_dual_viewer_methods_init_ui["get_collection_min_rate_s"]

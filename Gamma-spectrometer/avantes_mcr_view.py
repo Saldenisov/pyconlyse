@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
     QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
+from avantes_mcr_residuals import ReconstructionErrorPlots
 
 
 def ask_mcr_options(parent, defaults, *, live=False, on_accept=None):
@@ -95,6 +96,13 @@ def show_mcr_dialog(parent, result, allow_refit, *, modeless=False):
     selector = QHBoxLayout()
     selector.addWidget(time_label)
     selector.addWidget(slider)
+    errors_check = QCheckBox("Show reconstruction error")
+    errors_check.setToolTip("Show measured minus reconstructed OD and the RMSE for each acquisition point.")
+    has_residual = result.get("residual") is not None
+    errors_check.setEnabled(has_residual)
+    if not has_residual:
+        errors_check.setToolTip("This saved fit does not include residual spectra. Run MCR-ALS again to display them.")
+    selector.addWidget(errors_check)
     reconstruction_layout.addLayout(selector)
     reconstructed = pg.PlotWidget(title="Reconstructed OD at the selected point")
     reconstructed.setLabel("bottom", "Wavelength", units="nm")
@@ -102,6 +110,12 @@ def show_mcr_dialog(parent, result, allow_refit, *, modeless=False):
     reconstructed.setLabel("left", "Optical density")
     reconstructed.addLegend()
     reconstruction_layout.addWidget(reconstructed)
+    errors = ReconstructionErrorPlots()
+    errors.hide()
+    reconstruction_layout.addWidget(errors)
+    if has_residual:
+        errors.set_result(result, index=slider.value())
+        errors_check.toggled.connect(errors.setVisible)
     tabs.addTab(reconstruction, "Reconstruction")
 
     blank_tab = QWidget()
@@ -141,6 +155,8 @@ def show_mcr_dialog(parent, result, allow_refit, *, modeless=False):
         kinetics.setLabel("bottom", "Accumulated dose" if dose else "Elapsed time", units="Gy" if dose else "min")
         for curve, amplitude in zip(curve_kinetics, result["amplitudes"].T):
             curve.setData(x[finite], amplitude[finite])
+        if has_residual:
+            errors.set_axis(dose=dose)
         update_blank()
 
     def update_blank():
@@ -171,6 +187,8 @@ def show_mcr_dialog(parent, result, allow_refit, *, modeless=False):
             fraction = (time_s - anchors[stop - 1]) / (anchors[stop] - anchors[stop - 1])
             drift = (1 - fraction) * result["anchor_drift"][stop - 1] + fraction * result["anchor_drift"][stop]
         blank_curve.setData(wavelength, drift)
+        if has_residual:
+            errors.update_spectrum(index)
 
     axis.currentIndexChanged.connect(update_kinetics)
     blank_wavelength.valueChanged.connect(update_blank)

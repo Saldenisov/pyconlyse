@@ -11,13 +11,17 @@ import h5py
 import numpy as np
 from PyQt5.QtCore import QTimer
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QDialogButtonBox, QFileDialog, QMainWindow, QMessageBox
+from PyQt5.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QMainWindow, QMessageBox, QSlider,
+    QTabWidget,
+)
 
 from avantes_analysis import fit_mcr, read_mcr
 from avantes_analysis_task import RunAnalysisThread
 from avantes_data_window import LiveMCRWindow
 from avantes_fricke_view import FrickeDoseRateDialog
 from avantes_mcr_view import show_mcr_dialog
+from avantes_mcr_residuals import ReconstructionErrorPlots
 from test_live_archive import make_archive
 
 
@@ -92,12 +96,23 @@ class AnalysisDialogs(unittest.TestCase):
                 window.apply_options({"components": 1})
                 self.wait(lambda: window.worker is None)
                 self.assertIsNotNone(window.result)
+                self.assertFalse(window.reconstruction_errors.isVisible())
+                window.show_errors.click()
+                self.assertTrue(window.reconstruction_errors.isVisible())
+                errors = window.reconstruction_errors
+                errors.selector.setValue(2)
+                selected_time = window.result["time"][2]
+                np.testing.assert_allclose(errors.spectral_curve.getData()[1], window.result["residual"][2])
+                np.testing.assert_allclose(errors.time_curve.getData()[0], window.result["time"])
                 with h5py.File(run.path, "r") as file:
                     tail = file["entry/od_live/od"][-1]
                 parent.collection_point_index = run.append(160, 1160, None, None, tail, tail, {})
                 window.refresh()
                 self.wait(lambda: window.worker is None)
                 self.assertIn("held at the last reference", window.summary.text())
+                self.assertEqual(window.result["time"][errors.selector.value()], selected_time)
+                window.show_errors.click()
+                self.assertFalse(errors.isVisible())
             finally:
                 self.wait(lambda: window.worker is None)
                 window.close()
@@ -120,3 +135,32 @@ class AnalysisDialogs(unittest.TestCase):
                 next(button for button in dialog.findChild(QDialogButtonBox).buttons() if "Refit" in button.text()).click()
             QTimer.singleShot(0, click_refit)
             self.assertTrue(show_mcr_dialog(None, result, allow_refit=True))
+
+            parent = QMainWindow()
+            show_mcr_dialog(parent, result, allow_refit=False, modeless=True)
+            dialog = parent.findChild(QDialog)
+            tabs = dialog.findChild(QTabWidget)
+            tabs.setCurrentIndex(1)
+            toggle = next(check for check in dialog.findChildren(QCheckBox) if "reconstruction" in check.text())
+            errors = dialog.findChild(ReconstructionErrorPlots)
+            self.assertFalse(toggle.isChecked())
+            self.assertFalse(errors.isVisible())
+            toggle.click()
+            self.assertTrue(errors.isVisible())
+            dialog.findChild(QSlider).setValue(2)
+            np.testing.assert_array_equal(errors.spectral_curve.getData()[0], result["wavelength"])
+            np.testing.assert_array_equal(errors.spectral_curve.getData()[1], result["residual"][2])
+            expected_rmse = np.sqrt(np.mean(result["residual"] ** 2, axis=1))
+            np.testing.assert_allclose(errors.time_curve.getData()[0], result["dose"])
+            np.testing.assert_allclose(errors.time_curve.getData()[1], expected_rmse)
+            dialog.findChild(QComboBox).setCurrentIndex(0)
+            np.testing.assert_allclose(errors.time_curve.getData()[0], result["time"] / 60)
+            toggle.click()
+            self.assertFalse(errors.isVisible())
+            dialog.close()
+            QTest.qWait(20)
+
+            show_mcr_dialog(parent, dict(result, residual=None), allow_refit=False, modeless=True)
+            old_dialog = parent.findChild(QDialog)
+            self.assertFalse(old_dialog.findChild(QCheckBox).isEnabled())
+            old_dialog.close()

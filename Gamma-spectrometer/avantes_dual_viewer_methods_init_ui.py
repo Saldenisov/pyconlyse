@@ -1,5 +1,7 @@
 """Implementation for init_ui and related operations."""
 
+from avantes_irradiation_button import IrradiationButton
+
 
 def _bind_avantes_dual_viewer_methods_init_ui(api):
     """Bind implementation to the owning module and its runtime state."""
@@ -13,8 +15,6 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
             title += " [DEMO KINETICS]"
         self.setWindowTitle(title)
         desktop = api.QApplication.primaryScreen().availableGeometry()
-        self.resize(min(1160, desktop.width() - 24), min(720, desktop.height() - 48))
-        self.move(desktop.center() - self.rect().center())
         self.create_menu_bar()
 
         # Central widget
@@ -28,22 +28,19 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         control_panel = self.create_control_panel()
         main_layout.addWidget(control_panel)
 
-        # Splitter for spectrometer controls
-        controls_splitter = api.QSplitter(api.Qt.Horizontal)
-
-        # Spectrometer 1 controls
+        self.spectrometer_settings_window = api.QDialog(self)
+        self.spectrometer_settings_window.setWindowTitle("Spectrometer Settings")
+        detector_layout = api.QVBoxLayout(self.spectrometer_settings_window)
+        detector_panels = api.QHBoxLayout()
         self.spec1_widget = api.SpectrometerWidget(1, emulate_hardware=self.emulate_hardware)
-        controls_splitter.addWidget(self.spec1_widget)
-
-        # Spectrometer 2 controls
         self.spec2_widget = api.SpectrometerWidget(2, emulate_hardware=self.emulate_hardware)
-        controls_splitter.addWidget(self.spec2_widget)
-        controls_splitter.setSizes([590, 590])
-        self.link_detector_averages()
-
-        main_layout.addWidget(controls_splitter)
-        controls_splitter.hide()
-        self.detector_controls_btn.toggled.connect(controls_splitter.setVisible)
+        detector_panels.addWidget(self.spec1_widget)
+        detector_panels.addWidget(self.spec2_widget)
+        detector_layout.addLayout(detector_panels)
+        buttons = api.QDialogButtonBox(api.QDialogButtonBox.Close)
+        buttons.rejected.connect(self.spectrometer_settings_window.close)
+        detector_layout.addWidget(buttons)
+        self.link_detector_triggers()
 
         # Plot layout: Left side (Ch1 + Ch2), Right side (OD)
         plot_main_splitter = api.QSplitter(api.Qt.Horizontal)
@@ -164,7 +161,6 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         od_limits_btn = api.QPushButton("OD Plot Limits")
         od_limits_btn.setCheckable(True)
         od_limits_btn.toggled.connect(od_controls.setVisible)
-        od_layout.addWidget(od_limits_btn, alignment=api.Qt.AlignLeft)
         od_layout.addWidget(od_controls)
         od_controls.hide()
 
@@ -175,6 +171,7 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         plot_main_splitter.setSizes([490, 640])
 
         main_layout.addWidget(plot_main_splitter, stretch=3)
+        main_layout.addLayout(create_plot_toolbar(self, od_limits_btn))
 
         # Store reference and background data
         self.reference_ch1 = None
@@ -189,6 +186,8 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
 
         # Status bar
         self.statusBar().showMessage("Ready")
+        self.resize(min(1360, desktop.width() - 24), min(720, desktop.height() - 48))
+        self.move(desktop.center() - self.rect().center())
 
     def create_control_panel(self) -> api.QWidget:
         """Create the main control panel."""
@@ -202,15 +201,15 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
 
         # Arduino control section
         arduino_group = api.QGroupBox("Arduino Control")
-        arduino_btn_layout = api.QHBoxLayout()
+        arduino_btn_layout = api.QGridLayout()
         arduino_btn_layout.setContentsMargins(6, 4, 6, 4)
         self.lamp_on_btn = api.QPushButton("Lamp ON")
         self.lamp_on_btn.clicked.connect(lambda: self.set_lamp_on())
-        arduino_btn_layout.addWidget(self.lamp_on_btn)
+        arduino_btn_layout.addWidget(self.lamp_on_btn, 0, 0)
 
         self.lamp_off_btn = api.QPushButton("Lamp OFF")
         self.lamp_off_btn.clicked.connect(lambda: self.set_lamp_off())
-        arduino_btn_layout.addWidget(self.lamp_off_btn)
+        arduino_btn_layout.addWidget(self.lamp_off_btn, 0, 1)
 
         self.arduino_advanced_btn = api.QPushButton("Advanced")
         advanced_menu = api.QMenu(self)
@@ -220,14 +219,14 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         advanced_menu.addAction("Avantes Only", self.set_avantes_only)
         advanced_menu.addAction("Arduino OFF", self.set_arduino_off)
         self.arduino_advanced_btn.setMenu(advanced_menu)
-        arduino_btn_layout.addWidget(self.arduino_advanced_btn)
+        arduino_btn_layout.addWidget(self.arduino_advanced_btn, 1, 1)
 
         self.arduino_status_label = api.QLabel("Status: Unknown")
         self.arduino_status_label.setStyleSheet("font-weight: bold;")
         self.arduino_status_label.setMinimumWidth(
             self.arduino_status_label.fontMetrics().horizontalAdvance("Status: Lamp + Avantes")
         )
-        arduino_btn_layout.addWidget(self.arduino_status_label, 1)
+        arduino_btn_layout.addWidget(self.arduino_status_label, 1, 0)
 
         arduino_group.setLayout(arduino_btn_layout)
         calibration_layout.addWidget(arduino_group)
@@ -235,6 +234,8 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         # Reference and Background measurement section
         ref_bg_group = api.QGroupBox("Calibration")
         ref_bg_layout = api.QVBoxLayout()
+        ref_bg_layout.setContentsMargins(6, 4, 6, 4)
+        ref_bg_layout.setSpacing(4)
 
         # Block averaging for reference/background. Avantes hardware averages
         # are controlled in the spectrometer panels.
@@ -244,16 +245,16 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.ref_repeats_spin.setRange(1, 100)
         self.ref_repeats_spin.setValue(1)
         avg_layout.addWidget(self.ref_repeats_spin)
-        avg_layout.addWidget(api.QLabel("Blocks / repeat:"))
+        avg_layout.addWidget(api.QLabel("Blocks:"))
         self.ref_blocks_spin = api.QSpinBox()
         self.ref_blocks_spin.setRange(1, 100)
         self.ref_blocks_spin.setValue(3)
-        self.ref_blocks_spin.setToolTip("Number of spectra, already averaged by Avantes, to average in Python")
+        self.ref_blocks_spin.setToolTip("Spectra per repeat, each already averaged by Avantes")
         avg_layout.addWidget(self.ref_blocks_spin)
         ref_bg_layout.addLayout(avg_layout)
 
         # Buttons
-        btn_layout = api.QHBoxLayout()
+        btn_layout = api.QGridLayout()
         self.measure_ref_btn = api.QPushButton("Reference")
         self.measure_ref_btn.clicked.connect(self.measure_reference)
         self.measure_ref_btn.setToolTip("Measure reference with lamp ON")
@@ -261,35 +262,52 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.measure_bg_btn = api.QPushButton("Background")
         self.measure_bg_btn.clicked.connect(self.measure_background)
         self.measure_bg_btn.setToolTip("Measure background with lamp OFF")
-        btn_layout.addWidget(self.measure_bg_btn)
+        btn_layout.addWidget(self.measure_bg_btn, 0, 0)
         self.measure_empty_btn = api.QPushButton("Empty")
         self.measure_empty_btn.setToolTip("Measure the illuminated empty optical path")
         self.measure_empty_btn.clicked.connect(lambda: self.measure_calibration("empty"))
-        btn_layout.addWidget(self.measure_empty_btn)
-        btn_layout.addWidget(self.measure_ref_btn)
+        btn_layout.addWidget(self.measure_empty_btn, 0, 1)
+        btn_layout.addWidget(self.measure_ref_btn, 0, 2)
 
         self.stop_measure_btn = api.QPushButton("Abort")
         self.stop_measure_btn.clicked.connect(self.stop_measurement)
         self.stop_measure_btn.setEnabled(False)
         self.stop_measure_btn.setStyleSheet("background-color: #f44336; color: white;")
         self.stop_measure_btn.setToolTip("Abort current reference/background measurement")
-        btn_layout.addWidget(self.stop_measure_btn)
-
         ref_bg_layout.addLayout(btn_layout)
         zero_layout = api.QHBoxLayout()
-        self.zero_empty_btn = api.QPushButton("Set Empty Zero")
+        self.zero_empty_btn = api.QPushButton("Empty Zero")
         self.zero_empty_btn.setToolTip("Optional. Display the selected Empty as zero OD.")
         self.zero_empty_btn.clicked.connect(lambda: self.set_calibration_zero("empty"))
         zero_layout.addWidget(self.zero_empty_btn)
-        self.zero_reference_btn = api.QPushButton("Set Reference Zero")
+        self.zero_reference_btn = api.QPushButton("Reference Zero")
         self.zero_reference_btn.setToolTip("Optional. Display the measured reference as zero OD.")
         self.zero_reference_btn.clicked.connect(lambda: self.set_calibration_zero("reference"))
         zero_layout.addWidget(self.zero_reference_btn)
+        zero_layout.addWidget(self.stop_measure_btn)
         ref_bg_layout.addLayout(zero_layout)
         ref_bg_group.setLayout(ref_bg_layout)
         calibration_layout.addWidget(ref_bg_group)
 
-        sample_group = api.QGroupBox("Required sample metadata")
+        metadata_panel = api.QWidget()
+        metadata_layout = api.QVBoxLayout(metadata_panel)
+        metadata_layout.setContentsMargins(0, 0, 0, 0)
+        metadata_layout.setSpacing(4)
+        self.sample_metadata_toggle = api.QToolButton()
+        self.sample_metadata_toggle.setText("Required sample metadata")
+        self.sample_metadata_toggle.setToolButtonStyle(api.Qt.ToolButtonTextBesideIcon)
+        self.sample_metadata_toggle.setCheckable(True)
+        self.sample_metadata_toggle.setChecked(True)
+        self.sample_metadata_toggle.setArrowType(api.Qt.DownArrow)
+        metadata_layout.addWidget(self.sample_metadata_toggle, alignment=api.Qt.AlignLeft)
+
+        sample_group = api.QWidget()
+        self.sample_metadata_toggle.toggled.connect(sample_group.setVisible)
+        self.sample_metadata_toggle.toggled.connect(
+            lambda expanded: self.sample_metadata_toggle.setArrowType(
+                api.Qt.DownArrow if expanded else api.Qt.RightArrow
+            )
+        )
         sample_layout = api.QGridLayout(sample_group)
         sample_layout.setContentsMargins(6, 4, 6, 4)
         self.measured_volume_spin = api.QDoubleSpinBox()
@@ -297,8 +315,8 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.sample_path_spin = api.QDoubleSpinBox()
         for row, label, spin, unit, maximum in (
             (0, "Measured volume:", self.measured_volume_spin, "mL", 1_000_000),
-            (1, "Entrance aperture diameter:", self.aperture_diameter_spin, "mm", 1000),
-            (2, "Sample optical path:", self.sample_path_spin, "mm", 1000),
+            (1, "Aperture diameter:", self.aperture_diameter_spin, "mm", 1000),
+            (2, "Optical path:", self.sample_path_spin, "mm", 1000),
         ):
             spin.setDecimals(3)
             spin.setRange(0, maximum)
@@ -317,68 +335,10 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.cell_type_combo.currentIndexChanged.connect(self.set_sample_geometry)
         sample_layout.addWidget(api.QLabel("Quartz cell type:"), 3, 0)
         sample_layout.addWidget(self.cell_type_combo, 3, 1)
-        calibration_layout.addWidget(sample_group)
+        metadata_layout.addWidget(sample_group)
+        layout.addWidget(metadata_panel, 0, 2, api.Qt.AlignTop)
         calibration_layout.addStretch()
 
-        # Data collection section
-        data_group = api.QGroupBox("Data Collection")
-        data_layout = api.QGridLayout()
-
-        data_layout.addWidget(api.QLabel("Rate (s):"), 0, 0)
-        self.collection_rate_spin = api.QDoubleSpinBox()
-        self.collection_rate_spin.setRange(0.1, 86400.0)
-        self.collection_rate_spin.setValue(15.0)
-        self.collection_rate_spin.setSingleStep(1.0)
-        self.collection_rate_spin.setToolTip("Time between saved data points")
-        self.collection_rate_spin.valueChanged.connect(self.on_collection_rate_changed)
-        data_layout.addWidget(self.collection_rate_spin, 0, 1)
-
-        self.start_collection_btn = api.QPushButton("Start DC")
-        self.start_collection_btn.clicked.connect(self.toggle_data_collection)
-        self.start_collection_btn.setEnabled(False)
-        data_layout.addWidget(self.start_collection_btn, 0, 2)
-
-        self.show_od_map_btn = api.QPushButton("Show DC")
-        self.show_od_map_btn.clicked.connect(self.toggle_od_heatmap_window)
-        self.show_od_map_btn.setToolTip("Show OD time map")
-        data_layout.addWidget(self.show_od_map_btn, 0, 3)
-
-        self.show_mcr_btn = api.QPushButton("Show MCR")
-        self.show_mcr_btn.setEnabled(False)
-        self.show_mcr_btn.clicked.connect(self.show_mcr)
-        data_layout.addWidget(self.show_mcr_btn, 0, 4)
-
-        self.collection_countdown_label = api.QLabel("Next: -- | Points: 0")
-        self.collection_countdown_label.setToolTip("Next data-collection point countdown and saved point count")
-        data_layout.addWidget(self.collection_countdown_label, 6, 0, 1, 2)
-
-        data_layout.addWidget(api.QLabel("Folder:"), 1, 0)
-        self.save_folder_input = api.QLineEdit(str(api.Path.home() / "AvantesData"))
-        data_layout.addWidget(self.save_folder_input, 1, 1, 1, 3)
-
-        self.browse_save_btn = api.QPushButton("Browse")
-        self.browse_save_btn.clicked.connect(self.browse_save_folder)
-        data_layout.addWidget(self.browse_save_btn, 1, 4)
-
-        data_layout.addWidget(api.QLabel("Sample name:"), 2, 0)
-        self.save_name_input = api.QLineEdit()
-        self.save_name_input.setPlaceholderText("Required before Background")
-        self.save_name_input.setToolTip("Base file name without extension")
-        self.save_name_input.textChanged.connect(lambda: self.update_analysis_buttons())
-        data_layout.addWidget(self.save_name_input, 2, 1, 1, 3)
-        self.new_run_btn = api.QPushButton("New Experiment")
-        self.new_run_btn.setToolTip("Prepare a separate HDF5 file for another experiment")
-        self.new_run_btn.clicked.connect(self.new_named_run)
-        data_layout.addWidget(self.new_run_btn, 2, 4)
-        data_layout.addWidget(api.QLabel("Sample:"), 3, 0)
-        self.sample_comment_input = api.QLineEdit()
-        self.sample_comment_input.setPlaceholderText("Sample description or notes")
-        data_layout.addWidget(self.sample_comment_input, 3, 1, 1, 4)
-
-        data_layout.addWidget(api.QLabel("Run:"), 4, 0)
-        self.loaded_collection_label = api.QLabel("No run opened")
-        self.loaded_collection_label.setWordWrap(True)
-        data_layout.addWidget(self.loaded_collection_label, 4, 1, 1, 2)
         probe_label = api.QLabel("Probe volume:")
         self.probe_volume_spin = api.QDoubleSpinBox()
         self.probe_volume_spin.setDecimals(3)
@@ -389,44 +349,128 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.probe_volume_spin.setAccessibleName("Probe volume")
         probe_label.setBuddy(self.probe_volume_spin)
         self.probe_volume_spin.valueChanged.connect(self.set_probe_volume)
-        data_layout.addWidget(probe_label, 4, 3)
-        data_layout.addWidget(self.probe_volume_spin, 4, 4)
+        sample_layout.addWidget(probe_label, 4, 0)
+        sample_layout.addWidget(self.probe_volume_spin, 4, 1)
 
-        blank_controls = api.QHBoxLayout()
+        # Data collection section
+        data_group = api.QGroupBox("Data Collection")
+        data_layout = api.QGridLayout(data_group)
+        data_layout.setContentsMargins(8, 5, 8, 6)
+        data_layout.setHorizontalSpacing(7)
+        data_layout.setVerticalSpacing(4)
+        data_layout.setColumnStretch(1, 1)
+
+        rate_label = api.QLabel("Rate (s):")
+        self.collection_rate_spin = api.QDoubleSpinBox()
+        self.collection_rate_spin.setRange(0.1, 86400.0)
+        self.collection_rate_spin.setValue(15.0)
+        self.collection_rate_spin.setSingleStep(1.0)
+        self.collection_rate_spin.setToolTip("Time between saved data points")
+        self.collection_rate_spin.valueChanged.connect(self.on_collection_rate_changed)
+        rate_label.setBuddy(self.collection_rate_spin)
+        primary_controls = api.QHBoxLayout()
+        primary_controls.setSpacing(5)
+        primary_controls.addWidget(rate_label)
+        primary_controls.addWidget(self.collection_rate_spin)
+
+        self.start_collection_btn = api.QPushButton("Start DC")
+        self.start_collection_btn.clicked.connect(self.toggle_data_collection)
+        self.start_collection_btn.setEnabled(False)
+        primary_controls.addWidget(self.start_collection_btn)
+
+        self.show_od_map_btn = api.QPushButton("Show DC")
+        self.show_od_map_btn.clicked.connect(self.toggle_od_heatmap_window)
+        self.show_od_map_btn.setToolTip("Show OD time map")
+        primary_controls.addWidget(self.show_od_map_btn)
+
+        self.show_mcr_btn = api.QPushButton("Show MCR")
+        self.show_mcr_btn.setEnabled(False)
+        self.show_mcr_btn.clicked.connect(self.show_mcr)
+        primary_controls.addWidget(self.show_mcr_btn)
+        primary_controls.addStretch()
+        data_layout.addLayout(primary_controls, 0, 0, 1, 3)
+
+        data_layout.addWidget(api.QLabel("Folder:"), 1, 0)
+        self.save_folder_input = api.QLineEdit(str(api.Path.home() / "AvantesData"))
+        self.save_folder_input.textChanged.connect(self.save_folder_input.setToolTip)
+        self.save_folder_input.setToolTip(self.save_folder_input.text())
+        folder_row = api.QHBoxLayout()
+        folder_row.addWidget(self.save_folder_input, 1)
+
+        self.browse_save_btn = api.QPushButton("Browse")
+        self.browse_save_btn.clicked.connect(self.browse_save_folder)
+        folder_row.addWidget(self.browse_save_btn)
+        data_layout.addLayout(folder_row, 1, 1, 1, 2)
+
+        data_layout.addWidget(api.QLabel("Sample name:"), 2, 0)
+        self.save_name_input = api.QLineEdit()
+        self.save_name_input.setPlaceholderText("Required before Background")
+        self.save_name_input.setToolTip("Base file name without extension")
+        self.save_name_input.textChanged.connect(
+            lambda name: self.save_name_input.setToolTip(name or "Base file name without extension")
+        )
+        self.save_name_input.textChanged.connect(lambda: self.update_analysis_buttons())
+        data_layout.addWidget(self.save_name_input, 2, 1, 1, 2)
+        self.new_run_btn = api.QPushButton("New Experiment")
+        self.new_run_btn.setToolTip("Prepare a separate HDF5 file for another experiment")
+        self.new_run_btn.clicked.connect(self.new_named_run)
+        data_layout.addWidget(self.new_run_btn, 4, 1, 1, 2, api.Qt.AlignRight)
+        notes_label = api.QLabel("Notes:")
+        self.sample_comment_input = api.QPlainTextEdit()
+        self.sample_comment_input.setPlaceholderText("Describe the sample or add notes")
+        self.sample_comment_input.setTabChangesFocus(True)
+        self.sample_comment_input.setFixedHeight(self.sample_comment_input.fontMetrics().lineSpacing() * 2 + 12)
+        notes_label.setBuddy(self.sample_comment_input)
+        data_layout.addWidget(notes_label, 3, 0, api.Qt.AlignTop)
+        data_layout.addWidget(self.sample_comment_input, 3, 1, 1, 2)
+        layout.addWidget(data_group, 0, 1, api.Qt.AlignTop)
+
+        run_group = api.QGroupBox("Run")
+        run_layout = api.QVBoxLayout(run_group)
+        run_layout.setContentsMargins(8, 5, 8, 6)
+        run_layout.setSpacing(4)
+        self.loaded_collection_label = api.QLabel("No run opened")
+        self.loaded_collection_label.setWordWrap(True)
+        run_layout.addWidget(self.loaded_collection_label)
+
+        run_controls = api.QHBoxLayout()
+        run_controls.setSpacing(5)
         self.pause_collection_btn = api.QPushButton("Pause DC")
         self.pause_collection_btn.setEnabled(False)
         self.pause_collection_btn.clicked.connect(self.toggle_collection_pause)
-        blank_controls.addWidget(self.pause_collection_btn)
+        run_controls.addWidget(self.pause_collection_btn)
 
         self.add_blank_btn = api.QPushButton("Add Reference")
         self.add_blank_btn.setEnabled(False)
         self.add_blank_btn.clicked.connect(self.add_reference)
-        blank_controls.addWidget(self.add_blank_btn)
+        run_controls.addWidget(self.add_blank_btn)
+        run_layout.addLayout(run_controls)
 
-        self.irradiation_btn = api.QPushButton("Irradiation marker")
-        self.irradiation_btn.setCheckable(True)
-        self.irradiation_btn.setToolTip("Record the state of the external irradiation source")
+        self.irradiation_btn = IrradiationButton()
         self.irradiation_btn.clicked.connect(self.toggle_irradiation_marker)
-        blank_controls.addWidget(self.irradiation_btn)
-        blank_controls.addStretch()
-        data_layout.addLayout(blank_controls, 5, 0, 1, 5)
+        run_layout.addWidget(self.irradiation_btn, alignment=api.Qt.AlignLeft)
+        self.collection_countdown_label = api.QLabel("Next: -- | Points: 0")
+        self.collection_countdown_label.setWordWrap(True)
+        self.collection_countdown_label.setToolTip("Next data-collection point countdown and saved point count")
+        run_layout.addWidget(self.collection_countdown_label)
         self.blank_status = api.QLabel()
         self.blank_status.setWordWrap(True)
-        data_layout.addWidget(self.blank_status, 7, 0, 1, 5)
+        run_layout.addWidget(self.blank_status)
         self.exposure_label = api.QLabel()
         self.exposure_label.setWordWrap(True)
-        data_layout.addWidget(self.exposure_label, 6, 2, 1, 3)
+        run_layout.addWidget(self.exposure_label)
+        layout.addWidget(run_group, 0, 3, api.Qt.AlignTop)
 
-        self.reference_cell_group = api.QGroupBox("Reference cell")
+        self.reference_cell_group = api.QWidget()
         reference_layout = api.QVBoxLayout(self.reference_cell_group)
-        reference_layout.setContentsMargins(6, 4, 6, 4)
-        self.reference_same_cell_check = api.QCheckBox("Same cell as sample")
+        reference_layout.setContentsMargins(0, 0, 0, 0)
+        self.reference_same_cell_check = api.QCheckBox("Use sample cell for reference")
         self.reference_same_cell_check.setToolTip("Use the sample's optical path length and quartz type")
         self.reference_same_cell_check.toggled.connect(self.set_reference_geometry)
         reference_layout.addWidget(self.reference_same_cell_check)
 
         self.reference_cell_fields = api.QWidget()
-        fields = api.QHBoxLayout(self.reference_cell_fields)
+        fields = api.QFormLayout(self.reference_cell_fields)
         fields.setContentsMargins(0, 0, 0, 0)
         self.reference_path_spin = api.QDoubleSpinBox()
         self.reference_path_spin.setDecimals(3)
@@ -436,27 +480,25 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.reference_path_spin.setKeyboardTracking(False)
         self.reference_path_spin.setAccessibleName("Reference optical path")
         self.reference_path_spin.valueChanged.connect(self.set_reference_geometry)
-        fields.addWidget(api.QLabel("Optical path:"))
-        fields.addWidget(self.reference_path_spin)
+        fields.addRow("Ref. optical path:", self.reference_path_spin)
         self.reference_cell_type_combo = api.QComboBox()
         self.reference_cell_type_combo.setAccessibleName("Reference quartz cell type")
         self.reference_cell_type_combo.addItem("Select QZ or QS", "")
         self.reference_cell_type_combo.addItems(api.QUARTZ_CELL_TYPES)
         self.reference_cell_type_combo.currentIndexChanged.connect(self.set_reference_geometry)
-        fields.addWidget(api.QLabel("Quartz cell type:"))
-        fields.addWidget(self.reference_cell_type_combo)
+        fields.addRow("Ref. quartz type:", self.reference_cell_type_combo)
         reference_layout.addWidget(self.reference_cell_fields)
-        data_layout.addWidget(self.reference_cell_group, 8, 0, 1, 5)
+        sample_layout.addWidget(self.reference_cell_group, 5, 0, 1, 2)
         self.update_exposure_label()
 
-        data_group.setLayout(data_layout)
-        layout.addWidget(data_group, 0, 1)
+        panel.setLayout(layout)
+        return panel
 
+    def create_plot_toolbar(self, od_limits_btn):
+        """Group wavelength tracking, preview and export with the OD limits."""
         tools_layout = api.QHBoxLayout()
-        self.detector_controls_btn = api.QPushButton("Spectrometer Settings")
-        self.detector_controls_btn.setCheckable(True)
-        tools_layout.addWidget(self.detector_controls_btn)
         tools_layout.addStretch()
+        tools_layout.addWidget(od_limits_btn)
         self.track_wavelength_spin = api.QDoubleSpinBox()
         self.track_wavelength_spin.setRange(200, 1100)
         self.track_wavelength_spin.setValue(550)
@@ -486,9 +528,7 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         self.clear_btn.clicked.connect(self.clear_plots)
         tools_layout.addWidget(self.clear_btn)
 
-        layout.addLayout(tools_layout, 1, 0, 1, 2)
-        panel.setLayout(layout)
-        return panel
+        return tools_layout
 
     def update_od_axis_limits(self):
         """Update OD plot axis limits based on auto/manual settings."""
@@ -509,20 +549,9 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         else:
             self.plot_od.enableAutoRange(axis='y')
 
-    def link_detector_averages(self):
-        """Keep detector average and trigger controls synchronized."""
-        self._syncing_detector_averages = False
+    def link_detector_triggers(self):
+        """Keep both detectors on the same trigger mode."""
         self._syncing_detector_triggers = False
-
-        def sync_averages(source, target):
-            if self._syncing_detector_averages:
-                return
-            self._syncing_detector_averages = True
-            target.averages_spin.setValue(source.averages_spin.value())
-            self._syncing_detector_averages = False
-            self.update_live_preview_interval()
-            if self.data_collection_active:
-                self.on_collection_rate_changed()
 
         def sync_trigger_mode(source, target):
             if self._syncing_detector_triggers:
@@ -533,12 +562,6 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
             if self.continuous_mode:
                 self.update_live_preview_interval()
 
-        self.spec1_widget.averages_spin.valueChanged.connect(
-            lambda: sync_averages(self.spec1_widget, self.spec2_widget)
-        )
-        self.spec2_widget.averages_spin.valueChanged.connect(
-            lambda: sync_averages(self.spec2_widget, self.spec1_widget)
-        )
         self.spec1_widget.trigger_combo.currentIndexChanged.connect(
             lambda: sync_trigger_mode(self.spec1_widget, self.spec2_widget)
         )
@@ -552,7 +575,7 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
 
     def get_live_preview_interval_ms(self) -> int:
         """Return preview interval for hardware-triggered acquisition."""
-        avg = max(self.spec1_widget.averages_spin.value(), self.spec2_widget.averages_spin.value())
+        avg = self.get_detector_average_count()
         trigger_mode = max(self.spec1_widget.trigger_combo.currentIndex(), self.spec2_widget.trigger_combo.currentIndex())
         if trigger_mode in {1, 2}:
             return max(50, int(avg * 1000.0 / max(self.arduino_frequency_hz, 1.0)))
@@ -576,8 +599,8 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         return max(0.1, acquisition_s)
 
     def get_detector_average_count(self) -> int:
-        """Return synced detector average count."""
-        return max(self.spec1_widget.averages_spin.value(), self.spec2_widget.averages_spin.value())
+        """Return the common hardware average count."""
+        return api.DETECTOR_AVERAGES
 
     def validate_collection_rate(self, show_warning: bool = False) -> bool:
         """Ensure collection rate is not shorter than one acquisition."""
@@ -603,7 +626,7 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
             api.QMessageBox.warning(self, "Rate Too Short", message)
         return False
 
-    def single_measurement(self, averages_override=None, measurement_role=None):
+    def single_measurement(self, measurement_role=None):
         """Perform a single parallel measurement."""
         if self.closing_requested or self.current_measurement_role is not None:
             self.statusBar().showMessage("Measurement already in progress...")
@@ -619,9 +642,6 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
             configs = [widget.get_measurement_config() for widget in widgets]
             if not all(configs):
                 raise RuntimeError("Failed to create measurement configuration")
-            if averages_override is not None:
-                for cfg in configs:
-                    cfg.m_NrAverages = int(averages_override)
             channels = [
                 dict(self.get_spectrometer_settings(w),
                      integration_ms=float(cfg.m_IntegrationTime),
@@ -757,7 +777,7 @@ def _bind_avantes_dual_viewer_methods_init_ui(api):
         "init_ui": init_ui,
         "create_control_panel": create_control_panel,
         "update_od_axis_limits": update_od_axis_limits,
-        "link_detector_averages": link_detector_averages,
+        "link_detector_triggers": link_detector_triggers,
         "get_live_preview_interval_ms": get_live_preview_interval_ms,
         "update_live_preview_interval": update_live_preview_interval,
         "get_collection_min_rate_s": get_collection_min_rate_s,

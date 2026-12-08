@@ -45,7 +45,7 @@ def _bind_avantes_dual_viewer_methods_get_settings_dict(api):
         return {
             "serial": widget.serial_input.text().strip(),
             "integration_ms": float(widget.integration_spin.value()),
-            "averages": int(widget.averages_spin.value()),
+            "averages": api.DETECTOR_AVERAGES,
             "trigger_mode": int(widget.trigger_combo.currentIndex()),
         }
 
@@ -72,10 +72,6 @@ def _bind_avantes_dual_viewer_methods_get_settings_dict(api):
         ref_bg = settings.get("reference_background", {})
         if "blocks" in ref_bg:
             self.ref_blocks_spin.setValue(int(ref_bg["blocks"]))
-        elif "averages" in ref_bg:
-            legacy_averages = int(ref_bg["averages"])
-            self.spec1_widget.averages_spin.setValue(legacy_averages)
-            self.spec2_widget.averages_spin.setValue(legacy_averages)
 
         data_collection = settings.get("data_collection", {})
         if "rate_s" in data_collection:
@@ -113,8 +109,6 @@ def _bind_avantes_dual_viewer_methods_get_settings_dict(api):
             widget.serial_input.setText(str(settings["serial"]))
         if "integration_ms" in settings:
             widget.integration_spin.setValue(float(settings["integration_ms"]))
-        if "averages" in settings:
-            widget.averages_spin.setValue(int(settings["averages"]))
         if "trigger_mode" in settings:
             widget.trigger_combo.setCurrentIndex(int(settings["trigger_mode"]))
 
@@ -308,7 +302,7 @@ def _bind_avantes_dual_viewer_methods_get_settings_dict(api):
         wavelengths, serials = self.current_hardware()
         settings = self.get_settings_dict()
         settings.update(
-            sample_name=name, sample_comment=self.sample_comment_input.text().strip(),
+            sample_name=name, sample_comment=self.sample_comment_input.toPlainText().strip(),
             exposure=dict(self.exposure_setup),
             emulator=dict(enabled=self.emulate_hardware, demo_kinetics=self.demo_kinetics_enabled,
                           duration_s=self.demo_kinetics_duration_s, max_od=self.demo_kinetics_max_od),

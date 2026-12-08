@@ -65,7 +65,7 @@ def fit_mcr(run, components, max_iter=1000, wavelength_range=None, *, signed_spe
             anchor_time=anchor_time, anchor_drift=(anchor_od - anchor_od[0])[:, indices], anchor_dose=anchor_dose,
             dose=None if all_dose is None else all_dose[time_rows],
             spectra=spectra, wavelength=all_wavelengths[indices], amplitudes=amplitudes, time=all_times[time_rows],
-            rmse=fit["rmse"], relative_residual=fit["relative_residual"], stop_flags=stop_flags,
+            residual=residual, rmse=fit["rmse"], relative_residual=fit["relative_residual"], stop_flags=stop_flags,
         )
 
     with h5py.File(run.path, "r+") as file:
@@ -141,6 +141,7 @@ def read_mcr(run, path=None):
                     dose=result["kinetics/dose"][:] if "dose" in result["kinetics"] else None,
                     spectra=result["spectra/loadings"][:], wavelength=result["spectra/wavelength"][:],
                     amplitudes=result["kinetics/amplitudes"][:], time=result["kinetics/time"][:],
+                    residual=(result["data/residual_od"][:] if "data/residual_od" in result else None),
                     rmse=float(result["rmse"][()]), relative_residual=float(result["relative_residual"][()]),
                     iterations=int(result["iterations"][()]), stop_flags=result["stop_flags"].asstr()[()],
                     subtract_first=(bool(result["parameters/subtract_first"][()])

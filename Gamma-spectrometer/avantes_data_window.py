@@ -2,16 +2,18 @@
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtCore import QProcess, Qt, QTimer
 from PyQt5.QtWidgets import (
-    QFileDialog, QLabel, QMainWindow, QMessageBox, QPushButton, QSplitter, QToolBar, QVBoxLayout, QWidget,
+    QCheckBox, QFileDialog, QLabel, QMainWindow, QMessageBox, QPushButton, QSplitter, QToolBar, QVBoxLayout, QWidget,
 )
 
-from avantes_analysis import fit_mcr, read_mcr
+from avantes_analysis import read_mcr
 from avantes_analysis_task import RunAnalysisThread
+from avantes_archive_process import ArchiveFitProcess
 from avantes_fricke_view import FrickeDoseRateDialog
 from avantes_live_mcr import align_components, fit_live_snapshot, read_live_snapshot
 from avantes_mcr_view import ask_mcr_options, show_mcr_dialog
+from avantes_mcr_residuals import ReconstructionErrorPlots
 from avantes_od_map import ODHeatmapWindow
 from avantes_run import AvantesRun
 
@@ -122,23 +124,35 @@ class ArchiveWindow(ODHeatmapWindow):
 
     def start_fit(self, options):
         self.options = options
-        run = self.run
-        self.worker = RunAnalysisThread(lambda: fit_mcr(run, **options, save=False))
+        self.worker = ArchiveFitProcess(self.run.path, options, self)
         self.worker.finished.connect(self.show_fit)
+        self.worker.errorOccurred.connect(self.fit_process_error)
         self.mcr_action.setEnabled(False)
         self.statusBar().showMessage("Fitting archive spectra…")
         self.worker.start()
 
-    def show_fit(self):
+    def release_fit(self):
         worker = self.worker
         self.worker = None
         self.mcr_action.setEnabled(True)
         worker.deleteLater()
-        if worker.error:
-            self.statusBar().showMessage(worker.error)
+        return worker
+
+    def fit_process_error(self, error):
+        if error == QProcess.FailedToStart:
+            worker = self.release_fit()
+            worker.cleanup()
+            self.statusBar().showMessage(f"Could not start archive MCR-ALS: {worker.errorString()}")
+
+    def show_fit(self, exit_code, exit_status):
+        worker = self.release_fit()
+        try:
+            result = worker.result(exit_code, exit_status)
+        except ANALYSIS_ERRORS as exc:
+            self.statusBar().showMessage(str(exc))
             return
         self.statusBar().showMessage("Archive fit complete.")
-        show_mcr_dialog(self, worker.result, allow_refit=False, modeless=True)
+        show_mcr_dialog(self, result, allow_refit=False, modeless=True)
 
     def show_saved_mcr(self):
         try:
@@ -182,6 +196,9 @@ class LiveMCRWindow(QMainWindow):
         self.settings = QPushButton("Fit settings…")
         self.settings.clicked.connect(self.configure)
         layout.addWidget(self.settings)
+        self.show_errors = QCheckBox("Show reconstruction error")
+        self.show_errors.setEnabled(False)
+        layout.addWidget(self.show_errors)
         plots = QSplitter(Qt.Vertical)
         plots.setChildrenCollapsible(False)
         self.spectra = pg.PlotWidget(title="Live component spectra")
@@ -194,6 +211,10 @@ class LiveMCRWindow(QMainWindow):
             plot.getAxis("bottom").enableAutoSIPrefix(False)
             plots.addWidget(plot)
         layout.addWidget(plots, 1)
+        self.reconstruction_errors = ReconstructionErrorPlots(with_selector=True)
+        self.reconstruction_errors.hide()
+        self.show_errors.toggled.connect(self.reconstruction_errors.setVisible)
+        layout.addWidget(self.reconstruction_errors, 1)
         self.setCentralWidget(body)
 
     def set_run(self, run, options):
@@ -211,6 +232,9 @@ class LiveMCRWindow(QMainWindow):
         self.spectra.clear()
         self.kinetics.clear()
         self.curves.clear()
+        self.reconstruction_errors.clear()
+        self.reconstruction_errors.hide()
+        self.show_errors.setEnabled(False)
         self.summary.setText("Waiting for spectra…")
 
     def configure(self):
@@ -277,6 +301,14 @@ class LiveMCRWindow(QMainWindow):
         self.result = align_components(self.result, worker.result, signed=signed)
         elapsed = self.result["time"]
         wavelength = self.result["wavelength"]
+        errors = self.reconstruction_errors
+        current_index = errors.selector.value()
+        at_latest = errors.result is None or current_index == errors.selector.maximum()
+        index = (len(elapsed) - 1 if at_latest else
+                 int(np.argmin(np.abs(elapsed - errors.result["time"][current_index]))))
+        errors.set_result(self.result, time_in_minutes=False, index=index)
+        self.show_errors.setEnabled(True)
+        errors.setVisible(self.show_errors.isChecked())
         for index, (spectrum, amplitude) in enumerate(zip(self.result["spectra"], self.result["amplitudes"].T)):
             if index == len(self.curves):
                 pen = pg.mkPen(pg.intColor(index, hues=3), width=2)

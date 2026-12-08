@@ -47,7 +47,7 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
             if "reference" not in blocks:
                 self.exposure_setup.setdefault("reference_same_cell", True)
             self.set_open_collection_path(run.path)
-            self.sample_comment_input.setText(comment)
+            self.sample_comment_input.setPlainText(comment)
             for role in ("background", "empty", "reference"):
                 if role in blocks:
                     self.complete_spectral_capture(role, blocks[role])
@@ -61,7 +61,7 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
         self.collection_start_time = epoch
         self.collection_point_index = count
         self.set_open_collection_path(run.path)
-        self.sample_comment_input.setText(comment)
+        self.sample_comment_input.setPlainText(comment)
         if self.match_run_hardware(wavelengths, serials):
             if show_map:
                 self.apply_settings_dict(run.settings(), apply_trigger_frequency=False)
@@ -184,6 +184,8 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
         message = "Complete the required sample fields before measuring.\n\n" + "\n".join(missing)
         if archived:
             message += "\n\nUse New Experiment to start a series with complete sample metadata."
+        else:
+            self.sample_metadata_toggle.setChecked(True)
         api.QMessageBox.information(self, "Sample metadata", message)
         return False
 
@@ -199,15 +201,12 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
 
     def update_exposure_label(self):
         if self.collection_run is not None:
-            rate, irradiating = self.exposure_state
+            rate, _ = self.exposure_state
             optical, _ = self.run_volumes
             probe_value = optical if api.np.isfinite(optical) else 0
             probe_default = "Unknown"
             metadata = self.collection_sample_metadata
-            labels = [
-                "Click again after switching irradiation off."
-                if irradiating else "Click after switching irradiation on."
-            ]
+            labels = []
             if self.dose_timeline_interrupted:
                 labels.append("Dose unknown after interruption")
             if api.np.isfinite(rate):
@@ -245,6 +244,7 @@ def _bind_avantes_dual_viewer_methods_analysis(api):
         self.reference_cell_group.setVisible("reference_same_cell" in metadata)
         self.reference_cell_fields.setVisible(not check.isChecked())
         self.exposure_label.setText(" | ".join(labels))
+        self.exposure_label.setVisible(bool(labels))
 
     def toggle_irradiation_marker(self):
         if self.collection_run is None or self.analysis_worker is not None:

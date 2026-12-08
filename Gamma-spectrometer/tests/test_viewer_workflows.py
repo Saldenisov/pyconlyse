@@ -12,9 +12,9 @@ from unittest.mock import Mock, patch
 import h5py
 import numpy as np
 from PyQt5.QtGui import QCloseEvent
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import QAbstractAnimation, QTimer
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QMessageBox
+from PyQt5.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QMessageBox, QPushButton
 
 import avantes_dual_viewer as api
 
@@ -84,6 +84,7 @@ class ViewerWorkflows(unittest.TestCase):
         viewer.measure_background()
         self.assertIn("sample name first", self.info.call_args.args[-1])
         viewer.save_name_input.setText("workflow")
+        viewer.sample_comment_input.setPlainText("Sample notes\nSecond line")
         viewer.measure_background()
         self.assertIn("required sample fields", self.info.call_args.args[-1])
         viewer.measured_volume_spin.setValue(2)
@@ -93,8 +94,8 @@ class ViewerWorkflows(unittest.TestCase):
         viewer.reference_path_spin.setValue(7)
         viewer.reference_cell_type_combo.setCurrentIndex(2)
         viewer.ref_blocks_spin.setValue(1)
-        viewer.spec1_widget.averages_spin.setValue(4)
-        viewer.collection_rate_spin.setValue(0.15)
+        viewer.set_arduino_frequency_hz(100)
+        viewer.collection_rate_spin.setValue(0.4)
         for role in ("background", "empty", "reference"):
             viewer.measure_calibration(role)
             self.wait(lambda: role in viewer.calibration_blocks and viewer.current_measurement_role is None)
@@ -110,7 +111,6 @@ class ViewerWorkflows(unittest.TestCase):
         viewer.open_collection_settings()
         self.assertEqual(viewer.arduino_frequency_hz, 50)
         viewer.spec1_widget.trigger_combo.setCurrentIndex(0)
-        viewer.spec1_widget.averages_spin.setValue(12)
         viewer.od_x_auto_check.setChecked(False)
         viewer.od_y_auto_check.setChecked(False)
         viewer.od_x_min_spin.setValue(310)
@@ -125,11 +125,14 @@ class ViewerWorkflows(unittest.TestCase):
         viewer.spec1_widget.averages_spin.setValue(2)
         with patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "")):
             viewer.load_settings_json()
-        self.assertEqual(viewer.get_detector_average_count(), 12)
+        self.assertEqual(viewer.get_detector_average_count(), 40)
         self.assertEqual(viewer.track_wavelength_spin.value(), 340)
         self.assertFalse(viewer.od_x_auto_check.isChecked())
-        viewer.apply_settings_dict({"reference_background": {"averages": 9}})
-        self.assertEqual(viewer.get_detector_average_count(), 9)
+        viewer.apply_settings_dict({"reference_background": {"averages": 9},
+                                    "spectrometers": {"1": {"averages": 2}, "2": {"averages": 100}}})
+        self.assertEqual(viewer.get_detector_average_count(), 40)
+        self.assertEqual(viewer.spec1_widget.averages_spin.value(), 40)
+        self.assertEqual(viewer.spec2_widget.averages_spin.value(), 40)
         viewer.update_settings_json()
         self.assertTrue(viewer.settings_json_path.exists())
         broken = self.folder / "broken.json"
@@ -155,6 +158,39 @@ class ViewerWorkflows(unittest.TestCase):
         viewer.export_data()
         self.assertIn("No measurement data", self.warning.call_args.args[-1])
 
+    def test_collapsing_metadata_frees_plot_height_and_preserves_input(self):
+        viewer = self.window
+        viewer.measured_volume_spin.setValue(2.5)
+        QTest.qWait(20)
+        original_plot_height = viewer.plot_od.height()
+        data_group = viewer.save_name_input.parentWidget()
+        metadata_panel = viewer.sample_metadata_toggle.parentWidget()
+        run_group = viewer.loaded_collection_label.parentWidget()
+        self.assertLess(data_group.x(), metadata_panel.x())
+        self.assertLess(metadata_panel.x(), run_group.x())
+        self.assertIs(viewer.show_mcr_btn.parentWidget(), data_group)
+        self.assertIs(viewer.new_run_btn.parentWidget(), data_group)
+        self.assertIs(viewer.pause_collection_btn.parentWidget(), run_group)
+        self.assertIs(viewer.add_blank_btn.parentWidget(), run_group)
+        self.assertIs(viewer.irradiation_btn.parentWidget(), run_group)
+        self.assertIs(viewer.collection_countdown_label.parentWidget(), run_group)
+
+        viewer.sample_metadata_toggle.click()
+        QTest.qWait(20)
+        self.assertFalse(viewer.measured_volume_spin.isVisible())
+        self.assertFalse(viewer.reference_same_cell_check.isVisible())
+        self.assertGreaterEqual(viewer.plot_od.height(), original_plot_height)
+        self.assertTrue(viewer.show_od_map_btn.isVisible())
+        self.assertTrue(viewer.irradiation_btn.isVisible())
+        self.assertFalse(viewer.check_sample_metadata())
+        self.assertTrue(viewer.sample_metadata_toggle.isChecked())
+        self.assertTrue(viewer.measured_volume_spin.isVisible())
+        self.assertEqual(viewer.measured_volume_spin.value(), 2.5)
+        limits = next(button for button in viewer.findChildren(QPushButton) if button.text() == "OD Plot Limits")
+        for control in (viewer.track_wavelength_spin, viewer.track_wl_btn, viewer.continuous_btn,
+                        viewer.export_btn, viewer.clear_btn):
+            self.assertLessEqual(abs(control.geometry().center().y() - limits.geometry().center().y()), 1)
+
     def test_resume_calibration_reanalysis_and_exports(self):
         path = self.prepare()
         viewer = self.window
@@ -162,6 +198,7 @@ class ViewerWorkflows(unittest.TestCase):
             viewer.load_collection_hdf5()
         self.assertTrue(viewer.reference_zero_selected)
         self.assertTrue(viewer.empty_zero_selected)
+        self.assertEqual(viewer.sample_comment_input.toPlainText(), "Sample notes\nSecond line")
         self.click_modal(standard=QDialogButtonBox.Close)
         viewer.inspect_calibration_history()
         viewer.open_wavelength_tracker()
@@ -183,7 +220,19 @@ class ViewerWorkflows(unittest.TestCase):
         self.assertTrue(list(self.folder.glob("*_OD.csv")))
         viewer.toggle_data_collection()
         self.wait(lambda: viewer.collection_point_index >= 4)
-        viewer.toggle_irradiation_marker()
+        marker = viewer.irradiation_btn
+        was_on = marker.isChecked()
+        for on in (not was_on, was_on, False):
+            if marker.isChecked() != on:
+                marker.click()
+            self.assertFalse(marker.text())
+            self.assertEqual(viewer.collection_run.irradiation_state()[1], on)
+            self.assertEqual(marker.accessibleName(), "Radiation present" if on else "Radiation absent")
+            self.assertEqual(marker.pulse.state(), QAbstractAnimation.Running if on else QAbstractAnimation.Stopped)
+            if on:
+                icon = marker.icon().cacheKey()
+                QTest.qWait(70)
+                self.assertNotEqual(marker.icon().cacheKey(), icon)
         viewer.toggle_collection_pause()
         self.wait(lambda: viewer.current_measurement_role is None)
         for role in ("background", "empty"):
@@ -420,6 +469,46 @@ class ViewerWorkflows(unittest.TestCase):
         viewer.set_collection_state(active=False, paused=False)
         self.assertFalse(viewer.collection_timer.isActive())
 
+    def test_live_preview_rate_uses_fixed_averages_for_both_trigger_modes(self):
+        viewer = self.window
+        self.wait(lambda: viewer.spec2_widget.spec)
+        self.assertEqual(viewer.get_live_preview_interval_ms(), 1000)
+        self.assertEqual(viewer.get_collection_min_rate_s(), 1)
+        self.assertTrue(viewer.set_arduino_frequency_hz(80))
+        self.assertEqual(viewer.get_live_preview_interval_ms(), 500)
+        self.assertEqual(viewer.get_collection_min_rate_s(), 0.5)
+
+        viewer.measured_volume_spin.setValue(2)
+        viewer.aperture_diameter_spin.setValue(8)
+        viewer.cell_type_combo.setCurrentIndex(1)
+        viewer.toggle_continuous_readout()
+        self.assertEqual(viewer.continuous_timer.interval(), 500)
+        viewer.spec2_widget.trigger_combo.setCurrentIndex(0)
+        self.assertEqual(viewer.spec1_widget.trigger_combo.currentIndex(), 0)
+        viewer.spec2_widget.integration_spin.setValue(20)
+        self.assertEqual(viewer.continuous_timer.interval(), 800)
+        self.assertEqual(viewer.get_collection_min_rate_s(), 0.8)
+        viewer.toggle_continuous_readout()
+        self.assertFalse(viewer.continuous_timer.isActive())
+
+    def test_busy_or_failed_live_preview_capture(self):
+        viewer = self.window
+        self.wait(lambda: viewer.spec2_widget.spec)
+        with patch.object(viewer, "measurement_thread", Mock(isRunning=Mock(return_value=True))), patch.object(
+            viewer, "single_measurement",
+        ) as capture:
+            viewer.continuous_measurement()
+            capture.assert_not_called()
+        with patch.object(viewer.spec1_widget, "get_measurement_config", return_value=None):
+            self.assertFalse(viewer.single_measurement())
+            self.assertIn("Failed to create measurement configuration", self.error.call_args.args)
+            viewer.continuous_mode = True
+            viewer.update_live_preview_interval()
+            self.assertFalse(viewer.single_measurement())
+        self.assertFalse(viewer.continuous_mode)
+        self.assertFalse(viewer.continuous_timer.isActive())
+        self.assertIn("Could not start acquisition", viewer.statusBar().currentMessage())
+
     def test_process_entry_uses_english_and_exits_when_lock_is_held(self):
         """Exercise the startup callable without creating a second QApplication."""
         fake = Mock()
@@ -654,6 +743,8 @@ class ViewerWorkflows(unittest.TestCase):
     def test_shutdown_retains_resume_checkpoint_and_logs_session_end(self):
         path = self.prepare()
         viewer = self.window
+        # Leave time between points to exercise shutdown while the detector is idle.
+        viewer.collection_rate_spin.setValue(2)
         viewer.toggle_data_collection()
         self.wait(lambda: viewer.collection_point_index >= 1 and viewer.current_measurement_role is None)
         viewer.handle_session_end(None)
