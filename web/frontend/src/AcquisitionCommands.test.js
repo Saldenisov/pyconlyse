@@ -91,6 +91,7 @@ test.each(['canon', 'section'])('unlocked SuperVision %s arrow sends one step di
   fireEvent.click(button);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(button).toBeDisabled();
+  expect(screen.queryByLabelText('Alertes commandes Acquisition')).not.toBeInTheDocument();
   fireEvent.click(button);
   expect(client.command).toHaveBeenCalledTimes(1);
   expect(client.command.mock.calls[0][0]).toMatchObject({ operation, value: null, operator_confirmed: true });
