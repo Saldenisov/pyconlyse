@@ -112,21 +112,33 @@ def test_worker_never_tightens_stage_before_both_actual_coarse_targets_pass(coar
     c._record_alignment_event = lambda *_args, **_kw: None
     calls = []
     c._prepare_capture_interval = lambda group, pair, _cfg, stage: calls.append((stage, group, pair))
-    c._optimise_group = lambda *_: {}
+    motor_steps = []
+
+    def optimise(group, pair, stage, cycle, step, config, origins):
+        motor_steps.append((stage, step))
+        return {}
+
+    c._optimise_group = optimise
+    stage_schedules = {"capture": [15., 10., 5.], "medium": [8., 5., 2.], "sensitive": [2., 1.]}
+
     def verify(pairs, _cfg):
+        stage, step = motor_steps[-1]
         return [{"group": group, "point": pair[-1], "roundness_error_pct": 1.,
-                 "capture_target_reached": coarse_reached or pair[-1] not in ("point1", "point4")}
+                 "capture_target_reached": step == stage_schedules[stage][-1]
+                 and (coarse_reached or stage != "capture")}
                 for group, pair in pairs]
     c._verify_search_pairs = verify
     candidates, accepted = [], []
     c._store_pending_reference = candidates.append
     c._accept_pending_alignment_reference = lambda value: accepted.append(value) or 4
     c.error = lambda error: pytest.fail(error)
-    cfg = c._normalise_search_config({"mode": "capture_staged", "step_schedule": [1.], "max_cycles": 1})
+    cfg = c._normalise_search_config({"mode": "capture_staged", "step_schedule": [1.],
+                                      "stage_step_schedules": stage_schedules, "max_cycles": 1})
     c._automatic_search_worker(cfg)
-    assert [stage for stage, _group, _pair in calls] == (
-        ["capture", "capture", "medium", "medium", "sensitive", "sensitive"]
-        if coarse_reached else ["capture", "capture"])
+    stages = stage_schedules if coarse_reached else ("capture",)
+    assert motor_steps == [(stage, step) for stage in stages for step in stage_schedules[stage]
+                           for _ in c.pid_groups]
+    assert [stage for stage, _group, _pair in calls] == [stage for stage, _ in motor_steps]
     assert candidates[0]["converged"] == coarse_reached
     assert bool(accepted) == coarse_reached
 

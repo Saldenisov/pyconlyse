@@ -16,6 +16,39 @@ def finite_nonnegative(value, name):
     return value
 
 
+def alignment_pass_improved(reference, candidate, config):
+    """Detect progress against a verified pass through both optical planes."""
+    if not reference:
+        return True
+    planes = {item['group']: item for item in reference}
+    if set(planes) != {item['group'] for item in candidate}:
+        raise ValueError('Alignment passes must verify the same mirror groups')
+
+    centering = config['alignment_objective'] == 'centering'
+    metric = 'centering_worst_px' if centering else 'roundness_error_pct'
+    minimum = config['centering_minimum_improvement_px' if centering else 'stagnation_min_improvement_pct']
+    noise_multiplier = config['confirmation_noise_multiplier']
+    meaningful = False
+    for current in candidate:
+        previous = planes[current['group']]
+        centre_noise = max(float(item.get('measurement_noise_floor_px') or 0.) for item in (previous, current))
+        floor = max(minimum, noise_multiplier * centre_noise) if centering else minimum
+        gain = finite_nonnegative(previous[metric], metric) - finite_nonnegative(current[metric], metric)
+        if gain < -floor:
+            return False
+        meaningful |= gain > floor
+
+        if centering and all(item.get('centering_passed') and item.get('symmetry_valid') for item in (previous, current)):
+            shape = 'symmetry_error_pct'
+            shape_noise = max(float(item.get('symmetry_pulse_scatter_pct') or 0.) for item in (previous, current))
+            shape_floor = max(config['symmetry_minimum_improvement_pct'], noise_multiplier * shape_noise)
+            shape_gain = finite_nonnegative(previous[shape], shape) - finite_nonnegative(current[shape], shape)
+            if shape_gain < -shape_floor:
+                return False
+            meaningful |= shape_gain > shape_floor
+    return meaningful
+
+
 def contour_centering(contours):
     """Use independently fitted ellipse centers, without forcing circularity."""
     centres = np.asarray([c["ellipse_centre"] for c in contours], dtype=float)

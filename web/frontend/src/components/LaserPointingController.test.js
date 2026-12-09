@@ -106,6 +106,33 @@ describe('LaserPointing optical point presentation', () => {
       expect(screen.getByText('Intensity symmetry over time')).toBeInTheDocument();
     } finally { global.fetch = originalFetch; }
   });
+
+  test('sends independent descending step schedules for the three capture stages', async () => {
+    const snapshot = {
+      device: 'manip/V0/LaserPointing-Cam1', rules: {}, groups: {}, camera: { state: 'OFF' },
+      capabilities: { automatic_search: true, automatic_preparation: true, coarse_aperture_capture: true },
+      automatic_search: { status: 'idle', progress: {}, config: {
+        mode: 'capture_staged', alignment_objective: 'roundness', radius: 15, samples: 3,
+        max_evaluations: 10, roundness_tolerance_pct: 12, step_schedule: [10, 6, 2], stage_step_schedules: {},
+      } },
+    };
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, snapshot }) }));
+    try {
+      render(<LaserPointingController deviceName={snapshot.device} />);
+      expect(await screen.findByLabelText('P1 / P4 steps')).toHaveValue('15, 10, 5');
+      expect(screen.getByLabelText('P2 / P5 steps')).toHaveValue('8, 5, 2');
+      expect(screen.getByLabelText('P3 / P6 steps')).toHaveValue('2, 1');
+      fireEvent.click(screen.getByRole('button', { name: 'Start automatic search' }));
+      const start = () => global.fetch.mock.calls.find(([url]) => url.endsWith('/command/start_automatic_search'));
+      await waitFor(() => expect(start()).toBeDefined());
+      expect(JSON.parse(JSON.parse(start()[1].body).args)).toEqual(expect.objectContaining({
+        mode: 'capture_staged', roundness_tolerance_pct: 12,
+        stage_step_schedules: { capture: [15, 10, 5], medium: [8, 5, 2], sensitive: [2, 1] },
+      }));
+    } finally { global.fetch = originalFetch; }
+  });
+
   test('symmetry convergence uses its own measured percentage without inventing an acceptance line', () => {
     expect(symmetryError({ roundness_error_pct: 2, symmetry_error_pct: null })).toBeNull();
     expect(symmetryError({ symmetry_error_pct: 0 })).toBe(0);

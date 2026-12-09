@@ -151,6 +151,15 @@ def test_numeric_100_without_the_configured_endpoint_is_not_full_open(endpoint_c
     assert sim.iris.definitions == []
 
 
+def test_numbered_point_uses_nominal_open_readback_without_rebasing_counter(endpoint_controller):
+    sim = endpoint_controller(position=50., endpoint='BETWEEN', stopped_position=99.9, stopped_endpoint='BETWEEN')
+    sim.controller.warn = lambda *_: None
+    warnings = sim.controller._move_numbered_point_optics('point4', [('CrimpingDiaphragm1', 100.)], sim.config)
+    assert warnings == ['CrimpingDiaphragm1: Aperture at 99.9%; full-open switch not confirmed']
+    assert sim.iris.moves == [100.]
+    assert sim.iris.definitions == []
+
+
 def test_far_outside_counter_error_window_cannot_be_rebased(endpoint_controller):
     sim = endpoint_controller(position=30., stopped_position=30.)
     with pytest.raises(RuntimeError):
