@@ -40,6 +40,10 @@ export function renderV0Workspace({
   delayPreviewLayout, delayPreviewConfig, chartConfig, plotInteractionProps,
 }) {
   const currentMonitorProps = {
+    qualityWavelengths: backendState?.wavelengths,
+    qualitySpectra: activeControlMode === 'tango' && spectraViewMode === 'current'
+      && (realTime || running) && !backendState?.andor_error
+      ? backendState?.spectra?.quality_reference ?? backendState?.spectra : null,
     spectraTitle, spectraData, spectraLayout, odSpectrumData, odSpectrumLayout,
     chartConfig, plotInteractionProps, spectraViewMode,
     onSpectraViewChange: setSpectraViewMode, hasRaw: Boolean(visibleRawDataset?.channels?.length),

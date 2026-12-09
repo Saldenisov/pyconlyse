@@ -1,5 +1,7 @@
 """V0 emulator controller operations."""
 
+from pump_probe_v0_tango import RejectedCycle, classify_trancon_cycle
+
 
 def bind(api):
     class V0Emulator:
@@ -168,6 +170,18 @@ def bind(api):
                 }
                 self._spectrometer_frames += int(frames.shape[0])
                 self._andor_error = ""
+                if frames.shape[0] == 3:
+                    try:
+                        profile = self._load_tango_profile_locked()
+                        groups, _ = classify_trancon_cycle(frames, profile["background_level"])
+                    except (RejectedCycle, OSError, ValueError):
+                        return
+                    self._last_spectra["quality_reference"] = {
+                        "background": groups[1].tolist(),
+                        "signal": groups[3].tolist(),
+                        "reference": groups[5].tolist(),
+                        "background_available": True,
+                    }
             except Exception as exc:
                 self._andor_error = str(exc)
 

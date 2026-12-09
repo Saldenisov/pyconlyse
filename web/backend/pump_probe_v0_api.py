@@ -4,6 +4,7 @@ from pump_probe_v0_api_files import bind as _bind_files
 from pump_probe_v0_api_controller import bind as _bind_controller
 from pump_probe_v0_api_lifecycle import bind as _bind_lifecycle
 from pump_probe_v0_api_routes import bind as _bind_routes
+from v0_reference_quality import predict_reference_quality
 
 import ast
 import math
@@ -141,6 +142,7 @@ _bind_lifecycle(_sys.modules[__name__])
 
 _bind_routes(_sys.modules[__name__])
 pump_probe_state = (pump_probe_v0_api.route("/state", methods=["GET"]))(pump_probe_state)
+pump_probe_v0_api.post("/quality/predict")(predict_reference_quality)
 
 
 pump_probe_configure = (pump_probe_v0_api.route("/config", methods=["POST"]))(pump_probe_configure)

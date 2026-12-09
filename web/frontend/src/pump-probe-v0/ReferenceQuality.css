@@ -1,0 +1,23 @@
+.pp-reference-quality {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 6px;
+  color: #d9e2ec;
+  font-size: 11px;
+}
+
+.pp-reference-quality label { display: grid; gap: 2px; margin: 0; }
+.pp-reference-quality input, .pp-reference-quality select {
+  padding: 2px 4px;
+  color: inherit;
+  background: #19212a;
+  border: 1px solid #576575;
+  border-radius: 3px;
+  font: inherit;
+}
+.pp-reference-quality input { width: 82px; }
+.pp-reference-quality output { padding-bottom: 2px; overflow-wrap: anywhere; }
+.pp-reference-quality output.is-pass { color: #a4e998; }
+.pp-reference-quality output.is-fail { color: #ff9a94; }
