@@ -1,0 +1,78 @@
+# PyConlyse reliability baseline
+
+The integration worktree starts at `origin/master` `0ff373bd1fb4bb0c56c197d75997a7d588e51a12`. The remote heads verified on 10 December also placed `develop` at `6805a1c6ea864a4e64999ffc855800b39c34be7e`. The operating checkout was at `514ce0f6b85e4f7f4d96e0f02cc15e3172bcf062` with local edits. It was left in place.
+
+The operating command route differs from the baseline in `get_control` and `post_command`. It advertises inline approval and checks the corresponding header against the existing SuperVision session and subject. Its local `dispatch_authorized_command` owns the reservation, dispatch and receipt write and adds timing headers. Receipt reconciliation in `_history` is common to both copies. Port receipt changes to both write sites when integrating the local overlay.
+
+## Release inputs
+
+SHA-256 values for source text use LF line endings. Artifact and external receipt hashes use their original bytes.
+
+| Input | SHA-256 | Origin |
+| --- | --- | --- |
+| `elyseControlPanels.json` | `027c610d413ea3004ef31a1d4dd9ae05b8d627769f31669d21dc7305de3802ab` | `export_sup_control_panels.py` |
+| `elyseSupervisionHeader.json` | `bc9b8662d8ef9442b84bf3c51da7151b636c933c8dd0fe9d91406a80996fa97e` | `export_sup_header.py` |
+| `elyseSupervisionWorkspace.json` | `a8ccf9bbe193fb40f65b976bc22e8e402cbad6c5ed31465c64e734b4da5af74d` | `export_sup_workspace.py` and the existing tracked synoptic image |
+| `elyseAcqPinout.json` | `9b15fabf94dfc27c006669af797cac10a5ac413c2b44ecc8996f0a1245cb6db9` | Local reviewed display map for 14 banks. See the input-source list in the JSON and the tracked XP channel map. |
+| `coolingTemperaturePolicy.json` | `a6fdfa2ecf22108172570767add2d31515faf3129e93dd85af8484ba67645acb` | Local version 1 Web display parameters used by `coolingTemperature.js` |
+| `tools/acq_telemetry_ram_buffer.py` | `37f06f882d7fd29370448a390ba129d25c019f9bdabfc055ae7ccf5cc569033e` | In-memory selection and buffering from the local read-only tool. The branch packages the pure functions exercised by the existing tests. The local Tango polling and HTTP launcher stay with the operating copy. |
+| `web/frontend/package-lock.json` | `b5e7985682b47fcc871e3e0641516847cc7daf741aee45bdd77bc675ae45eded` | Tracked baseline lockfile. Install with the existing `npm ci --legacy-peer-deps` command. |
+
+The three exports regenerated against the pinned VI SHA-256 `b7b79636e77d7756a5896edd132f7e3b24301394a04893d9a73938073c210a7b` and source receipt `fe605f15d9a481749c945af7f406315c73ba78e572c8225a6658ec4396042fd5`. The output maps compared equal to the local JSON. The original workspace synoptic compared byte-for-byte against the tracked PNG. The clean build consumes these reviewed outputs directly. The original VI, parser receipt, local launcher configuration and keys remain outside the release.
+
+## Deployment inventory
+
+| Component | Available artifact evidence | Verification boundary |
+| --- | --- | --- |
+| Web | Everest frontend `build/asset-manifest.json` SHA-256 `91ab79fdfca3820be26e685e5e019f846e37294f386db0cf0be6af2cfcac5f6d`. Operating command route SHA-256 `b592bcda0f993b99f11938739f4183204c128bf1b9a1620bf88df5eb4a450040`. | OS shows a Python listener on port 5000. Its launcher path is unavailable to this account. The disk fingerprints do not identify the process image. |
+| Tango VD2 | Local release `vd2-paired-dcam-20261118`, coordinator source SHA-256 `64d55bf33f5189ec2d34b0f9c209df6100a1918b516786ad87e30c8b1ac6c5c2`. | Artifact fingerprint. Running Tango versions and hardware recovery remain commissioning checks. |
+| XP SuperVision VI bridge | Sibling package `SuperVision_VI_Bridge_20261124`, release candidate `persistent_bridge_20261208_r2`. Bundle identity is manifest SHA-256 `2388f9f337aff9f6899e8bfa4f537f5045d23b5d5764434eafaF94d1ea9820d8`. Transport `57378ed289fd5474ca1978daf5427b587531cea334fdb84f404b92191743afb6` and worker `ff7fa406d0a10142d2286bca63fdba57271defffbe30898c3ccb6c834185f8bf` match the sibling source and manifest. | Both modules import under local 32-bit Python 3.4.4 without creating a worker. Actual XP installation parity and LabVIEW 12.0 COM attachment require a separate qualification. The package pins the WSH worker and `install_bridge.pyw`. |
+
+## Other Python tooling gaps
+
+These imports have no tracked module in the reference checkout. The inventory includes imports inside individual tests, which may fail during execution instead of collection:
+
+```text
+tools.acq_manual_observation
+tools.acq_psp_telemetry_check
+tools.acq_runtime_telemetry_check
+tools.analysis.commission_v0_andor
+tools.audit_acq_fault_window
+tools.audit_acq_lvkit_native_contracts
+tools.audit_sup_lvkit_native_contracts
+tools.build_elyse_acq_supervision
+tools.chroma_readonly_server
+tools.decode_labview_original_primitives
+tools.decode_labview_pointer_heap
+tools.export_sup_control_panels
+tools.inventory_acq_telemetry_publishers
+tools.package_acq_web_control
+tools.package_acquisition_runtime
+tools.prepare_acq_readonly_review
+tools.resolve_legacy_labview_types
+tools.run_acq_telemetry_soak
+tools.snapshot_psp_telemetry_reference
+tools.validate_acq_modulator_start_event_guards
+tools.validate_acq_native_nested_stop
+tools.validate_acq_native_static_observations
+tools.validate_acq_telemetry_sender
+tools.watch_acq_telemetry_soak
+```
+
+The release-wide software lane still needs ownership and explicit inputs for these tests. Live endpoints, local keys and commissioning tools are not needed by the focused build.
+
+## Reproduction and rollback
+
+Before the patch, clean Node resolution failed for both SuperVision imports and pytest collection failed with `ModuleNotFoundError: No module named 'tools'`. A scan of relative imports identified the three additional absent browser inputs. The lockfile uses the peer-dependency mode documented in `TEST_MATRIX.md`.
+
+```powershell
+python -m pytest --deny-network -q -o addopts= tests/unit/test_acq_telemetry_ram_buffer.py
+cd web/frontend
+npm ci --legacy-peer-deps
+npm test -- --watchAll=false --runInBand SupervisionControlPanels.test.js SupervisionHeader.test.js SupervisionWorkspace.test.js AcqTelemetry.test.js coolingTemperature.test.js
+npm run build
+```
+
+The isolated checkout passed 4 RAM-buffer tests and 57 frontend tests across 5 suites. The production build completed on Node 24.10.0 and npm 11.6.1, with existing ESLint, Browserslist and bundle-size warnings. The header suite emitted an existing jsdom request warning. Python used `pyconlyse312` with `--deny-network`.
+
+Rollback is a source-only revert of this commit. The prior clean-checkout build and RAM-buffer collection failures would return.

@@ -14,6 +14,11 @@
 !web/frontend/package.json
 !web/frontend/package-lock.json
 !web/frontend/src/elyseLiveDisplayMap.json
+!web/frontend/src/elyseControlPanels.json
+!web/frontend/src/elyseSupervisionHeader.json
+!web/frontend/src/elyseSupervisionWorkspace.json
+!web/frontend/src/elyseAcqPinout.json
+!web/frontend/src/coolingTemperaturePolicy.json
 !web/frontend/src/elyseModulatorPanel.json
 !web/frontend/src/elyseFluidesPanel.json
 !web/frontend/src/elyseVacuumPanel.json
