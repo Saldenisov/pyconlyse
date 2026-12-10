@@ -76,3 +76,11 @@ npm run build
 The isolated checkout passed 4 RAM-buffer tests and 57 frontend tests across 5 suites. The production build completed on Node 24.10.0 and npm 11.6.1, with existing ESLint, Browserslist and bundle-size warnings. The header suite emitted an existing jsdom request warning. Python used `pyconlyse312` with `--deny-network`.
 
 Rollback is a source-only revert of this commit. The prior clean-checkout build and RAM-buffer collection failures would return.
+
+## PR 1 command journal
+
+The base for this patch is `d79854556`. Fake transport tests reproduced delayed `QUEUED` replacing `COMPLETED` in both GET and POST, and the loss of `dispatch_attempted=False` on a reconciled rejection. Both write sites now use the same conditional update. A conflicting terminal receipt is recorded alongside the established result. VI `DISPATCHED` still reports delivery with physical acknowledgement false.
+
+The focused command and saved-dispatch suites passed 30 tests with `--deny-network`. Coverage includes two concurrent pollers, an older POST after a terminal GET, a mismatched boot with unchanged revision and reconciliation after an ambiguous send. Asserted dispatch count is one. The wider pipeline fixture still stops at the reference checkout's missing `legacy/xp_acq_control/acquisition_control_server.pyw` build input. This is separate from the HTTP receipt regression.
+
+Rollback is a code revert with the same three-column journal schema. Previously stored receipts remain readable. Preserve the journal and reconcile any ambiguous receipts before admitting further commands.

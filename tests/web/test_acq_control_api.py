@@ -2,7 +2,9 @@
 import importlib
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier, local
 from types import SimpleNamespace
 
 import pytest
@@ -262,6 +264,82 @@ def test_receipt_changes_only_from_matching_xp_result(setup_api):
     value = setup_api[1].get(ROOT).json["commands"][0]
     assert value["outcome"] == "COMPLETED"
     assert value["hardware_acknowledged"] is False
+
+
+def test_delayed_progress_does_not_replace_completed_receipt(setup_api):
+    post(setup_api)
+    control = setup_api[3]["runtime"]["control"]
+    receipt = dict(request_command(), hardware_acknowledged=False)
+    for outcome in ("COMPLETED", "QUEUED", "FAILED"):
+        control["results"] = [dict(receipt, outcome=outcome)]
+        stored = setup_api[1].get(ROOT).json["commands"][0]
+        assert stored["outcome"] == "COMPLETED"
+    assert stored["receipt_conflict"]["outcome"] == "FAILED"
+    assert len(writes(setup_api)) == 1
+
+
+def test_post_returns_stronger_receipt_already_seen_by_poller(setup_api, monkeypatch):
+    app, _, _, view, _, proxy = setup_api
+    dispatch = proxy.command_inout
+
+    def delayed_reply(name, body):
+        response = dispatch(name, body)
+        view["runtime"]["control"]["results"] = [
+            dict(request_command(), outcome="COMPLETED", hardware_acknowledged=False)
+        ]
+        assert app.test_client().get(ROOT).json["commands"][0]["outcome"] == "COMPLETED"
+        return response
+
+    monkeypatch.setattr(proxy, "command_inout", delayed_reply)
+    assert post(setup_api).json["receipt"]["outcome"] == "COMPLETED"
+    assert post(setup_api).json["receipt"]["outcome"] == "COMPLETED"
+    assert len(writes(setup_api)) == 1
+
+
+def test_matching_receipt_can_resolve_unknown_after_browser_restart(setup_api):
+    app, _, _, view, _, proxy = setup_api
+    proxy.fail = True
+    assert post(setup_api).json["receipt"]["outcome"] == "INDETERMINATE"
+    runtime = view["runtime"]
+    receipt = dict(request_command(), outcome="REJECTED", hardware_acknowledged=False,
+                   dispatch_attempted=False, error="Wrong mode")
+    runtime["session_id"] = "c" * 32
+    runtime["control"]["results"] = [dict(receipt, session_id=runtime["session_id"])]
+    client = app.test_client()
+    assert client.get(ROOT).json["commands"][0]["outcome"] == "INDETERMINATE"
+    runtime["session_id"] = receipt["session_id"]
+    runtime["control"]["results"] = [receipt]
+    stored = client.get(ROOT).json["commands"][0]
+    assert stored["outcome"] == "REJECTED" and stored["dispatch_attempted"] is False
+    assert len(writes(setup_api)) == 1
+
+
+def test_concurrent_pollers_cannot_regress_the_journal(setup_api, monkeypatch):
+    post(setup_api)
+    app = setup_api[0]
+    request_state = local()
+    barrier = Barrier(2, timeout=5)
+
+    def read_view(**_):
+        view = view_fixture()
+        view["runtime"]["control"]["results"] = [
+            dict(request_command(), outcome=request_state.outcome, hardware_acknowledged=False)
+        ]
+        barrier.wait()
+        return None, view
+
+    def poll(outcome):
+        request_state.outcome = outcome
+        response = app.test_client().get(ROOT)
+        assert response.status_code == 200
+        return response.json["commands"][0]["outcome"]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(api, "read_view", read_view)
+        with ThreadPoolExecutor(2) as pool:
+            assert list(pool.map(poll, ("COMPLETED", "EXECUTING")))[0] == "COMPLETED"
+    assert app.test_client().get(ROOT).json["commands"][0]["outcome"] == "COMPLETED"
+    assert len(writes(setup_api)) == 1
 
 
 def test_control_and_telemetry_use_same_device_without_second_projection(setup_api):

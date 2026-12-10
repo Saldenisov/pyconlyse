@@ -223,6 +223,49 @@ def _receipt(command, outcome, **extra):
                 outcome=outcome, hardware_acknowledged=False, automatic_retry=False, **extra)
 
 
+_PROGRESS = {"INDETERMINATE": 0, "QUEUED": 1, "EXECUTING": 2}
+_NATIVE_RESULTS = {"QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED"}
+_VI_RESULTS = {"DISPATCHED", "REJECTED"}
+
+
+def _validated_receipt(command, result, allowed):
+    if (not isinstance(result, dict)
+            or any(result.get(key) != command[key] for key in ("command_id", "session_id", "operation"))
+            or result.get("hardware_acknowledged") is not False
+            or not isinstance(result.get("outcome"), str) or result["outcome"] not in allowed):
+        raise ValueError("Command receipt mismatch; result unknown")
+    error = result.get("error") or result.get("native_error") or ""
+    receipt = _receipt(command, result["outcome"], error=str(error)[:300])
+    if result["outcome"] == "REJECTED" and result.get("dispatch_attempted") is False:
+        receipt["dispatch_attempted"] = False
+    return receipt
+
+
+def _reconcile_receipt(db, incoming):
+    command_id = incoming["command_id"]
+    new = incoming["outcome"]
+    while True:
+        encoded, = db.execute("SELECT receipt FROM commands WHERE id=?", (command_id,)).fetchone()
+        stored = json.loads(encoded)
+        old = stored["outcome"]
+        if old in _PROGRESS:
+            candidate = incoming if _PROGRESS.get(new, 3) > _PROGRESS[old] or new == old == "INDETERMINATE" else stored
+        elif new not in _PROGRESS and old != new and "receipt_conflict" not in stored:
+            candidate = {**stored, "receipt_conflict": {"outcome": new, "error": incoming.get("error", "")}}
+        elif old == new == "REJECTED" and incoming.get("dispatch_attempted") is False:
+            candidate = {**stored, "dispatch_attempted": False}
+        else:
+            candidate = stored
+        if candidate == stored:
+            return stored
+        # Compare against the exact row read. A concurrent POST or poller can
+        # advance it between statements. Re-evaluate without re-dispatching.
+        changed = db.execute("UPDATE commands SET receipt=? WHERE id=? AND receipt=?",
+                             (json.dumps(candidate), command_id, encoded))
+        if changed.rowcount:
+            return candidate
+
+
 def hardware_intent(command):
     """Bind manual approval to the exact actuator intent and observed boot.
 
@@ -237,22 +280,22 @@ def hardware_intent(command):
         args={key: command[key] for key in ('operation', 'value', 'session_id', 'expected_revision')})
 
 
-def _history(results=(), session=None):
+def _history(results=(), session=None, *, vi_mode=False):
     db = _database()
     try:
         # Only exact receipts for a locally dispatched intent may update it.
         for result in results:
-            if not isinstance(result, dict) or result.get("session_id") != session:
+            if (not isinstance(result, dict) or result.get("session_id") != session
+                    or not isinstance(result.get("command_id"), str)):
                 continue
             row = db.execute("SELECT request FROM commands WHERE id=?", (result.get("command_id"),)).fetchone()
-            if row:
-                command = json.loads(row[0])
-                if (result.get("session_id") == command["session_id"] and result.get("operation") == command["operation"]
-                        and result.get("hardware_acknowledged") is False and result.get("outcome") in
-                        ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "DISPATCHED")):
-                    error = result.get("error") or result.get("native_error") or ""
-                    safe = _receipt(command, result["outcome"], error=str(error)[:300])
-                    db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(safe), command["command_id"]))
+            if not row:
+                continue
+            try:
+                safe = _validated_receipt(json.loads(row[0]), result, _VI_RESULTS if vi_mode else _NATIVE_RESULTS)
+            except ValueError:
+                continue
+            _reconcile_receipt(db, safe)
         return [json.loads(row[0]) for row in db.execute("SELECT receipt FROM commands ORDER BY rowid DESC LIMIT 30")]
     finally:
         db.close()
@@ -266,7 +309,7 @@ def public_view(view):
         source_mode = "UNKNOWN"
     if vi_mode:
         source_mode = "LABVIEW_VI"
-    history = _history(runtime["control"].get("results", []), runtime["session_id"])
+    history = _history(runtime["control"].get("results", []), runtime["session_id"], vi_mode=vi_mode)
     unknown = any(item["session_id"] == runtime["session_id"] and item["outcome"] == "INDETERMINATE" for item in history)
     enabled = (view.get("commands_enabled") is True and runtime["control"]["enabled"] is True
                and (vi_mode or (runtime.get("remote_setpoints_enabled") is True and source_mode == "PYTHON_NATIVE")))
@@ -483,17 +526,11 @@ def post_command():
             else:
                 proxy.set_timeout_millis(5000)
                 result = _json(proxy.command_inout("ExecuteCommand", json.dumps(command)))
-            if (any(result.get(key) != command[key] for key in ("command_id", "session_id", "operation"))
-                    or result.get("hardware_acknowledged") is not False or result.get("outcome") not in
-                    ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "INDETERMINATE",
-                     "DISPATCHED")):
-                raise ValueError("Command receipt mismatch; result unknown")
-            receipt = _receipt(command, result["outcome"], error=str(result.get("error", ""))[:300])
-            if result["outcome"] == "REJECTED" and result.get("dispatch_attempted") is False:
-                receipt["dispatch_attempted"] = False
+            allowed = _VI_RESULTS if view.get("source") == "supervision_vi_command_bridge" else _NATIVE_RESULTS
+            receipt = _validated_receipt(command, result, allowed | {"INDETERMINATE"})
         except Exception as error:
             receipt = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
-        db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(receipt), command["command_id"]))
+        receipt = _reconcile_receipt(db, receipt)
         return jsonify(schema_version=1, receipt=receipt, duplicate=False)
     finally:
         db.close()
