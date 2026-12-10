@@ -73,7 +73,7 @@ npm test -- --watchAll=false --runInBand SupervisionControlPanels.test.js Superv
 npm run build
 ```
 
-The isolated checkout passed 4 RAM-buffer tests and 57 frontend tests across 5 suites. The production build completed on Node 24.10.0 and npm 11.6.1, with existing ESLint, Browserslist and bundle-size warnings. The header suite emitted an existing jsdom request warning. Python used `pyconlyse312` with `--deny-network`.
+The isolated checkout passed 4 RAM-buffer tests and 57 frontend tests across 5 suites. The production build completed on Node 24.10.0 and npm 11.6.1, with existing ESLint, Browserslist and bundle-size warnings. A second clean checkout collected all 4 RAM-buffer tests, ran the same frontend suites with TCP denied and produced the same build asset manifest SHA-256 `5a8c8975012145a10e59486d5d03fef0766af7606146ed426098b3cdeb63196a`. Eleven canonical input hashes matched. Existing jsdom requests were blocked during the repeat. Python used `pyconlyse312` with `--deny-network`.
 
 Rollback is a source-only revert of this commit. The prior clean-checkout build and RAM-buffer collection failures would return.
 
@@ -84,3 +84,11 @@ The base for this patch is `d79854556`. Fake transport tests reproduced delayed 
 The focused command and saved-dispatch suites passed 30 tests with `--deny-network`. Coverage includes two concurrent pollers, an older POST after a terminal GET, a mismatched boot with unchanged revision and reconciliation after an ambiguous send. Asserted dispatch count is one. The wider pipeline fixture still stops at the reference checkout's missing `legacy/xp_acq_control/acquisition_control_server.pyw` build input. This is separate from the HTTP receipt regression.
 
 Rollback is a code revert with the same three-column journal schema. Previously stored receipts remain readable. Preserve the journal and reconcile any ambiguous receipts before admitting further commands.
+
+## PR 3 treatment queue
+
+The base for this patch is `a82902412`. Fault injection reproduced a leaked reservation after a failed enqueue, persistent running state after thread launch refusal and an unhandled exception after a malformed result. Admission, queued removal and history pruning now persist the candidate state before publishing it. The exact owning worker clears its registration on exit. Work begins after the running record is durable, and actual save evidence is recorded before manifest updates. Unverified completion is an interrupted job with its output still reserved, including after reopening the repository.
+
+The store suite passed all 20 tests on 20 repetitions with `PytestUnhandledThreadExceptionWarning` treated as an error. Tests inject failures before execution and at terminal commit, reopen SQLite, and check a synthetic output separately. The broader queue API suite had the same four failures before and after the patch in isolated checkouts. Three require a pre-pulse reference fixture and one differs on treatment-manifest record structure.
+
+Rollback keeps the SQLite schema. Preserve interrupted jobs and their output paths. An older build will not restore reservations for the added `completion_unverified` marker. Reconcile those paths against saved artifacts before reverting.

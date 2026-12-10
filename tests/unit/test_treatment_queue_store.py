@@ -2,8 +2,9 @@
 
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event, Lock
+from threading import Barrier, Event, Lock
 
 import pytest
 
@@ -12,6 +13,8 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from treatment_api import TreatmentQueueStore
+from treatment_state_repository import TreatmentStateRepository
+import treatment_queue_store
 
 
 def _wait_for(event, timeout=2.0):
@@ -186,13 +189,17 @@ def test_remove_only_removes_queued_job_and_sessions_are_isolated():
     def executor(_job_id, _recipe):
         entered.set()
         _wait_for(release)
+        return {}
 
     active = queue.enqueue("session-a", _named_recipe("active"))
     assert queue.start("session-a", executor) is True
     _wait_for(entered)
     with pytest.raises(RuntimeError, match="Only queued jobs"):
         queue.remove_queued("session-a", active["job_id"])
+    worker = queue._workers["session-a"]
     release.set()
+    worker.join(2)
+    assert not worker.is_alive()
 
 
 def test_start_executes_jobs_sequentially_in_enqueue_order():
@@ -325,3 +332,135 @@ def test_queue_executor_surface_is_software_only():
     assert job["status"] == "completed"
     assert job["result"] == {"hardware_calls": 0}
     assert hardware_calls == []
+
+
+def test_queue_edits_publish_only_after_saved(tmp_path, monkeypatch):
+    repo = TreatmentStateRepository(tmp_path / "queue.sqlite3")
+    queue = TreatmentQueueStore(repo)
+    save_queue = repo.save_queue
+
+    def reject_save(*_):
+        raise OSError("disk unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repo, "save_queue", reject_save)
+        with pytest.raises(OSError, match="disk unavailable"):
+            queue.enqueue_batch("s", [_named_recipe("one"), _named_recipe("two")])
+        assert queue.snapshot("s")["jobs"] == []
+        assert repo.load_queues() == {}
+
+    job = queue.enqueue("s", _named_recipe("one"))
+    monkeypatch.setattr(repo, "save_queue", reject_save)
+    with pytest.raises(OSError, match="disk unavailable"):
+        queue.remove_queued("s", job["job_id"])
+    assert queue.snapshot("s")["jobs"] == [job]
+    with pytest.raises(ValueError, match="already reserved"):
+        queue.enqueue("t", _named_recipe("one"))
+
+    monkeypatch.setattr(repo, "save_queue", save_queue)
+    assert TreatmentQueueStore(repo).snapshot("s")["jobs"] == [job]
+    queue.remove_queued("s", job["job_id"])
+    assert queue.enqueue("t", _named_recipe("one"))["status"] == "queued"
+
+
+def test_queue_launch_failure_releases_worker_registration(monkeypatch):
+    queue = TreatmentQueueStore()
+    queue.enqueue("s", _named_recipe("one"))
+
+    def refuse_start(_):
+        raise RuntimeError("thread unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(treatment_queue_store.Thread, "start", refuse_start)
+        with pytest.raises(RuntimeError, match="thread unavailable"):
+            queue.start("s", lambda *_: {})
+        assert not queue.snapshot("s")["running"]
+    assert queue.start("s", lambda *_: {})
+    _wait_until(lambda: not queue.snapshot("s")["running"])
+    assert queue.snapshot("s")["jobs"][0]["status"] == "completed"
+
+
+def test_invalid_executor_result_is_visible_and_drain_continues():
+    queue = TreatmentQueueStore()
+    queue.enqueue("s", _named_recipe("bad"))
+    queue.enqueue("s", _named_recipe("good"))
+    assert queue.start("s", lambda _, recipe: {} if recipe["name"] == "good" else None)
+    _wait_until(lambda: not queue.snapshot("s")["running"])
+    failed, completed = queue.snapshot("s")["jobs"]
+    assert failed["status"] == "failed"
+    assert "must return a dictionary" in failed["error"]
+    assert completed["status"] == "completed"
+
+
+@pytest.mark.parametrize("fail_at", ["running", "completed"])
+def test_failed_worker_commit_preserves_execution_evidence(tmp_path, monkeypatch, fail_at):
+    repo = TreatmentStateRepository(tmp_path / "queue.sqlite3")
+    queue = TreatmentQueueStore(repo)
+    target = tmp_path / "output.dat"
+    recipe = {"output": {"path": str(target)}}
+    job = queue.enqueue("s", recipe)
+    save_queue = repo.save_queue
+
+    def fail_commit(session, jobs, discarded):
+        if jobs and jobs[0]["status"] == fail_at:
+            raise OSError("test commit failure")
+        save_queue(session, jobs, discarded)
+
+    def executor(job_id, _):
+        queue.update_job(job_id, phase="saving")
+        target.write_bytes(b"synthetic data")
+        return {"saved": {"path": str(target)}}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repo, "save_queue", fail_commit)
+        assert queue.start("s", executor)
+        _wait_until(lambda: not queue.snapshot("s")["running"])
+        snapshot = queue.snapshot("s")
+        assert "test commit failure" in snapshot["worker_error"]
+    reopened = TreatmentQueueStore(repo)
+    restored = reopened.snapshot("s")["jobs"][0]
+    with pytest.raises(ValueError, match="already reserved"):
+        reopened.enqueue("other", recipe)
+    if fail_at == "running":
+        assert restored == job
+        assert not target.exists()
+    else:
+        assert restored["status"] == "interrupted" and restored["completion_unverified"]
+        assert restored["saved"] == {"path": str(target)}
+        assert target.read_bytes() == b"synthetic data"
+
+
+def test_unexpected_worker_exit_keeps_current_job_interrupted_and_allows_restart():
+    queue = TreatmentQueueStore()
+    queue.enqueue("s", _named_recipe("first"))
+    queue.enqueue("s", _named_recipe("second"))
+
+    def exit_worker(*_):
+        raise SystemExit("test worker exit")
+
+    assert queue.start("s", exit_worker)
+    _wait_until(lambda: not queue.snapshot("s")["running"])
+    snapshot = queue.snapshot("s")
+    assert [job["status"] for job in snapshot["jobs"]] == ["interrupted", "queued"]
+    assert snapshot["worker_error"] == "test worker exit"
+    assert queue.start("s", lambda *_: {})
+    _wait_until(lambda: not queue.snapshot("s")["running"])
+    assert [job["status"] for job in queue.snapshot("s")["jobs"]] == ["interrupted", "completed"]
+
+
+def test_competing_sessions_cannot_both_reserve_the_same_output(tmp_path):
+    repo = TreatmentStateRepository(tmp_path / "queue.sqlite3")
+    queue = TreatmentQueueStore(repo)
+    barrier = Barrier(2, timeout=5)
+
+    def admit(session):
+        barrier.wait()
+        try:
+            return queue.enqueue(session, _named_recipe("shared"))["status"]
+        except ValueError as exc:
+            assert "already reserved" in str(exc)
+            return "conflict"
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(admit, ("s", "t"))) == ["conflict", "queued"]
+    assert len(repo.load_queues()) == 1

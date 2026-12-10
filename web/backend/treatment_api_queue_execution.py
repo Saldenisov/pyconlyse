@@ -273,6 +273,7 @@ def bind(api):
                 message="Saving optical-density DAT result.",
             )
             saved = api._save_queued_result(runtime_id, job_state)
+            api.treatment_queue_store.update_job(job_id, saved=saved)
             if reference:
                 job_state["spectral_reference"] = reference
             api.record_treatment_manifest(

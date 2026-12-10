@@ -1,12 +1,13 @@
 """Per-session treatment queues, job execution, and output reservations."""
 
+import logging
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
-from threading import BoundedSemaphore, Lock, Thread, local
+from threading import BoundedSemaphore, Lock, Thread, current_thread, local
 from time import monotonic
 from typing import Dict, List, Optional
 from uuid import uuid4
@@ -16,6 +17,7 @@ from treatment_network_path import is_smb_path, normalize_smb_path, normalize_tr
 
 DEFAULT_TREATMENT_MAX_WORKERS = 6
 _treatment_thread_context = local()
+logger = logging.getLogger(__name__)
 
 
 def _treatment_worker_count(task_count: int) -> int:
@@ -53,6 +55,7 @@ class TreatmentQueueStore:
         self._repository = repository
         self._queues: Dict[str, List[Dict[str, object]]] = {}
         self._workers: Dict[str, Thread] = {}
+        self._worker_errors: Dict[str, str] = {}
         self._output_reservations: Dict[str, str] = {}
         self._discarded_terminal_jobs: Dict[str, int] = {}
         self._last_progress_persist_at: Dict[str, float] = {}
@@ -65,15 +68,17 @@ class TreatmentQueueStore:
                 changed = False
                 for job in jobs:
                     if job.get("status") == "running":
+                        uncertain = job.get("phase") == "saving" or job.get("saved") is not None
                         job.update({
                             "status": "interrupted",
                             "phase": "interrupted",
                             "message": "Server restarted during processing; this job was not retried.",
                             "error": "Server restarted before the job completed.",
                             "completed_at": datetime.now(timezone.utc).isoformat(),
+                            "completion_unverified": uncertain,
                         })
                         changed = True
-                    elif job.get("status") == "queued":
+                    if job.get("status") == "queued" or job.get("completion_unverified"):
                         output_path = str((job.get("recipe", {}).get("output") or {}).get("path") or "")
                         try:
                             self._reserve_output_locked(output_path, f"queue:{job['job_id']}")
@@ -95,6 +100,29 @@ class TreatmentQueueStore:
                 self._queues.get(session_id, []),
                 self._discarded_terminal_jobs.get(session_id, 0),
             )
+
+    def _commit_jobs_locked(self, session_id, jobs, *, prune=False):
+        discarded = self._discarded_terminal_jobs.get(session_id, 0)
+        if prune:
+            eligible = [job for job in jobs if job["status"] in {"completed", "failed", "interrupted"}
+                        and not job.get("completion_unverified")]
+            excess = max(0, len(eligible) - self._history_limit)
+            obsolete = {job["job_id"] for job in eligible[:excess]}
+            jobs = [job for job in jobs if job["job_id"] not in obsolete]
+            discarded += excess
+        if self._repository:
+            self._repository.save_queue(session_id, jobs, discarded)
+        self._queues[session_id] = jobs
+        self._discarded_terminal_jobs[session_id] = discarded
+
+    @staticmethod
+    def _output_path(job):
+        return str((job["recipe"].get("output") or {}).get("path") or "")
+
+    def _replace_job_locked(self, session_id, job_id, changes, *, prune=False):
+        jobs = [{**job, **changes} if job["job_id"] == job_id else job
+                for job in self._queues[session_id]]
+        self._commit_jobs_locked(session_id, jobs, prune=prune)
 
     @staticmethod
     def _public_job(job: Dict[str, object]) -> Dict[str, object]:
@@ -161,16 +189,13 @@ class TreatmentQueueStore:
             "recipe": deepcopy(recipe),
         } for recipe in recipes]
         with self._lock:
-            outputs = [str((job["recipe"].get("output") or {}).get("path") or "") for job in new_jobs]
-            keys = [self._output_reservation_key(output) for output in outputs if output]
+            reservations = [(self._output_reservation_key(output), f"queue:{job['job_id']}")
+                            for job in new_jobs if (output := self._output_path(job))]
+            keys = [key for key, _ in reservations]
             if len(keys) != len(set(keys)) or any(key in self._output_reservations for key in keys):
                 raise ValueError("Output path is already reserved by an active queue or save operation")
-            jobs = self._queues.setdefault(session_id, [])
-            self._prune_terminal_jobs(session_id, jobs)
-            for job, output in zip(new_jobs, outputs):
-                self._reserve_output_locked(output, f"queue:{job['job_id']}")
-            jobs.extend(new_jobs)
-            self._persist_locked(session_id)
+            self._commit_jobs_locked(session_id, self._queues.get(session_id, []) + new_jobs, prune=True)
+            self._output_reservations.update(reservations)
             return [self._public_job(job) for job in new_jobs]
 
     def snapshot(self, session_id: str) -> Dict[str, object]:
@@ -179,6 +204,7 @@ class TreatmentQueueStore:
             active_job = next((job for job in jobs if job["status"] == "running"), None)
             return {
                 "running": session_id in self._workers,
+                "worker_error": self._worker_errors.get(session_id),
                 "persistence": "sqlite" if self._repository else "process_local",
                 "restart_behavior": (
                     "Jobs survive restart; running jobs become interrupted and queued jobs await Run."
@@ -202,25 +228,10 @@ class TreatmentQueueStore:
                     continue
                 if job["status"] != "queued":
                     raise RuntimeError("Only queued jobs can be removed")
-                removed = jobs.pop(index)
-                output_path = str(
-                    (removed.get("recipe", {}).get("output") or {}).get("path") or ""
-                )
-                self._release_output_locked(output_path, f"queue:{removed['job_id']}")
-                self._persist_locked(session_id)
-                return self._public_job(removed)
+                self._commit_jobs_locked(session_id, jobs[:index] + jobs[index + 1:])
+                self._release_output_locked(self._output_path(job), f"queue:{job_id}")
+                return self._public_job(job)
         raise KeyError(job_id)
-
-    def _prune_terminal_jobs(self, session_id: str, jobs: List[Dict[str, object]]) -> None:
-        terminal = [job for job in jobs if job["status"] in {"completed", "failed", "interrupted"}]
-        excess = len(terminal) - self._history_limit
-        if excess <= 0:
-            return
-        stale_ids = {job["job_id"] for job in terminal[:excess]}
-        jobs[:] = [job for job in jobs if job["job_id"] not in stale_ids]
-        self._discarded_terminal_jobs[session_id] = (
-            self._discarded_terminal_jobs.get(session_id, 0) + excess
-        )
 
     def start(self, session_id: str, executor) -> bool:
         """Start one drain worker. Returns False when it is already draining."""
@@ -234,7 +245,12 @@ class TreatmentQueueStore:
                 name=f"treatment-queue-{session_id[:8]}",
             )
             self._workers[session_id] = worker
-            worker.start()
+            try:
+                worker.start()
+            except BaseException:
+                self._workers.pop(session_id, None)
+                raise
+            self._worker_errors.pop(session_id, None)
             return True
 
     def update_job(self, job_id: str, **updates) -> None:
@@ -242,15 +258,43 @@ class TreatmentQueueStore:
             for session_id, jobs in self._queues.items():
                 for job in jobs:
                     if job["job_id"] == job_id:
-                        job.update(deepcopy(updates))
                         now = monotonic()
-                        critical = bool({"status", "error", "saved", "result", "completed_at"} & updates.keys())
+                        changes = deepcopy(updates)
+                        critical = (bool({"status", "error", "saved", "result", "completed_at"} & updates.keys())
+                                    or updates.get("phase") == "saving")
                         if critical or now - self._last_progress_persist_at.get(session_id, 0.0) >= 1.0:
-                            self._persist_locked(session_id)
+                            self._replace_job_locked(session_id, job_id, changes)
                             self._last_progress_persist_at[session_id] = now
+                        else:
+                            job.update(changes)
                         return
 
     def _drain(self, session_id: str, executor) -> None:
+        try:
+            self._drain_jobs(session_id, executor)
+        except BaseException as error:
+            logger.exception("Treatment queue worker stopped")
+            with self._lock:
+                self._worker_errors[session_id] = str(error)
+                jobs = self._queues.get(session_id, [])
+                if any(job["status"] == "running" for job in jobs):
+                    completed_at = datetime.now(timezone.utc).isoformat()
+                    self._queues[session_id] = [
+                        {**job, "status": "interrupted", "phase": "interrupted", "completed_at": completed_at,
+                         "error": str(error), "completion_unverified": True,
+                         "message": "Worker exited during processing. Inspect the output before retrying."}
+                        if job["status"] == "running" else job for job in jobs
+                    ]
+                    try:
+                        self._persist_locked(session_id)
+                    except Exception:
+                        logger.exception("Could not persist interrupted treatment jobs")
+        finally:
+            with self._lock:
+                if self._workers.get(session_id) is current_thread():
+                    self._workers.pop(session_id)
+
+    def _drain_jobs(self, session_id, executor):
         while True:
             with self._lock:
                 jobs = self._queues.get(session_id, [])
@@ -279,17 +323,17 @@ class TreatmentQueueStore:
             self._execute_job(session_id, job, executor, parallel)
 
     def _execute_job(self, session_id, job, executor, parallel):
+        job_id = str(job["job_id"])
         with self._lock:
-            if job["status"] != "queued":
+            current = next((item for item in self._queues.get(session_id, [])
+                            if item["job_id"] == job_id and item["status"] == "queued"), None)
+            if current is None:
                 return
-            job["status"] = "running"
-            job["phase"] = "preparing"
-            job["message"] = "Preparing immutable treatment recipe."
-            job["started_at"] = datetime.now(timezone.utc).isoformat()
-            job["error"] = None
-            recipe = deepcopy(job["recipe"])
-            job_id = str(job["job_id"])
-            self._persist_locked(session_id)
+            recipe = deepcopy(current["recipe"])
+            self._replace_job_locked(session_id, job_id, dict(
+                status="running", phase="preparing", message="Preparing immutable treatment recipe.",
+                started_at=datetime.now(timezone.utc).isoformat(), error=None,
+            ))
 
         try:
             _treatment_thread_context.parallel_sample = parallel
@@ -297,33 +341,32 @@ class TreatmentQueueStore:
                 outcome = executor(job_id, recipe)
             finally:
                 _treatment_thread_context.parallel_sample = False
+            if not isinstance(outcome, dict):
+                raise TypeError("Treatment executor must return a dictionary")
+            changes = dict(status="completed", phase="complete",
+                           message=str(outcome.get("message") or "Optical-density result saved."),
+                           **{key: deepcopy(outcome.get(key)) for key in ("result", "saved", "preparation")})
         except Exception as exc:  # Job failures must remain observable.
-            with self._lock:
-                job["status"] = "failed"
-                job["phase"] = "error"
-                job["message"] = "Processing failed; inspect error."
-                job["error"] = str(exc)
-                job["completed_at"] = datetime.now(timezone.utc).isoformat()
-                output_path = str(
-                    (job.get("recipe", {}).get("output") or {}).get("path") or ""
-                )
-                self._release_output_locked(output_path, f"queue:{job['job_id']}")
-                self._prune_terminal_jobs(session_id, self._queues.get(session_id, []))
-                self._persist_locked(session_id)
-        else:
-            with self._lock:
-                job["status"] = "completed"
-                job["phase"] = "complete"
-                job["message"] = str(
-                    outcome.get("message") or "Optical-density result saved."
-                )
-                job["result"] = deepcopy(outcome.get("result"))
-                job["saved"] = deepcopy(outcome.get("saved"))
-                job["preparation"] = deepcopy(outcome.get("preparation"))
-                job["completed_at"] = datetime.now(timezone.utc).isoformat()
-                output_path = str(
-                    (job.get("recipe", {}).get("output") or {}).get("path") or ""
-                )
-                self._release_output_locked(output_path, f"queue:{job['job_id']}")
-                self._prune_terminal_jobs(session_id, self._queues.get(session_id, []))
-                self._persist_locked(session_id)
+            changes = dict(status="failed", phase="error", message="Processing failed; inspect error.", error=str(exc))
+
+        with self._lock:
+            current = next(item for item in self._queues[session_id] if item["job_id"] == job_id)
+            changes["completed_at"] = datetime.now(timezone.utc).isoformat()
+            uncertain = changes["status"] == "failed" and (current["phase"] == "saving" or current.get("saved") is not None)
+            if uncertain:
+                changes.update(status="interrupted", phase="interrupted", completion_unverified=True,
+                               message="Inspect the output before retrying. Save completion is unverified.")
+            try:
+                self._replace_job_locked(session_id, job_id, changes, prune=True)
+            except Exception:
+                # The executor ran. Preserve its evidence, including any saved
+                # path, and retain the output reservation across a failed commit.
+                current.update(changes, status="interrupted", phase="interrupted", completion_unverified=True,
+                               message="Queue result commit failed. Inspect the output before retrying.")
+                try:
+                    self._persist_locked(session_id)
+                except Exception:
+                    logger.exception("Could not persist interrupted treatment job")
+                raise
+            if not uncertain:
+                self._release_output_locked(self._output_path(current), f"queue:{job_id}")
