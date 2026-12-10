@@ -13,6 +13,7 @@ from uuid import uuid4
 
 MANIFEST_NAME = "vd2-manifest.json"
 SCHEMA = "pyconlyse.vd2.project"
+MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 _lock = RLock()
 BRUIT_SETTINGS = ("time_range", "streak_mode", "gate_mode", "mcp_gain", "wavelength_nm", "grating",
                   "acquire_exposure_time", "analog_integration_count", "delay_trigger_mode", "delay_a", "delay_e")
@@ -36,7 +37,7 @@ def fingerprint(path):
 
 def load_manifest(path):
     path = Path(path)
-    if path.stat().st_size > 8 * 1024 * 1024:
+    if path.stat().st_size > MAX_MANIFEST_BYTES:
         raise ValueError("VD2 manifest exceeds 8 MiB")
     data = json.loads(path.read_text(encoding="utf-8"))
     if (not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("version") != 1
@@ -67,6 +68,8 @@ def _write(path, data):
             json.dump(data, handle, ensure_ascii=False, indent=2, allow_nan=False)
             handle.write("\n")
             handle.flush()
+            if os.fstat(handle.fileno()).st_size > MAX_MANIFEST_BYTES:
+                raise ValueError("VD2 manifest exceeds 8 MiB. Previous manifest kept.")
             os.fsync(handle.fileno())
         os.replace(temporary, path)
     finally:

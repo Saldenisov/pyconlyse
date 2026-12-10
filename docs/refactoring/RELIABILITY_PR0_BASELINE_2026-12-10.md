@@ -92,3 +92,9 @@ The base for this patch is `a82902412`. Fault injection reproduced a leaked rese
 The store suite passed all 20 tests on 20 repetitions with `PytestUnhandledThreadExceptionWarning` treated as an error. Tests inject failures before execution and at terminal commit, reopen SQLite, and check a synthetic output separately. The broader queue API suite had the same four failures before and after the patch in isolated checkouts. Three require a pre-pulse reference fixture and one differs on treatment-manifest record structure.
 
 Rollback keeps the SQLite schema. Preserve interrupted jobs and their output paths. An older build will not restore reservations for the added `completion_unverified` marker. Reconcile those paths against saved artifacts before reverting.
+
+## PR 4 manifest size guard
+
+The base for this patch is `090e4231`. The unpatched writer accepted one byte over the reader limit. The bounded writer uses the same limit as the reader and checks the byte length after UTF-8 encoding and flush, before replacement. The 8 MiB boundary remains readable, an update one byte over is rejected, and an oversized update through `record_project_treatment` preserves both the previous manifest and the DAT result. The sample name in the boundary fixture contains non-ASCII text.
+
+All 52 focused project-manifest, manifest-treatment and paired-acquisition tests passed with `--deny-network` and worker exceptions treated as errors. To diagnose a history rejected before this release, check the existing file size with `(Get-Item -LiteralPath 'path/to/vd2-manifest.json').Length`. Values above 8,388,608 bytes exceed the current reader contract. Preserve that file and work from a copy for any recovery. A code revert requires no migration, but would reintroduce oversized writes. The partial HDF5 frame tail remains a separate patch.

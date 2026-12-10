@@ -1,5 +1,6 @@
 """Synthetic camera files only: identity, noise reuse and source preservation."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -10,6 +11,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "web/backend"))
 from vd2_measurement_protocol import PhaseRequest
 from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, fingerprint, inspect_project, load_manifest
 from vd2_sequence_processing import process_saved_sequence, retire_source_his
+
+
+def test_manifest_write_enforces_reader_byte_limit_and_preserves_history(tmp_path, monkeypatch):
+    import vd2_project_manifest as manifest
+
+    timestamp = "2026-12-10T18:00:00+00:00"
+    monkeypatch.setattr(manifest, "now", lambda: timestamp)
+    sample = "échantillon"
+    path = tmp_path / MANIFEST_NAME
+    data = {"schema": manifest.SCHEMA, "version": 1, "project_id": "test", "updated_at": timestamp,
+            "samples": {sample: {"name": sample, "folder": sample, "phases": {}}},
+            "artifacts": {}, "notes": ""}
+    limit = 8 * 1024 * 1024
+    encoded = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").replace("\n", os.linesep)
+    data["notes"] = "é" + "x" * (limit - len(encoded.encode("utf-8")) - 2)
+    manifest._write(path, data)
+    original = path.read_bytes()
+    assert len(original) == limit
+    assert load_manifest(path)["samples"][sample]["name"] == sample
+
+    with pytest.raises(ValueError, match="VD2 manifest exceeds 8 MiB"):
+        manifest._write(path, {**data, "notes": data["notes"] + "x"})
+    assert path.read_bytes() == original
+
+    output = tmp_path / "synthetic.dat"
+    output.write_bytes(b"synthetic result")
+    provenance = {"manifest_path": str(path), "project_id": "test", "sample": sample, "artifact_ids": {}}
+    with pytest.raises(ValueError, match="VD2 manifest exceeds 8 MiB"):
+        manifest.record_project_treatment(provenance, {"save_path": str(output)}, {})
+    assert path.read_bytes() == original
+    assert output.read_bytes() == b"synthetic result"
+    assert not list(tmp_path.glob(".vd2-manifest-*.tmp"))
 
 
 def measure(root, sample, phase, level, reuse="latest", target=None):
