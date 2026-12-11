@@ -18,7 +18,7 @@ from legacy.xp_acq_agent.elyse_agent.shared_state import BANKS
 from mutation_auth import install_mutation_auth
 from acq_contract import DEVICE, XP_HOST, TANGO_DEVICE, topology
 from acq_supervision_counter import project_counter
-from acq_camera_broker import gzip_events, video_preview
+from acq_camera_broker import CameraFeedShutdownError, gzip_events, video_preview
 from acq_telemetry_progress import TelemetryProgress
 
 MAX_JSON_BYTES = 2 * 1024 * 1024
@@ -282,63 +282,119 @@ def read_camera_source(channel=None, *, proxy=None):
 
 
 @contextmanager
-def subscribe_camera_frames(receive):
+def subscribe_camera_frames(receive, *, stop=None, report=None):
     """One persistent, receive-only camera stream on Everest's loopback."""
     magic = b'ELYSE_CAMERA_FEED_1\n'
+    stopping = Event()
+    owner_stop = stop if stop is not None else Event()
+    lock = Lock()
+    active = None
+    report = report if report is not None else lambda _: None
+
+    def stopped():
+        return stopping.is_set() or owner_stop.is_set()
+
+    def read_exact(connection, size, deadline, *, payload=False):
+        chunks = bytearray()
+        try:
+            while len(chunks) < size:
+                if stopped():
+                    raise InterruptedError('Local camera feed cancelled')
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('Local camera record deadline exceeded')
+                connection.settimeout(min(.25, remaining))
+                try:
+                    chunk = connection.recv(size - len(chunks))
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    raise EOFError('Local camera feed closed')
+                chunks.extend(chunk)
+        except (EOFError, OSError):
+            if not stopped() and (chunks or payload):
+                report('partial_records')
+            raise
+        return bytes(chunks)
+
+    def disconnect(connection):
+        nonlocal active
+        with lock:
+            if active is connection:
+                active = None
+        connection.close()
 
     def open_feed():
+        nonlocal active
         port = read_camera_channels().get('local_frame_stream_port')
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError('Local camera feed unavailable')
+        if stopped():
+            raise InterruptedError('Local camera feed cancelled')
         connection = socket.create_connection(('127.0.0.1', port), timeout=1.25)
-        frames = connection.makefile('rb')
+        with lock:
+            active = connection
         try:
-            if frames.read(len(magic)) != magic:
+            if read_exact(connection, len(magic), monotonic() + 1.25) != magic:
                 raise ValueError('Unexpected local camera feed protocol')
-        except Exception:
-            frames.close()
-            connection.close()
+        except BaseException:
+            disconnect(connection)
             raise
-        return connection, frames
+        report('connections')
+        return connection
 
-    stop = Event()
     initial = open_feed()
 
     def pump():
-        feed = initial
-        while not stop.is_set():
+        connection = initial
+        delay = .25
+        while not stopped():
             try:
-                if feed is None:
-                    feed = open_feed()
-                connection, frames = feed
-                with connection, frames:
-                    while not stop.is_set():
-                        header = frames.read(4)
-                        if len(header) != 4:
-                            raise EOFError('Local camera feed closed')
-                        size, = struct.unpack('!I', header)
-                        if size > MAX_JSON_BYTES:
-                            raise ValueError('Oversized local camera feed record')
-                        if size:
-                            raw = frames.read(size)
-                            if len(raw) != size:
-                                raise EOFError('Truncated local camera feed record')
+                if connection is None:
+                    connection = open_feed()
+                while not stopped():
+                    deadline = monotonic() + 1.25
+                    size, = struct.unpack('!I', read_exact(connection, 4, deadline))
+                    if size > MAX_JSON_BYTES:
+                        raise ValueError('Oversized local camera feed record')
+                    if size:
+                        raw = read_exact(connection, size, deadline, payload=True)
+                        if not stopped():
+                            report('records_received')
                             receive(lambda raw=raw: _present_video(_observer_json(raw.decode('utf-8'))))
+                    delay = .25
             except Exception:
-                feed = None
-                stop.wait(.25)
-        if feed is not None:
-            connection, frames = feed
-            frames.close()
-            connection.close()
+                if not stopped():
+                    report('disconnects' if connection is not None else 'reconnect_failures')
+            finally:
+                if connection is not None:
+                    disconnect(connection)
+                    connection = None
+            if not stopped():
+                stopping.wait(delay)
+                delay = min(2., delay * 2)
+        if connection is not None:
+            disconnect(connection)
 
-    thread = Thread(target=pump, name='supervision-camera-local-feed', daemon=True)
-    thread.start()
+    try:
+        thread = Thread(target=pump, name='supervision-camera-local-feed', daemon=True)
+        thread.start()
+    except BaseException:
+        disconnect(initial)
+        raise
     try:
         yield
     finally:
-        stop.set()
+        stopping.set()
+        with lock:
+            if active is not None:
+                try:
+                    active.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
         thread.join(3)
+        if thread.is_alive():
+            raise CameraFeedShutdownError(thread)
 
 
 def read_camera_channels(*, proxy=None):
@@ -448,6 +504,8 @@ def get_video_stream():
             reservation.__enter__()
         except ValueError as error:
             return jsonify(error=str(error)), 429
+        except (OSError, RuntimeError) as error:
+            return jsonify(error=str(error)), 503
         released = False
         def release():
             nonlocal released

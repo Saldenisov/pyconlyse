@@ -216,6 +216,45 @@ test('subscribed stream does not create polling reads and retains canvas through
   expect(context.putImageData).toHaveBeenCalledTimes(2);
 });
 
+test('polls during an unavailable initial SSE connection and hands off once', async () => {
+  let callbacks;
+  let resolvePoll;
+  const client = { subscribe: (options) => { callbacks = options; },
+    video: jest.fn().mockResolvedValueOnce(payload(1))
+      .mockImplementation(() => new Promise(resolve => { resolvePoll = resolve; })) };
+  const { unmount } = render(<AcquisitionVideo client={client} channel={2} />);
+  await act(async () => callbacks.onError(new Error('initial stream unavailable')));
+  expect(screen.getByText(/observation 1/)).toBeInTheDocument();
+  await advance(40);
+  expect(client.video).toHaveBeenCalledTimes(2);
+
+  await act(async () => callbacks.onFrame(payload(3)));
+  await act(async () => resolvePoll(payload(2)));
+  expect(screen.getByText(/observation 3/)).toBeInTheDocument();
+  await act(async () => callbacks.onError(new Error('transport reconnecting')));
+  await advance(3000);
+  expect(client.video).toHaveBeenCalledTimes(2);
+  await act(async () => callbacks.onFrame(payload(4)));
+  expect(screen.getByText(/observation 4/)).toBeInTheDocument();
+  unmount();
+});
+
+test('measures duplicate, coalesced and drawn images separately', async () => {
+  let callbacks;
+  const report = jest.fn();
+  const client = { subscribe: options => { callbacks = options; } };
+  const view = render(<AcquisitionVideo client={client} onMetrics={report} channel={2} />);
+  await act(async () => {
+    callbacks.onFrame(payload(1));
+    callbacks.onFrame(payload(1));
+    callbacks.onFrame(payload(3));
+  });
+  expect(context.putImageData).toHaveBeenCalledTimes(1);
+  expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ received: 3, decoded: 3,
+    accepted: 2, drawn: 1, duplicates: 1, sequenceGaps: 1, lastSequence: 3 }));
+  view.unmount();
+});
+
 test('raw-channel mismatch cannot relabel an existing image and subscription absence uses serial fallback', async () => {
   const client = { video: jest.fn().mockResolvedValue(payload()),
     subscribe: jest.fn(() => { throw new Error('EventSource unavailable'); }) };

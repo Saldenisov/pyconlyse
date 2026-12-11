@@ -146,3 +146,40 @@ Both relay variants expose pending bytes and oldest pending age. The FIFO reject
 Cooling aliases select the fixed facade. The response and UI label the observed source, including `federated_orchestrators`, and use provenance present in the banks. This checkout contains the federated reader contract and no matching producer implementation, so federated behavior was tested with a synthetic payload. Its aggregate label carries no verified shutdown authority. The retired `xp_runtime` alias returns 503 without a Tango read. Unmigrated banks remain null and a source or Web journal error remains separate from the cooling indication.
 
 The focused lanes passed 123 Python and 63 frontend tests with outbound networking blocked, with loopback fixtures retained in the Python lane. The four XP modules parsed with the Python 3.4 grammar and both relay copies matched byte for byte. An additional 26 native and dual-mode cases passed under the same network guard with the local standard telemetry schema loaded into test memory and a synthetic build identity. The clean reference lacks that schema, the XP launcher, and the package and recorder tools, so the two release-artifact cases remain outside that supplemental lane. Live hardware, XP interpreter execution and deployment remain separate qualification steps. This patch changes in-memory state and additive status fields. Rollback requires no data migration.
+
+## PR 7 video recovery and loss measurement
+
+Base `b2a407266`. Refusing the broker thread launch previously retained an unstarted thread and prevented a second attempt. Refusing the first push attachment left the broker polling indefinitely. The regression fixtures now retry worker launch, poll between attachment attempts with 250 ms to 2 s backoff, and hand off once to the feed pump. The pump owns subsequent reconnects. A partial record or producer EOF causes a reconnect. Shutdown interrupts the local read, bounds joins, and retains ownership evidence for a reader that has yet to exit. If the numeric writer fails to start, its retry reuses the existing image worker. Browser polling fills in while the initial SSE connection is unavailable, then the attached SSE connection owns reconnects.
+
+The broker records feed receipts, partial records, queue admissions, drops, high-water mark, queue residence, publication sequence gaps, duplicate and replayed frames, and SSE deliveries and skips. The selected-channel alias shares the publication. A duplicate retains its original age through an outage. A retired capture cannot replace a current capture. SSE keepalives contain no repeated pixels. The React fixture counts one successful Canvas draw when two accepted frames coalesce, and distinguishes duplicates from missing sequences.
+
+### Synthetic benchmark
+
+Run the fixture from the isolated checkout. The six cases in each analysis group run concurrently. Each emits for 60 seconds and allows 0.6 seconds for subscriber drain. The slow subscriber waits 125 ms after receiving each frame. The producer uses 640 × 480 U8 pixels and the broker emits a 320 × 240 full-field preview. The fixture uses independent processes, a private socket pair, the actual broker, gzip SSE and frontend U8 codec. The Node sink copies the RGBA pixels into memory. The React tests separately assert `Canvas.putImageData` calls. Source creation and XP reception in this run are synthetic stages. Hardware, production transport and real browser rendering remain separate measurements.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = '1'
+$env:OMP_NUM_THREADS = '1'
+python -m tests.web.bench_acq_video --seconds 60 --workers 6
+```
+
+There were 600, 900 and 1,500 frames per 10, 15 and 25 Hz case. Every synthetic frame reached the Everest-side feed. Two of 12,000 were dropped in the eight-record broker queue. SSE skipped 3,415 publications across subscriber observations. All 18 subscribers consumed their case's final sequence. Delivered, decoded and in-memory draw counts agreed within every subscriber. Age is the elapsed time from synthetic grab to subscriber delivery measured with one host clock. CPU is process CPU time per case, including synthetic input and the command fixture for Python.
+
+| Source Hz | Analysis | Slow subscriber | Broker frames | Fast / slow draws | Fast / slow p95 age, ms | Python CPU, s | Node CPU fast / slow, s | Command p95, ms |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | Off | No | 600 | 600 / — | 20.8 / — | 5.84 | 1.20 / — | 38.23 |
+| 15 | Off | No | 900 | 899 / — | 19.5 / — | 8.95 | 1.80 / — | 35.80 |
+| 25 | Off | No | 1500 | 1494 / — | 22.3 / — | 17.42 | 2.38 / — | 41.82 |
+| 10 | Off | Yes | 600 | 600 / 466 | 22.2 / 104.5 | 7.39 | 0.81 / 0.91 | 34.67 |
+| 15 | Off | Yes | 900 | 899 / 460 | 23.7 / 79.9 | 11.77 | 1.70 / 1.02 | 41.31 |
+| 25 | Off | Yes | 1500 | 1495 / 460 | 47.8 / 53.9 | 18.44 | 2.58 / 0.98 | 43.76 |
+| 10 | On | No | 600 | 600 / — | 37.2 / — | 14.08 | 1.28 / — | 87.43 |
+| 15 | On | No | 900 | 892 / — | 37.3 / — | 19.84 | 1.67 / — | 51.90 |
+| 25 | On | No | 1498 | 1458 / — | 64.6 / — | 33.34 | 2.95 / — | 54.51 |
+| 10 | On | Yes | 600 | 597 / 445 | 37.3 / 115.3 | 14.70 | 1.28 / 1.08 | 117.11 |
+| 15 | On | Yes | 900 | 887 / 439 | 39.0 / 83.6 | 22.06 | 1.86 / 0.92 | 105.42 |
+| 25 | On | Yes | 1500 | 1461 / 431 | 69.8 / 85.2 | 35.86 | 2.83 / 0.80 | 68.58 |
+
+Each case sampled 20 command POSTs through the existing fake command proxy, with a successful queued receipt for each unique ID. The measurement includes the first journal initialization. At 25 Hz with analysis and a slow subscriber, delivery peaked at 322.3 ms for the fast subscriber and 299.2 ms for the slow subscriber. The queue emptied in every case. The results locate most observed skips at delivery, with measurable analysis overhead at 25 Hz. Live display remains capped at the existing selectable 25 or 12.5 Hz, pending camera and browser qualification.
+
+109 Python tests passed with `--deny-network` and unhandled worker exceptions treated as errors. 35 frontend tests passed with outbound networking blocked. The local feed record format and image contract remain compatible. The patch adds in-memory counters and can be reverted without data migration.

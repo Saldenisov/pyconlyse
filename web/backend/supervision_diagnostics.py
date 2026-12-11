@@ -583,13 +583,25 @@ class DiagnosticsService:
                 self.stop.wait(1.)
 
     def start(self, *, poll=True):
-        if self.threads is not None:
+        if self.threads is not None or self.stop.is_set():
             raise RuntimeError('Diagnostics already started')
-        self.threads = [threading.Thread(target=self._write, name='supervision-centroid-postgres', daemon=True)]
+        workers = [threading.Thread(target=self._write, name='supervision-centroid-postgres', daemon=True)]
         if poll:
-            self.threads.append(threading.Thread(target=self._poll, name='supervision-centroid-analysis', daemon=True))
-        for thread in self.threads:
-            thread.start()
+            workers.append(threading.Thread(target=self._poll, name='supervision-centroid-analysis', daemon=True))
+        started = []
+        self.threads = started
+        try:
+            for thread in workers:
+                thread.start()
+                started.append(thread)
+        except Exception as error:
+            if started:
+                self.close()
+            else:
+                self.threads = None
+            with self.lock:
+                self.archive = dict(self.archive, state='DEGRADED', last_error=type(error).__name__)
+            raise
 
     def close(self, timeout=5):
         self.stop.set()

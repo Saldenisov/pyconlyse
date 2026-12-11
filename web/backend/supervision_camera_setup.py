@@ -49,15 +49,26 @@ def configure_supervision_camera(app):
     app.extensions['supervision_camera_broker'] = broker
     app.extensions['supervision_diagnostics'] = service
     app.register_blueprint(create_diagnostics_api(service))
-    lock, started = threading.Lock(), False
+    lock, started, closing = threading.Lock(), False, False
 
     def start_services():
         nonlocal started
         with lock:
-            if not started:
-                service.start(poll=False)
+            if closing:
+                return
+            # The broker can serve raw video while the numeric writer is down.
+            try:
                 broker.start()
-                started = True
+            except Exception as error:
+                app.logger.warning('SuperVision image worker could not start: %s', type(error).__name__)
+                return
+            if not started:
+                try:
+                    service.start(poll=False)
+                except Exception as error:
+                    app.logger.warning('SuperVision numeric writer could not start: %s', type(error).__name__)
+                else:
+                    started = True
     app.extensions['start_supervision_monitor'] = start_services
 
     @app.before_request
@@ -68,10 +79,14 @@ def configure_supervision_camera(app):
             start_services()
 
     def close():
+        nonlocal closing
+        with lock:
+            closing = True
         image_closed, diagnostics_closed = broker.close(), service.close()
         if not image_closed or not diagnostics_closed:
             app.logger.warning('SuperVision camera shutdown incomplete: image=%s diagnostics=%s',
                                image_closed, diagnostics_closed)
         return image_closed and diagnostics_closed
+    app.extensions['close_supervision_monitor'] = close
     atexit.register(close)
     return broker, service

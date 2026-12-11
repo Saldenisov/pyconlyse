@@ -51,17 +51,22 @@ def main():
     serving = not debug_enabled or os.environ.get("WERKZEUG_RUN_MAIN") == "true"
     with device_snapshot_monitor(enabled=serving):
         start_camera_monitor = app.extensions.get('start_supervision_monitor')
-        if start_camera_monitor:
+        if serving and start_camera_monitor:
             start_camera_monitor()
-        socketio.run(
-            app,
-            debug=debug_enabled,
-            host=web_host,
-            port=web_port,
-            use_reloader=debug_enabled,
-            use_debugger=False,
-            allow_unsafe_werkzeug=True,
-        )
+        try:
+            socketio.run(
+                app,
+                debug=debug_enabled,
+                host=web_host,
+                port=web_port,
+                use_reloader=debug_enabled,
+                use_debugger=False,
+                allow_unsafe_werkzeug=True,
+            )
+        finally:
+            close_camera_monitor = app.extensions.get('close_supervision_monitor')
+            if serving and close_camera_monitor:
+                close_camera_monitor()
 
 
 if __name__ == "__main__":
