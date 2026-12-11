@@ -94,13 +94,25 @@ def test_time_profiles_cover_every_configured_vd2_sweep():
         assert axis[-1] == pytest.approx(nominal, rel=0.25)
 
 
-@pytest.mark.parametrize("measured_columns,half_width,extrapolated,time_range,warmup_frames", [
-    ((0, 6), 40., False, "1 us", 100),
-    ((2, 4), 54., True, "5 us", 100),
-    ((2, 4), 54., True, "50 us", 0),
+def fail_fourth_frame_commit(monkeypatch):
+    original = h5py.AttributeManager.modify
+
+    def modify(attrs, name, value):
+        original(attrs, name, value)
+        if (name, value) == ("frame_count", 4):
+            raise OSError("simulated H5 commit failure")
+
+    monkeypatch.setattr(h5py.AttributeManager, "modify", modify)
+
+
+@pytest.mark.parametrize("measured_columns,half_width,extrapolated,time_range,warmup_frames,torn", [
+    ((0, 6), 40., False, "1 us", 100, False),
+    ((2, 4), 54., True, "5 us", 100, False),
+    ((2, 4), 54., True, "50 us", 0, False),
+    ((0, 6), 40., False, "1 us", 100, True),
 ])
 def test_direct_fixed_count_records_resolved_band_in_h5(
-    tmp_path, monkeypatch, measured_columns, half_width, extrapolated, time_range, warmup_frames
+    tmp_path, monkeypatch, measured_columns, half_width, extrapolated, time_range, warmup_frames, torn
 ):
     import vd2_direct_recording
     import vd2_paired_export
@@ -145,18 +157,23 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     request = PairedRequest(str(tmp_path), "sample", "latest", "fixed", True, 2, None, "external_rising", None,
                             band=SpectralBand(550., half_width, 4, monitor_start=1),
                             method=SPECTRAL_METHOD, guided=True, reference_calibration_key=key)
+    if torn:
+        fail_fourth_frame_commit(monkeypatch)
     run.start(control, request)
     run.wait(5)
     result = run.status()
     expected_band = {"center_nm": 550., "half_width_nm": half_width, "monitor_rows": 4, "monitor_start": 1}
-    assert result["status"] == "completed", result["error"]
-    assert result["pairs_recorded"] == 2 and result["band"] == expected_band
+    assert result["status"] == ("failed" if torn else "completed"), result["error"]
+    assert result["pairs_recorded"] == (1 if torn else 2) and result["band"] == expected_band
     assert result["warmup_frames_recorded"] == warmup_frames
     assert lamp_actions == (["BLOCK", "ARM"] if warmup_frames else [])
     assert result["h5_path"].endswith("sample.h5")
     assert result["manifest_path"] == str(manifest_path)
     record = load_manifest(manifest_path)["samples"]["sample"]["paired_runs"][0]
     with h5py.File(result["h5_path"]) as file:
+        assert len(file["raw_data"]) == 4
+        assert result["frames_recorded"] == record["frames_recorded"] == (3 if torn else 4)
+        assert record["status"] == file["metadata"].attrs["status"] == result["status"]
         assert json.loads(file["metadata"].attrs["configuration"])["band"] == expected_band
         reference = json.loads(file["metadata"].attrs["spectral_reference"])
         assert reference == record["spectral_reference"]
@@ -483,7 +500,8 @@ def test_real_bruit_and_paired_history_round_trip(rig, tmp_path):
     assert recorded["pairs_recorded"] == 3 and recorded["bruit_artifact_id"] == "dark"
     assert recorded["h5"]["sha256"] == fingerprint(status["h5_path"])["sha256"]
 
-def test_native_sequence_records_exact_pairs_and_saves_after_burst_off(rig):
+@pytest.mark.parametrize("torn", [False, True])
+def test_native_sequence_records_exact_pairs_and_saves_after_burst_off(rig, monkeypatch, torn):
     import struct
     from pathlib import Path
     run, request, control, events = rig
@@ -523,15 +541,40 @@ def test_native_sequence_records_exact_pairs_and_saves_after_burst_off(rig):
     control._remoteex_readback = lambda _, query: {
         "SeqParamGet(NoOfLoops)": camera.loops, "AsyncCommandStatus()": "0,0,0",
     }[query]
+    if torn:
+        fail_fourth_frame_commit(monkeypatch)
     run.start(control, replace(request, native_sequence=True))
     run.wait(5)
     result = run.status()
-    assert (result["status"], result["pairs_recorded"]) == ("completed", 3), result["error"]
+    assert (result["status"], result["pairs_recorded"]) == (("failed", 1) if torn else ("completed", 3)), result["error"]
     assert events == [("sequence_loops", "6"), ("warm", 1), "StartSequence",
                       "pulses-paused", "SaveCurrentSequence", ("sequence_loops", "10")]
+    assert Path(result["his_path"]).is_file()
     with h5py.File(result["h5_path"]) as file:
-        np.testing.assert_array_equal(file["camera_timestamp_ms"][:], np.arange(6) * 100)
-        np.testing.assert_array_equal(file["beam_on"][:], [1, 0] * 3)
+        assert result["frames_recorded"] == file["metadata"].attrs["frame_count"] == (3 if torn else 6)
+        np.testing.assert_array_equal(file["camera_timestamp_ms"][:], np.arange(4 if torn else 6) * 100)
+        np.testing.assert_array_equal(file["beam_on"][:], [1, 0] * (2 if torn else 3))
+
+
+def test_manifest_publication_failure_keeps_completed_h5_and_suppresses_auto_treatment(rig):
+    run, request, control, events = rig
+    control._proxy = lambda: Camera(events)
+    auto = []
+
+    def reject_history(*_):
+        raise OSError("simulated manifest write failure")
+
+    run._project_writer = reject_history
+    run._auto_treatment = lambda *args, **kwargs: auto.append((args, kwargs))
+    run.start(control, request)
+    run.wait(5)
+    result = run.status()
+    assert result["status"] == "completed" and result["h5_finalization"] == "saved"
+    assert "simulated manifest write failure" in result["manifest_warning"]
+    assert not result.get("manifest_path") and not auto
+    with h5py.File(result["h5_path"], "r") as file:
+        assert file["metadata"].attrs["status"] == "completed"
+        assert file["metadata"].attrs["pair_count"] == 3
 
 
 def test_missing_bruit_requests_a_reference_without_arming_dg645(rig):

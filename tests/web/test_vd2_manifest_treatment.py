@@ -137,6 +137,33 @@ def test_manifest_previews_and_queues_native_paired_runs(queue_client):
     same_mode = client.post('/api/treatment/manifest/vd2/queue', json=request, headers=headers)
     assert same_mode.json['skipped_samples'] == request['samples']
 
+def test_manifest_blocks_a_false_completion_with_an_incomplete_pair(queue_client):
+    from tests.web.test_vd2_paired_h5_integrity import write_capture
+
+    client, root, headers = queue_client
+    dark, _ = measure(root, "Dark", "BRUIT", 10)
+    source = root / "Water" / "Water.h5"
+    source.parent.mkdir()
+    write_capture(source, marker=4, roles=[0, 1, 0])
+    with h5py.File(source, "r+") as handle:
+        handle["metadata"].attrs.update(status="completed", pair_count=2)
+    run_id = "a" * 32
+    record_paired_project_run(root, "Water", source, {
+        "job_id": run_id, "status": "completed", "pairs_recorded": 2, "frames_recorded": 4,
+        "stop_reason": "pair_count_reached", "completed_at": "2026-12-03T00:00:00Z",
+        "bruit_artifact_id": dark["artifact_id"], "first_map_with_electrons": False, "mode": "fixed",
+    })
+    payload = {"manifest_path": str(root / MANIFEST_NAME)}
+    result = client.post("/api/treatment/manifest/vd2", json=payload, headers=headers)
+    row = next(item for item in result.json["manifest"]["samples"] if item.get("run_id") == run_id)
+    assert row["ready"] is False and "incomplete frame tail" in row["error"]
+    for action, inputs in [("abs-preview", {"sample": row["selection_id"]}),
+                           ("queue", {"samples": [row["selection_id"]]})]:
+        response = client.post(f"/api/treatment/manifest/vd2/{action}", json={**payload, **inputs}, headers=headers)
+        assert response.status_code == 400, response.json
+    assert api.treatment_queue_store.snapshot("queue-contract")["jobs"] == []
+
+
 def test_folder_recipe_recognizes_separate_phases_after_selecting_a_paired_folder(queue_client):
     _, root, _ = queue_client
     two_samples(root)

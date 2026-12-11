@@ -8,6 +8,7 @@ from typing import Any
 import h5py
 import numpy as np
 
+from utilities.dataio.vd2_paired_integrity import inspect_paired_prefix
 from vd2_project_manifest import MANIFEST_NAME, artifact_file, load_manifest
 
 
@@ -126,12 +127,17 @@ class PairedRecording:
             self.roles.attrs["unknown"] = -1
             self.raw = None
             self.frame_count = 0
+            self._append_failed = False
             self.file.flush()
         except BaseException:
             self.file.close()
             raise
 
     def append(self, image, sequence, timestamp, role):
+        if self._append_failed:
+            raise RuntimeError("Cannot append after a failed paired H5 write")
+        # A failed append leaves its raw tail intact for inspection.
+        self._append_failed = True
         if self.raw is None:
             self.raw = self.file.create_dataset(
                 "raw_data", shape=(0, *image.shape), maxshape=(None, *image.shape),
@@ -144,31 +150,71 @@ class PairedRecording:
                                (self.times, timestamp), (self.roles, role)):
             dataset.resize(index + 1, axis=0)
             dataset[index] = value
-        self.frame_count += 1
-        self.metadata.attrs["frame_count"] = self.frame_count
         self.file.flush()
+        self.metadata.attrs.modify("frame_count", index + 1)
+        self.file.flush()
+        self.frame_count = index + 1
+        self._append_failed = False
 
     def finish(self, analysis, status: dict[str, Any], kinetics=None):
+        """Finalize from the stored prefix and publish status after flushing derived data."""
+        reported_pairs = status["pairs_recorded"]
+        status.update(frames_recorded=0, pairs_recorded=0)
         try:
-            self.file.create_dataset("paired_od", data=analysis.map())
-            self.file.create_dataset("valid_pair_count", data=analysis.valid_count)
-            self.file.create_dataset("roi_block_means_mod", data=analysis.block_mean)
-            if kinetics is not None:
-                self.file.create_dataset("kinetics_time", data=kinetics.time)
-                if kinetics.values is not None:
-                    self.file.create_dataset("kinetics_od_mod", data=kinetics.values)
-                if kinetics.errors is not None:
-                    self.file.create_dataset("kinetics_standard_error_mod", data=kinetics.errors)
-                if hasattr(kinetics, "corrected_map"):
-                    corrected = self.file.create_dataset("paired_od_spectral_corrected", data=kinetics.corrected_map())
-                    corrected.attrs.update(unit="OD", method="pair_cubic_pool")
-                    self.file.create_dataset("spectrum_wavelength_nm", data=kinetics.wavelengths)
-                    if kinetics.spectrum is not None:
-                        self.file.create_dataset("spectrum_od_mod", data=kinetics.spectrum)
-                    if kinetics.spectrum_errors is not None:
-                        self.file.create_dataset("spectrum_standard_error_mod", data=kinetics.spectrum_errors)
-            self.metadata.attrs["summary"] = json.dumps(status, allow_nan=False)
-            self.metadata.attrs["pair_count"] = status["pairs_recorded"]
-            self.metadata.attrs["status"] = status["status"]
+            prefix = inspect_paired_prefix(self.file, confirmed_frames=self.frame_count)
+            status.update(frames_recorded=prefix.frames, pairs_recorded=prefix.pairs)
+            if prefix.problem:
+                self._mark_failed(status, prefix.problem)
+            elif self._append_failed:
+                self._mark_failed(status, "Paired H5 frame write was interrupted")
+            elif status["status"] == "completed" and (not prefix.pairs or prefix.frames % 2):
+                self._mark_failed(status, "Paired H5 completion requires an even, nonzero frame count")
+            if reported_pairs == prefix.pairs:
+                self._write_analysis(analysis, kinetics)
+            else:
+                self._mark_failed(status, "In-memory analysis does not match the verified H5 pair count")
+            self._write_summary(status)
+        except Exception as exc:
+            self._mark_failed(status, f"H5 finalization failed: {exc}")
+            try:
+                # Set failure first in case the error occurred at the final status flush.
+                self.metadata.attrs.modify("status", "failed")
+                self._write_summary(status)
+            except Exception as recovery_error:
+                exc.add_note(f"H5 failure status could not be saved: {recovery_error}")
+            raise
         finally:
             self.file.close()
+
+    @staticmethod
+    def _mark_failed(status, error):
+        status.update(status="failed", stop_reason="fault",
+                      error=" | ".join(filter(None, (status.get("error"), error))))
+
+    def _write_summary(self, status):
+        self.metadata.attrs.modify("frame_count", status["frames_recorded"])
+        self.metadata.attrs.modify("pair_count", status["pairs_recorded"])
+        self.metadata.attrs["summary"] = json.dumps(status, allow_nan=False)
+        self.file.flush()
+        self.metadata.attrs.modify("status", status["status"])
+        self.file.flush()
+
+    def _write_analysis(self, analysis, kinetics):
+        self.file.create_dataset("paired_od", data=analysis.map())
+        self.file.create_dataset("valid_pair_count", data=analysis.valid_count)
+        self.file.create_dataset("roi_block_means_mod", data=analysis.block_mean)
+        if kinetics is None:
+            return
+        self.file.create_dataset("kinetics_time", data=kinetics.time)
+        if kinetics.values is not None:
+            self.file.create_dataset("kinetics_od_mod", data=kinetics.values)
+        if kinetics.errors is not None:
+            self.file.create_dataset("kinetics_standard_error_mod", data=kinetics.errors)
+        if hasattr(kinetics, "corrected_map"):
+            corrected = self.file.create_dataset("paired_od_spectral_corrected", data=kinetics.corrected_map())
+            corrected.attrs.update(unit="OD", method="pair_cubic_pool")
+            self.file.create_dataset("spectrum_wavelength_nm", data=kinetics.wavelengths)
+            if kinetics.spectrum is not None:
+                self.file.create_dataset("spectrum_od_mod", data=kinetics.spectrum)
+            if kinetics.spectrum_errors is not None:
+                self.file.create_dataset("spectrum_standard_error_mod", data=kinetics.spectrum_errors)

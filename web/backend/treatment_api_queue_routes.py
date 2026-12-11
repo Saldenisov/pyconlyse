@@ -2,6 +2,7 @@
 
 import numpy as np
 from treatment_spectral_od import recorded_paired_reference
+from utilities.dataio.vd2_paired_integrity import require_finalized_pairs
 
 
 def _selection_id(sample):
@@ -31,11 +32,6 @@ def bind(api):
                             raise ValueError(f"H5 phase does not match manifest role {role}")
                         current = (handle["wavelengths"][:], handle["timedelays"][:])
                         if role == "ABS+BASE":
-                            roles = handle["beam_on"][:]
-                            if (roles.shape != (len(handle["raw_data"]),)
-                                    or not np.isin(roles, [0, 1]).all()
-                                    or not ((roles == 0).any() and (roles == 1).any())):
-                                raise ValueError("Paired H5 must contain labelled ABS and BASE frames")
                             reference = recorded_paired_reference(meta, len(current[1]), len(current[0]))
                             if reference:
                                 sample["recorded_reference"] = {**reference, "source": source}
@@ -67,15 +63,14 @@ def bind(api):
                                        include_paired=True)
             sample = next((item for item in plan["samples"] if _selection_id(item) == payload.get("sample")), None)
             if not sample or not sample["ready"]:
-                raise ValueError("Select a completed sample with ABS data")
+                raise ValueError((sample or {}).get("error") or "Select a completed sample with ABS data")
             role = "ABS+BASE" if sample.get("paired") else "ABS"
             source = sample["inputs"][role]
             map_index = 0
             if sample.get("paired"):
                 with api.h5py.File(source, "r") as handle:
-                    absorption = np.flatnonzero(handle["beam_on"][:] == 1)
-                    if not len(absorption):
-                        raise ValueError("Paired H5 has no labelled ABS frame")
+                    prefix = require_finalized_pairs(handle)
+                    absorption = np.flatnonzero(handle["beam_on"][:2 * prefix.pairs] == 1)
                     map_index = int(absorption[0])
             selection = api.treatment_service.get_selection_view(
                 {"active_data_type": role, "paths": {role: source}, "map_index": map_index}

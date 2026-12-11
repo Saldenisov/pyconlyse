@@ -2,6 +2,7 @@
 
 import json
 from treatment_spectral_od import recorded_paired_reference
+from utilities.dataio.vd2_paired_integrity import require_finalized_pairs
 
 
 def bind(api):
@@ -156,17 +157,15 @@ def bind(api):
                 metadata = handle.get("metadata")
                 if metadata is None or metadata.attrs.get("phase") != "PAIRED":
                     return None
-                raw, labels, background = (handle.get(name) for name in ("raw_data", "beam_on", "background"))
-                if (metadata.attrs.get("status") not in {"completed", "stopped"} or raw is None
-                        or raw.ndim != 3 or len(raw) < 2 or labels is None or labels.shape != (len(raw),)
-                        or background is None or background.shape != raw.shape[1:]):
-                    raise ValueError("Paired VD2 H5 is incomplete or missing its beam labels or Bruit")
+                require_finalized_pairs(handle, allow_stopped=True)
+                if "background" not in handle:
+                    raise ValueError("Paired VD2 H5 is missing its embedded Bruit")
                 configuration = json.loads(metadata.attrs.get("configuration", "{}"))
                 if not isinstance(configuration, dict):
                     raise ValueError("Invalid paired VD2 acquisition configuration")
                 return {
-                    "reference": recorded_paired_reference(metadata.attrs, raw.shape[2], raw.shape[1]),
-                    "first_map_with_electrons": bool(configuration.get("first_map_with_electrons", True)),
+                    "reference": recorded_paired_reference(metadata.attrs, len(handle["timedelays"]), len(handle["wavelengths"])),
+                    "first_map_with_electrons": bool(configuration.get("first_map_with_electrons", handle["beam_on"][0])),
                 }
         except OSError:
             return None

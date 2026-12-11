@@ -13,6 +13,7 @@ from utilities.dataio.vd2_spectral_od import SPECTRAL_SUM, read_paired_od
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "web/backend"))
 from vd2_auto_treatment import enqueue_default_results
 from vd2_measurement_protocol import PhaseRequest
+from vd2_paired_analysis import PairedAnalysis
 from vd2_paired_storage import DarkReference, PairedRecording
 from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, load_manifest, record_paired_project_run
 
@@ -63,7 +64,10 @@ def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, pair
         )
         for index, frame in enumerate([base, absorption, base, absorption]):
             recording.append(frame, index, 100 * index, index % 2)
-        recording.file.close()
+        analysis = PairedAnalysis(bruit, None)
+        analysis.add(absorption, base)
+        analysis.add(absorption, base)
+        recording.finish(analysis, {"status": "completed", "pairs_recorded": 2})
         record_paired_project_run(tmp_path, "Water", source, {
             "job_id": job_id, "status": "completed", "pairs_recorded": 2, "frames_recorded": 4,
             "stop_reason": "fixed_count", "completed_at": "2026-12-03T00:00:00Z",

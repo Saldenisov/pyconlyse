@@ -384,13 +384,20 @@ class PairedAcquisition:
                   "completed_at": _utc_now(), "error": " | ".join(errors)}
         if recording:
             self._update(status="saving", stage="Finalizing paired H5")
+            summary = {**self.status(), **result, "active": False}
             try:
-                summary = {**self.status(), **result, "active": False}
                 recording.finish(analysis, summary, kinetics)
             except Exception as exc:
-                result.update(status="failed", stop_reason="fault",
-                              error=" | ".join(filter(None, (result["error"], f"H5 finalization failed: {exc}"))))
+                if f"H5 finalization failed: {exc}" not in summary["error"]:
+                    summary["error"] = " | ".join(filter(None, (summary["error"], f"H5 finalization failed: {exc}")))
+                summary.update(status="failed", stop_reason="fault")
+                result["h5_finalization"] = "failed"
             else:
+                result["h5_finalization"] = "saved"
+            result.update({key: summary[key] for key in (
+                "status", "stop_reason", "error", "frames_recorded", "pairs_recorded",
+            )})
+            if result["h5_finalization"] == "saved":
                 if machine is not None:
                     try:
                         from vd2_paired_export import write_paired_metadata

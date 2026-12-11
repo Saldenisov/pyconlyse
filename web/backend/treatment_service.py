@@ -19,9 +19,10 @@ from treatment_h5_conversion import TreatmentH5Conversion, h5py
 from treatment_od_stitching import TreatmentODStitching
 from treatment_selection import TreatmentSelection
 from treatment_spectral_od import (
-    SPECTRAL_MODES, calculate as spectral_od, has_paired_background, log10_ratio,
+    SPECTRAL_MODES, calculate as spectral_od, log10_ratio,
     maps as spectral_maps, paired_frames, paired_od, reference_columns, reference_window,
 )
+from utilities.dataio.vd2_paired_integrity import is_paired_recording
 from treatment_network_path import (
     copy_local_file_to_smb_atomic,
     is_smb_path,
@@ -372,12 +373,15 @@ class TreatmentDataService(
         include_excluded = bool(session_state.get("include_excluded_maps", False))
         if is_h5 and mode in ("averaged", "individual", *SPECTRAL_MODES):
             with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
-                if has_paired_background(handle):
+                if is_paired_recording(handle):
                     reference = session_state.get("spectral_reference")
                     if mode in SPECTRAL_MODES and reference is not None:
                         source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
                         reference_window(reference, source)
-                    return paired_od(handle, indices, read, mode, reference), info, data_path
+                    noise = None
+                    if "background" not in handle:
+                        noise = self._spectral_noise(self._require_path(session_state, "NOISE"), include_excluded, info)
+                    return paired_od(handle, indices, read, mode, reference, background=noise), info, data_path
         if mode in SPECTRAL_MODES or (mode == "averaged" and is_h5):
             with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
                 noise = self._spectral_noise(self._require_path(session_state, "NOISE"), include_excluded, info)

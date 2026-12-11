@@ -274,6 +274,9 @@ class Vd2ProjectManifest:
 
 
 def _paired_treatment_rows(path, data, sample, allowed, verify_files, include_results):
+    import h5py
+    from utilities.dataio.vd2_paired_integrity import require_finalized_pairs
+
     source_name = sample["name"]
     rows = []
     for run in sample.get("paired_runs", []):
@@ -296,6 +299,13 @@ def _paired_treatment_rows(path, data, sample, allowed, verify_files, include_re
             source = artifact_file(path.parent, run, allowed=allowed, verify=verify_files)
             if not Path(source).is_relative_to((path.parent / source_name).resolve()):
                 raise ValueError("Paired recording belongs to a different sample")
+            with h5py.File(source, "r") as handle:
+                if handle["metadata"].attrs.get("phase") != "PAIRED":
+                    raise ValueError("H5 phase does not match manifest role ABS+BASE")
+                prefix = require_finalized_pairs(handle)
+            if (run.get("frames_recorded", prefix.frames) != prefix.frames
+                    or run.get("pairs_recorded", prefix.pairs) != prefix.pairs):
+                raise ValueError("Manifest counts do not match the verified paired H5 counts")
             noise = artifact_file(path.parent, bruit, allowed=allowed, verify=verify_files)
             row.update(
                 ready=True, inputs={"ABS+BASE": source, "NOISE": noise},

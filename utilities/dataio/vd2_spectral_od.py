@@ -9,6 +9,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from .h5_opener import H5Opener
+from .vd2_paired_integrity import inspect_paired_prefix, is_paired_recording
 
 
 SPECTRAL_SUM = "matched_spectral_sum"
@@ -155,10 +156,10 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
 
 
 def paired_frames(indices, handle, first_abs):
-    if handle is not None and "beam_on" in handle:
-        roles = np.asarray(handle["beam_on"])
-        if roles.shape != (len(handle["raw_data"]),):
-            raise ValueError("Invalid beam phase labels in paired H5")
+    if is_paired_recording(handle):
+        complete_frames = 2 * inspect_paired_prefix(handle).pairs
+        indices = indices[(indices >= 0) & (indices < complete_frames)]
+        roles = handle["beam_on"][:complete_frames]
         return indices[roles[indices] == 1], indices[roles[indices] == 0]
     original = indices
     if handle is not None and "map_selection" not in handle:
@@ -201,7 +202,7 @@ def log10_ratio(numerator, denominator):
 
 
 def has_paired_background(handle):
-    return handle is not None and "beam_on" in handle and "background" in handle
+    return is_paired_recording(handle) and "background" in handle
 
 
 def paired_reference(handle):
@@ -211,15 +212,15 @@ def paired_reference(handle):
     return reference if reference is not None else default_reference(handle)
 
 
-def paired_od(handle, indices, read, mode, reference=None):
-    """Calculate OD using the stored beam labels and the recorded mean Bruit."""
-    noise = np.asarray(handle["background"], dtype=float)
+def paired_od(handle, indices, read, mode, reference=None, *, background=None):
+    """Calculate OD using verified beam labels and the embedded or supplied Bruit."""
+    noise = np.asarray(handle["background"] if background is None else background, dtype=float)
     shape = (len(handle["wavelengths"]), len(handle["timedelays"]))
     if noise.shape != shape or not np.isfinite(noise).all():
-        raise ValueError("Embedded Bruit does not match the paired H5 axes")
+        raise ValueError("Bruit does not match the paired H5 axes")
     abs_ids, base_ids = paired_frames(indices, handle, True)
     if not len(abs_ids) or not len(base_ids):
-        raise ValueError("Paired H5 requires active ABS and BASE frames")
+        raise ValueError("No complete active ABS/BASE pairs were found in the paired H5")
     if mode == "averaged":
         def average(ids):
             total = np.zeros_like(noise)
