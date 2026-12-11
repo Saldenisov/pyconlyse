@@ -1,10 +1,11 @@
 """All Tango and network boundaries are fake; no live equipment commands."""
 import importlib
 import json
+import sqlite3
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
-from threading import Barrier, local
+from threading import Barrier, Event, local
 from types import SimpleNamespace
 
 import pytest
@@ -340,6 +341,127 @@ def test_concurrent_pollers_cannot_regress_the_journal(setup_api, monkeypatch):
             assert list(pool.map(poll, ("COMPLETED", "EXECUTING")))[0] == "COMPLETED"
     assert app.test_client().get(ROOT).json["commands"][0]["outcome"] == "COMPLETED"
     assert len(writes(setup_api)) == 1
+
+
+def test_remote_preflight_leaves_the_sqlite_writer_available(setup_api, monkeypatch):
+    app = setup_api[0]
+    original = api.read_view
+
+    def preflight(**options):
+        with sqlite3.connect(app.config["ELYSE_CONTROL_STATE_DB"], timeout=0) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("COMMIT")
+        return original(**options)
+
+    monkeypatch.setattr(api, "read_view", preflight)
+    response = post(setup_api)
+    assert response.status_code == 200 and len(writes(setup_api)) == 1
+    header = response.headers["Server-Timing"]
+    for metric in ("approval", "preflight", "lock_wait", "journal_sql", "submission", "receipt_store"):
+        assert f"{metric};dur=" in header
+
+
+def test_old_journal_rows_are_indexed_and_old_inserts_still_work(setup_api):
+    db_path = setup_api[0].config["ELYSE_CONTROL_STATE_DB"]
+    original = request_command(command_id="c" * 32)
+    with sqlite3.connect(db_path) as old:
+        old.execute("CREATE TABLE commands (id TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT NOT NULL)")
+        old.execute("INSERT INTO commands VALUES (?,?,?)", (
+            original["command_id"], json.dumps(original), json.dumps(api._receipt(original, "INDETERMINATE")),
+        ))
+
+    response = post(setup_api)
+    assert response.status_code == 409 and response.json["error"] == "UNRESOLVED_DISPATCH_DO_NOT_RESEND"
+    assert not writes(setup_api)
+    with sqlite3.connect(db_path) as old:
+        assert old.execute("SELECT count(*) FROM pragma_table_info('commands')").fetchone()[0] == 3
+        plan = old.execute(
+            "EXPLAIN QUERY PLAN SELECT 1 FROM commands WHERE json_extract(request, '$.session_id')=? "
+            "AND json_extract(receipt, '$.outcome')='INDETERMINATE' LIMIT 1", (original["session_id"],),
+        ).fetchone()
+        assert "commands_unresolved_session" in plan[-1]
+        old.execute("UPDATE commands SET receipt=? WHERE id=?",
+                    (json.dumps(api._receipt(original, "COMPLETED")), original["command_id"]))
+        old.execute("INSERT INTO commands VALUES (?,?,?)", (
+            "e" * 32, json.dumps(original), json.dumps(api._receipt(original, "INDETERMINATE")),
+        ))
+    assert post(setup_api).status_code == 409
+    assert not writes(setup_api)
+
+
+def test_failed_index_migration_leaves_legacy_database_and_dispatch_untouched(setup_api):
+    db_path = setup_api[0].config["ELYSE_CONTROL_STATE_DB"]
+    with sqlite3.connect(db_path) as old:
+        old.execute("CREATE TABLE commands (id TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT NOT NULL)")
+        old.execute("INSERT INTO commands VALUES ('legacy', '{', '{')")
+    response = post(setup_api)
+    assert response.status_code == 503 and response.json["dispatch_attempted"] is False
+    assert not writes(setup_api)
+    with sqlite3.connect(db_path) as old:
+        assert old.execute("SELECT * FROM commands").fetchone() == ("legacy", "{", "{")
+        assert not old.execute("SELECT 1 FROM sqlite_master WHERE name='commands_unresolved_session'").fetchone()
+
+
+def test_final_receipt_storage_failure_preserves_fence_and_correlated_result(setup_api, monkeypatch):
+    def fail_store(*_):
+        raise sqlite3.OperationalError("test receipt write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(api, "_reconcile_receipt", fail_store)
+        response = post(setup_api)
+    assert response.status_code == 200
+    assert response.json["receipt"]["outcome"] == "QUEUED"
+    assert response.json["receipt_storage"] == "unverified"
+    assert post(setup_api).json["receipt"]["outcome"] == "INDETERMINATE"
+    assert len(writes(setup_api)) == 1
+
+
+@pytest.mark.parametrize("same_id", [True, False])
+def test_concurrent_preflights_recheck_the_durable_fence(setup_api, monkeypatch, same_id):
+    app, _, headers, _, _, proxy = setup_api
+    inputs = (request_command(), request_command(command_id=("b" if same_id else "c") * 32))
+    both_preflight = Barrier(2, timeout=5)
+    release = Event()
+    original_view, dispatch = api.read_view, proxy.command_inout
+
+    def preflight(**options):
+        answer = original_view(**options)
+        both_preflight.wait()
+        return answer
+
+    def delayed_dispatch(*args):
+        assert release.wait(5)
+        return dispatch(*args)
+
+    monkeypatch.setattr(api, "read_view", preflight)
+    monkeypatch.setattr(proxy, "command_inout", delayed_dispatch)
+    with ThreadPoolExecutor(2) as pool:
+        jobs = [pool.submit(app.test_client().post, ROOT + "/commands", headers=headers, json=command)
+                for command in inputs]
+        try:
+            done, other = wait(jobs, timeout=4, return_when=FIRST_COMPLETED)
+            assert len(done) == len(other) == 1
+            early = done.pop().result()
+            if same_id:
+                assert early.status_code == 200 and early.json["duplicate"]
+                assert early.json["receipt"]["outcome"] == "INDETERMINATE"
+            else:
+                assert early.status_code == 409 and early.json["error"] == "UNRESOLVED_DISPATCH_DO_NOT_RESEND"
+        finally:
+            release.set()
+        assert other.pop().result().json["receipt"]["outcome"] == "QUEUED"
+    assert len(writes(setup_api)) == 1
+
+
+def test_reservation_write_failure_sends_no_command(setup_api):
+    app = setup_api[0]
+    with app.app_context():
+        db = api._database()
+    db.execute("CREATE TRIGGER refused BEFORE INSERT ON commands BEGIN SELECT RAISE(ABORT, 'disk refusal'); END;")
+    db.close()
+    result = post(setup_api)
+    assert result.status_code == 503 and result.json["dispatch_attempted"] is False
+    assert not writes(setup_api)
 
 
 def test_control_and_telemetry_use_same_device_without_second_projection(setup_api):

@@ -1,6 +1,6 @@
 """Named web commands -> fixed Tango facade -> XP owner. No direct XP/NI I/O.
 
-The durable dispatch fence is committed before Tango I/O. An uncertain result
+The durable dispatch fence is committed before a command is sent. An uncertain result
 is never retried automatically, including after a page/server restart.
 """
 import json
@@ -8,7 +8,9 @@ import copy
 import math
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
+from time import perf_counter
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
@@ -213,9 +215,42 @@ def _database():
     path = current_app.config.get("ELYSE_CONTROL_STATE_DB", str(Path(current_app.instance_path) / "acq_control.sqlite3"))
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=3, isolation_level=None)
-    db.execute("PRAGMA synchronous=FULL")
-    db.execute("CREATE TABLE IF NOT EXISTS commands (id TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT NOT NULL)")
+    try:
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("CREATE TABLE IF NOT EXISTS commands (id TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT NOT NULL)")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='commands_unresolved_session' AND type='index'").fetchone():
+            # SQLite builds the partial index atomically from the legacy rows.
+            # Keeping three columns preserves the older writer's INSERT.
+            db.execute("CREATE INDEX IF NOT EXISTS commands_unresolved_session ON commands "
+                       "(json_extract(request, '$.session_id')) "
+                       "WHERE json_extract(receipt, '$.outcome')='INDETERMINATE'")
+    except Exception:
+        db.close()
+        raise
     return db
+
+
+def _journal_gate(db, command, encoded, vi_mode):
+    row = db.execute("SELECT request,receipt FROM commands WHERE id=?", (command["command_id"],)).fetchone()
+    if row:
+        if row[0] != encoded:
+            return {"error": "COMMAND_ID_REUSED_WITH_DIFFERENT_REQUEST"}, 409
+        return {"schema_version": 1, "receipt": json.loads(row[1]), "duplicate": True}, 200
+    if (vi_mode or command["operation"] != "modulator.general.stop") and db.execute(
+        "SELECT 1 FROM commands WHERE json_extract(request, '$.session_id')=? "
+        "AND json_extract(receipt, '$.outcome')='INDETERMINATE' LIMIT 1", (command["session_id"],),
+    ).fetchone():
+        return {"error": "UNRESOLVED_DISPATCH_DO_NOT_RESEND"}, 409
+    return None
+
+
+def _timed_command_response(started, timings, value, status=200):
+    response = jsonify(value)
+    timings["total"] = perf_counter() - started
+    response.headers["Server-Timing"] = ", ".join(
+        f"{name};dur={seconds * 1000:.2f}" for name, seconds in timings.items()
+    )
+    return response, status
 
 
 def _receipt(command, outcome, **extra):
@@ -448,6 +483,7 @@ def local_approval():
 @api.post("/commands")
 def post_command():
     # Live machine commands require authentication even on a development LAN.
+    started = perf_counter()
     try:
         vi_mode = _uses_supervision_vi()
         context = _supervision_context() if vi_mode else None
@@ -487,53 +523,84 @@ def post_command():
         return jsonify(schema_version=1, error=error.message, code=error.code,
             automatic_retry=False, receipt=_receipt(command, 'REJECTED',
                 dispatch_attempted=False, error=error.message)), error.status_code
+    return dispatch_authorized_command(command, started)
+
+
+def dispatch_authorized_command(command, started):
+    """Reserve an already authorized intent before sending it once."""
+    approved = perf_counter()
+    timings = {"approval": approved - started}
+    vi_mode = _uses_supervision_vi()
     encoded = json.dumps(command, sort_keys=True, separators=(",", ":"))
-    db = _database()
+    submission_started = False
     try:
-        # Durable at-most-once *dispatch*: never reissue an unknown attempt.
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT request,receipt FROM commands WHERE id=?", (command["command_id"],)).fetchone()
-        if row:
-            db.execute("COMMIT")
-            if row[0] != encoded:
-                return jsonify(error="COMMAND_ID_REUSED_WITH_DIFFERENT_REQUEST"), 409
-            return jsonify(schema_version=1, receipt=json.loads(row[1]), duplicate=True)
-        if _uses_supervision_vi() or command["operation"] != "modulator.general.stop":
-            for previous, receipt in db.execute("SELECT request,receipt FROM commands"):
-                if (json.loads(previous)["session_id"] == command["session_id"]
-                        and json.loads(receipt)["outcome"] == "INDETERMINATE"):
-                    db.execute("ROLLBACK")
-                    return jsonify(error="UNRESOLVED_DISPATCH_DO_NOT_RESEND"), 409
-        try:
-            proxy, view = read_view()
-            runtime = view["runtime"]
-            _check_current_command(command, view)
-        except Exception as error:
-            db.execute("ROLLBACK")
-            # Fresh first-attempt ID, no reservation/ExecuteCommand yet.
-            # A source/boot/capability change is a refusal, not an unknown
-            # actuation result. Existing-ID branches above never use this.
-            message = str(error)[:300]
-            return jsonify(schema_version=1, error=message,
-                code="acquisition_pre_dispatch_rejected", automatic_retry=False,
-                receipt=_receipt(command, "REJECTED", dispatch_attempted=False, error=message)), 409
-        receipt = _receipt(command, "INDETERMINATE", error="Dispatch reserved; check XP receipt, never retry automatically")
-        db.execute("INSERT INTO commands VALUES (?,?,?)", (command["command_id"], encoded, json.dumps(receipt)))
-        db.execute("COMMIT")
-        try:
-            if view.get("source") == "supervision_vi_command_bridge":
-                result = proxy.submit(command, runtime)
-            else:
-                proxy.set_timeout_millis(5000)
-                result = _json(proxy.command_inout("ExecuteCommand", json.dumps(command)))
-            allowed = _VI_RESULTS if view.get("source") == "supervision_vi_command_bridge" else _NATIVE_RESULTS
-            receipt = _validated_receipt(command, result, allowed | {"INDETERMINATE"})
-        except Exception as error:
-            receipt = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
-        receipt = _reconcile_receipt(db, receipt)
-        return jsonify(schema_version=1, receipt=receipt, duplicate=False)
-    finally:
-        db.close()
+        with closing(_database()) as db:
+            gate = _journal_gate(db, command, encoded, vi_mode)
+            preflight_started = perf_counter()
+            timings["journal_sql"] = preflight_started - approved
+            if gate:
+                return _timed_command_response(started, timings, *gate)
+
+            refusal = None
+            try:
+                proxy, view = read_view()
+                _check_current_command(command, view)
+            except Exception as error:
+                refusal = str(error)[:300] or type(error).__name__
+            waiting = perf_counter()
+            timings["preflight"] = waiting - preflight_started
+
+            db.execute("BEGIN IMMEDIATE")
+            locked = perf_counter()
+            timings["lock_wait"] = locked - waiting
+            gate = _journal_gate(db, command, encoded, vi_mode)
+            if gate or refusal:
+                db.rollback()
+                timings["journal_sql"] += perf_counter() - locked
+                if gate:
+                    return _timed_command_response(started, timings, *gate)
+                return _timed_command_response(started, timings, dict(
+                    schema_version=1, error=refusal, code="acquisition_pre_dispatch_rejected", automatic_retry=False,
+                    receipt=_receipt(command, "REJECTED", dispatch_attempted=False, error=refusal),
+                ), 409)
+
+            reserved = _receipt(command, "INDETERMINATE",
+                                error="Dispatch reserved; check XP receipt, never retry automatically")
+            db.execute("INSERT INTO commands VALUES (?,?,?)", (command["command_id"], encoded, json.dumps(reserved)))
+            db.commit()
+            submitting = perf_counter()
+            timings["journal_sql"] += submitting - locked
+            vi_transport = view.get("source") == "supervision_vi_command_bridge"
+            submission_started = True
+            try:
+                if vi_transport:
+                    result = proxy.submit(command, view["runtime"])
+                else:
+                    proxy.set_timeout_millis(5000)
+                    result = _json(proxy.command_inout("ExecuteCommand", json.dumps(command)))
+                allowed = _VI_RESULTS if vi_transport else _NATIVE_RESULTS
+                receipt = _validated_receipt(command, result, allowed | {"INDETERMINATE"})
+            except Exception as error:
+                receipt = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
+            storing = perf_counter()
+            timings["submission"] = storing - submitting
+            payload = dict(schema_version=1, receipt=receipt, duplicate=False)
+            try:
+                payload["receipt"] = _reconcile_receipt(db, receipt)
+            except (OSError, sqlite3.Error):
+                # The durable reservation survives. Keep the correlated reply
+                # available while the operator resolves the journal outcome.
+                payload["receipt_storage"] = "unverified"
+                current_app.logger.exception("Acquisition final receipt could not be stored")
+            timings["receipt_store"] = perf_counter() - storing
+            return _timed_command_response(started, timings, payload)
+    except (OSError, sqlite3.Error):
+        if submission_started:
+            raise
+        current_app.logger.exception("Acquisition command reservation unavailable")
+        return _timed_command_response(started, timings, dict(
+            error="Acquisition command journal unavailable", dispatch_attempted=False, automatic_retry=False,
+        ), 503)
 
 
 def control_telemetry():

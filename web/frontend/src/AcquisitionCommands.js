@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './AcquisitionCommands.css';
 import { CIRCULATION_CONFIRMATION, validCommandValue, sameCommandValue, describeCommandValue } from './acquisitionCommandValue';
 import { historicalCommandKey, useHistoryAcknowledgments } from './historicalNotices';
@@ -100,9 +100,16 @@ export default function AcquisitionCommands({ client, children }) {
   const [ledger, setLedger] = useState(readLedger);
   const received = useRef(0), latest = useRef(null), busy = useRef(false), mounted = useRef(true);
   const refreshControl = useRef(null);
+  const receiptReceivedAt = useRef(null);
   const outstanding = useRef(ledger);
   const selected = useRef(null);
   const supported = typeof client?.controlState === 'function' && typeof client?.command === 'function';
+  useLayoutEffect(() => {
+    if (pending || receiptReceivedAt.current === null) return;
+    performance.clearMeasures?.('Acquisition receipt UI commit');
+    performance.measure?.('Acquisition receipt UI commit', { start: receiptReceivedAt.current });
+    receiptReceivedAt.current = null;
+  }, [pending, ledger, message]);
   const saveLedger = useCallback((value) => {
     let stored = value;
     try { window.sessionStorage.setItem(COMMAND_INTENTS_KEY, JSON.stringify(value)); }
@@ -225,13 +232,17 @@ export default function AcquisitionCommands({ client, children }) {
     }
     try {
       const result = await client.command(request);
-      if (result.receipt.outcome !== 'INDETERMINATE') {
+      receiptReceivedAt.current = performance.now();
+      const storageUnverified = result.receipt_storage === 'unverified';
+      if (result.receipt.outcome !== 'INDETERMINATE' && !storageUnverified) {
         saveLedger(protectiveStop ? { ...outstanding.current, stop_intent: null }
           : { ...outstanding.current, intents: outstanding.current.intents.filter((item) => item.command_id !== request.command_id) });
       }
       if (mounted.current) {
         const { receipt } = result;
-        setMessage(needsAttention(receipt)
+        setMessage(storageUnverified
+          ? `${choice.name} : ${receipt.outcome} · enregistrement du résultat non confirmé. Ne pas renvoyer.`
+          : needsAttention(receipt)
           ? `${choice.name} : ${receipt.outcome}${receipt.error ? ` · ${receipt.error}` : ''} · vérifier la télémétrie.`
           : '');
       }

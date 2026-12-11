@@ -49,6 +49,19 @@ test('cancel and escape never submit', async () => {
   expect(client.command).not.toHaveBeenCalled();
 });
 
+test('a correlated reply with an unverified journal write retains the local dispatch fence', async () => {
+  const { client } = setup();
+  client.command.mockResolvedValue({
+    receipt: { outcome: 'QUEUED' },
+    receipt_storage: 'unverified',
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Marche GENERAL' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmer' }));
+  expect(await screen.findByText(/enregistrement du résultat non confirmé/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Marche GENERAL/ })).toBeDisabled();
+  expect(client.command).toHaveBeenCalledTimes(1);
+});
+
 test('LabVIEW mode submits normally without displaying readiness or routine receipts', async () => {
   const { client } = setup(state({ source_mode: 'LABVIEW_VI', state: 'VI_BRIDGE_READY',
     supervision_access: { unlocked: true },

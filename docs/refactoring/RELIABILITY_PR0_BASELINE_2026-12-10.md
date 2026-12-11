@@ -98,3 +98,21 @@ Rollback keeps the SQLite schema. Preserve interrupted jobs and their output pat
 The base for this patch is `090e4231`. The unpatched writer accepted one byte over the reader limit. The bounded writer uses the same limit as the reader and checks the byte length after UTF-8 encoding and flush, before replacement. The 8 MiB boundary remains readable, an update one byte over is rejected, and an oversized update through `record_project_treatment` preserves both the previous manifest and the DAT result. The sample name in the boundary fixture contains non-ASCII text.
 
 All 52 focused project-manifest, manifest-treatment and paired-acquisition tests passed with `--deny-network` and worker exceptions treated as errors. To diagnose a history rejected before this release, check the existing file size with `(Get-Item -LiteralPath 'path/to/vd2-manifest.json').Length`. Values above 8,388,608 bytes exceed the current reader contract. Preserve that file and work from a copy for any recovery. A code revert requires no migration, but would reintroduce oversized writes. The partial HDF5 frame tail remains a separate patch.
+
+## PR 2 command reservation
+
+Base `feed7ecb4`. A fake preflight previously held the database writer throughout its remote call. The Web route now reads the remote state before taking the write lock. Inside the transaction it rechecks the ID and unresolved-session guard and commits the reservation. Existing target-side session, revision, capability and lease validation still governs dispatch.
+
+A partial expression index on unresolved receipts is built by SQLite from existing rows. The three command columns remain unchanged. Tests reopen the database using the old three-value insert and confirm index maintenance on old inserts and receipt updates. A failed index migration preserves the legacy rows and admits no dispatches. A failed reservation returns 503 before sending. A failed final receipt write preserves the reservation and reports the correlated reply with an explicit unverified-storage indication.
+
+Measurements on the same host used nine synthetic repetitions per condition. Values are p50 / p95 in milliseconds. The competing writer tried to start during an injected 500 ms read. The quick POST used the same fixture without the delay. These are local benchmark values, with laboratory network and hardware timing outside the sample.
+
+| Historical receipts | Competing writer before → after | Stalled POST before → after | Quick POST before → after |
+| ---: | --- | --- | --- |
+| 0 | 543.45 / 554.08 → 0.47 / 0.73 | 511.87 / 515.63 → 511.70 / 518.00 | 9.14 / 11.17 → 8.97 / 13.04 |
+| 10,000 | 543.13 / 548.16 → 0.58 / 0.84 | 570.16 / 582.50 → 511.38 / 516.25 | 70.65 / 79.52 → 10.59 / 15.53 |
+| 100,000 | 548.09 / 556.01 → 0.49 / 0.68 | 1146.08 / 1221.62 → 510.61 / 518.79 | 579.88 / 695.02 → 10.97 / 12.44 |
+
+The HTTP response exposes approval, remote preflight, lock wait, local SQL, submission and receipt-storage spans through `Server-Timing`. The browser measures from receipt delivery to its React layout commit in Performance entries. These milestones describe Web work and target reply handling. Equipment state still comes from telemetry. Roll back by reverting the route with the same table schema. The old writer can leave the additive index in place. Preserve ambiguous reservations during rollback.
+
+The focused command API and saved-dispatch suites passed 37 tests with `--deny-network`. The 12 `AcquisitionCommands` tests passed with outbound sockets blocked, including the browser fence after receipt-storage failure. The deployed overlay and XP launcher remain outside this software-only verification.
