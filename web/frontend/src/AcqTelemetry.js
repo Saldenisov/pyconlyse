@@ -6,6 +6,11 @@ import './AcqTelemetry.css';
 const QUALITY = { FRESH: 'Flux récent', STALE: 'Données périmées', WAITING: 'En attente de données',
   READ_ERROR: 'Erreur de lecture', INCOMPLETE: 'Banques manquantes ou indisponibles',
   RECEIVER_NOT_READY: 'Récepteur non prêt', UNAVAILABLE: 'Lecture indisponible' };
+const SOURCES = {
+  python_daqmx_acquisition: 'Acquisition Python',
+  copied_labview_telemetry: 'LabVIEW · pont Python',
+  federated_orchestrators: 'Orchestrateurs fédérés',
+};
 
 function valueText(value) {
   if (value === null || value === undefined) return '—';
@@ -32,6 +37,10 @@ function bankAge(bank, elapsed) {
   return bank && Number.isFinite(bank.age_seconds) ? bank.age_seconds + elapsed : null;
 }
 
+function milliseconds(seconds) {
+  return Number.isFinite(seconds) ? `${Math.round(seconds * 1000)} ms` : '—';
+}
+
 function bankRows(record, card) {
   const live = record ? telemetryRows(record.data, record.lv_type) : [];
   if (!card) return live;
@@ -54,7 +63,7 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
   const [search, setSearch] = useState('');
   const [refresh, setRefresh] = useState(0);
   const localTelemetry = useAcquisitionTelemetry(client, sharedTelemetry === undefined, refresh);
-  const { payload, failure, elapsed } = sharedTelemetry === undefined ? localTelemetry : sharedTelemetry;
+  const { payload, failure, elapsed, readSeconds } = sharedTelemetry === undefined ? localTelemetry : sharedTelemetry;
   const [sessionChanged, setSessionChanged] = useState(false);
   const session = useRef(null);
   const previous = useRef({});
@@ -81,7 +90,10 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
   }, [payload]);
 
   const snapshot = payload?.snapshot;
-  const python = snapshot?.source === 'python_daqmx_acquisition';
+  const source = snapshot?.source;
+  const python = source === 'python_daqmx_acquisition';
+  const labview = source === 'copied_labview_telemetry';
+  const sourceLabel = SOURCES[source] || 'Source non confirmée';
   const publications = snapshot?.publications || {};
   const banks = payload?.expected_banks || Object.keys(pinout.banks);
   const record = publications[selected];
@@ -99,7 +111,7 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
 
   return <div className="acq-telemetry">
     <div className={`acq-telemetry__status acq-telemetry__status--${quality.toLowerCase()}`} role="status" aria-label="État télémétrie Acquisition">
-      <strong>{QUALITY[quality]}</strong><span>10.20.30.10 → {python ? 'Acquisition Python' : 'LabVIEW · pont Python'} → Everest · lecture seule</span>
+      <strong>{QUALITY[quality]}</strong><span>{sourceLabel} → Everest · lecture seule</span>
       <button type="button" onClick={onRefresh || (() => setRefresh((value) => value + 1))}>Actualiser</button>
     </div>
     {failure && <p className="acq-telemetry__error" role="alert">{failure} {payload && 'Dernier instantané conservé, pas une lecture actuelle.'}</p>}
@@ -108,11 +120,13 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
       <div><span>Récepteur Tango</span><strong>{payload?.server_state || '—'}</strong><small>elyse/acquisition/telemetry</small></div>
       <div><span>Instantanés reçus · session</span><strong>{snapshot?.received_this_process ?? '—'}</strong><small>Doublons : {snapshot?.duplicate_receipts ?? '—'}</small></div>
       <div><span>Banques reçues</span><strong>{Object.keys(publications).length} / 27</strong><small>Erreurs de lecture : {payload?.error_banks?.length ?? '—'}</small></div>
-      <div><span>Dernière réception Everest</span><strong className="acq-telemetry__timestamp">{record?.received_utc_on_everest || '—'}</strong><small>Actualisation automatique · 1 s</small></div>
+      <div><span>Dernière réception Everest</span><strong className="acq-telemetry__timestamp">{record?.received_utc_on_everest || '—'}</strong>
+        <small>Tango {milliseconds(payload?.tango_read_seconds)} · HTTP {milliseconds(readSeconds)}</small></div>
     </div>
     <p className="acq-telemetry__notice">{python
       ? 'Contrat commun de 27 banques : AI/DI acquis ; AO/DO = dernières commandes réussies, pas retour physique. Banques non migrées explicitement indisponibles.'
-      : 'Valeurs des contrôles LabVIEW, non atomiques entre cartes. Mesures physiques et concordance PSP non qualifiées.'}
+      : labview ? 'Valeurs des contrôles LabVIEW, non atomiques entre cartes. Mesures physiques et concordance PSP non qualifiées.'
+        : 'La provenance est indiquée pour chaque banque disponible.'}
       {' '}RAM : dernières valeurs seulement. Cette vue ne transmet aucune commande matérielle.</p>
     <div className="acq-telemetry__content">
       <nav className="acq-telemetry__banks" aria-label="Banques de télémétrie">
@@ -128,8 +142,11 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
       <section className="acq-telemetry__values" aria-label={`Valeurs ${selected}`}>
         <div className="acq-telemetry__bank-heading"><h2>{selected}{model && <small> ({model})</small>}</h2><span>{!record ? 'ABSENT' : stale || failure ? 'DERNIÈRES VALEURS · PÉRIMÉES' : 'RÉCENT · PAS UNE AUTORISATION MATÉRIELLE'}</span></div>
         <div className="acq-telemetry__bank-meta"><span>Séquence : {record?.sequence ?? '—'}</span>
-          <span>Âge réception XP : {age === null ? '—' : `${age.toFixed(1)} s`}</span><span>{rows.length} champs</span></div>
-        {record?.error && (record.error.status || record.error.code !== 0) && <p role="alert" className="acq-telemetry__error">{python ? 'Acquisition Python' : 'LabVIEW'} {record.error.code} : {record.error.source}</p>}
+          <span>Âge du paquet : {age === null ? '—' : `${age.toFixed(1)} s`}</span>
+          {record?.source_site && <span>Source : {record.source_site}</span>}
+          {record?.freshness_reason && <span>{record.freshness_reason}</span>}
+          <span>{rows.length} champs</span></div>
+        {record?.error && (record.error.status || record.error.code !== 0) && <p role="alert" className="acq-telemetry__error">{sourceLabel} {record.error.code} : {record.error.source}</p>}
         <label className="acq-telemetry__filter">Filtrer les champs<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, broche, canal, type ou valeur" /></label>
         {!record && <p>Aucune valeur reçue pour cette banque.</p>}
         {card && <p className="acq-telemetry__pinout-note">Brochage relevé dans les VI sauvegardés. Câblage sur site à confirmer.</p>}
@@ -148,6 +165,6 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
           </tr>)}</tbody></table>{!filtered.length && <p>Aucun champ correspondant.</p>}</div>}
       </section>
     </div>
-    <small className="acq-telemetry__session">Session récepteur : {snapshot?.receiver_session || '—'} · Changement de valeur : surbrillance bleue. TRUE/FALSE ne signifie pas « sûr ».</small>
+    <small className="acq-telemetry__session">Session récepteur : {snapshot?.receiver_session || '—'} · Session producteur : {record?.session_id || snapshot?.producer_session || '—'} · TRUE/FALSE ne signifie pas « sûr ».</small>
   </div>;
 }

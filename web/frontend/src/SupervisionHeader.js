@@ -43,7 +43,7 @@ export function acquisitionProblems(telemetry, cooling, seenHistory = []) {
     } else if (bank.stale !== false || !Number.isFinite(bank.age_seconds)
         || bank.age_seconds < 0 || !Number.isFinite(telemetry.elapsed ?? 0)
         || bank.age_seconds + (telemetry.elapsed || 0) >= Math.min(2, payload.stale_after_seconds || 2)) {
-      add(1, `${name} : données périmées ou indisponibles`);
+      add(1, `${name} : données périmées ou indisponibles${bank.freshness_reason ? ` · ${bank.freshness_reason}` : ''}`);
     }
   });
   const missing = (payload?.expected_banks || []).filter((name) => !records[name]);

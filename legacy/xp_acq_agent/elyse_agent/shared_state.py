@@ -305,14 +305,17 @@ class LatestSnapshotOutbox(object):
         self.relay_id = uuid.uuid4().hex
         self.changed = threading.Event()
         self.delivered = self.replaced = 0
+        self.rejected = 0
 
     def enqueue(self, encoded, received_utc):
-        if len(encoded.encode("utf-8")) > MAX_XML_BYTES:
-            raise ValueError("encoded snapshot exceeds limit")
+        size = len(encoded.encode("utf-8"))
         with self._lock:
+            if size > MAX_XML_BYTES:
+                self.rejected += 1
+                raise ValueError("encoded snapshot exceeds limit")
             if self._latest is not None:
                 self.replaced += 1
-            self._latest = (encoded, received_utc, self._clock())
+            self._latest = (encoded, received_utc, self._clock(), size)
             self.changed.set()
 
     def peek(self):
@@ -323,7 +326,7 @@ class LatestSnapshotOutbox(object):
                     return None
                 self._inflight = (self._next_id,) + self._latest
                 self._latest = None
-            sequence, encoded, received_utc, received_at = self._inflight
+            sequence, encoded, received_utc, received_at, size = self._inflight
             return dict(
                 schema_version=1,
                 relay_id=self.relay_id,
@@ -350,9 +353,12 @@ class LatestSnapshotOutbox(object):
 
     def status(self):
         with self._lock:
+            pending = [item for item in (self._latest, self._inflight[1:] if self._inflight else None) if item]
             return dict(
                 capacity=2,
-                pending=int(self._latest is not None) + int(self._inflight is not None),
+                pending=len(pending), pending_bytes=sum(item[3] for item in pending),
+                max_bytes=2 * MAX_XML_BYTES, rejected_oversized=self.rejected,
+                oldest_pending_age_seconds=(max(0.0, self._clock() - min(item[2] for item in pending)) if pending else None),
                 pending_latest=int(self._latest is not None),
                 inflight=int(self._inflight is not None),
                 replaced_pending=self.replaced,

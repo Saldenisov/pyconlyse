@@ -90,6 +90,38 @@ test('repeated HTTP success never refreshes an already stale source bank', async
   view.unmount();
 });
 
+test('a repeated producer sample expires, then only a current boot or sequence can recover it', async () => {
+  const response = (session_id, sequence, receiver_session) => {
+    const sample = payload(.5);
+    sample.source = 'copied_labview_telemetry';
+    sample.snapshot.receiver_session = receiver_session;
+    Object.values(sample.snapshot.publications).forEach(bank => Object.assign(bank, { session_id, sequence }));
+    return sample;
+  };
+  let current = response('copied-boot-a', 18, 'receiver-1');
+  const client = { telemetry: jest.fn(async () => current) };
+  const view = render(<Fluides client={client} />);
+  await act(async () => { await Promise.resolve(); });
+  await advance(1000);
+  expect(screen.getByLabelText('Température CANON · lecture')).toHaveTextContent('20,0');
+
+  jest.setSystemTime(new Date(Date.now() - 3_600_000));
+  current = response('copied-boot-a', 18, 'receiver-2');
+  await advance(500);
+  expect(screen.getByRole('status', { name: 'Watchdog Acquisition' })).toHaveTextContent('données périmées');
+  expect(screen.getByLabelText('Température CANON · lecture')).toHaveTextContent('—');
+  expect(screen.getByLabelText('Canon Pressostat · inconnu')).toBeInTheDocument();
+
+  current = response('copied-boot-b', 0, 'receiver-2');
+  await advance(500);
+  expect(screen.getByLabelText('Température CANON · lecture')).toHaveTextContent('20,0');
+  current = response('copied-boot-a', 17, 'receiver-2');
+  await advance(500);
+  expect(screen.getByRole('status', { name: 'Watchdog Acquisition' })).toHaveTextContent('REPLAYED_PRODUCER_SEQUENCE');
+  expect(screen.getByLabelText('Température CANON · lecture')).toHaveTextContent('—');
+  view.unmount();
+});
+
 test('failed reads are explicit and a later fresh response recovers automatically', async () => {
   const client = { telemetry: jest.fn().mockResolvedValueOnce(payload())
     .mockRejectedValueOnce(new Error('offline')).mockResolvedValue(payload()) };

@@ -1,6 +1,7 @@
 """Telemetry HTTP reads only a fake fixed Tango receiver; no hardware/network."""
 
 import importlib
+from io import BytesIO
 import json
 import sys
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -175,28 +176,52 @@ def test_missing_cooling_service_and_unknown_source_are_explicit_not_healthy(set
     assert calls == []
 
 
-def test_xp_runtime_source_never_falls_back_to_labview(setup_api, monkeypatch):
-    from legacy.xp_acq_agent.elyse_agent.cooling_safety import CoolingSafety
-    app, _, _ = setup_api
+def test_retired_xp_runtime_does_not_read_any_receiver(setup_api):
+    app, _, calls = setup_api
     app.config["ELYSE_COOLING_SOURCE"] = "xp_runtime"
-    calls = []
-    bridge = dict(source="xp_python_acquisition_runtime", bridge_stale=False,
-                  runtime=dict(auto_initialize=False, remote_initialization_enabled=False,
-                               remote_setpoints_enabled=False, cooling_safety=CoolingSafety().snapshot()))
-    class RuntimeProxy:
-        def set_timeout_millis(self, timeout):
-            pass
-        def read_attribute(self, name):
-            calls.append(name)
-            return SimpleNamespace(has_failed=False, value=json.dumps(bridge))
-    def factory(name):
-        calls.append(name)
-        return RuntimeProxy()
-    monkeypatch.setattr(api.tango_gateway, "create_device_proxy", factory)
-    assert app.test_client().get(URL + "/cooling").status_code == 200
-    bridge["bridge_stale"] = True
     assert app.test_client().get(URL + "/cooling").status_code == 503
-    assert calls == ["tango://10.20.30.202:10000/elyse/acquisition/runtime", "runtime_json"] * 2
+    assert calls == []
+
+
+@pytest.mark.parametrize("alias", ["unified", "labview", "xp_control"])
+@pytest.mark.parametrize(("source", "label"), [
+    ("copied_labview_telemetry", "labview"),
+    ("python_daqmx_acquisition", "xp_control"),
+    ("federated_orchestrators", "federated_orchestrators"),
+])
+def test_cooling_alias_preserves_selected_receiver_provenance(setup_api, alias, source, label):
+    from legacy.xp_acq_agent.elyse_agent.cooling_safety import CoolingSafety
+    app, content, calls = setup_api
+    app.config["ELYSE_COOLING_SOURCE"] = alias
+    content.update(source=source, cooling_safety=CoolingSafety().snapshot())
+    response = app.test_client().get(URL + "/cooling")
+    assert response.status_code == 200
+    assert response.json["source"] == label
+    assert [call for call in calls if call[0] == "proxy"] == [("proxy", api.DEVICE)]
+
+
+def test_stale_cooling_preserves_latched_incident_and_unmigrated_bank(setup_api):
+    from legacy.xp_acq_agent.elyse_agent.cooling_safety import CoolingSafety
+    app, content, _ = setup_api
+    safety = CoolingSafety().snapshot()
+    incident = {"circuit": "CANON", "started_utc": "2026-12-11T12:00:00+00:00",
+                "deadline_utc": "2026-12-11T12:02:00+00:00", "remaining_seconds": 0,
+                "causes": [{"bank": "C3_IN_DIO96", "index": 0, "signal": "220V", "raw": True}]}
+    safety.update(quality="FRESH", active=True, circuits=[incident], stop_state="UNAVAILABLE",
+                  journal_error="fixture source journal unavailable")
+    content.update(source="federated_orchestrators", cooling_safety=safety)
+    content["publications"]["C3_IN_DIO96"].update(age_seconds=2.0)
+    content["publications"]["EPS"].update(data=None, age_seconds=None,
+        error=dict(status=True, code=-80001, source="UNMIGRATED"))
+    client = app.test_client()
+    view = client.get(URL).json
+    assert view["quality"] == "STALE" and view["unavailable_banks"] == ["EPS"]
+    assert view["source_host"] is None
+    assert view["snapshot"]["publications"]["EPS"]["data"] is None
+    observed = client.get(URL + "/cooling").json["cooling_safety"]
+    assert observed["quality"] == "UNKNOWN" and observed["active"] is True
+    assert observed["circuits"] == [incident]
+    assert observed["journal_error"] == "fixture source journal unavailable"
 
 
 @pytest.mark.parametrize("method", ["post", "put", "delete", "patch"])
@@ -215,6 +240,118 @@ def test_receiver_on_does_not_mean_fresh_values(setup_api):
     data = app.test_client().get(URL).json
     assert data["server_state"] == "ON" and data["quality"] == "STALE"
     assert data["stale_banks"] == [api.BANKS[0]]
+
+
+def test_frozen_tango_snapshot_ages_across_successful_http_reads(setup_api, monkeypatch):
+    app, content, _ = setup_api
+    now = [100.0]
+    monkeypatch.setattr(api, "monotonic", lambda: now[0])
+    for bank in content["publications"].values():
+        bank.update(session_id="producer-1", age_seconds=0.25)
+    client = app.test_client()
+    assert client.get(URL).json["quality"] == "FRESH"
+    now[0] += 1.75
+    expired = client.get(URL).json
+    assert expired["quality"] == "STALE"
+    assert expired["snapshot"]["publications"][api.BANKS[0]]["age_seconds"] == 2.0
+    assert expired["snapshot"]["publications"][api.BANKS[0]]["data"] == [1.5, False]
+
+    # A receiver restart cannot turn the same producer sequence into progress.
+    content.update(receiver_session="receiver-2", received_this_process=1)
+    assert client.get(URL).json["quality"] == "STALE"
+    for bank in content["publications"].values():
+        bank.update(session_id="producer-2", sequence=0, age_seconds=0.1)
+    assert client.get(URL).json["quality"] == "FRESH"
+
+    for bank in content["publications"].values():
+        bank.update(session_id="producer-1", sequence=17)
+    assert client.get(URL).json["quality"] == "STALE"
+
+
+def test_synthetic_xp_queue_signed_ack_sink_tango_http_trace(setup_api, monkeypatch, tmp_path):
+    from DeviceServers.control.elyse_acq.telemetry_sink import TelemetrySinkStore
+    from legacy.xp_acq_agent.elyse_agent.protocol import encode_message, recv_message
+    from legacy.xp_acq_agent.elyse_agent.shared_state import LatestSnapshotOutbox
+    from legacy.xp_acq_agent.elyse_agent import telemetry_relay
+
+    app, content, calls = setup_api
+    xp, everest, web = [10.], [200.], [4000.]
+    monkeypatch.setattr(api, "monotonic", lambda: web[0])
+    key = b"software-only-telemetry-fixture-key-0000"
+    sink = TelemetrySinkStore(key, clock=lambda: everest[0], permitted_producer_kind="copied_acquisition")
+    box = LatestSnapshotOutbox(clock=lambda: xp[0])
+    archived = []
+    monkeypatch.setattr("sqlite3.connect", lambda *a, **k: archived.append((a, k)) or pytest.fail("RAM sample archive"))
+
+    class RelayTransport:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def settimeout(self, _):
+            pass
+
+        def sendall(self, message):
+            xp[0] += .125
+            accepted = sink.accept(recv_message(SimpleNamespace(recv=BytesIO(message).read), 1048576))
+            self.reply = BytesIO(encode_message(accepted))
+
+        def recv(self, count):
+            return self.reply.read(count)
+
+    def connect(address, timeout):
+        assert address == ("127.0.0.1", 18767)
+        return RelayTransport()
+
+    monkeypatch.setattr(telemetry_relay.socket, "create_connection", connect)
+    relay = telemetry_relay.TelemetryRelay(box, ("127.0.0.1", 18767), key, clock=lambda: xp[0])
+
+    def send(sequence, source_clock, session="copied-boot-a"):
+        packet = dict(session_id=session, publication="ACQ_SHARED_STATE", sequence=sequence,
+                      source_seconds_1904=source_clock, producer_kind="copied_acquisition", source_site="fixture",
+                      error=dict(status=False, code=0, source=""),
+                      data=dict(snapshot_version=1, capture_kind="sequential_local_controls",
+                                timestamp_origin="xp_receipt_not_card_sample", banks=[
+                                    dict(publication=name, data=[1.5, False], lv_type=dict(type="LvVariant"),
+                                         error=dict(status=False, code=0, source="")) for name in api.BANKS]))
+        box.enqueue(json.dumps(packet), "2026-12-11T12:00:00Z")
+        xp[0] += .25
+        assert relay.send_once()
+        content.clear()
+        content.update(sink.snapshot())
+        return app.test_client().get(URL).json
+
+    first = send(18, 3_900_000_000.)
+    ack = relay.status()["last_ack"]
+    trace = first["snapshot"]["last_receipt"]
+    assert first["quality"] == "FRESH" and first["source"] == "copied_labview_telemetry"
+    assert ack["producer_session"] == trace["producer_session"] == "copied-boot-a"
+    assert ack["producer_sequence"] == trace["producer_sequence"] == 18
+    assert ack["relay_id"] == trace["relay_id"] == box.relay_id
+    assert ack["message_id"] == trace["message_id"] == 1
+    assert trace["receiver_session"] == first["snapshot"]["receiver_session"] == sink.receiver_session
+    assert trace["age_seconds_on_xp"] == .25 and ack["round_trip_seconds"] == .125
+    assert first["tango_read_seconds"] == 0.
+    assert trace["received_utc_on_xp"] == "2026-12-11T12:00:00Z"
+    assert box.status()["pending"] == 0
+
+    # The source UTC moves both ways while the producer sequence advances.
+    for sequence, source_clock in [(19, 3_900_003_600.), (20, 3_899_996_400.)]:
+        observed = send(sequence, source_clock)
+        assert observed["quality"] == "FRESH"
+        assert observed["snapshot"]["last_receipt"]["source_seconds_1904"] == source_clock
+    everest[0] += 1.75
+    web[0] += 1.75
+    content.update(sink.snapshot())
+    expired = app.test_client().get(URL).json
+    assert expired["quality"] == "STALE" and len(expired["stale_banks"]) == 27
+    assert expired["snapshot"]["last_receipt"]["everest_residence_seconds"] == 1.75
+    assert expired["snapshot"]["publications"]["C3_IN_DIO96"]["age_seconds"] == 2.
+    assert not archived and not list(tmp_path.iterdir())
+    assert all(call == ("proxy", api.DEVICE) for call in calls if call[0] == "proxy")
+    sink.close()
 
 
 def test_empty_receiver_reset_does_not_reuse_values(setup_api):
@@ -263,7 +400,7 @@ def test_nonfinite_and_large_integer_preserved_without_rounding(setup_api):
     ]
 
 
-@pytest.mark.parametrize("defect", ["age", "unknown_bank", "hardware", "nan"])
+@pytest.mark.parametrize("defect", ["age", "unknown_bank", "hardware", "nan", "mixed_source"])
 def test_corrupt_receiver_rejected(setup_api, defect):
     app, content, _ = setup_api
     bank = content["publications"][api.BANKS[0]]
@@ -273,6 +410,8 @@ def test_corrupt_receiver_rejected(setup_api, defect):
         content["publications"]["UNEXPECTED"] = deepcopy(bank)
     elif defect == "hardware":
         content["hardware_writes"] = True
+    elif defect == "mixed_source":
+        bank["producer_kind"] = "python_acquisition"
     else:
         bank["data"] = [float("nan")]
     response = app.test_client().get(URL)

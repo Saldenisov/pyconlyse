@@ -11,16 +11,20 @@ from datetime import datetime, timezone
 from threading import Event, Lock, Thread
 
 import tango_gateway
-from flask import Blueprint, current_app, jsonify, request, Response
+from flask import Blueprint, current_app, has_app_context, jsonify, request, Response
 from pathlib import Path
+from time import monotonic
 from legacy.xp_acq_agent.elyse_agent.shared_state import BANKS
 from mutation_auth import install_mutation_auth
 from acq_contract import DEVICE, XP_HOST, TANGO_DEVICE, topology
 from acq_supervision_counter import project_counter
 from acq_camera_broker import gzip_events, video_preview
+from acq_telemetry_progress import TelemetryProgress
 
 MAX_JSON_BYTES = 2 * 1024 * 1024
 STALE_SECONDS = 2
+COOLING_SOURCES = {"copied_labview_telemetry": "labview", "python_daqmx_acquisition": "xp_control",
+                   "federated_orchestrators": "federated_orchestrators"}
 _snapshot_lock = Lock()
 acq_telemetry_api = Blueprint(
     "acq_telemetry_api", __name__, url_prefix="/api/elyse/acquisition/telemetry"
@@ -65,7 +69,7 @@ def present_snapshot(raw, server_state):
     snapshot = json.loads(raw)
     if (
         not isinstance(snapshot, dict)
-        or snapshot.get("source") not in ("copied_labview_telemetry", "python_daqmx_acquisition", "federated_orchestrators")
+        or snapshot.get("source") not in COOLING_SOURCES
         or snapshot.get("hardware_writes") is not False
         or snapshot.get("storage_mode") != "ram_latest"
         or not isinstance(snapshot.get("publications"), dict)
@@ -91,10 +95,25 @@ def present_snapshot(raw, server_state):
             or not isinstance(error.get("source"), str)
         ):
             raise ValueError("invalid bank read error")
+        session, sequence = bank.get("session_id"), bank.get("sequence")
+        if ((session is not None and (not isinstance(session, str) or not 1 <= len(session) <= 128))
+                or (sequence is not None and (type(sequence) is not int or not 0 <= sequence <= 2**53 - 1))):
+            raise ValueError("invalid telemetry producer identity")
+        producer = bank.get("producer_kind")
+        if ((snapshot["source"] == "python_daqmx_acquisition" and producer not in (None, "python_acquisition"))
+                or (snapshot["source"] == "copied_labview_telemetry" and producer not in (None, "copied_acquisition", "fixture"))):
+            raise ValueError("telemetry source disagrees with bank producer")
+        bank["age_seconds"] = age
         bank["stale"] = unavailable_age or bank.get("stale") is not False or age >= STALE_SECONDS
         bank["data"] = browser_data(bank.get("data"))
     # Strict JSON: a corrupt receiver must not send NaN/Infinity to the browser.
     json.dumps(snapshot, allow_nan=False)
+    if server_state == "ON" and has_app_context():
+        with _snapshot_lock:
+            progress = current_app.extensions.get("elyse_telemetry_progress")
+            if progress is None:
+                progress = current_app.extensions["elyse_telemetry_progress"] = TelemetryProgress()
+        progress.apply(publications, monotonic(), STALE_SECONDS)
     missing = [name for name in BANKS if name not in publications]
     stale = [name for name, bank in publications.items() if bank["stale"] and bank.get("data") is not None]
     errors = [
@@ -107,7 +126,14 @@ def present_snapshot(raw, server_state):
                         or publications[name].get("producer_kind") == "python_acquisition")
                    and publications[name]["error"]["code"] == -80001
                    and publications[name]["data"] is None]
+    unavailable.extend(name for name, bank in publications.items() if bank["data"] is None and name not in errors)
     read_errors = [name for name in errors if name not in unavailable]
+    safety = snapshot.get("cooling_safety")
+    if isinstance(safety, dict) and safety.get("quality") == "FRESH" and any(
+        name not in publications or publications[name]["stale"] or name in errors
+        or publications[name]["data"] is None for name in ("C3_IN_DIO96", "C4_IN_DIO96")
+    ):
+        snapshot["cooling_safety"] = dict(safety, quality="UNKNOWN", quality_reason="COOLING_INPUTS_NOT_CURRENT")
     quality = (
         "RECEIVER_NOT_READY"
         if server_state != "ON"
@@ -125,7 +151,7 @@ def present_snapshot(raw, server_state):
         schema_version=1,
         execution_allowed=False,
         hardware_writes=False,
-        source_host=XP_HOST,
+        source_host=None if snapshot["source"] == "federated_orchestrators" else XP_HOST,
         device=TANGO_DEVICE,
         topology=topology(),
         server_state=server_state,
@@ -457,8 +483,10 @@ def get_video_stream():
 @acq_telemetry_api.get("")
 def get_telemetry():
     try:
+        started = monotonic()
         raw, state = read_live_snapshot()
-        return jsonify(present_snapshot(raw, state))
+        read_seconds = max(0., monotonic() - started)
+        return jsonify({**present_snapshot(raw, state), "tango_read_seconds": read_seconds})
     except Exception as error:
         # No fallback to PSP, card reads or another Tango device.
         current_app.logger.warning(
@@ -547,11 +575,11 @@ def get_cooling_safety():
             raise ValueError("Telemetry receiver not ready")
         body = present_snapshot(raw, state)
         safety = body["cooling_safety"]
-        source = "xp_control" if body["source"] == "python_daqmx_acquisition" else "labview"
+        source = COOLING_SOURCES[body["source"]]
         if not isinstance(safety, dict) or safety.get("schema_version") != 1:
             raise ValueError("Cooling alarm service not installed on selected source")
-        if source == "labview" and safety.get("automatic_stop_available") is not False:
-            raise ValueError("Read-only LabVIEW receiver cannot claim shutdown authority")
+        if source != "xp_control" and safety.get("automatic_stop_available") is not False:
+            raise ValueError("Cooling source has no verified shutdown authority")
         if (safety.get("timeout_seconds") != 120 or type(safety.get("active")) is not bool
                 or type(safety.get("automatic_stop_available")) is not bool
                 or safety.get("stop_state") not in ("NONE", "REQUESTED", "UNAVAILABLE", "INTERRUPTED", "FAILED", "COMPLETED")

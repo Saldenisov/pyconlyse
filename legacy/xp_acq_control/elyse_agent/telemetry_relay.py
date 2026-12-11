@@ -6,6 +6,7 @@ Everest acknowledgement. Pending RAM messages do not survive process restart.
 from __future__ import division
 
 from collections import deque
+import datetime
 import hashlib
 import hmac
 import json
@@ -66,13 +67,16 @@ class TelemetryOutbox(object):
         self._next_id = 1
         self.relay_id = uuid.uuid4().hex
         self.rejected = self.delivered = 0
+        self.last_enqueue_rejection = ""
         self.changed = threading.Event()
 
     def enqueue(self, encoded, received_utc):
         byte_count = len(encoded.encode("utf-8"))
         with self._lock:
-            if len(self._queue) >= self.capacity or self._pending_bytes + byte_count > self.max_bytes:
+            count_limit = len(self._queue) >= self.capacity
+            if count_limit or self._pending_bytes + byte_count > self.max_bytes:
                 self.rejected += 1
+                self.last_enqueue_rejection = "entry_limit" if count_limit else "byte_limit"
                 raise ValueError("telemetry FIFO full; new publication rejected")
             entry = (self._next_id, encoded, received_utc, self._clock(), byte_count)
             self._next_id += 1
@@ -106,14 +110,16 @@ class TelemetryOutbox(object):
         with self._lock:
             return {"capacity": self.capacity, "pending": len(self._queue),
                     "pending_bytes": self._pending_bytes, "max_bytes": self.max_bytes,
+                    "oldest_pending_age_seconds": max(0.0, self._clock() - self._queue[0][3]) if self._queue else None,
                     "rejected_new": self.rejected, "everest_acknowledged": self.delivered,
+                    "last_enqueue_rejection": self.last_enqueue_rejection,
                     "overflow_policy": "reject_new", "durable": False,
                     "relay_id": self.relay_id}
 
 
 class TelemetryRelay(object):
     """One forwarding thread; dequeue only after a verified matching ACK."""
-    def __init__(self, outbox, address, key, timeout=2.0, retry_seconds=1.0):
+    def __init__(self, outbox, address, key, timeout=2.0, retry_seconds=1.0, clock=None):
         if not isinstance(address, tuple) or len(address) != 2:
             raise ValueError("explicit Everest host/port tuple required")
         if not isinstance(address[0], str) or not address[0] or type(address[1]) is not int or not 1 <= address[1] <= 65535:
@@ -122,11 +128,13 @@ class TelemetryRelay(object):
             raise ValueError("invalid relay time bounds")
         self.outbox, self.address, self.key = outbox, address, validate_key(key)
         self.timeout, self.retry_seconds = timeout, retry_seconds
+        self._clock = clock or time.monotonic
         self._stop = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
         self._last_error = "Not started"
         self._attempts = 0
+        self._last_ack = None
 
     def send_once(self):
         body = self.outbox.peek()
@@ -135,9 +143,12 @@ class TelemetryRelay(object):
         nonce = uuid.uuid4().hex
         signed = dict(body=body, nonce=nonce)
         request = dict(signed, signature=sign(self.key, "ACQ-TELEMETRY-REQUEST-1", signed))
-        deadline = time.monotonic() + self.timeout
+        started = self._clock()
+        deadline = started + self.timeout
+        with self._lock:
+            self._attempts += 1
         with socket.create_connection(self.address, timeout=self.timeout) as connection:
-            bounded = DeadlineSocket(connection, deadline)
+            bounded = DeadlineSocket(connection, deadline, self._clock)
             send_message(bounded, request, MAX_RELAY_FRAME)
             ack = recv_message(bounded, MAX_RELAY_FRAME)
         if not isinstance(ack, dict) or set(ack) != set(("body", "nonce", "signature")):
@@ -154,6 +165,15 @@ class TelemetryRelay(object):
                 or result["message_id"] != body["message_id"]):
             raise ValueError("Everest ACK does not accept this FIFO message")
         self.outbox.acknowledge(body["relay_id"], body["message_id"])
+        with self._lock:
+            self._last_ack = dict(
+                relay_id=body["relay_id"], message_id=body["message_id"],
+                producer_session=body["packet"]["session_id"], producer_sequence=body["packet"]["sequence"],
+                age_seconds_on_xp=body["age_seconds_on_xp"], round_trip_seconds=max(0.0, self._clock() - started),
+                acknowledged_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                duplicate=result.get("duplicate") is True,
+            )
+            self._last_error = ""
         return True
 
     def _run(self):
@@ -162,11 +182,7 @@ class TelemetryRelay(object):
                 self.outbox.changed.wait(0.25)
                 continue
             try:
-                with self._lock:
-                    self._attempts += 1
                 self.send_once()
-                with self._lock:
-                    self._last_error = ""
             except Exception as error:
                 with self._lock:
                     self._last_error = str(error)
@@ -193,4 +209,5 @@ class TelemetryRelay(object):
     def status(self):
         with self._lock:
             return dict(self.outbox.status(), attempts=self._attempts,
+                        last_ack=None if self._last_ack is None else dict(self._last_ack),
                         last_error=self._last_error, endpoint="{0}:{1}".format(*self.address))

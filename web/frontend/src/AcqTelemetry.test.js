@@ -105,6 +105,18 @@ test('Python uses the same bank navigation with honest unavailable states', () =
   expect(screen.queryByText('FALSE')).not.toBeInTheDocument();
 });
 
+test('federated telemetry displays the observed producer instead of attributing it to LabVIEW', () => {
+  const data = payload();
+  data.snapshot.source = 'federated_orchestrators';
+  const bank = data.snapshot.publications.C1NI6071E;
+  Object.assign(bank, { session_id: 'owner-1', source_site: 'fixture-owner', freshness_reason: 'NO_PRODUCER_PROGRESS', stale: true });
+  render(<AcqTelemetry telemetry={{ payload: data, failure: '', elapsed: 0 }} />);
+  expect(screen.getByRole('status', { name: 'État télémétrie Acquisition' })).toHaveTextContent('Orchestrateurs fédérés');
+  expect(screen.getByText('Source : fixture-owner')).toBeInTheDocument();
+  expect(screen.getByText(/Session producteur : owner-1/)).toBeInTheDocument();
+  expect(screen.getByText('NO_PRODUCER_PROGRESS')).toBeInTheDocument();
+});
+
 test('shows the physical C3 card, different VI labels and pin with the indexed live value', () => {
   const data = payload();
   data.expected_banks = ['C3_IN_DIO96'];

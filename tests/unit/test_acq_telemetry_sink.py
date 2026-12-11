@@ -10,6 +10,7 @@ from pathlib import Path
 from DeviceServers.control.elyse_acq.telemetry_sink import TelemetrySinkServer, TelemetrySinkStore
 from legacy.xp_acq_agent.elyse_agent.labview_telemetry import LabviewTelemetryStore
 from legacy.xp_acq_agent.elyse_agent.telemetry_relay import TelemetryOutbox, TelemetryRelay, sign
+from legacy.xp_acq_agent.elyse_agent.shared_state import BANKS, MAX_XML_BYTES, LatestSnapshotOutbox
 
 KEY = b'fixture-key-not-a-production-secret-0123456789'
 
@@ -173,6 +174,94 @@ class SinkTests(unittest.TestCase):
             self.store.accept(request(dict(body, relay_id='c' * 32)))
         self.assertTrue(self.store.accept(request(body))['body']['duplicate'])
         self.assertEqual(self.store.snapshot()['relay_sessions'], 2)
+        self.assertEqual(self.store.snapshot()['rejections'], {'relay_session_limit': 1})
+
+    def test_copied_snapshot_replay_and_retired_boot_cannot_refresh_age(self):
+        self.store.close()
+        self.store = TelemetrySinkStore(KEY, clock=lambda: self.now[0], max_relays=2,
+                                       permitted_producer_kind='copied_acquisition')
+        old = self.box.peek()
+        old['packet'].update(publication='ACQ_SHARED_STATE', producer_kind='copied_acquisition', sequence=18)
+        old['packet']['data'] = dict(snapshot_version=1, capture_kind='sequential_local_controls',
+            timestamp_origin='xp_receipt_not_card_sample', banks=[
+                dict(publication=bank, lv_type={'type': 'LvVariant'}, data=[1.5],
+                     error=dict(status=False, code=0, source='')) for bank in BANKS])
+        self.store.accept(request(old))
+        self.now[0] += 2
+        replay = dict(old, message_id=2)
+        with self.assertRaisesRegex(ValueError, 'sequence'):
+            self.store.accept(request(replay))
+        self.assertTrue(self.store.snapshot()['publications'][BANKS[0]]['stale'])
+
+        new = dict(replay, packet=dict(old['packet'], session_id='new-boot', sequence=0))
+        self.store.accept(request(new))
+        with self.assertRaisesRegex(ValueError, 'Retired'):
+            self.store.accept(request(dict(old, message_id=3)))
+        with self.assertRaisesRegex(ValueError, 'producer session capacity'):
+            self.store.accept(request(dict(new, message_id=3, packet=dict(new['packet'], session_id='third-boot'))))
+        status = self.store.snapshot()
+        self.assertEqual(status['producer_session'], 'new-boot')
+        self.assertEqual(status['producer_sessions'], 2)
+        self.assertEqual(status['rejections'], {'replayed_sequence': 1, 'retired_producer_session': 1,
+                                                'producer_session_limit': 1})
+
+    def test_fifo_reports_byte_and_count_capacity_without_dropping_head(self):
+        for capacity, max_bytes, reason in [(3, 5, 'byte_limit'), (1, 100, 'entry_limit')]:
+            clock = [0.]
+            box = TelemetryOutbox(capacity=capacity, max_bytes=max_bytes, clock=lambda: clock[0])
+            box.enqueue('123', 'fixture UTC')
+            clock[0] = 2.
+            with self.assertRaisesRegex(ValueError, 'FIFO full'):
+                box.enqueue('456', 'fixture UTC')
+            status = box.status()
+            self.assertEqual(status['last_enqueue_rejection'], reason)
+            self.assertEqual((status['pending_bytes'], status['oldest_pending_age_seconds']), (3, 2.))
+            self.assertEqual(box.peek()['packet'], 123)
+
+    def test_unified_source_switch_uses_sequence_in_the_same_boot(self):
+        from legacy.xp_acq_control.elyse_agent import native_telemetry
+        from tests.unit.test_acq_standard_telemetry import state
+
+        native_formats = {name: (layout[3], layout[5]) for name, layout in native_telemetry.INPUTS.items()}
+        native_formats.update({name: layout[-2:] for name, layout in native_telemetry.COMMANDS.items()})
+        schemas = {name: dict(type='LvVariant', contained_type=dict(type='Cluster', name=name, fields=[
+            dict(type=kind) for _ in range(count)])) for name, (count, kind) in native_formats.items()}
+        schemas.update({name: dict(type='LvVariant') for name in set(BANKS) - set(schemas)})
+        self.store.close()
+        self.store = TelemetrySinkStore(KEY, clock=lambda: self.now[0], permitted_producer_kind='unified_acquisition')
+        with patch.object(native_telemetry, '_SCHEMA', schemas):
+            native = native_telemetry.standard_packet(state(), 6)
+            native['source_site'] = 'xp_unified_python_owner_27_banks'
+            copied = copy.deepcopy(native)
+            copied.update(sequence=5, producer_kind='copied_acquisition', source_site='xp_unified_labview_bridge_27_banks')
+            copied['data'].update(capture_kind='sequential_local_controls', timestamp_origin='xp_receipt_not_card_sample')
+            first = dict(self.box.peek(), packet=copied)
+            self.store.accept(request(first))
+            self.assertEqual(self.store.snapshot()['source'], 'copied_labview_telemetry')
+            self.store.accept(request(dict(first, message_id=2, packet=native)))
+            with self.assertRaisesRegex(ValueError, 'sequence'):
+                self.store.accept(request(dict(first, message_id=3)))
+        latest = self.store.snapshot()
+        self.assertEqual(latest['source'], 'python_daqmx_acquisition')
+        self.assertEqual(latest['last_receipt']['producer_sequence'], 6)
+        self.assertTrue(all(bank['producer_kind'] == 'python_acquisition' for bank in latest['publications'].values()))
+        self.assertIsNone(latest['publications']['EPS']['data'])
+
+    def test_snapshot_outbox_bounds_bytes_and_keeps_inflight_on_overflow(self):
+        box = LatestSnapshotOutbox(clock=lambda: self.now[0])
+        box.enqueue('1', 'fixture UTC')
+        first = box.peek()
+        self.now[0] += 1
+        box.enqueue('22', 'fixture UTC')
+        box.enqueue('333', 'fixture UTC')
+        with self.assertRaisesRegex(ValueError, 'exceeds limit'):
+            box.enqueue('0' * (MAX_XML_BYTES + 1), 'fixture UTC')
+        status = box.status()
+        self.assertEqual((status['pending'], status['pending_bytes'], status['oldest_pending_age_seconds']), (2, 4, 1))
+        self.assertEqual((status['replaced_pending'], status['rejected_oversized']), (1, 1))
+        self.assertEqual(box.peek()['packet'], first['packet'])
+        box.acknowledge(first['relay_id'], first['message_id'])
+        self.assertEqual(box.peek()['packet'], 333)
 
     def test_close_prevents_new_receipts_and_snapshot_cannot_mutate_store(self):
         self.store.accept(request(self.box.peek()))

@@ -227,7 +227,10 @@ def store():
                 'ELYSE_WORKSPACE_DB', str(Path.home() / '.pyconlyse' / 'supervision_workspace.sqlite3')))
         result = app.extensions['supervision_workspace_store']
     if not app.testing and app.config.get('ELYSE_DISPLAY_CACHE_ENABLED', True):
-        result.start(_read_receiver)
+        def read_in_app():
+            with app.app_context():
+                return _read_receiver()
+        result.start(read_in_app)
     return result
 
 
