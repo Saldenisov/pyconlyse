@@ -64,7 +64,7 @@ original_cwd = os.getcwd()
 try:
     os.chdir(backend_dir)
     from app import app, socketio
-    from device_api import start_device_snapshot_monitor
+    from device_api import device_snapshot_monitor
 finally:
     os.chdir(original_cwd)
 
@@ -86,13 +86,12 @@ if __name__ == "__main__":
         print("Data Root:  not found yet; set PYCONLYSE_ALLOWED_ROOT if VD2 is elsewhere.")
     print("=" * 60)
 
-    start_device_snapshot_monitor()
-
-    socketio.run(
-        app,
-        debug=debug_enabled,
-        host=web_host,
-        port=web_port,
-        use_reloader=False,
-        allow_unsafe_werkzeug=True,
-    )
+    with device_snapshot_monitor():
+        socketio.run(
+            app,
+            debug=debug_enabled,
+            host=web_host,
+            port=web_port,
+            use_reloader=False,
+            allow_unsafe_werkzeug=True,
+        )

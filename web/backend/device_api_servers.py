@@ -1,5 +1,7 @@
 """device api servers operations."""
 
+from contextlib import contextmanager
+
 
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
@@ -239,6 +241,16 @@ def bind(api):
         return api._device_snapshot_service.start_monitor(interval_s)
 
 
+    @contextmanager
+    def device_snapshot_monitor(*, enabled=True):
+        started = enabled and start_device_snapshot_monitor()
+        try:
+            yield
+        finally:
+            if started:
+                api._device_snapshot_service.stop_monitor()
+
+
     def list_devices():
         """Get list of all available devices"""
         try:
@@ -388,5 +400,6 @@ def bind(api):
     api._refresh_device_list_cache = _refresh_device_list_cache
     api._schedule_device_list_refresh = _schedule_device_list_refresh
     api.start_device_snapshot_monitor = start_device_snapshot_monitor
+    api.device_snapshot_monitor = device_snapshot_monitor
     api.list_devices = list_devices
     api.control_server = control_server

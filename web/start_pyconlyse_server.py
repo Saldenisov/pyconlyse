@@ -34,7 +34,7 @@ def main():
     try:
         os.chdir(backend_dir)
         from app import app, socketio
-        from device_api import start_device_snapshot_monitor
+        from device_api import device_snapshot_monitor
         from folder_api import get_allowed_root
     finally:
         os.chdir(original_cwd)
@@ -48,19 +48,20 @@ def main():
     print(f"Backend: http://{web_host}:{web_port}")
     print("React hot reload: http://127.0.0.1:3000")
     print(f"Data Root: {get_allowed_root()}")
-    start_device_snapshot_monitor()
-    start_camera_monitor = app.extensions.get('start_supervision_monitor')
-    if start_camera_monitor:
-        start_camera_monitor()
-    socketio.run(
-        app,
-        debug=debug_enabled,
-        host=web_host,
-        port=web_port,
-        use_reloader=debug_enabled,
-        use_debugger=False,
-        allow_unsafe_werkzeug=True,
-    )
+    serving = not debug_enabled or os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+    with device_snapshot_monitor(enabled=serving):
+        start_camera_monitor = app.extensions.get('start_supervision_monitor')
+        if start_camera_monitor:
+            start_camera_monitor()
+        socketio.run(
+            app,
+            debug=debug_enabled,
+            host=web_host,
+            port=web_port,
+            use_reloader=debug_enabled,
+            use_debugger=False,
+            allow_unsafe_werkzeug=True,
+        )
 
 
 if __name__ == "__main__":

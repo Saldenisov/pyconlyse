@@ -338,6 +338,23 @@ def test_snapshot_monitor_public_facade_delegates_without_starting_on_import(mon
     assert calls == [7.5]
 
 
+def test_snapshot_monitor_context_stops_its_worker_on_server_exit(monkeypatch):
+    _client, _devices = _make_client(monkeypatch)
+    device_api_module = importlib.import_module("device_api")
+    calls = []
+    service = device_api_module._device_snapshot_service
+    monkeypatch.setattr(service, "start_monitor", lambda interval: calls.append(("start", interval)) or True)
+    monkeypatch.setattr(service, "stop_monitor", lambda: calls.append("stop") or True)
+
+    with device_api_module.device_snapshot_monitor(enabled=False):
+        assert calls == []
+    with pytest.raises(RuntimeError, match="serve failed"):
+        with device_api_module.device_snapshot_monitor():
+            assert calls == [("start", 10.0)]
+            raise RuntimeError("serve failed")
+    assert calls == [("start", 10.0), "stop"]
+
+
 def test_dashboard_state_probe_retries_delayed_tango_connection(monkeypatch):
     client, devices = _make_client(monkeypatch)
     device_api_module = importlib.import_module("device_api")

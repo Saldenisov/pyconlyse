@@ -149,7 +149,7 @@ def main():
         from auth import configured_users
         configured_users(required=True)
         from app import app, socketio
-        from device_api import start_device_snapshot_monitor
+        from device_api import device_snapshot_monitor
     finally:
         os.chdir(original_cwd)
 
@@ -179,8 +179,8 @@ def main():
     print("=" * 60)
 
     preflight_web_port(web_host, web_port)
-    start_device_snapshot_monitor()
-    run_production_server(socketio, app, web_host, web_port)
+    with device_snapshot_monitor():
+        run_production_server(socketio, app, web_host, web_port)
 
 
 if __name__ == '__main__':
