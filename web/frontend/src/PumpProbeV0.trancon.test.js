@@ -1,7 +1,9 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PumpProbeV0 from './PumpProbeV0';
-import { pumpProbeRequest } from './pump-probe-v0/shared';
+import { clearHardwareApprovalNonce, getHardwareApprovalNonce, setHardwareApprovalNonce } from './api/csrfRequest';
+import { clickV0RunAction, v0ScanSettings } from './pump-probe-v0/acquisitionTestHelpers';
+import { API_BASE, pumpProbeRequest } from './pump-probe-v0/shared';
 
 jest.mock('./pump-probe-v0/shared', () => ({
   ...jest.requireActual('./pump-probe-v0/shared'),
@@ -23,7 +25,8 @@ jest.mock('./pump-probe-v0/components', () => {
     PlotlyChart: ({ className, data }) => className?.includes('pp-plot-spectra')
       ? <pre data-testid="trancon-spectra">{JSON.stringify(data)}</pre> : null,
     SampleStageControl: Empty, DeviceConfigModal: Empty, HardwareModal: Empty,
-    StageControl: Empty, SettingsPanel: Empty,
+    StageControl: Empty,
+    SettingsPanel: jest.requireActual('./pump-probe-v0/components.HeatmapSelectorChart').SettingsPanel,
     DataBrowserWindow: ({ open, onLoadFile }) => open ? <div>
       <button onClick={() => onLoadFile('a.dat')}>Load source A</button>
       <button onClick={() => onLoadFile('b.dat')}>Load source B</button>
@@ -61,6 +64,8 @@ const SOURCE_C = { ...SOURCE_A, path: 'c.dat', file_name: 'c.dat', source_sha256
   heatmap: [[210, 211, 212], [220, 221, 222], [230, 231, 232]] };
 
 const originalFetch = global.fetch;
+const realPumpProbeRequest = jest.requireActual('./pump-probe-v0/shared').pumpProbeRequest;
+const approvalHeader = 'X-PYCONLYSE-HARDWARE-APPROVAL';
 let files;
 let currentState;
 let runReply;
@@ -71,6 +76,7 @@ function heatmap() { return JSON.parse(screen.getByTestId('trancon-heatmap').tex
 function spectra() { return JSON.parse(screen.getByTestId('trancon-spectra').textContent); }
 function selection() { return JSON.parse(screen.getByTestId('trancon-selection').textContent); }
 function requests(path) { return pumpProbeRequest.mock.calls.filter(([value]) => value === path); }
+function fetchRequests(path) { return global.fetch.mock.calls.filter(([url]) => url === `${API_BASE}${path}`); }
 function body(call) { return JSON.parse(call[1].body); }
 function sourceOrder() {
   return within(screen.getByRole('region', { name: 'Derived dataset sources', hidden: true }))
@@ -118,43 +124,70 @@ beforeEach(() => {
       const request = JSON.parse(options.body);
       return deriveReply(request.method, request.sources);
     }
-    if (path === '/run') { currentState = runReply; return runReply; }
-    if (path === '/run/plan') return planReply;
+    if (path === '/run' || path === '/run/plan') return realPumpProbeRequest(path, options);
     return currentState;
   });
-  global.fetch = jest.fn().mockImplementation(async (_url, options) => ({
+  global.fetch = jest.fn().mockImplementation(async (url, options) => ({
     ok: true, status: 200,
-    json: async () => options?.method === 'POST'
-      ? { path: 'C:\\data\\new-run' }
-      : { root: 'C:\\data', path: 'C:\\data', entries: [] },
+    json: async () => {
+      if (url === `${API_BASE}/run/plan`) return planReply;
+      if (url === `${API_BASE}/run`) {
+        currentState = runReply;
+        return runReply;
+      }
+      return options?.method === 'POST'
+        ? { path: 'C:\\data\\new-run' }
+        : { root: 'C:\\data', path: 'C:\\data', entries: [] };
+    },
   }));
 });
-afterEach(() => { global.fetch = originalFetch; localStorage.clear(); });
+afterEach(() => {
+  clearHardwareApprovalNonce();
+  global.fetch = originalFetch;
+  localStorage.clear();
+});
 
 test('Tango start binds the exact preview fingerprint before requesting hardware approval', async () => {
   currentState = { ...LIVE, control_mode: 'tango' };
+  const pendingPreview = deferred();
+  const commissionedPlan = planReply;
+  planReply = pendingPreview.promise;
+  const nonce = 'a'.repeat(64);
+  setHardwareApprovalNonce(nonce);
   render(<PumpProbeV0 />);
   await openFiles();
   fireEvent.change(screen.getByRole('textbox', { name: 'Folder' }), { target: { value: 'new-run' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
+  await waitFor(() => expect(fetchRequests('/run/plan')).toHaveLength(1));
+  expect(fetchRequests('/run/plan')[0][1].headers[approvalHeader]).toBeUndefined();
+  expect(requests('/run')).toHaveLength(0);
+  expect(getHardwareApprovalNonce()).toBe(nonce);
+  await act(async () => { pendingPreview.resolve(commissionedPlan); });
   await waitFor(() => expect(requests('/run')).toHaveLength(1));
+  expect(requests('/config').length).toBeGreaterThan(0);
   expect(requests('/config').every(call => body(call).hardware_config.control_mode === 'tango')).toBe(true);
   expect(requests('/run/plan')).toHaveLength(1);
   const preview = requests('/run/plan')[0];
-  expect(body(requests('/run')[0])).toEqual({ ...body(preview), plan_fingerprint: planReply.fingerprint });
+  expect(body(requests('/run')[0])).toEqual({ ...body(preview), plan_fingerprint: commissionedPlan.fingerprint });
   expect(pumpProbeRequest.mock.calls.indexOf(preview)).toBeLessThan(pumpProbeRequest.mock.calls.indexOf(requests('/run')[0]));
+  expect(fetchRequests('/run')).toHaveLength(1);
+  expect(fetchRequests('/run')[0][1].headers[approvalHeader]).toBe(nonce);
+  expect(getHardwareApprovalNonce()).toBeNull();
 });
 
 test('uncommissioned Tango profile leaves RAW start unissued and shows calibration requirement', async () => {
   currentState = { ...LIVE, control_mode: 'tango' };
   planReply.commissioned = false;
+  const nonce = 'a'.repeat(64);
+  setHardwareApprovalNonce(nonce);
   render(<PumpProbeV0 />);
   await openFiles();
   fireEvent.change(screen.getByRole('textbox', { name: 'Folder' }), { target: { value: 'new-run' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await screen.findByText('Tango RAW profile requires BG_level verification for the configured Andor readout.');
   expect(requests('/run')).toHaveLength(0);
-  expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
+  expect(getHardwareApprovalNonce()).toBe(nonce);
+  expect(v0ScanSettings().getByRole('button', { name: 'Start' })).toBeEnabled();
 });
 
 test.each(['average', 'merge'])('source queue order and source fingerprints reach %s derivation unchanged', async (method) => {
@@ -197,8 +230,7 @@ test('a late derived reply after acknowledged Start cannot replace live or retai
   fireEvent.change(screen.getByRole('textbox', { name: 'Folder' }), { target: { value: 'new-run' } });
   fireEvent.click(screen.getByRole('button', { name: 'Combine' }));
   await waitFor(() => expect(requests('/data/derive')).toHaveLength(1));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-  fireEvent.click(screen.getByRole('tab', { name: 'Acquisition', exact: true }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(heatmap().trace.z).toEqual(LIVE.heatmap));
   expect(requests('/data/derive')[0][1].signal.aborted).toBe(true);
   await act(async () => { pending.resolve(derived('average', [])); });
@@ -210,7 +242,8 @@ test('a late derived reply after acknowledged Start cannot replace live or retai
 test('Continue reuses saved run output directory without creating any folder', async () => {
   currentState = { ...LIVE, run: { resume_available: true, output_dir: 'C:\\data\\existing-run' } };
   render(<PumpProbeV0 />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+  await v0ScanSettings().findByRole('button', { name: 'Continue' });
+  clickV0RunAction('Continue');
   await waitFor(() => expect(requests('/run')).toHaveLength(1));
   expect(body(requests('/run')[0])).toEqual(expect.objectContaining({
     running: true, run_action: 'continue', save_path: 'C:\\data\\existing-run',
@@ -231,7 +264,7 @@ test('run rejection survives a successful state poll and retains file until expl
   await openFiles();
   await load('A');
   fireEvent.change(screen.getByRole('textbox', { name: 'Folder' }), { target: { value: 'new-run' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await screen.findByText('Point commit rejected');
   const pollsAfterFailure = requests('/state').length;
   await waitFor(() => expect(requests('/state').length).toBeGreaterThan(pollsAfterFailure));
@@ -239,7 +272,7 @@ test('run rejection survives a successful state poll and retains file until expl
   expect(heatmap().trace.z).toEqual(SOURCE_A.heatmap);
   expect(screen.getByRole('button', { name: 'File OD' })).toHaveAttribute('aria-pressed', 'true');
   rejectRun = false;
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(heatmap().trace.z).toEqual(LIVE.heatmap));
   expect(requests('/run')).toHaveLength(2);
   expect(screen.queryByText('Point commit rejected')).not.toBeInTheDocument();

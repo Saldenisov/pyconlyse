@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PumpProbeV0 from './PumpProbeV0';
+import { clickV0RunAction, v0ScanSettings } from './pump-probe-v0/acquisitionTestHelpers';
 import { pumpProbeRequest } from './pump-probe-v0/shared';
 
 jest.mock('./pump-probe-v0/shared', () => ({
@@ -15,10 +16,7 @@ jest.mock('./pump-probe-v0/components', () => {
     HeatmapSelectorChart: ({ data }) => <pre data-testid="heatmap">{JSON.stringify({ x: data[0].x, y: data[0].y, z: data[0].z })}</pre>,
     PlotlyChart: Empty, SampleStageControl: Empty, DeviceConfigModal: Empty,
     HardwareModal: Empty, StageControl: Empty,
-    SettingsPanel: ({ onSettingChange }) => <div>
-      <button onClick={() => onSettingChange('pointCount', 7)}>Set seven points</button>
-      <button onClick={() => onSettingChange('pointCount', 9)}>Set nine points</button>
-    </div>,
+    SettingsPanel: jest.requireActual('./pump-probe-v0/components.HeatmapSelectorChart').SettingsPanel,
     DataBrowserWindow: ({ open, onLoadFile }) => open
       ? <button onClick={() => onLoadFile('sample.dat')}>Load fixture</button> : null,
   };
@@ -52,6 +50,9 @@ let serverState;
 function acceptRun() { serverState = runReply; return runReply; }
 
 function plot() { return JSON.parse(screen.getByTestId('heatmap').textContent); }
+function setPointCount(value) {
+  fireEvent.change(v0ScanSettings().getByRole('spinbutton', { name: '# points' }), { target: { value } });
+}
 async function loadFile() {
   fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Load fixture' }));
@@ -107,7 +108,7 @@ test('successful start selects live after acknowledgement and retains file previ
     if (path === '/run') return new Promise((resolve) => { acknowledge = (state) => { serverState = state; resolve(state); }; });
     return serverState;
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(acknowledge).toEqual(expect.any(Function)));
   expect(plot()).toEqual(preview);
   acknowledge(runReply);
@@ -122,7 +123,7 @@ test('failed start retains file axes and preview', async () => {
   await loadFile();
   const preview = await previewFile();
   runFailure = new Error('Start rejected');
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await screen.findByText('Start rejected');
   expect(plot()).toEqual(preview);
   expect(screen.getByRole('button', { name: 'File OD' })).toHaveAttribute('aria-pressed', 'true');
@@ -132,8 +133,9 @@ test('a response without a running acknowledgement retains file display', async 
   render(<PumpProbeV0 />);
   await loadFile();
   runReply = { ...live, running: false };
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(pumpProbeRequest).toHaveBeenCalledWith('/run', expect.any(Object)));
+  expect(await v0ScanSettings().findByRole('button', { name: 'Start' })).toBeEnabled();
   expect(plot()).toEqual(filePlot);
   expect(screen.getByRole('button', { name: 'File OD' })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -151,13 +153,12 @@ test('a late file load cannot replace the live display or retained file after st
   fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   fireEvent.click(screen.getByRole('button', { name: 'Load fixture' }));
   await waitFor(() => expect(finishLoad).toEqual(expect.any(Function)));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-  fireEvent.click(screen.getByRole('tab', { name: 'Acquisition', exact: true }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(plot()).toEqual(livePlot));
   await act(async () => {
     finishLoad({ ...file, file_name: 'late.dat', heatmap: file.heatmap.map((row) => row.map(() => 999)) });
   });
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeInTheDocument());
+  expect(await v0ScanSettings().findByRole('button', { name: 'Stop' })).toBeInTheDocument();
   expect(plot()).toEqual(livePlot);
   fireEvent.click(screen.getByRole('button', { name: 'File OD' }));
   expect(plot()).toEqual(filePlot);
@@ -168,7 +169,7 @@ test('a treatment callback captured before start cannot replace retained preview
   await loadFile();
   const preview = await previewFile();
   const finishPreview = mockLatePreview;
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(plot()).toEqual(livePlot));
   await act(async () => {
     finishPreview({ ...file, heatmap: file.heatmap.map((row) => row.map(() => 999)) });
@@ -205,8 +206,8 @@ test('Start waits for the latest ACK across serialized in-flight config edits', 
   });
   render(<PumpProbeV0 />);
   await loadFile();
-  fireEvent.click(screen.getByRole('button', { name: 'Set seven points' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  setPointCount(7);
+  clickV0RunAction('Start');
   await act(async () => {});
   expect(configurations).toHaveLength(1);
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
@@ -214,7 +215,7 @@ test('Start waits for the latest ACK across serialized in-flight config edits', 
   await waitFor(() => expect(configurations).toHaveLength(2));
   expect(configurations[1].payload.point_count).toBe(7);
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Set nine points' }));
+  setPointCount(9);
   await act(async () => { configurations[1].resolve(live); });
   await waitFor(() => expect(configurations).toHaveLength(3));
   expect(configurations[2].payload.point_count).toBe(9);
@@ -235,15 +236,15 @@ test('configuration failure prevents Start and retains file preview; retry can r
     if (path === '/run') return acceptRun();
     return serverState;
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Set seven points' }));
+  setPointCount(7);
   await screen.findByText('Configuration rejected');
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await act(async () => {});
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
   expect(plot()).toEqual(preview);
   expect(screen.getByRole('button', { name: 'File OD' })).toHaveAttribute('aria-pressed', 'true');
   rejectConfiguration = false;
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(plot()).toEqual(livePlot));
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(1);
 });
@@ -255,7 +256,7 @@ test('Start rechecks settings edited while folder creation is in flight', async 
   global.fetch.mockImplementation(async (_url, options) => options?.method === 'POST'
     ? new Promise((resolve) => { finishFolder = resolve; })
     : { ok: true, json: async () => ({ root: 'C:\\data', path: 'C:\\data', entries: [] }) });
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  clickV0RunAction('Start');
   await waitFor(() => expect(finishFolder).toEqual(expect.any(Function)));
   let finishConfiguration;
   pumpProbeRequest.mockImplementation(async (path) => {
@@ -263,7 +264,7 @@ test('Start rechecks settings edited while folder creation is in flight', async 
     if (path === '/run') return acceptRun();
     return serverState;
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Set nine points' }));
+  setPointCount(9);
   await waitFor(() => expect(finishConfiguration).toEqual(expect.any(Function)));
   await act(async () => { finishFolder({ ok: true, json: async () => ({ path: 'C:\\data\\run1' }) }); });
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
@@ -291,15 +292,15 @@ test('pre-ACK state replies cannot undo a mutation; later state polls can report
     holdNextState = true;
     await act(async () => { jest.advanceTimersByTime(250); });
     expect(finishOldState).toEqual(expect.any(Function));
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    clickV0RunAction('Start');
     await act(async () => {});
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(v0ScanSettings().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     await act(async () => { finishOldState(live); });
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(v0ScanSettings().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     expect(plot()).toEqual(livePlot);
     serverState = { ...live, run: { status: 'completed' } };
     await act(async () => { jest.advanceTimersByTime(250); });
-    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
+    expect(v0ScanSettings().getByRole('button', { name: 'Start' })).toBeInTheDocument();
     expect(plot()).toEqual(livePlot);
   } finally { jest.useRealTimers(); }
 });
