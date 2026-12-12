@@ -7,15 +7,21 @@ from legacy.xp_acq_agent.tests.test_acquisition_ht_shutdown import (
     HTShutdownTests as HTShutdownTests,
 )
 
+from tests.unit.xp_acquisition_fixtures import (
+    _acquisition_package_source as _acquisition_package_source,
+)
 
-def test_extended_package_is_explicit_cold_and_feedback_permission_is_false(tmp_path):
+
+def test_extended_package_is_explicit_cold_and_feedback_permission_is_false(
+    tmp_path, acquisition_package_source
+):
     import hashlib
     import json
 
     from tools.package_acquisition_runtime import build
 
     folder = tmp_path / "ht_extended"
-    build(folder, control_profile="extended_ht_stop")
+    build(folder, root=acquisition_package_source, control_profile="extended_ht_stop")
     config = json.loads((folder / "config.acquisition.json").read_text("utf-8"))
     manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
     assert (

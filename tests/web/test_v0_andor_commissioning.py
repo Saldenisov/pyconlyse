@@ -26,7 +26,6 @@ from pump_probe_v0_tango import decode_tango_batch
 from pump_probe_v0_tango_plan import validate_profile
 from tools.analysis.commission_v0_andor import main, prepare
 
-NOW = datetime.now(timezone.utc)
 DEVICE = DEFAULT_HARDWARE_CONFIG["andor_device"]
 
 
@@ -87,8 +86,9 @@ def evidence(tmp_path):
     caps, header_path, payload_path = make_packet(tmp_path)
     profile_path = tmp_path / "profile.json"
     profile_path.write_bytes((ROOT / "web/pump_probe/config/v0_tango_raw_profile.json").read_bytes())
+    captured_at = datetime.now(timezone.utc)
     snapshot_path = dump(tmp_path / "capabilities.json", {"schema": SNAPSHOT_SCHEMA, "device": DEVICE,
-                         "captured_at_utc": NOW.isoformat(), "capabilities": caps})
+                         "captured_at_utc": captured_at.isoformat(), "capabilities": caps})
     header = json.loads(header_path.read_text())
     manifest = {"schema": SCHEMA, "profile_path": str(profile_path), "capabilities_path": str(snapshot_path),
                 "andor_device": DEVICE, "minimum_cycles": 30, "max_snapshot_age_seconds": 900,
@@ -97,12 +97,13 @@ def evidence(tmp_path):
                                "basis": "independent_optical_control", "evidence": "Synthetic fixture only: controlled dark slot"}]}
     manifest_path = dump(tmp_path / "manifest.json", manifest)
     return SimpleNamespace(tmp=tmp_path, caps=caps, header_path=header_path, payload_path=payload_path,
-                           profile_path=profile_path, snapshot_path=snapshot_path, manifest=manifest, path=manifest_path)
+                           profile_path=profile_path, snapshot_path=snapshot_path, captured_at=captured_at,
+                           manifest=manifest, path=manifest_path)
 
 
 def analyze(evidence, **kwargs):
     dump(evidence.path, evidence.manifest)
-    return analyze_manifest(evidence.path, now=kwargs.pop("now", NOW), **kwargs)
+    return analyze_manifest(evidence.path, now=kwargs.pop("now", evidence.captured_at), **kwargs)
 
 
 def test_actual_protocol_replay_finds_guarded_threshold_and_preserves_every_original_byte(evidence):
@@ -142,7 +143,7 @@ def test_darkest_triplet_is_only_a_hypothesis_and_never_commissions(evidence):
 
 @pytest.mark.parametrize("age", [901, -6])
 def test_stale_or_future_snapshot_blocks_candidate_profile(evidence, age):
-    report, candidate, _ = analyze(evidence, now=NOW + timedelta(seconds=age))
+    report, candidate, _ = analyze(evidence, now=evidence.captured_at + timedelta(seconds=age))
     assert "capability_snapshot_stale_or_future" in report["issues"]
     assert candidate is None
 
@@ -303,7 +304,7 @@ def test_network_paths_and_duplicate_JSON_keys_are_rejected_without_device_acces
         analyze(evidence)
     evidence.path.write_text('{"schema":"x","schema":"y"}')
     with pytest.raises(ValueError, match="Duplicate JSON"):
-        analyze_manifest(evidence.path)
+        analyze_manifest(evidence.path, now=evidence.captured_at)
 
 
 def test_prepare_creates_only_local_pending_inputs_and_never_overwrites(evidence):

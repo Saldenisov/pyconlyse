@@ -91,21 +91,29 @@ def test_explicit_exclusive_source_no_labview_python_mix_or_old_boot_revival():
     assert all(p["session_id"] == "b" * 32 for p in store.snapshot()["publications"].values())
 
 
-def test_real_signed_push_ack_and_source_age_are_preserved_without_owner_calls():
+def test_real_signed_push_ack_and_source_age_are_preserved_without_owner_calls(monkeypatch):
     value = state()
+    now = 0.0
+
+    def clock():
+        return now
+
     runtime = SimpleNamespace(snapshot=lambda: copy.deepcopy(value))
-    store = TelemetrySinkStore(KEY, permitted_producer_kind="python_acquisition")
+    store = TelemetrySinkStore(KEY, clock=clock, permitted_producer_kind="python_acquisition")
     server = TelemetrySinkServer(("127.0.0.1", 0), store, permitted_peers=("127.0.0.1",))
     worker = threading.Thread(target=lambda: server.serve_forever(poll_interval=.02), daemon=True)
     worker.start()
     publisher = StandardTelemetryPublisher(runtime, server.server_address, KEY)
+    monkeypatch.setattr(publisher.outbox, "_clock", clock)
     try:
         assert publisher.publish_once()
+        now += 0.125
         assert not publisher.publish_once()  # Unchanged source does not get a new timestamp.
         assert publisher.relay.send_once()
+        now += 0.125
         observed = store.snapshot()
         assert len(observed["publications"]) == 27
-        assert observed["publications"]["C1NI6071E"]["age_seconds"] >= .3
+        assert observed["publications"]["C1NI6071E"]["age_seconds"] == .3 + .125 + .125
         assert publisher.status()["everest_acknowledged"] == 1
         assert publisher.outbox.status()["pending"] == 0
         value.update(stale=True)

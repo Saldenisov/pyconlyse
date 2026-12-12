@@ -1,0 +1,270 @@
+{
+  "source_llb_sha256": "EB7C08800823D025F1B4F9E8EEA89ED9878F0CF00A02427871583B99989B2F8A",
+  "member_manifest_sha256": "1DCE49EAD711CBDD7AB75578D5655AACEFA6A47C6B445D8FED2C4D402A0A37E0",
+  "source_vi_hashes_checked_before_and_after_extraction": true,
+  "members": [
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\0_ACQ_ELYSE",
+      "export_xml_sha256": {
+        "vi.xml": "71E0929301A628DB3DB814C1ADF8C679C6AEF1C10416BFAFD139EED636C59AAC",
+        "vi_BDHb.xml": "36E2857BF3031A1C7AB5A5BE9C8A0C2FADEB91E32D60A29652F536F7F3DDB5CB",
+        "vi_FPHb.xml": "000E82C66074929C7A9C7434B66629ADF6934C411AB85109E663BF0474F49E72"
+      },
+      "diagram_count": 475
+    },
+    {
+      "vi": "1_ACQ_INIT_DIO96.vi",
+      "source_vi_sha256": "F308D6A6E995A5C63D8EA57CC1FAB523AEA7DD3712FDD707C0B232B73AC308CA",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_INIT_DIO96",
+      "export_xml_sha256": {
+        "vi.xml": "69B963C4950FF450F8ECA52B77AF8347D57F1390E3153B95BE5270243038F851",
+        "vi_BDHb.xml": "8A2A5B11BA327B6DD2D5E2927072BD85CAA0EC1C76FD2A055A39C07303C5C189",
+        "vi_FPHb.xml": "039F302CD5B4B416E3469E179FBC8F7631A2C7EF8AD4404E17FEB3482687EBF1"
+      },
+      "diagram_count": 1
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6071E.vi",
+      "source_vi_sha256": "FEB881DB3A01B5402D5164C3B149195E83D8A0B089DDAEEA0D6A54D7C4E0F07C",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_INIT_NI6071E",
+      "export_xml_sha256": {
+        "vi.xml": "9FBC18A17B3914DC1DF7C0ABE3DAE6C8CC0F271AC05024022238683BCE26AFBB",
+        "vi_BDHb.xml": "CCBE780CC9DCEAE3F73668D66BF2D3DFE8ECBC8FD640047380AE4156C5C257DD",
+        "vi_FPHb.xml": "839B5C2CFDDC2DF4F6A247BE69648D8AF3AB111EC725BAF5A915C51A82ECE6CA"
+      },
+      "diagram_count": 6
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6220.vi",
+      "source_vi_sha256": "58532480F5234E0FFF36417C5A0A0513B5B7267D4451BF42D0B7A0BDE271F3CA",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_INIT_NI6220",
+      "export_xml_sha256": {
+        "vi.xml": "17811E09EBD01CD4B29D771ACDD98ABFC6F00FE568035C46BFD00D7CF96AF44B",
+        "vi_BDHb.xml": "0559F62CD8D5DFF32C19ED92CC5477D3EB5D062D66FCCADBF09B73603DD4FF13",
+        "vi_FPHb.xml": "5AC89D701A535FC56A3F11A74FCCF0AA24011E49647A92482ED2DCC96420522F"
+      },
+      "diagram_count": 2
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6259.vi",
+      "source_vi_sha256": "A8DE6D36566F3EF97F0B69B5C7E2AC6E8BCEAF8C48667D60A565DE05A09A323E",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_INIT_NI6259",
+      "export_xml_sha256": {
+        "vi.xml": "EDCB027E02E0F6FCFE2B0F36756A447FCCE1D6579107C95F913092CA3BCB49B3",
+        "vi_BDHb.xml": "52E805DE43C2D19736DC36FC335C16B47AED9171E37161878CF1EF69554FE801",
+        "vi_FPHb.xml": "9C1626A92E081063F0A6C933498AF0F72FD380513C2F42B6E174D2CEDC1DD99F"
+      },
+      "diagram_count": 2
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6602.vi",
+      "source_vi_sha256": "3341C22226FA587F488C78027FF60B9E3E990462763C6F1C7E322C3634994442",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_INIT_NI6602",
+      "export_xml_sha256": {
+        "vi.xml": "F1B17689D6DFFEB323423CC940267333F18A68CFA8823108BDE40231413C2CB7",
+        "vi_BDHb.xml": "A9653FB95FE12520AD4DDCF40D6FDBEAD483B87336CE6D82BFF9A3DC49B7D87F",
+        "vi_FPHb.xml": "827B1C150D60E92DC10D6F754657ECF12FD4A17DD9AA9D96A90DB16C657FA159"
+      },
+      "diagram_count": 9
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6703.vi",
+      "source_vi_sha256": "2F9489A0F1E04DF0F052A8F25FFF8CA3AD813D27A112B989C5CB483C792B6205",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_INIT_NI6703",
+      "export_xml_sha256": {
+        "vi.xml": "7BC26B89AC0CEEE6D5334E9635242463368DC906316C9B61060D9D6A952C6BDE",
+        "vi_BDHb.xml": "15BD09DA2ACDEA6ADA5E51B094D062F100914817F1882864E6584761A70FAB2A",
+        "vi_FPHb.xml": "9A2B7838079E48F72C5154FE06E22069DDBF643F59F1CC5D9A1295FC93DF2F43"
+      },
+      "diagram_count": 9
+    },
+    {
+      "vi": "1_ACQ_READ_NI6071E.vi",
+      "source_vi_sha256": "C26AEFFBFC6D48393B2424343877CBC0C0A68239431A0AE63606D5A52F207037",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_READ_NI6071E",
+      "export_xml_sha256": {
+        "vi.xml": "04C1E9CB96949EE2753ABEF67625F2A33BC77DF08A5E2DF7A6C5B6AFC0C90E1C",
+        "vi_BDHb.xml": "6C6CB0D8D885EDC3D0442BA6D6477CEB7FBF3866F33724166A9C097C6D17692A",
+        "vi_FPHb.xml": "746A154CEA33A147DBC6F409878034CBE8F913A6A80FDACD8C27A9E9FA71381A"
+      },
+      "diagram_count": 5
+    },
+    {
+      "vi": "1_ACQ_READ_NI6220.vi",
+      "source_vi_sha256": "2B6C87F309A0CE644B76A287ED481A7B86A1D20BC6DDDEEA34F0717F0874C643",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_READ_NI6220",
+      "export_xml_sha256": {
+        "vi.xml": "1CDFDFF70D63BCD0C2522CB64A81DD234232B20EDD781036640471CF6300899B",
+        "vi_BDHb.xml": "561C09FE524A8DDB4BB3471A27632D1A9C742E3F0DA17661F59BD0CDAACC9704",
+        "vi_FPHb.xml": "FBC9AA052D831C728366AEBBE1F3DC7D754B24CB62DE7AE4FD64AAC98FAD78D7"
+      },
+      "diagram_count": 4
+    },
+    {
+      "vi": "1_ACQ_READ_NI6259.vi",
+      "source_vi_sha256": "89BC9BE30E5F216474E25F47DF562316F970E0AF118AD5E24FC1E9E0956B7963",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_READ_NI6259",
+      "export_xml_sha256": {
+        "vi.xml": "15F1B7E7A71E2CFF5E02BE10A08045E9D81AB80B3D3D084154C6563E3A5BC5B3",
+        "vi_BDHb.xml": "F0D0B0E8E2FA8E47CF94B28E06E73A4C067DF066D33323EFD76657F5D21A1C2A",
+        "vi_FPHb.xml": "F70192D6DE743D11D26B1F449E088E2EC9FDA2F233BFCBA3AB9BE6C15CAF0173"
+      },
+      "diagram_count": 4
+    },
+    {
+      "vi": "1_ACQ_RW_DIO96.vi",
+      "source_vi_sha256": "6F46D4E9551442DC32C0BA3C769341B6AB8D0A467372B5154485078A4606F5BC",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_RW_DIO96",
+      "export_xml_sha256": {
+        "vi.xml": "41D0E4DE78056E85A1656918E996F793EFDBF0B777CB0D01F1C0C201341855E3",
+        "vi_BDHb.xml": "6646B660BA55A05388A670E9606CB85E44DBDDC5F8B89390E1DEAA6A9787830A",
+        "vi_FPHb.xml": "2B237B831573ADFAFF9642CF0F24AB442988B0A7CCF7FEEE8ED49527EE372AC5"
+      },
+      "diagram_count": 3
+    },
+    {
+      "vi": "1_ACQ_WRITE_NI6602.vi",
+      "source_vi_sha256": "4DB9022F837C5629DE670347D00C39285ACEAA61FE7CCA592D99D6F67713E211",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_WRITE_NI6602",
+      "export_xml_sha256": {
+        "vi.xml": "58F39810067EC428A1BB8B825D0BB6C54F535CE330DC8FEC48031ABAB2ECB899",
+        "vi_BDHb.xml": "9973BC934A351E8B3969D5FD6D8CAC67139285F0589D57A0BBAC1AE01D4C4FBB",
+        "vi_FPHb.xml": "7B8F89BC1E8F21283AD6382670F1E9BBA30658BB3CF0DBFF576BEB31DCA40B0F"
+      },
+      "diagram_count": 2
+    },
+    {
+      "vi": "1_ACQ_WRITE_NI6703.vi",
+      "source_vi_sha256": "5437FD979E7D5AB2F50257DF0F75B73D7C800684EFF0A45D28D6E51931893C3D",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_ACQ_WRITE_NI6703",
+      "export_xml_sha256": {
+        "vi.xml": "8188B80D33E0943F4F093E2C9BE058E1EAFBE438EF1DF1EB96A57867F6FD1FAE",
+        "vi_BDHb.xml": "2432B10879A5EC011A84356E0A2192A461E8C436391648A48D8693787C693B7D",
+        "vi_FPHb.xml": "A4AE50E63C16C359F1D503CD51C1A4A5EB6655AE2962397C796827C84474A668"
+      },
+      "diagram_count": 3
+    },
+    {
+      "vi": "1_Focales OFF.vi",
+      "source_vi_sha256": "6D7E94E55D7B6BC5B5CFE3855D9E27B17C3A0DCADE5F261794194E9FB86301DF",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_Focales OFF",
+      "export_xml_sha256": {
+        "vi.xml": "0E8892C47C75205FB066294855230E3904969392693DF7B23716382DB094F5F3",
+        "vi_BDHb.xml": "0BF7BD64195B86A0067EEDBA84E72AE100453B6E94FA3A30A52FC2EFDB97EDDE",
+        "vi_FPHb.xml": "3DF6C628BD3BB4868BFF05CCB373728B0C86DD23D0375588D126772C96E293C4"
+      },
+      "diagram_count": 1
+    },
+    {
+      "vi": "1_Focales ON.vi",
+      "source_vi_sha256": "009BC77EB5075E26E4F5903F66FA9663EFBCDA6F4B2B5E570232CA12034DEAD1",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\1_Focales ON",
+      "export_xml_sha256": {
+        "vi.xml": "BC97A8A4B6482A5C94E5B5D17B8328E8904AF0D84811AD16023C1DFB451678D7",
+        "vi_BDHb.xml": "3848E72F8D91973176CABD97941729AC487C81216E74901F8813882E50D643CC",
+        "vi_FPHb.xml": "6E4145B416003BA69B52B8DBEAB38B190475E7E1413DBE8BE2919FDC38934C4A"
+      },
+      "diagram_count": 1
+    },
+    {
+      "vi": "2_SUP_Ecart_lu_ecr_VD\u00e9vi\u00e9e.vi",
+      "source_vi_sha256": "80B5B1F9BD5802093D8898A2965BA36E252B9E191F87253AAF531AB3B98AC63F",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\2_SUP_Ecart_lu_ecr_VD\u00e9vi\u00e9e",
+      "export_xml_sha256": {
+        "vi.xml": "6F10E841BE60E4D055CC62FD5AAE1D27C80836B083726739EBA0EC8B91F343B5",
+        "vi_BDHb.xml": "CE78426A29FFC1BEB65C230CBA8804DE1C74280000538DF9CB2919F6DE494279",
+        "vi_FPHb.xml": "CDBF1C41157D9D205CAF61BF28E641BF342817CDB1C6CF57C1F69DA28E7D3E79"
+      },
+      "diagram_count": 3
+    },
+    {
+      "vi": "2_SUP_Ecart_lu_ecr_VDirecte.vi",
+      "source_vi_sha256": "5C9E6C4E20FB9CC5B023C9DC56DC58C4D17EB4C63504722A0D6B8D19CF499AD5",
+      "export_directory": "C:\\dev\\pyconlyse\\.tmp\\acq_original_diagram_census_20261001\\2_SUP_Ecart_lu_ecr_VDirecte",
+      "export_xml_sha256": {
+        "vi.xml": "672D8598E3920149F817BC110A4FD5E92FCDAD7230A5893695AE3A7CF16FDC91",
+        "vi_BDHb.xml": "7D505058C50EF80E5E0BCCDE4F0524CA69A198C17119E3F3AA90FDE957D3AFE5",
+        "vi_FPHb.xml": "AA426B2E867B761DE474295F4994A7A4C132C6B0E6F97FF67A81BBE4E4DF607E"
+      },
+      "diagram_count": 3
+    }
+  ],
+  "total_diagrams": 533,
+  "owner_class_counts": {
+    "root": 17,
+    "sequence": 272,
+    "flatSequence": 11,
+    "select": 166,
+    "commentNode": 8,
+    "forLoop": 20,
+    "whileLoop": 13,
+    "eventStruct": 26
+  },
+  "non_root_diagrams": 516,
+  "local_call_graph": {
+    "0_ACQ_ELYSE.vi": [
+      "1_ACQ_INIT_DIO96.vi",
+      "1_ACQ_INIT_NI6071E.vi",
+      "1_ACQ_INIT_NI6220.vi",
+      "1_ACQ_INIT_NI6602.vi",
+      "1_ACQ_INIT_NI6703.vi",
+      "1_ACQ_READ_NI6071E.vi",
+      "1_ACQ_READ_NI6220.vi",
+      "1_ACQ_RW_DIO96.vi",
+      "1_ACQ_WRITE_NI6602.vi",
+      "1_ACQ_WRITE_NI6703.vi",
+      "1_Focales OFF.vi",
+      "1_Focales ON.vi",
+      "2_SUP_Ecart_lu_ecr_VDirecte.vi",
+      "2_SUP_Ecart_lu_ecr_VD\u00e9vi\u00e9e.vi"
+    ],
+    "1_ACQ_INIT_DIO96.vi": [],
+    "1_ACQ_INIT_NI6071E.vi": [],
+    "1_ACQ_INIT_NI6220.vi": [],
+    "1_ACQ_INIT_NI6259.vi": [],
+    "1_ACQ_INIT_NI6602.vi": [],
+    "1_ACQ_INIT_NI6703.vi": [],
+    "1_ACQ_READ_NI6071E.vi": [],
+    "1_ACQ_READ_NI6220.vi": [],
+    "1_ACQ_READ_NI6259.vi": [],
+    "1_ACQ_RW_DIO96.vi": [],
+    "1_ACQ_WRITE_NI6602.vi": [],
+    "1_ACQ_WRITE_NI6703.vi": [],
+    "1_Focales OFF.vi": [],
+    "1_Focales ON.vi": [],
+    "2_SUP_Ecart_lu_ecr_VD\u00e9vi\u00e9e.vi": [],
+    "2_SUP_Ecart_lu_ecr_VDirecte.vi": []
+  },
+  "statically_reachable_members": [
+    "0_ACQ_ELYSE.vi",
+    "1_ACQ_INIT_DIO96.vi",
+    "1_ACQ_INIT_NI6071E.vi",
+    "1_ACQ_INIT_NI6220.vi",
+    "1_ACQ_INIT_NI6602.vi",
+    "1_ACQ_INIT_NI6703.vi",
+    "1_ACQ_READ_NI6071E.vi",
+    "1_ACQ_READ_NI6220.vi",
+    "1_ACQ_RW_DIO96.vi",
+    "1_ACQ_WRITE_NI6602.vi",
+    "1_ACQ_WRITE_NI6703.vi",
+    "1_Focales OFF.vi",
+    "1_Focales ON.vi",
+    "2_SUP_Ecart_lu_ecr_VDirecte.vi",
+    "2_SUP_Ecart_lu_ecr_VD\u00e9vi\u00e9e.vi"
+  ],
+  "statically_unreferenced_members": [
+    "1_ACQ_INIT_NI6259.vi",
+    "1_ACQ_READ_NI6259.vi"
+  ],
+  "reachable_non_root_diagrams": 512,
+  "selector_frame_rows_excluding_root_and_while_for_bodies": 483,
+  "all_rows_initially_unreviewed": true,
+  "native_ui_access": false,
+  "hardware_access": false,
+  "parser_limit": "Some DFDS/variant resource exports emit decoding warnings. This census uses raw BDHb structure and IUVI links, not inferred default values or parameter names. Comment-structure ancestry is indexed without assuming which arm is active.",
+  "claim_limit": "Structural census of saved original diagrams, not verified guards, local names, diagram-enable status, behavior, or live-source equivalence.",
+  "csv": "C:\\dev\\pyconlyse\\docs\\ELYSE_ACQ_ORIGINAL_DIAGRAM_CENSUS_2026-10-01.csv",
+  "csv_sha256": "CB99BCA42103B6B1841FE9A013EE6CC9EE8407C203AD6065CDD5CE50EAEC22AA"
+}

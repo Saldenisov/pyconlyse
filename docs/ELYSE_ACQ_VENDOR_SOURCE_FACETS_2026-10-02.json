@@ -1,0 +1,72 @@
+{
+  "scope": "Named copied-vendor initializer, serial, byte-loop, warning and pressure facets; not universal VISA, native or Acquisition coverage",
+  "included_in_original_533_diagram_census": false,
+  "whole_vendor_protocol_closed": false,
+  "native_evidence_complete": false,
+  "archive": "legacy/xp_acq_agent/data/source_exports/TPG300_startup_XML_20261002.zip",
+  "archive_sha256": "AE6CC7EE631BEE764738D09E1E9787916BC1AAC01B843A50DB669C60F5A2CDB1",
+  "evidence_document": "docs/ELYSE_ACQ_STARTUP_IO_TPG_TRACE_2026-10-02.md",
+  "protocol_evidence_document": "docs/ELYSE_ACQ_TPG_PROTOCOL_TRACE_2026-10-02.md",
+  "groups": [
+    {
+      "vi": "TPG300/Initialize.vi",
+      "source_vi_sha256": "A64EC13F3EBECEF4C47B7208B0F8B8F49E5E0F54F3D65C6604284C0EE9736481",
+      "diagram_uids": ["98", "107", "117", "198", "130", "173", "182", "394", "410"],
+      "validator": "tools/validate_acq_tpg300_startup.py",
+      "facets": ["85 direct nets and operation censuses", "five states and both serial-error cases", "Select false and true input slots", "case and ordinary loop tunnel mappings", "two-element state history", "qualified helper identities and connector types", "Max Def Baud and Bau FP bindings", "700-ms PNR calls", "BAU error not gating next state", "literal Init Error replacement"],
+      "remaining": ["external VISA returns and blocking", "full local-variable scheduling", "selectors outside 0..4", "native comparison"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "TPG300/SubVI/TPG300-Serial Init.vi",
+      "source_vi_sha256": "61712932DA9D07634CE5FDB49D69FE2BC048E597D3F8CC9C754CBA7C85F46082",
+      "diagram_uids": ["493", "1200", "1209"],
+      "validator": "tools/validate_acq_tpg300_startup.py",
+      "facets": ["18 direct nets and operation censuses", "seven saved baud values", "termination character explicitly disabled", "5000-byte buffer default", "zero-buffer bypass and nonzero default case", "VISA buffer primitive connector indices"],
+      "remaining": ["standard VISA unwired defaults and runtime returns", "full type and property metadata facets", "native comparison"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "TPG300/SubVI/TPG300-Driver Core.vi",
+      "source_vi_sha256": "7A0ECCF170459E5B56F49E38AA613246B17D09E9E118ABC73BE2C0B019488F2B",
+      "diagram_uids": ["135", "191", "184", "1636", "1642", "229", "826", "371", "475", "497", "503", "532", "583", "625", "295", "309", "829", "987", "1025", "1044", "1157", "1258", "1280", "1286", "1315", "1357", "1387", "1087", "1101", "155"],
+      "validator": "tools/validate_acq_tpg300_protocol.py",
+      "facets": ["all 30 saved diagrams with 224 direct nets and operation censuses", "continue-if-true outer and both inner loops", "nine Boolean case mappings and tunnel directions", "Retry greater than iteration AND phase-two OR", "phase-local flag and error origins", "error.status replaced by phase flags not OR original status", "command first-three-byte/full selector and CR append", "ACK after-substring slot 5 and independent NAK search", "response ENQ write then 50-ms wait", "no-data elapsed<timeout and fresh-byte bypass", "ordinary error/session inputs rather than feedback", "saved ACK NAK ENQ tokens and 600-ms timeout", "suppress-warning consumer identity"],
+      "remaining": ["standard VISA unwired defaults, returned data and blocking", "out-of-domain string/type behavior", "native comparison", "full Acquisition caller concurrency"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "TPG300/SubVI/TPG300 suppress warning.vi",
+      "source_vi_sha256": "1F2EF5A5BA6309D0077D9B7E944B4DA8C9F08DEE08D95B859D70FA91C4FC7FC9",
+      "archive": "legacy/xp_acq_agent/data/source_exports/TPG300_warning_XML_20261002.zip",
+      "archive_sha256": "98D236E7CFEC98086E9E81260CF9483AA7E6DA50B677F6C79122361B8ADAD92E",
+      "diagram_uids": ["84", "108", "116"],
+      "validator": "tools/validate_acq_tpg300_warning.py",
+      "facets": ["three diagrams and seven direct nets", "error.code field 1 equals I32 0x3FFF0006", "both Boolean case arms and error-cluster tunnels", "whole-cluster zero replacement independent of incoming status", "other codes preserve entire input error", "no nested subVI calls"],
+      "remaining": ["native comparison", "physical reachability of supplied VISA error fixtures"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "TPG300/Data/TPG300-Get Pressure-Status.vi",
+      "source_vi_sha256": "00EAA9357276529C2B70FF44B2AC0C64CCA88D77FD3FF2C15844AA1CC51520B8",
+      "archive": "legacy/xp_acq_agent/data/source_exports/TPG300_pressure_XML_20261002.zip",
+      "archive_sha256": "5D499121F595353D24CED9F93CFABA162E9AB8AF05C912D576734FA704E166CC",
+      "diagram_uids": ["86"],
+      "validator": "tools/validate_acq_tpg300_pressure.py",
+      "facets": ["complete one-diagram 16-net operation census", "public connector and FP bindings", "P plus sensor array command", "WriteRead False and unwired Core timeout/retry", "numeric parsing after custom separator helper", "status before comma and pressure after comma", "no error case around numeric outputs", "system-decimal primitive input unwired"],
+      "remaining": ["LabVIEW runtime locale and numeric conversion edge behavior", "external Core returns", "native comparison"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "TPG300/SubVI/TPG300 Point -- Terminator.vi",
+      "source_vi_sha256": "218B7B9B12B437D65A14086DAC53FC58F7EE4C2DFEC3EFE7BA64ECBC440274CE",
+      "archive": "legacy/xp_acq_agent/data/source_exports/TPG300_point_XML_20261002.zip",
+      "archive_sha256": "C5AD9A875DF3EC4A410BC28A37A9A3A50F44C352C2E97E35D227133BB660712C",
+      "diagram_uids": ["36", "164", "44", "166"],
+      "validator": "tools/validate_acq_tpg300_pressure.py",
+      "facets": ["all four diagrams and 20 direct nets", "saved comma equals period selects False replacement arm", "both case arms and tunnel mappings", "string/offset feedback and Continue-if-True condition", "escaped period Match Pattern", "before/comma/after concatenation", "Select retains original string on no match", "no subVI calls"],
+      "remaining": ["non-ASCII and out-of-domain string behavior", "native comparison"],
+      "native_status": "not_closed"
+    }
+  ]
+}

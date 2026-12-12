@@ -1,0 +1,456 @@
+{
+  "scope": "Named source-graph facets, not full behavioral or native coverage",
+  "whole_acquisition_closed": false,
+  "native_evidence_complete": false,
+  "census": "docs/ELYSE_ACQ_ORIGINAL_DIAGRAM_CENSUS_2026-10-01.csv",
+  "original_xml_archive_sha256": "645694B964BA594F0563DAE37E67E49A03A0B57B4BA6C2A0639C916717F04A2F",
+  "evidence_document": "docs/ELYSE_ACQ_RUNTIME_IO_TRACE_2026-10-02.md",
+  "groups": [
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["76558"],
+      "validator": "tools/validate_acq_named_variable_open_arm.py",
+      "evidence_document": "docs/ELYSE_ACQ_PROCEDURE_SEQUENCES_2026-10-03.md",
+      "facets": ["24 named variable-open nodes,24 literals,24 local READ type anchors,one handler and73 exact nets", "complete six-port open directions/types/IDs and exact URI/local identities", "all returned variable-reference/access outputs unwired", "full chained errors from comment tunnel to final handler", "inert named-open trace requires explicit branch selection and24 returned error fixtures; no publication or local assignment"],
+      "remaining": ["native source-matched runtime activation", "standard dynamic-open and handler completion"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["1356", "76564"],
+      "validator": "tools/validate_acq_initializer_caller_frame.py",
+      "evidence_document": "docs/ELYSE_ACQ_PROCEDURE_SEQUENCES_2026-10-03.md",
+      "facets": ["exact parent and empty-arm graphs,one net and input error tunnel", "saved activeDiag=01/defaultDiag=01/commentMode=True/CommentSelLabFlags=1C present", "empty second arm,not proof of compilation/runtime activation; sibling registered separately"],
+      "remaining": ["native source-matched enabled/disabled semantics", "runtime activation interpretation"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["227", "1256", "1250", "1517", "1526", "1227", "1410", "1609", "1837", "133", "2119", "2128", "2253", "2262", "188", "20362", "17607", "17949", "7580", "21518", "74296"],
+      "validator": "tools/validate_acq_initializer_caller_frame.py",
+      "evidence_document": "docs/ELYSE_ACQ_PROCEDURE_SEQUENCES_2026-10-03.md",
+      "facets": [
+        "complete caller,AI-test/fallback,parent and discovery direct graphs:21 diagrams and70 nets",
+        "complete discovery operation and literal populations; reused property/open/shift-register proof; inert explicit-return discovery projection",
+        "six initialization frames and five final-startup frames retain order; raw pilot-error tunnel preserved",
+        "200ms Wait before clock-sync command,handler edge but no error or return-code gate into card initialization",
+        "all four initializer error-chain edges,8 error arms,qualified calls and connected/unwired connector slots",
+        "fixed initial PFI0 triggers,5000Hz and10 samples; fallback 20MHzTimebase trigger tags",
+        "all five typed task-reference bank writes outside error arms",
+        "test-read sample count unwired; original returned error fanout retained separately from fallback result",
+        "fallback any error.status,one Clear Errors/two Clear Task/reinitialize chain,not -200284 equality or retry loop",
+        "inert explicit-return Python projections,81 caller-arm/clear-status combinations and raw-error preservation"
+      ],
+      "remaining": ["standard call completion and task validity", "NI6071E public error-output seed", "remaining initialization Diagram Disable arms and enabled-arm metadata", "native original-source screenshots", "restart and global scheduling"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["25990"],
+      "validator": "tools/validate_acq_startup_io.py",
+      "evidence_document": "docs/ELYSE_ACQ_STARTUP_IO_TPG_TRACE_2026-10-02.md",
+      "facets": ["all 32 direct nets and 33 operations", "12 saved conversions independently pinned from runtime", "16 canonical task and bank read/write locals", "full helper connector and qualified callee identities", "1000-sample AI to DIO to AO to handler graph", "raw pilot-error tunnel unwired", "short-array and driver behavior remain unresolved"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["33052"],
+      "validator": "tools/validate_acq_startup_postinit.py",
+      "evidence_document": "docs/ELYSE_ACQ_STARTUP_IO_TPG_TRACE_2026-10-02.md",
+      "facets": ["31 operations and 17 direct nets", "NI6220 rate count task error edges", "COM1 COM2 qualified TPG Initialize calls with selector 4", "three independent error handlers and unwired error inputs", "ungated EPS DPS TCP ED emergency-stop local assignments", "five DisabledEnum=2 writes and saved DDO bindings", "no aggregate readiness or global schedule inferred"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["14803", "24611", "17881"],
+      "validator": "tools/validate_acq_startup_publication.py",
+      "evidence_document": "docs/ELYSE_ACQ_STARTUP_PUBLICATION_TRACE_2026-10-02.md",
+      "facets": ["40 direct nets and 53 operations in three startup frames", "152 logical command fields and canonical local destinations", "seven command PSP writes and error-handler input", "original pilot error sequence-local and final input tunnel", "VDM-A field zero NOT raw status, not aggregate readiness", "DPS EPS VDM-A separate publication error chain", "80 77 29 Boolean snapshot shapes", "independent 100-ms Wait", "full initialization and native review remain open"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["7386"],
+      "validator": "tools/validate_acq_runtime_io_frame.py",
+      "facets": ["all 32 nets and 33 operations", "12 conversions and saved homogeneous cluster sizes", "DTHP heap slice and nested flat type resolution", "canonical read/write local identities", "AI to DIO to AO to error-handler error chain", "seven-frame order and absent sequence error channel", "1000 sample-count argument", "short-array padding remains unresolved"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_Focales ON.vi",
+      "source_vi_sha256": "009BC77EB5075E26E4F5903F66FA9663EFBCDA6F4B2B5E570232CA12034DEAD1",
+      "diagram_uids": ["3"],
+      "validator": "tools/validate_acq_focal_helpers.py",
+      "facets": ["only public error output", "three independent six-call task/error chains", "all connected reset/query/V/slew/I/output arguments", "private COM defaults", "all 55 nets and 45 operations", "unconnected baud literals", "F3/F2/F1 error merge priority"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_Focales OFF.vi",
+      "source_vi_sha256": "6D7E94E55D7B6BC5B5CFE3855D9E27B17C3A0DCADE5F261794194E9FB86301DF",
+      "diagram_uids": ["3"],
+      "validator": "tools/validate_acq_focal_helpers.py",
+      "facets": ["only public error output", "three independent six-call task/error chains", "reset/configuration before output False", "private COM defaults", "all 55 nets and 45 operations", "unconnected baud literals", "F3/F2/F1 error merge priority"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_RW_DIO96.vi",
+      "source_vi_sha256": "6F46D4E9551442DC32C0BA3C769341B6AB8D0A467372B5154485078A4606F5BC",
+      "diagram_uids": ["3", "9110", "1684"],
+      "validator": "tools/validate_acq_dio96_exchange.py",
+      "facets": ["connector/FP mapping", "empty first frame", "read/write selections and arguments", "complete error/task/data wires", "unused outputs"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_READ_NI6071E.vi",
+      "source_vi_sha256": "C26AEFFBFC6D48393B2424343877CBC0C0A68239431A0AE63606D5A52F207037",
+      "diagram_uids": ["3", "869", "875", "591", "639"],
+      "validator": "tools/validate_acq_ni6071e_read.py",
+      "facets": ["connector/FP mapping", "independent card reads", "mean loop N and indexing", "saved True/raw False case", "256 coefficients", "ordered error merge", "unused outputs"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_WRITE_NI6703.vi",
+      "source_vi_sha256": "5437FD979E7D5AB2F50257DF0F75B73D7C800684EFF0A45D28D6E51931893C3D",
+      "diagram_uids": ["3", "1093", "1100"],
+      "validator": "tools/validate_acq_ni6703_writer.py",
+      "facets": ["connector/FP mapping", "42 active nets", "connected coefficients/formulas", "four ordered writes", "error/task contract", "Diagram Disable saved mode"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_WRITE_NI6602.vi",
+      "source_vi_sha256": "4DB9022F837C5629DE670347D00C39285ACEAA61FE7CCA592D99D6F67713E211",
+      "diagram_uids": ["3", "3149"],
+      "validator": "tools/validate_acq_ni6602_writer.py",
+      "facets": ["connector/FP mapping", "exact Done/equality/iteration/OR predicate", "ordinary loop tunnels", "stop/clear/configure/start chain", "three property fields and U32 arguments", "unused outputs"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["2010", "8695", "1283", "18156"],
+      "validator": "tools/validate_acq_runtime_line_readback.py",
+      "facets": ["complete frame operation/net census", "58 field copies", "canonical local identities/directions", "duplicate C1[34] mapping", "separate whole-cluster read/modify/write frames"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["7392", "49991", "50030", "1619", "8613", "8619", "211"],
+      "validator": "tools/validate_acq_runtime_publication.py",
+      "facets": ["complete direct operation/net censuses", "eight URI/data/error chain edges", "error-case literal assignments", "saved disabled comparison and inactive caller wires only", "independent Wait/index/stop wires"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["48320", "52460", "77141", "40197", "42989"],
+      "validator": "tools/validate_acq_tpg300_pressure.py",
+      "evidence_document": "docs/ELYSE_ACQ_PRESSURE_READ_TRACE_2026-10-02.md",
+      "facets": ["two complete pressure caller frames and 14 direct nets", "three sensor/session arguments", "all three Status outputs unwired", "500-ms waits independent within ordered frames", "complete pressure-bank local census", "VAM-A bundle fields 10/11/20 and both whole-cluster writer aggregate flows", "complete publication and both fault-case diagrams with four nets", "VAM-A PSP destination and stop-bank assignments"],
+      "remaining": ["cross-loop input snapshot timing", "downstream permission predicates", "native screenshot comparison"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["20609", "45859", "46898"],
+      "validator": "tools/validate_acq_vam_status.py",
+      "evidence_document": "docs/ELYSE_ACQ_PRESSURE_READ_TRACE_2026-10-02.md",
+      "facets": ["complete body and first two frame graphs with 35 direct nets", "all three frames ordered before next iteration", "loop counter to VAM-A field 0 and bank 40", "independent 80-ms wait and Stop-if-True local snapshot", "8/4/4 DBL cluster shapes", "all field-copy destinations and ignored eighth converted-cluster element; upstream bank59 produces six means", "both whole-cluster writers ordered within one sequence", "publication reuses separate four-net fault proof"],
+      "remaining": ["short arrays", "cross-loop input timing", "permission and hardware-stop consumers", "native screenshot comparison"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["47487", "47080", "48574", "45510", "206856", "104729", "100537", "100569", "81862", "81868", "68780", "68786", "74849", "74855"],
+      "validator": "tools/validate_acq_ni6220_runtime.py",
+      "evidence_document": "docs/ELYSE_ACQ_NI6220_RUNTIME_TRACE_2026-10-03.md",
+      "facets": ["14 complete direct operation/net graphs and 61 nets", "two-frame order and input tunnels", "relative prior-array mean plus 0.03 strict comparison", "both Boolean arms and all explicit numeric arms", "False numeric explicit default index01; True default absence not normalized", "U32 counter and U16 indicator index", "both bank66 capture sites and old-baseline bank67 assignment", "six distinct Mean PtByPt call identities and sample length20", "six-element bank59 construction", "15-ms independent wait and Stop-if-True snapshot", "saved active empty Diagram Disable arm and inactive empty-selector graph"],
+      "remaining": ["True numeric unmatched dispatch", "statistical hidden state and unwired defaults", "short arrays and missing converted-cluster elements", "local seed/reset/restart schedules", "downstream protection consumers", "native screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["367", "110", "53", "10115", "40237", "40224"],
+      "validator": "tools/validate_acq_timeout_reads.py",
+      "evidence_document": "docs/ELYSE_ACQ_TIMEOUT_COMMAND_READ_TRACE_2026-10-03.md",
+      "facets": ["six complete direct graphs and 53 nets", "five independent root runtime loops", "75-ms Wait and 20-ms Event Timeout inputs", "dispatcher stop and iteration banks", "12 URI and default/returned-data whole-cluster bank mappings", "all saved input/output cluster shapes", "full reader error dependency chain", "ungated returned-data local writes", "final read-error True assigns False to stop30 and TCP ED45"],
+      "remaining": ["unmatched Timeout dispatch and Diagram Disable activation metadata", "cross-loop stop snapshot timing", "NI read-on-error and data quality boundary", "permission/interlock consumers", "normal/fault stop/restart completion", "native screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["10526"],
+      "validator": "tools/validate_acq_timeout_setpoint_display.py",
+      "evidence_document": "docs/ELYSE_ACQ_TIMEOUT_COMMAND_READ_TRACE_2026-10-03.md",
+      "facets": ["complete 16-operation 29-net frame", "20 source command fields into nested Consigne fields", "nine canonical local identities/directions", "full Bundle/Unbundle By Name terminal and DCO order", "nine and eleven nested device cells with eleven fields each", "flattened cluster indices include container and eleven leaves", "all non-Consigne fields preserved in projection", "C6 field8 copied into deviated Correcteur H5 despite reserve source label"],
+      "remaining": ["independent repeated source snapshots", "downstream hardware consumers", "remaining Timeout disabled frame", "native screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["22247", "9471", "11259", "1412", "27623", "22923", "23712", "24058", "24408", "25501", "25517", "26728", "26791", "26875", "26947", "26989", "27334", "17382", "23812", "27983", "29231", "31117", "31791", "32389", "33033", "33899", "23208", "23214", "23641", "22979", "1507"],
+      "validator": "tools/validate_acq_timeout_dispatch.py",
+      "evidence_document": "docs/ELYSE_ACQ_TIMEOUT_DISPATCH_TRACE_2026-10-03.md",
+      "facets": ["31 complete direct graphs and 60 nets", "29-field DPS first-True search and raw bank43 index", "all25 explicit numeric arms and absent default metadata", "24 fixed property targets Value/Val(Sgnl) order and literalTrue", "all registered event correspondences and orphan DPS22 target", "strict DBL counter guard and emptyFalse", "all parent/child Case/Sequence tunnel links", "three ordered counter frames", "integer1..16 task/C10 timing arithmetic and full helper connector", "unconditional reset on reaching next frame", "independent reset/publication snapshots and disconnected PSP error"],
+      "remaining": ["numeric unmatched dispatch", "fractional IndexArray coercion", "event scheduling and handler completion", "concurrent local epochs", "native screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["42045", "21070", "21403", "44189", "44195", "10221", "13119", "14187", "20056", "30644", "31857", "39347"],
+      "validator": "tools/validate_acq_timeout_cooling_sequence.py",
+      "evidence_document": "docs/ELYSE_ACQ_COOLING_FLOW_SAFETY_TRACE_2026-09-29.md",
+      "facets": ["12 complete direct graphs and 38 nets", "both saved Diagram Disable arms and absent explicit activation metadata", "raw C4 OR and inverted C3 compound OR feeding AND", "emptyFalse and all seven orderedTrue frames", "four field1/4 pulse/restoration assignments preserving other command fields", "independent requested waits150/400/150/100ms", "ACTIONTrue assignment not a permission selector", "EPS1/2/3/5 and DPS1 status writes", "special DPS snapshot objFlags5 pinned without inventing additional bit semantics", "fresh DPS publication with error handler and no stop-bank/error-case assignment"],
+      "remaining": ["source-matched enabled arm verification", "special local flag semantics", "cross-loop command sampling and physical pulse width", "fault/cancellation/handler completion", "native screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["8704", "8710", "19818", "22648", "22654", "17899", "17964", "17970", "34531", "34585", "34591", "25330", "26520", "26538", "22879", "23269", "23275", "26012", "26217", "26229", "23449", "30947", "30965", "23113", "23493", "23501", "33620", "33674", "33680", "37991", "38045", "38051", "23143", "24286", "24292", "35942", "35996", "36002", "40079", "40135", "40141", "23120", "29923", "29955", "42457", "42511", "42517", "34191", "34255", "34261", "43634", "43689", "43695", "48846", "53972", "53978", "8896", "31627", "31637", "31552", "32851", "32857", "45123", "45177", "45183", "40713", "40779", "40785", "38732", "38786", "38792"],
+      "validator": "tools/validate_acq_event_envelopes.py",
+      "evidence_document": "docs/ELYSE_ACQ_EVENT_ENVELOPES_2026-10-03.md",
+      "facets": ["72 complete event/gate direct graphs and73 nets; Timeout53 separately registered", "all26 saved event index/type/DDO/flags entries", "all23 Boolean NewVal entry predicates and emptyFalse arms", "OldVal not wired into entry predicate", "exact23 True sequence entry identities and duration arguments", "no state/permission locals at entry-envelope level", "magnet-zero event25 has NewVal guard despite earlier incomplete native view", "special event25 regFlags retained without enable/disable interpretation"],
+      "remaining": ["event delivery/locking semantics", "upstream permissions", "fault/cancellation/restart", "native screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": [
+        "18796", "22995", "23795", "11213", "31625", "23074", "26107", "29164", "20440", "18859", "24540", "18950",
+        "7963", "18101", "21010", "21712", "22060", "22878", "23117",
+        "34617", "34859", "35005", "35043", "25037", "29225", "31989", "33223", "35413", "35570",
+        "26598", "53835", "53932", "55133", "31199", "27271", "33229", "35308", "35199", "36873", "23583", "23519", "25035", "29452", "23628", "29980", "32864", "28661", "35146",
+        "23304", "23392", "24497", "25430", "26246", "26330", "26962", "27900", "31017", "31192", "31360", "31482",
+        "23518", "57312", "47864", "54833", "23774", "23880", "24054", "33697", "33780", "33828", "33986",
+        "38074", "38157", "38205", "38235", "38295", "38483", "38592", "24338", "25366", "28640", "28837", "28946", "28995", "29025", "29203",
+        "36023", "36115", "36163", "36193", "36255", "36304", "36334", "36443",
+        "40162", "40245", "40293", "46840", "48404", "49054", "40323", "40383", "40432", "40463", "40573",
+        "30270", "46661", "24037", "37517", "39214", "43205", "44981", "39672", "41847", "37203", "39014", "44468", "42572", "32196", "32353", "32799",
+        "42539", "39882", "35750", "1926", "42901", "41314", "44333", "34284", "35506", "35833", "35244", "43712", "43785", "43894", "44089",
+        "53995", "54078", "54126", "54238", "50555", "31696", "31883", "32123", "32374", "32729", "32931", "33169", "33217", "33438", "33886",
+        "45203", "45276", "45385", "45576", "40802", "49141", "41162", "41284", "41447",
+        "38812", "38987", "39227", "39387", "39743", "39965",
+        "48496", "41875", "39041", "42635", "2745", "49233"
+      ],
+      "validator": "tools/validate_acq_linear_procedures.py",
+      "evidence_document": "docs/ELYSE_ACQ_PROCEDURE_SEQUENCES_2026-10-03.md",
+      "facets": [
+        "all23 procedure sequence graphs:159 stacked frames,7 focal cells,4 For bodies,2 While bodies;172 identities and694 direct nets",
+        "complete supported operation sets and fanout consumed; unexplained operations or wires rejected",
+        "all typed literal field assignments, local-bank identities and read-modify-write retention",
+        "all saved waits and sequence duration tunnel wiring without serializing same-frame writes",
+        "focal 29000ms and1500ms cells; general-stop Clear Errors versus focal-stop Simple Error Handler",
+        "all four initialized DBL conditioning ramps,160/320/320/160 counts,0.1 steps and100ms waits",
+        "NI6602 task3/task4 start error chain, ordinary poll tunnels,Done OR i>40 and Stop Task/Clear Errors boundary calls",
+        "all DPS/EPS/output publications and error-chain order; success not assumed",
+        "independent inert Python plans for every procedure, preserving status asymmetries and unnamed fields"
+      ],
+      "remaining": [
+        "standard-call completion/error/UI-modal behavior supplied rather than executed",
+        "local snapshot epochs and whole-cluster concurrent overwrites",
+        "upstream permissions and event delivery/cancellation",
+        "remaining root/lifecycle/initializer graphs and restart integration",
+        "native source-matched screenshots and updated Word evidence"
+      ],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["14333", "14348", "14354", "14553", "15917", "64765", "64780", "64786", "64942", "14963"],
+      "validator": "tools/validate_acq_beamline_commands.py",
+      "evidence_document": "docs/ELYSE_ACQ_BEAMLINE_COMMANDS_2026-10-03.md",
+      "facets": [
+        "ten complete event1/event2 tail diagrams and60 direct nets; both four-frame parent orders",
+        "Boolean sequence-local frame1 selectors and emptyFalse arms",
+        "supplemental frame0 typed >=128 comparator and sequence-local producer wires; not full frame0 coverage",
+        "20 nested Consigne copies into read-modify-write C6/C7/C8 banks; every untouched field preserved",
+        "deviated Correcteur H5 Consigne copied to C6 field8 despite its reserve label",
+        "fresh publication reads of all four C6/C7/C8/C9 banks in both events, including afterFalse update",
+        "eight independent PSP error inputs unwired, each output connected only to its own Simple Error Handler",
+        "two terminal Wait(ms) requests100 after publication-frame completion, not physical settling or bounded handler time",
+        "pure supplied-snapshot projections and shared-lvkit Bundle/Unbundle differential qualification"
+      ],
+      "remaining": ["frame0 default/property-failure limits tracked by separate beamline-adjustment facet", "event delivery and concurrent local epochs", "standard PSP/error-handler completion", "native source-matched screenshots", "hardware-consumer timing and restart integration"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": [
+        "11087", "11283", "11721", "11748", "11775", "11802", "11844", "11970", "12096", "12222",
+        "12348", "12386", "12428", "12554", "12680", "12806", "12932", "12970", "13016", "13142",
+        "13275", "13402", "13528", "13566", "13608", "13734", "13860", "13986", "14112", "14167",
+        "19057", "62765", "63203", "63230", "63257", "63284", "63318", "63444", "63570", "63608",
+        "63642", "63768", "63894", "63932", "63966", "64092", "64218", "64256", "64290", "64416",
+        "64542", "64597"
+      ],
+      "validator": "tools/validate_acq_beamline_adjustment.py",
+      "evidence_document": "docs/ELYSE_ACQ_BEAMLINE_ADJUSTMENT_2026-10-03.md",
+      "facets": [
+        "all52 frame0 descendant graphs and424 direct nets, including both complete masked-difference For bodies",
+        "elementwise OldVal/NewVal difference, field-bit mask0x791, maximum-mask/first-index selection and typed >=128 gate",
+        "all six explicit outer pass-through arms, eight nested index selectors and their explicit default pass-through arms",
+        "all24 typed Select/Add-or-Subtract/InRangeCoerce chains;80 source-derived device/button step and bound rules",
+        "explicit Controls[] and Value property read-write identities; errors are unwired, not assumed successful",
+        "separate Value-read/Variant-to-Data snapshot, seven retained Bundle fields, four reset buttons and70ms flat-sequence request",
+        "inert finite-DBL model refuses unverified outer default; no UI, wait, driver or transport execution",
+        "current shared-lvkit scalar fragments compared against independent wire-derived model on9600 fixtures"
+      ],
+      "remaining": [
+        "outer SelectDefaultCase omitted: current converter infers frame0; independent native confirmation still required",
+        "property/reference-cast/Variant-to-Data failure returns and nonfinite DBL semantics",
+        "event delivery, reentrancy and separate concurrent local read epochs",
+        "native source-matched screenshots and downstream whole-event integration"
+      ],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["60323", "42212", "47573", "47580", "51962", "47671", "47770", "47989", "48062", "48537", "43360", "49114", "49284", "49853", "129793", "128452", "128743", "128773", "129221", "1722", "42424", "42549", "42712", "42763", "42895", "43136", "43197", "43264", "43315", "43345", "43418", "43468", "43520", "43589", "43933", "52159", "54293", "54391", "54440", "54470", "54530", "54590", "58827", "54731", "64826"],
+      "validator": "tools/validate_acq_controlled_stop.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["45 complete direct graphs and152 exact nets across all seven phases", "strict C9[0]<6.6 exit, separate check and bundle snapshots, 0.1 subtraction and500ms wait request", "two Done OR i>40 counter polls, task fields3/4, Stop Task then Clear Errors", "all AO/DO/status changes, eight parent-tunnel150ms waits and duplicate status frames retained", "inert Python per-frame plans; no effect ordering or concurrent merge invented", "current shared lvkit matches four pure scalar fragments on826 fixtures"],
+      "remaining": ["standard call/property completion and failure returns", "concurrent local read/write epochs and physical pulse widths", "finite stop latency and restart state", "native original-source screenshots"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "0_ACQ_ELYSE.vi",
+      "source_vi_sha256": "6FE801E023CF755FBDE89B4AD17854D5FC08447517010C2122E66C9F3DF5C3CF",
+      "diagram_uids": ["3", "135", "59492", "41058", "43496", "43502", "41713", "42610", "52989", "52995", "246", "1760"],
+      "validator": "tools/validate_acq_lifecycle_envelopes.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["12 root envelopes and52 exact nets; fixed five-frame order", "66 unwired terminal references are not executable initial-value assignments", "runtime While index writes I32 BVide bank55, not a VI reference", "TCP ED False skips controlled stop; True starts two independent While loops", "third independently checked AI-DIO-AO-handler caller with1000 samples and50ms wait", "HT readback mirrors C2/local20 field7 into scalar49", "both stop loops sample local46 independently of I/O errors", "five source-bound DisabledEnum=0 UI writes on general-stop False", "final fixed27 URI closes and two independent TPG closes; no DAQ cleanup or output-zero command"],
+      "remaining": ["front-panel/default data, original native UI source identity", "UI property failure results, short-array padding", "global scheduling, liveness and retained restart seeds"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_INIT_DIO96.vi",
+      "source_vi_sha256": "F308D6A6E995A5C63D8EA57CC1FAB523AEA7DD3712FDD707C0B232B73AC308CA",
+      "diagram_uids": ["3"],
+      "validator": "tools/validate_acq_output_initializers.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing DIO initializer exact wires, literals, calls and public contract; no new behavior inferred"],
+      "remaining": ["standard DAQ completion and native original-source evidence"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6071E.vi",
+      "source_vi_sha256": "FEB881DB3A01B5402D5164C3B149195E83D8A0B089DDAEEA0D6A54D7C4E0F07C",
+      "diagram_uids": ["3", "1144", "2383", "2798", "944", "2948"],
+      "validator": "tools/validate_acq_ni6071e_initializer.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing six initializer graph facets and same-source separately pinned XML receipt"],
+      "remaining": ["unwired public error-output seed", "standard calls, native evidence and retained restart state"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6220.vi",
+      "source_vi_sha256": "58532480F5234E0FFF36417C5A0A0513B5B7267D4451BF42D0B7A0BDE271F3CA",
+      "diagram_uids": ["3", "2798"],
+      "validator": "tools/validate_acq_ni6220_read_error_contract.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing initializer error/public connector and full configuration/net facets"],
+      "remaining": ["standard calls, native evidence and restart state"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6602.vi",
+      "source_vi_sha256": "3341C22226FA587F488C78027FF60B9E3E990462763C6F1C7E322C3634994442",
+      "diagram_uids": ["3", "9978", "8666", "6900", "9448", "7229", "6943", "9487", "7856"],
+      "validator": "tools/validate_acq_ni6602_initializer.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing root and all eight ordered counter initializer frames, literals, tunnels and error chain"],
+      "remaining": ["standard calls, native evidence and restart state"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6703.vi",
+      "source_vi_sha256": "2F9489A0F1E04DF0F052A8F25FFF8CA3AD813D27A112B989C5CB483C792B6205",
+      "diagram_uids": ["3", "1241", "773", "2744", "4666", "1824", "1976", "355", "862"],
+      "validator": "tools/validate_acq_output_initializers.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing AO initializer root, ordered frames and nested For facets"],
+      "remaining": ["standard calls, native evidence and restart state"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_READ_NI6220.vi",
+      "source_vi_sha256": "2B6C87F309A0CE644B76A287ED481A7B86A1D20BC6DDDEEA34F0717F0874C643",
+      "diagram_uids": ["3", "869", "875", "639"],
+      "validator": "tools/validate_acq_ni6220_read_error_contract.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing exact reader, mean For and both scaling-case net facets; scaling False is saved literal"],
+      "remaining": ["standard Read/Mean completion, short/empty arrays and inactive True arithmetic parity", "native evidence"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "2_SUP_Ecart_lu_ecr_VDéviée.vi",
+      "source_vi_sha256": "80B5B1F9BD5802093D8898A2965BA36E252B9E191F87253AAF531AB3B98AC63F",
+      "diagram_uids": ["3", "5910", "5053"],
+      "validator": "tools/validate_acq_deviation_helpers.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing independent complete three-graph wire proof and current shared-lvkit differential qualification"],
+      "remaining": ["native Acquisition screenshots; existing native images belong to Supervision copies"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "2_SUP_Ecart_lu_ecr_VDirecte.vi",
+      "source_vi_sha256": "5C9E6C4E20FB9CC5B023C9DC56DC58C4D17EB4C63504722A0D6B8D19CF499AD5",
+      "diagram_uids": ["3", "5910", "5053"],
+      "validator": "tools/validate_acq_deviation_helpers.py",
+      "evidence_document": "docs/ELYSE_ACQ_CONTROLLED_STOP_2026-10-04.md",
+      "facets": ["cross-index of existing independent complete three-graph wire proof and current shared-lvkit differential qualification"],
+      "remaining": ["native Acquisition screenshots; existing native images belong to Supervision copies"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_INIT_NI6259.vi",
+      "source_vi_sha256": "A8DE6D36566F3EF97F0B69B5C7E2AC6E8BCEAF8C48667D60A565DE05A09A323E",
+      "diagram_uids": ["3", "2798"],
+      "validator": "tools/validate_acq_ni6259_dormant.py",
+      "evidence_document": "docs/ELYSE_ACQ_NI6259_DORMANT_TRACE_2026-10-04.md",
+      "facets": ["30 exact nets, eight channels with +/-0.2 V range and mode code0x277A", "concrete Start Trigger (None) link and unwired unused trigger terminals", "ordinary task/error loop tunnels; last iteration feeds timing", "public error input ignored and public error output unassigned", "leftover64-channel range arrays and20MHz timebase have no signal edges", "isolated12-call controller projection; no root integration"],
+      "remaining": ["loaded public error indicator seed", "standard DAQ completion and native original-source screenshots", "VI Server or external callers outside saved IUVI graph"],
+      "native_status": "not_closed"
+    },
+    {
+      "vi": "1_ACQ_READ_NI6259.vi",
+      "source_vi_sha256": "89BC9BE30E5F216474E25F47DF562316F970E0AF118AD5E24FC1E9E0956B7963",
+      "diagram_uids": ["3", "869", "875", "639"],
+      "validator": "tools/validate_acq_ni6259_dormant.py",
+      "evidence_document": "docs/ELYSE_ACQ_NI6259_DORMANT_TRACE_2026-10-04.md",
+      "facets": ["19 exact nets, timeout-1 and fixed mean-loop N8 independent of requested samples", "typed2D DBL Read to1D row Mean and DBL mean output", "both Boolean scaling arms, saved False passthrough and inactive Multiply/Add with128 coefficients", "Read error directly returned; Mean error unused; neither gates data", "isolated recorder retains supplied Read/Mean returns, empty/short arrays and unknowns", "current shared lvkit matches584 bounded array cases including nonfinite values and signed zero"],
+      "remaining": ["standard Read/Mean returned values, especially faults and empty rows", "native original-source screenshots and external caller scope"],
+      "native_status": "not_closed"
+    }
+  ],
+  "cross_index_policy": "Match VI hash and diagram UID; facet presence cannot promote member or census row to complete coverage",
+  "unregistered_prior_evidence": "Initializer, deviation and final-cleanup graph facets cross-indexed; native screenshots and behavioral limits remain separately tracked",
+  "static_call_graph_exclusions": [
+    {"vi": "1_ACQ_INIT_NI6259.vi", "source_vi_sha256": "A8DE6D36566F3EF97F0B69B5C7E2AC6E8BCEAF8C48667D60A565DE05A09A323E", "diagram_uids": ["3", "2798"], "validator": "tools/validate_acq_helper_source_facets.py", "reason": "No inbound IUVI call across17 original members; separately wire-reviewed and projected, but not integrated into reachable root behavior"},
+    {"vi": "1_ACQ_READ_NI6259.vi", "source_vi_sha256": "89BC9BE30E5F216474E25F47DF562316F970E0AF118AD5E24FC1E9E0956B7963", "diagram_uids": ["3", "869", "875", "639"], "validator": "tools/validate_acq_helper_source_facets.py", "reason": "No inbound IUVI call across17 original members; separately wire-reviewed and projected, but not integrated into reachable root behavior"}
+  ],
+  "whole_root_local_reference_facet": {
+    "validator": "tools/validate_acq_runtime_local_registers.py",
+    "evidence_document": "docs/ELYSE_ACQ_NI6220_RUNTIME_TRACE_2026-10-03.md",
+    "banks": [35, 43, 65, 68],
+    "gref_site_count": 38,
+    "scope": "Exact root gRef population, types, containing diagrams and ACTION literal sources; not primary-terminal/property/VI Server coverage or full containing-diagram closure"
+  }
+}
