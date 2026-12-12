@@ -11,6 +11,9 @@
 
 *.json
 !web/pump_probe/config/vd2_dcam_time_axis_*.json
+!web/pump_probe/config/vd2_dg645_memory9_before_20261009.json
+!web/pump_probe/config/vd2_dg645_memory9_verified_20261009.json
+!web/pump_probe/config/vd2_spectral_calibration_550nm.json
 !web/frontend/package.json
 !web/frontend/package-lock.json
 !web/frontend/src/elyseLiveDisplayMap.json
