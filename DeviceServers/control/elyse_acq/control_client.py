@@ -167,8 +167,9 @@ class ControlBridge:
             while not self.stop_event.is_set():
                 if self.stop_event.wait(self.poll_once()):
                     return
-        self.worker = threading.Thread(target=run, name="ACQ-control-telemetry-reader", daemon=True)
-        self.worker.start()
+        worker = threading.Thread(target=run, name="ACQ-control-telemetry-reader", daemon=True)
+        worker.start()
+        self.worker = worker
 
     def stop(self, timeout=3):
         self.stop_event.set()

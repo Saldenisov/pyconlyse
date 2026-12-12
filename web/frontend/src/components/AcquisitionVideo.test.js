@@ -266,3 +266,16 @@ test('raw-channel mismatch cannot relabel an existing image and subscription abs
   expect(client.video).toHaveBeenCalledWith(expect.any(AbortSignal), { channel: 1, preview: true });
   unmount();
 });
+
+test('waits for the initial fallback read before declaring video unavailable', async () => {
+  let rejectRead;
+  const client = { video: jest.fn(() => new Promise((_, reject) => { rejectRead = reject; })),
+    subscribe: jest.fn(() => { throw new Error('EventSource unavailable'); }) };
+  const { unmount } = render(<AcquisitionVideo client={client} />);
+  expect(screen.getByRole('status')).toHaveTextContent('En attente d’image');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  await act(async () => rejectRead(new Error('Lecture indisponible')));
+  expect(screen.getByRole('status')).toHaveTextContent('Vidéo indisponible');
+  expect(screen.getByRole('alert')).toHaveTextContent('Lecture indisponible');
+  unmount();
+});

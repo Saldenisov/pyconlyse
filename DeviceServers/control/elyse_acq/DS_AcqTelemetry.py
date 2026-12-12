@@ -33,9 +33,9 @@ class DS_AcqTelemetry(Device):
 
     def init_device(self):
         self._closing = True
-        if getattr(self, '_server', None) is not None or getattr(self, '_bridge', None) is not None:
+        if self._owns_resources():
             self.delete_device()
-            if self._server is not None or getattr(self, '_bridge', None) is not None:
+            if self._owns_resources():
                 raise RuntimeError("Previous telemetry owner did not exit; replacement refused")
         self._server = self._store = self._thread = None
         self._bridge = self._client = None
@@ -75,9 +75,24 @@ class DS_AcqTelemetry(Device):
                             "No NI/PSP tasks on Everest; no automatic command retries.".format(
                                 self.producer_kind_filter or "legacy", bool(self.commands_enabled)))
         except Exception as error:
-            self.delete_device()
+            try:
+                self.delete_device()
+            except Exception as cleanup_error:
+                self._release_unverified(f"{error} | Telemetry cleanup failed: {cleanup_error}")
+                return
+            if self._owns_resources():
+                self._release_unverified(f"{error} | Telemetry resources still owned; replacement refused")
+                return
             self.set_state(DevState.FAULT)
             self.set_status(str(error))
+
+    def _owns_resources(self):
+        return any(getattr(self, name, None) is not None for name in ("_bridge", "_server", "_store"))
+
+    def _release_unverified(self, reason):
+        self.set_state(DevState.FAULT)
+        self.set_status(reason)
+        self.warn_stream(reason)
 
     @attribute(dtype=str)
     def telemetry_json(self):
@@ -152,7 +167,7 @@ class DS_AcqTelemetry(Device):
         bridge = getattr(self, "_bridge", None)
         if bridge is not None:
             if not bridge.stop(3):
-                self.warn_stream("Python metadata reader still owned; replacement refused")
+                self._release_unverified("Python metadata reader still owned; replacement refused")
                 return
             self._bridge = self._client = None
         if getattr(self, "_server", None) is not None:
@@ -160,11 +175,11 @@ class DS_AcqTelemetry(Device):
                 self._server.shutdown()
                 self._thread.join(3)
                 if self._thread.is_alive():
-                    self.warn_stream("Telemetry listener still owned; replacement refused")
+                    self._release_unverified("Telemetry listener still owned; replacement refused")
                     return
             self._server.server_close()
             self._server = None
-        if self._store is not None:
+        if getattr(self, "_store", None) is not None:
             self._store.close()
             self._store = None
         self._thread = None

@@ -2,6 +2,7 @@
 import copy
 import importlib
 import json
+from threading import Event, Thread
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,122 @@ import pytest
 def intent(operation="modulator.general.start"):
     return json.dumps(dict(command_id="b" * 32, session_id="a" * 32, expected_revision=7,
                            operation=operation, operator_confirmed=True, value=None))
+
+
+@pytest.fixture
+def receiver(monkeypatch, tmp_path):
+    import tango.server
+    from DeviceServers.control.elyse_acq import control_client
+
+    monkeypatch.setattr(tango.server, "run", lambda *args: None, raising=False)
+    monkeypatch.setattr(tango.server.Device, "set_status", lambda self, status: setattr(self, "status", status),
+                        raising=False)
+    module = importlib.import_module("DeviceServers.control.elyse_acq.DS_AcqTelemetry")
+    servers = []
+
+    class FakeListener:
+        def __init__(self, address, store, **options):
+            assert address[0] == '127.0.0.1'
+            assert all(server.closed for server in servers)
+            self.closed = False
+            self.stop = Event()
+            servers.append(self)
+
+        def serve_forever(self, poll_interval):
+            self.stop.wait(10)
+
+        def shutdown(self):
+            self.stop.set()
+
+        def server_close(self):
+            self.closed = True
+
+    monkeypatch.setattr(module, "TelemetrySinkServer", FakeListener)
+    key = tmp_path / 'fixture.key'
+    key.write_bytes(b'fake-telemetry-key-0123456789012345')
+    device = module.DS_AcqTelemetry()
+    device.listen_host = '127.0.0.1'
+    device.key_file = str(key)
+    device.producer_kind_filter = 'unified_acquisition'
+    device.commands_enabled = True
+    command_key = tmp_path / 'fixture-command.key'
+    command_key.write_bytes(b'fake-command-key-012345678901234567')
+    device.command_key_file = str(command_key)
+    commands = []
+    monkeypatch.setattr(control_client.ControlClient, 'submit', lambda *args: commands.append(args))
+    return device, servers, control_client, commands
+
+
+def test_receiver_partial_start_closes_listener_before_two_recovery_cycles(receiver, monkeypatch):
+    import tango
+
+    device, servers, control_client, commands = receiver
+    start = Thread.start
+
+    def fail_reader(thread):
+        if thread.name == 'ACQ-control-telemetry-reader':
+            raise RuntimeError('synthetic reader startup failure')
+        start(thread)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Thread, 'start', fail_reader)
+        device.init_device()
+    assert device.get_state() == tango.DevState.FAULT
+    assert device.status == 'synthetic reader startup failure'
+    assert servers[0].closed and not device._owns_resources()
+
+    def unavailable(_):
+        raise TimeoutError('synthetic dependency unavailable')
+
+    monkeypatch.setattr(control_client.ControlClient, 'read', unavailable)
+    for _ in range(2):
+        device.init_device()
+        worker, listener = device._bridge.worker, device._thread
+        assert worker.is_alive() and listener.is_alive()
+        assert json.loads(device.runtime_json())['commands_enabled'] is False
+        assert json.loads(device.telemetry_json())['publications'] == {}
+        device.delete_device()
+        device.delete_device()
+        assert servers[-1].closed and not worker.is_alive() and not listener.is_alive()
+    assert len(servers) == 3 and not commands
+
+
+def test_late_receiver_reader_cannot_republish_or_be_replaced(receiver, monkeypatch):
+    import tango
+
+    device, servers, control_client, commands = receiver
+    reading, complete = Event(), Event()
+
+    def late_read(_):
+        reading.set()
+        assert complete.wait(5)
+        return {'session_id': 'a' * 32, 'state_revision': 1, 'build_id': 'b' * 64, 'sequence': 1}
+
+    monkeypatch.setattr(control_client.ControlClient, 'read', late_read)
+    device.init_device()
+    bridge, listener = device._bridge, device._thread
+    try:
+        assert reading.wait(2)
+        with monkeypatch.context() as patch:
+            stop = bridge.stop
+            patch.setattr(bridge, 'stop', lambda timeout: stop(0))
+            device.delete_device()
+            assert device.get_state() == tango.DevState.FAULT
+            assert 'metadata reader still owned' in device.status
+            with pytest.raises(RuntimeError, match='Previous telemetry owner did not exit'):
+                device.init_device()
+        assert device._bridge is bridge and listener.is_alive()
+        assert len(servers) == 1 and not servers[0].closed
+        with pytest.raises(RuntimeError, match='TANGO_COMMANDS_DISABLED'):
+            device.ExecuteCommand(intent())
+        complete.set()
+        bridge.worker.join(2)
+        assert not bridge.worker.is_alive()
+        assert bridge.snapshot()['runtime'] is None
+    finally:
+        complete.set()
+        device.delete_device()
+    assert servers[0].closed and not listener.is_alive() and not commands
 
 
 @pytest.fixture

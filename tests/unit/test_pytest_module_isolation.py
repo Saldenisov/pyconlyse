@@ -5,6 +5,28 @@ import textwrap
 from pathlib import Path
 
 
+def test_isolation_preserves_inherited_empty_values_for_child_processes():
+    environment = _subprocess_environment()
+    environment['PYCONLYSE_FIXTURE_EMPTY'] = ''
+    environment['PYCONLYSE_FIXTURE_RESTORE'] = 'original'
+    script = textwrap.dedent('''
+        import os
+        import subprocess
+        import sys
+        from scripts.refactor.pytest_module_isolation import isolated_test_modules
+
+        with isolated_test_modules():
+            os.environ['PYCONLYSE_FIXTURE_RESTORE'] = 'changed'
+            os.environ['PYCONLYSE_FIXTURE_TEMPORARY'] = 'temporary'
+
+        subprocess.run([sys.executable, '-c',
+            "import os; assert os.environ['PYCONLYSE_FIXTURE_EMPTY'] == ''; "
+            "assert os.environ['PYCONLYSE_FIXTURE_RESTORE'] == 'original'; "
+            "assert 'PYCONLYSE_FIXTURE_TEMPORARY' not in os.environ"], check=True)
+    ''')
+    subprocess.run([sys.executable, '-c', script], env=environment, check=True)
+
+
 def test_collection_does_not_leak_tango_or_taurus_stubs(tmp_path):
     (tmp_path / "conftest.py").write_text(
         "pytest_plugins = ('scripts.refactor.pytest_module_isolation',)\n",

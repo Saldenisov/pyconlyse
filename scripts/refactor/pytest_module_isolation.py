@@ -121,8 +121,13 @@ def isolated_test_modules(*, install_protocol_stubs: bool = False) -> Iterator[N
             if _is_isolated_module(name) and name not in saved_modules:
                 del sys.modules[name]
         sys.modules.update(saved_modules)
-        os.environ.clear()
-        os.environ.update(saved_environment)
+        for key in os.environ.keys() - saved_environment.keys():
+            del os.environ[key]
+        for key, value in saved_environment.items():
+            # Reassigning an inherited empty value removes it from the Windows
+            # process environment that child programs inherit.
+            if os.environ.get(key) != value:
+                os.environ[key] = value
 
 
 class IsolatedPythonModule(pytest.Module):

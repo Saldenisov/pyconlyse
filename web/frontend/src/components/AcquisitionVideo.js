@@ -130,8 +130,11 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
       }
     };
     const streamFailure = (error) => {
-      if (attached || !polling) reject(error);
-      if (!attached) startPolling();
+      if (!attached && typeof client.video === 'function') {
+        startPolling();
+        return;
+      }
+      reject(error);
     };
     let unsubscribe;
     if (typeof client.subscribe === 'function') {

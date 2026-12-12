@@ -44,6 +44,13 @@ class DS_VD2(Device):
     timing_database = device_property(dtype=str, default_value="")
 
     def init_device(self):
+        retained = ("_camera", "_parked_camera", "_clock", "_manual_clock", "_kymera")
+        if any(getattr(self, name, None) is not None for name in retained):
+            reason = "Previous VD2 device release unverified; replacement refused"
+            self._fault = self._fault or reason
+            self.set_state(DevState.FAULT)
+            self.set_status(self._fault)
+            raise RuntimeError(reason)
         super().init_device()
         self._camera = None
         self._parked_camera = None
@@ -76,22 +83,26 @@ class DS_VD2(Device):
         self._preview_first_frame = 0
         self._live_start_timings_ms = None
         self._timing_values = {}
-        timing_database = self.timing_database or Path.home() / ".pyconlyse" / "vd2_timing.sqlite3"
-        self._timing_store = Vd2TimingStore(timing_database)
+        self._camera_values = {}
+        self._fault = ""
         self._timing_ready = False
         self._saved_timing_at = None
         self._timing_edited = False
         self._m9_saved_at = None
-        self._camera_values = {}
-        self._fault = ""
+        timing_database = self.timing_database or Path.home() / ".pyconlyse" / "vd2_timing.sqlite3"
+        try:
+            self._timing_store = Vd2TimingStore(timing_database)
+        except Exception as error:
+            self._fault = f"VD2 timing database unavailable: {error}"
+            self.set_state(DevState.FAULT)
+            self.set_status(self._fault)
+            raise
         self.set_state(DevState.ON)
         self.set_status("VD2 idle")
 
     def delete_device(self):
-        try:
-            self._release()
-        finally:
-            super().delete_device()
+        self._stop_live(keep_shutters=False)
+        super().delete_device()
 
     @staticmethod
     def _proxy(name, timeout=6000):
