@@ -1,11 +1,16 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from scripts.refactor import verify_coverage
 
 
 def _file_summary(covered_lines, num_statements):
-    return {"summary": {"covered_lines": covered_lines, "num_statements": num_statements}}
+    return {
+        "summary": {"covered_lines": covered_lines, "num_statements": num_statements}
+    }
 
 
 def _payload(percentages):
@@ -164,3 +169,95 @@ class TestCoverageGate(unittest.TestCase):
 
         with self.assertRaisesRegex(verify_coverage.CoverageGateError, "camera.py"):
             verify_coverage.check_coverage_payload(payload)
+
+
+    def test_rejects_missing_or_invalid_statement_counts(self):
+        path = "web/backend/tango_gateway.py"
+        payload = _payload(
+            dict.fromkeys(verify_coverage.MINIMUM_MODULE_COVERAGE, 100.0)
+        )
+        for counts in (
+            {},
+            {"covered_lines": 100},
+            {"covered_lines": None, "num_statements": 100},
+            {"covered_lines": "100", "num_statements": 100},
+            {"covered_lines": True, "num_statements": 1},
+            {"covered_lines": 100.5, "num_statements": 100},
+            {"covered_lines": float("nan"), "num_statements": 100},
+            {"covered_lines": -1, "num_statements": 100},
+            {"covered_lines": 101, "num_statements": 100},
+        ):
+            with self.subTest(counts=counts):
+                payload["files"][path]["summary"] = counts
+                with self.assertRaisesRegex(verify_coverage.CoverageGateError, path):
+                    verify_coverage.check_coverage_payload(payload)
+
+    def test_rejects_zero_statements_in_a_required_module(self):
+        path = "web/backend/tango_gateway.py"
+        payload = _payload(
+            dict.fromkeys(verify_coverage.MINIMUM_MODULE_COVERAGE, 100.0)
+        )
+        payload["files"][path] = _file_summary(0, 0)
+        payload["totals"]["covered_lines"] -= 100
+        payload["totals"]["num_statements"] -= 100
+
+        with self.assertRaisesRegex(
+            verify_coverage.CoverageGateError, f"no statements for {path}"
+        ):
+            verify_coverage.check_coverage_payload(payload)
+
+    def test_rejects_totals_inconsistent_with_reported_files(self):
+        payload = _payload(
+            dict.fromkeys(verify_coverage.MINIMUM_MODULE_COVERAGE, 100.0)
+        )
+        for covered, statements in ((0, 0), (1, 1)):
+            with self.subTest(covered=covered, statements=statements):
+                payload["totals"] = {
+                    "covered_lines": covered,
+                    "num_statements": statements,
+                }
+                with self.assertRaisesRegex(
+                    verify_coverage.CoverageGateError, "totals do not match"
+                ):
+                    verify_coverage.check_coverage_payload(payload)
+
+    def test_cli_reports_missing_totals_as_a_gate_failure(self):
+        payload = _payload(
+            dict.fromkeys(verify_coverage.MINIMUM_MODULE_COVERAGE, 100.0)
+        )
+        with TemporaryDirectory() as directory:
+            report = Path(directory) / "coverage.json"
+            for totals in (None, {}):
+                with self.subTest(totals=totals):
+                    payload["totals"] = totals
+                    report.write_text(json.dumps(payload), encoding="utf-8")
+                    with patch("builtins.print") as print_message:
+                        status = verify_coverage.main(["--json", str(report)])
+                    self.assertEqual(status, 1)
+                    self.assertIn("totals", print_message.call_args.args[0])
+
+    def test_accepts_empty_ungated_files_and_uses_statement_counts(self):
+        basler_path = "DeviceServers/cameras/basler/DS_Basler_camera.py"
+        for basler, extra, passes in (
+            ((1500, 5000), (1000, 1000), False),
+            ((100, 100), (0, 2500), True),
+        ):
+            with self.subTest(basler=basler, extra=extra):
+                payload = _payload(
+                    dict.fromkeys(verify_coverage.MINIMUM_MODULE_COVERAGE, 100.0)
+                )
+                payload["files"][basler_path] = _file_summary(*basler)
+                payload["files"]["empty.py"] = _file_summary(0, 0)
+                payload["files"]["other.py"] = _file_summary(*extra)
+                payload["totals"]["covered_lines"] += basler[0] + extra[0] - 100
+                payload["totals"]["num_statements"] += basler[1] + extra[1] - 100
+
+                if passes:
+                    percentages = verify_coverage.check_coverage_payload(payload)
+                    self.assertEqual(percentages["empty.py"], 100.0)
+                    self.assertEqual(percentages["other.py"], 0.0)
+                else:
+                    with self.assertRaisesRegex(
+                        verify_coverage.CoverageGateError, "total: 57.8% < 60.0%"
+                    ):
+                        verify_coverage.check_coverage_payload(payload)

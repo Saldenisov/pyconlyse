@@ -3,6 +3,17 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import LiveSupervision from './LiveSupervision';
 import Elyse from './Elyse';
 
+jest.mock('./api/supervisionCounterClient', () => ({
+  supervisionCounterClient: {
+    synchronization: async () => ({
+      schema_version: 1, owner: 'supervision', available: false, read_only: true,
+      hardware_acknowledged: false, age_seconds: null, values: null,
+    }),
+  },
+}));
+
+const videoClient = { subscribe: () => () => {} };
+
 function fixture(session = 'receiver-one') {
   return { quality: 'FRESH', stale_after_seconds: 2, snapshot: { receiver_session: session, publications: {
     'VAM-A': { data: Array(64).fill(0.0052), stale: false, age_seconds: 0.1,
@@ -95,7 +106,7 @@ test('switches pages using one latest-only poller, never a replay or hardware re
   const client = { telemetry: jest.fn().mockResolvedValue(fixture()), snapshot: jest.fn().mockResolvedValue({
     dps_fields: [], pages: {}, display_fields: {},
   }), replay: jest.fn(), stageIntent: jest.fn(), submitIntent: jest.fn() };
-  render(<Elyse client={client} />);
+  render(<Elyse client={client} videoClient={videoClient} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Vide', exact: true }));
   await within(screen.getByRole('tabpanel', { name: 'Vide' })).findByText('-1,0');
   fireEvent.click(screen.getByRole('tab', { name: 'Modulateur', exact: true }));

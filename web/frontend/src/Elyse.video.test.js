@@ -7,7 +7,10 @@ jest.mock('./AcquisitionCommands', () => ({ children }) => <>{children}</>);
 
 test('NI1409 tab mounts only the read-only viewer without replay or hardware operations', () => {
   const client = { snapshot: jest.fn().mockImplementation(() => new Promise(() => {})), replay: jest.fn() };
-  const { unmount } = render(<Elyse client={client} />);
+  const diagnosticsClient = { snapshot: jest.fn().mockResolvedValue({
+    schema_version: 1, execution_allowed: false, hardware_writes: false, cameras: [],
+  }) };
+  const { unmount } = render(<Elyse client={client} diagnosticsClient={diagnosticsClient} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Caméra NI1409', exact: true }));
   expect(screen.getByRole('region', { name: 'Caméra SuperVision test' })).toBeInTheDocument();
   expect(client.replay).not.toHaveBeenCalled();

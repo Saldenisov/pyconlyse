@@ -1,0 +1,52 @@
+scope	path	metric	covered	total	floor_pct	coverage_pct
+Python	DeviceServers/base/camera.py	statements	325	424	75.0	76.6509
+Python	DeviceServers/base/general.py	statements	711	874	70.0	81.3501
+Python	DeviceServers/base/motor.py	statements	395	535	70.0	73.8318
+Python	DeviceServers/motion/owis/DS_OWIS_delay_line.py	statements	97	141	65.0	68.7943
+Python	DeviceServers/cameras/avantes/DS_AVANTES_CCD.py	statements	125	278	40.0	44.9640
+Python	DeviceServers/cameras/basler/DS_Basler_camera.py	statements	191	462	30.0	41.3420
+Python	utilities/dataio/__init__.py	statements	16	19	75.0	84.2105
+Python	utilities/dataio/ascii_opener.py	statements	60	80	55.0	75.0000
+Python	utilities/dataio/h5_opener.py	statements	160	180	70.0	88.8889
+Python	utilities/dataio/hamamatsu_file_opener.py	statements	137	162	55.0	84.5679
+Python	utilities/dataio/hamamatsu_his_calibration.py	statements	134	153	85.0	87.5817
+Python	utilities/dataio/opener.py	statements	51	57	75.0	89.4737
+Python	utilities/dataio/laser_shot_correction.py	statements	216	246	80.0	87.8049
+Python	utilities/dataio/measurement_correction.py	statements	55	59	80.0	93.2203
+Python	utilities/dataio/temporal_outlier_correction.py	statements	159	171	80.0	92.9825
+Python	utilities/dataio/vd2_paired_integrity.py	statements	83	91	90.0	91.2088
+Python	utilities/dataio/vd2_paired_od.py	statements	119	133	85.0	89.4737
+Python	utilities/dataio/vd2_spectral_od.py	statements	178	216	75.0	82.4074
+Python	web/backend/device_api.py	statements	179	192	40.0	93.2292
+Python	web/backend/device_catalog_service.py	statements	25	25	100.0	100.0000
+Python	web/backend/device_snapshot_service.py	statements	148	154	90.0	96.1039
+Python	web/backend/folder_api.py	statements	94	115	75.0	81.7391
+Python	web/backend/treatment_api.py	statements	172	180	65.0	95.5556
+Python	web/backend/treatment_file_cache.py	statements	98	113	80.0	86.7257
+Python	web/backend/treatment_network_path.py	statements	236	385	55.0	61.2987
+Python	web/backend/treatment_service.py	statements	315	352	80.0	89.4886
+Python	web/backend/tango_gateway.py	statements	7	7	100.0	100.0000
+Python	web/backend/vd2_measurement_protocol.py	statements	259	302	80.0	85.7616
+Python	web/backend/websocket_handler.py	statements	312	377	45.0	82.7586
+Python	web/backend/app.py	statements	149	213	50.0	69.9531
+Python	web/backend/auth.py	statements	253	290	80.0	87.2414
+Python	web/backend/mutation_auth.py	statements	27	27	90.0	100.0000
+Python	web/backend/hardware_authorization.py	statements	406	560	60.0	72.5000
+Python	web/start_production.py	statements	62	110	50.0	56.3636
+Python	All 34 modules	statements	5954	7683	60.0	77.4958
+Jest	src/api/csrfRequest.js	statements	110	115		95.6522
+Jest	src/api/csrfRequest.js	branches	61	69		88.4058
+Jest	src/api/csrfRequest.js	functions	26	27		96.2963
+Jest	src/api/csrfRequest.js	lines	109	114		95.6140
+Jest	src/api/treatmentClient.js	statements	76	80		95.0000
+Jest	src/api/treatmentClient.js	branches	33	39		84.6154
+Jest	src/api/treatmentClient.js	functions	29	30		96.6667
+Jest	src/api/treatmentClient.js	lines	66	67		98.5075
+Jest	src/utils/deviceFamily.js	statements	30	30		100.0000
+Jest	src/utils/deviceFamily.js	branches	46	46		100.0000
+Jest	src/utils/deviceFamily.js	functions	4	4		100.0000
+Jest	src/utils/deviceFamily.js	lines	29	29		100.0000
+Jest	All 3 modules	statements	216	225	90	96.0000
+Jest	All 3 modules	branches	140	154	75	90.9091
+Jest	All 3 modules	functions	59	61	90	96.7213
+Jest	All 3 modules	lines	204	210	90	97.1429

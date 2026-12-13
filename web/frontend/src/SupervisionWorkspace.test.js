@@ -5,6 +5,17 @@ import workspace from './elyseSupervisionWorkspace.json';
 import Elyse from './Elyse';
 import LiveSupervision from './LiveSupervision';
 
+jest.mock('./api/supervisionCounterClient', () => ({
+  supervisionCounterClient: {
+    synchronization: async () => ({
+      schema_version: 1, owner: 'supervision', available: false, read_only: true,
+      hardware_acknowledged: false, age_seconds: null, values: null,
+    }),
+  },
+}));
+
+const videoClient = { subscribe: () => () => {} };
+
 function telemetry() {
   const publications = Object.fromEntries([['C1NI6071E', 64], ['C6NI6703', 10], ['C7NI6703', 10], ['C8NI6703', 10]]
     .map(([name, size]) => [name, { data: Array(size).fill(0), age_seconds: 0.1, stale: false,
@@ -144,7 +155,7 @@ test('operator tabs remove retired pages and share the single readonly telemetry
   const client = { telemetry: jest.fn().mockResolvedValue(telemetry().payload),
     snapshot: jest.fn().mockResolvedValue({ dps_fields: [], pages: {}, display_fields: {} }),
     replay: jest.fn(), stageIntent: jest.fn(), submitIntent: jest.fn() };
-  render(<Elyse client={client} />);
+  render(<Elyse client={client} videoClient={videoClient} />);
   await screen.findByText('Watchdog Acquisition : connecté');
   for (const name of ['Monitoring', 'Programme', 'Variables locales', 'Help', 'IMAQ', 'WCM2', 'WCM5']) {
     expect(screen.queryByRole('tab', { name, exact: true })).not.toBeInTheDocument();

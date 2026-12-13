@@ -3,9 +3,10 @@ import { render, screen, within } from '@testing-library/react';
 import SupervisionMonitor from './SupervisionMonitor';
 
 const telemetry = { payload: null, elapsed: 0, failure: 'offline' };
+const videoClient = { subscribe: () => () => {} };
 
 test('unbound image and profiles remain unavailable rather than substitute another camera', () => {
-  render(<SupervisionMonitor telemetry={telemetry} />);
+  render(<SupervisionMonitor videoClient={videoClient} telemetry={telemetry} />);
   expect(screen.getByRole('status', { name: 'État vidéo SuperVision' })).toHaveTextContent('En attente d’image');
   expect(screen.getByText('X · aucune mesure')).toBeInTheDocument();
   expect(screen.getByText(/Historique du vide indisponible/)).toBeInTheDocument();
@@ -13,7 +14,7 @@ test('unbound image and profiles remain unavailable rather than substitute anoth
 
 test('log vacuum plot excludes nonpositive values and limits ticks across extreme finite ranges', () => {
   const time = Date.now();
-  render(<SupervisionMonitor telemetry={telemetry} vacuumSamples={[
+  render(<SupervisionMonitor videoClient={videoClient} telemetry={telemetry} vacuumSamples={[
     { time: time - 2000, session: 'a', receipt: '1', 'vide:14': 1e-300 },
     { time: time - 1000, session: 'a', receipt: '2', 'vide:14': -1 },
     { time, session: 'a', receipt: '3', 'vide:14': 1e300 },
@@ -33,7 +34,7 @@ test('signed current pressures stay visible and flagged; only positive history i
       lv_type: { type: 'Cluster', name: 'VAM-A', fields: Array(64).fill({ type: 'DBL' }) } },
   } } } };
   const time = Date.now();
-  render(<SupervisionMonitor telemetry={live} vacuumSamples={[
+  render(<SupervisionMonitor videoClient={videoClient} telemetry={live} vacuumSamples={[
     { time: time - 1000, session: 'a', 'vide:5': -4.3e-9, 'vide:14': 8e-10 },
     { time, session: 'a', 'vide:5': -4.2e-9, 'vide:14': 8.5e-10 },
   ]} />);
@@ -50,10 +51,10 @@ test('signed current pressures stay visible and flagged; only positive history i
 test('freshness ticks still update readouts without rebuilding historical SVG geometry', () => {
   const read = jest.fn(() => 1e-7);
   const samples = [{ time: Date.now(), session: 'a', receipt: '1', get 'vide:14'() { return read(); } }];
-  const view = render(<SupervisionMonitor telemetry={telemetry} vacuumSamples={samples} />);
+  const view = render(<SupervisionMonitor videoClient={videoClient} telemetry={telemetry} vacuumSamples={samples} />);
   expect(read).toHaveBeenCalled();
   read.mockClear();
-  view.rerender(<SupervisionMonitor telemetry={{ ...telemetry, elapsed: 2.25 }} vacuumSamples={samples} />);
+  view.rerender(<SupervisionMonitor videoClient={videoClient} telemetry={{ ...telemetry, elapsed: 2.25 }} vacuumSamples={samples} />);
   expect(read).not.toHaveBeenCalled();
   expect(screen.getByLabelText(/Vide permanent · Sas Guide HF/)).toHaveTextContent('—');
 });

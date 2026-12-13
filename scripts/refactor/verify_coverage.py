@@ -5,9 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Mapping, Sequence
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_COVERAGE_JSON = PROJECT_ROOT / ".coverage-refactor.json"
@@ -51,7 +50,7 @@ MINIMUM_TOTAL_COVERAGE = 60.0
 
 
 class CoverageGateError(RuntimeError):
-    """Raised when the focused coverage report violates a committed floor."""
+    """Raised when the focused coverage report is invalid or violates a floor."""
 
 
 def _normalized_path(raw_path: str) -> str:
@@ -64,23 +63,51 @@ def _normalized_path(raw_path: str) -> str:
     return path.as_posix()
 
 
-def _percent(summary: Mapping[str, object]) -> float:
-    covered = float(summary["covered_lines"])
-    statements = float(summary["num_statements"])
-    return 100.0 if statements == 0 else 100.0 * covered / statements
+def _statement_counts(summary: object, label: str) -> tuple[int, int]:
+    if not isinstance(summary, dict):
+        raise CoverageGateError(f"Coverage JSON omits the summary for {label}.")
+    covered = summary.get("covered_lines")
+    statements = summary.get("num_statements")
+    if (
+        type(covered) is not int
+        or type(statements) is not int
+        or not 0 <= covered <= statements
+    ):
+        raise CoverageGateError(
+            f"Invalid statement counts for {label}. Expected integers with "
+            "0 <= covered_lines <= num_statements."
+        )
+    return covered, statements
 
 
-def coverage_percentages(payload: Mapping[str, object]) -> dict[str, float]:
+def _file_statement_counts(payload: Mapping[str, object]) -> dict[str, tuple[int, int]]:
+    if not isinstance(payload, Mapping):
+        raise CoverageGateError("Coverage JSON must be an object.")
     files = payload.get("files")
     if not isinstance(files, dict):
         raise CoverageGateError("Coverage JSON does not contain a files mapping.")
-
-    results = {}
+    counts = {}
     for raw_path, data in files.items():
-        if not isinstance(data, dict) or not isinstance(data.get("summary"), dict):
-            continue
-        results[_normalized_path(str(raw_path))] = _percent(data["summary"])
-    return results
+        path = _normalized_path(str(raw_path))
+        if path in counts:
+            raise CoverageGateError(f"Coverage report repeats the file {path}.")
+        summary = data.get("summary") if isinstance(data, dict) else None
+        counts[path] = _statement_counts(summary, path)
+    return counts
+
+
+def _percent(covered: int, statements: int) -> float:
+    return 100.0 if statements == 0 else 100 * covered / statements
+
+
+def _percentages(counts: Mapping[str, tuple[int, int]]) -> dict[str, float]:
+    return {
+        path: _percent(*statement_counts) for path, statement_counts in counts.items()
+    }
+
+
+def coverage_percentages(payload: Mapping[str, object]) -> dict[str, float]:
+    return _percentages(_file_statement_counts(payload))
 
 
 def _dataio_source_modules() -> set[str]:
@@ -101,20 +128,37 @@ def check_coverage_payload(payload: Mapping[str, object]) -> dict[str, float]:
             + ", ".join(unconfigured_dataio_modules)
         )
 
-    percentages = coverage_percentages(payload)
-    missing = sorted(set(MINIMUM_MODULE_COVERAGE) - set(percentages))
+    counts = _file_statement_counts(payload)
+    missing = sorted(set(MINIMUM_MODULE_COVERAGE) - set(counts))
     if missing:
         raise CoverageGateError("Coverage report omitted: " + ", ".join(missing))
 
+    for path in MINIMUM_MODULE_COVERAGE:
+        if counts[path][1] == 0:
+            raise CoverageGateError(
+                f"Coverage report contains no statements for {path}."
+            )
+
+    total = _statement_counts(payload.get("totals"), "totals")
+    file_totals = (
+        sum(covered for covered, _ in counts.values()),
+        sum(statements for _, statements in counts.values()),
+    )
+    if total != file_totals:
+        raise CoverageGateError(
+            "Coverage totals do not match the reported file counts."
+        )
+
+    percentages = _percentages(counts)
     failures = [
         f"{path}: {percentages[path]:.1f}% < {minimum:.1f}%"
         for path, minimum in MINIMUM_MODULE_COVERAGE.items()
         if percentages[path] < minimum
     ]
-    total = payload.get("totals")
-    if not isinstance(total, dict):
-        raise CoverageGateError("Coverage JSON does not contain totals.")
-    total_percent = _percent(total)
+    total_percent = _percent(
+        sum(counts[path][0] for path in MINIMUM_MODULE_COVERAGE),
+        sum(counts[path][1] for path in MINIMUM_MODULE_COVERAGE),
+    )
     if total_percent < MINIMUM_TOTAL_COVERAGE:
         failures.append(
             f"total: {total_percent:.1f}% < {MINIMUM_TOTAL_COVERAGE:.1f}%"
@@ -141,7 +185,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(
         "Coverage gate passed: "
-        + ", ".join(f"{path}={percentages[path]:.1f}%" for path in MINIMUM_MODULE_COVERAGE)
+        + ", ".join(
+            f"{path}={percentages[path]:.1f}%" for path in MINIMUM_MODULE_COVERAGE
+        )
     )
     return 0
 

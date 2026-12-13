@@ -25,6 +25,12 @@ import LaserPointingController, {
 } from './LaserPointingController';
 
 describe('LaserPointing optical point presentation', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
   test('alignment mode follows the controller even in the other tab', async () => {
     const snapshot = {
       device: 'manip/V0/LaserPointing-Cam2',
@@ -913,7 +919,17 @@ describe('LaserPointing optical point presentation', () => {
     }
   });
 
-  test('separates automatic visualization from manual Standa and OWIS controls', async () => {
+  function renderLaserPointingSnapshot(snapshot) {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, snapshot }),
+    });
+    global.fetch = fetchMock;
+    render(<LaserPointingController deviceName={snapshot.device} />);
+    return fetchMock;
+  }
+
+  async function renderOpticalControls() {
     const snapshot = {
       device: 'manip/V0/LaserPointing-Cam2',
       state: 'ON',
@@ -1048,14 +1064,14 @@ describe('LaserPointing optical point presentation', () => {
         },
       ],
     };
-    const originalFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: true, snapshot }),
-    });
+    const fetchMock = renderLaserPointingSnapshot(snapshot);
+    await screen.findByRole('tab', { name: 'Automatic' });
+    return fetchMock;
+  }
 
-    const view = render(<LaserPointingController deviceName={snapshot.device} />);
-    expect(await screen.findByRole('tab', { name: 'Automatic' })).toHaveAttribute('aria-selected', 'true');
+  test('separates automatic visualization from manual Standa and OWIS controls', async () => {
+    const fetchMock = await renderOpticalControls();
+    expect(screen.getByRole('tab', { name: 'Automatic' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Convergence over time')).toBeInTheDocument();
     expect(screen.getByLabelText('Roundness error (%)')).toHaveValue(7);
     expect(screen.queryByRole('option', { name: /Learned DM alignment/ })).not.toBeInTheDocument();
@@ -1070,13 +1086,13 @@ describe('LaserPointing optical point presentation', () => {
     expect(screen.queryByRole('button', { name: /Initialize.*pair/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start automatic search' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Start automatic search' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/start_automatic_search',
       expect.objectContaining({ method: 'POST', body: expect.any(String) })
     ));
-    const searchRequest = global.fetch.mock.calls.find(([url]) => url.endsWith('/command/start_automatic_search'))[1];
+    const searchRequest = fetchMock.mock.calls.find(([url]) => url.endsWith('/command/start_automatic_search'))[1];
     expect(JSON.parse(JSON.parse(searchRequest.body).args).source_aperture_target_pct).toBe(9.2);
-    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/command/initialize_active_pair'))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/command/initialize_active_pair'))).toBe(false);
     expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel + restore' })).toBeDisabled();
     expect(screen.queryByRole('button', {
@@ -1089,7 +1105,7 @@ describe('LaserPointing optical point presentation', () => {
     fireEvent.click(screen.getByRole('button', {
       name: 'Save current manual alignment as next-day reference',
     }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/save_current_alignment_reference',
       expect.objectContaining({
         method: 'POST',
@@ -1101,15 +1117,19 @@ describe('LaserPointing optical point presentation', () => {
     expect(screen.getByText('Layout')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Main components live status' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('D2 opening (%)')).toHaveValue(40);
+  });
 
-    await waitFor(() => expect(screen.getByRole('button', {name:'Point 3 preset'})).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Point 3 preset' }));
+  test('applies a point and moves and stops the OWIS delay line', async () => {
+    const fetchMock = await renderOpticalControls();
+    const pointPreset = screen.getByRole('button', { name: 'Point 3 preset' });
+    expect(pointPreset).toBeEnabled();
+    fireEvent.click(pointPreset);
     expect(screen.getByLabelText('point3 optical state')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'D2 aperture · CrimpingDiaphragm1' })).toBeInTheDocument();
     expect(screen.getByLabelText('D2 opening (%)')).toHaveValue(40);
     expect(screen.getByLabelText('Delay line current position')).toHaveTextContent('-700.000');
     expect(screen.getByRole('button', { name: 'Move delay line to target' })).toBeInTheDocument();
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/apply_controller_point',
       expect.objectContaining({
         method: 'POST',
@@ -1120,17 +1140,20 @@ describe('LaserPointing optical point presentation', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Move delay line to target' })).toBeEnabled());
     fireEvent.change(screen.getByLabelText('Delay line target'), { target: { value: '-699' } });
     fireEvent.click(screen.getByRole('button', { name: 'Move delay line to target' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2Fgeneral%2FDS_OWIS_Aggregator/command/move_axis',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ args: [3, -699] }) })
     ));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Stop delay line' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Stop delay line' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2Fgeneral%2FDS_OWIS_Aggregator/command/stop_axis',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ args: 3 }) })
     ));
+  });
 
+  test('moves a Standa actuator from the manual panel', async () => {
+    const fetchMock = await renderOpticalControls();
     fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
     expect(screen.getByText('Standa alignment mounts')).toBeInTheDocument();
     expect(screen.getAllByText('TranslationStage1').length).toBeGreaterThanOrEqual(1);
@@ -1150,11 +1173,25 @@ describe('LaserPointing optical point presentation', () => {
     fireEvent.change(standaStep, { target: { value: '0.5' } });
     await waitFor(() => expect(screen.getByRole('button', {name:'Increase ActuatorX1 by 0.5'})).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Increase ActuatorX1 by 0.5' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/move_active_actuator',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ args: JSON.stringify({ role: 'ActuatorX1', target: 2 }) }),
+      })
+    ));
+  });
+
+  test('controls each flipper and the selected diaphragm from the Other panel', async () => {
+    const fetchMock = await renderOpticalControls();
+    const pointPreset = screen.getByRole('button', { name: 'Point 3 preset' });
+    expect(pointPreset).toBeEnabled();
+    fireEvent.click(pointPreset);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/device/manip%2FV0%2FLaserPointing-Cam2/command/apply_controller_point',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ args: 'point3' }),
       })
     ));
 
@@ -1170,8 +1207,10 @@ describe('LaserPointing optical point presentation', () => {
     expect(screen.getByText('Camera flipper · Shutter2')).toBeInTheDocument();
     expect(screen.getAllByText('Last completed command')).toHaveLength(2);
     const firstFlipper = screen.getByText('Camera flipper · Shutter1').closest('section');
-    fireEvent.click(within(firstFlipper).getByRole('button', { name: '+1 · Lower / clear' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    const firstFlipperButton = within(firstFlipper).getByRole('button', { name: '+1 · Lower / clear' });
+    await waitFor(() => expect(firstFlipperButton).toBeEnabled());
+    fireEvent.click(firstFlipperButton);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2Fs1/command/move_axis_abs',
       expect.objectContaining({
         method: 'POST',
@@ -1182,7 +1221,7 @@ describe('LaserPointing optical point presentation', () => {
     const secondFlipperButton = within(secondFlipper).getByRole('button', { name: '+1 · Lower / clear' });
     await waitFor(() => expect(secondFlipperButton).toBeEnabled());
     fireEvent.click(secondFlipperButton);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2Fs2/command/move_axis_abs',
       expect.objectContaining({
         method: 'POST',
@@ -1193,18 +1232,18 @@ describe('LaserPointing optical point presentation', () => {
     expect(screen.getByRole('button', { name: 'Set CrimpingDiaphragm1 to 25 %' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set HalfWavePlate1 to 50 %' })).toBeInTheDocument();
     const target = screen.getByLabelText('CrimpingDiaphragm1 target');
+    const moveDiaphragm = screen.getByRole('button', { name: 'Move CrimpingDiaphragm1 to target' });
+    await waitFor(() => expect(target).toBeEnabled());
+    await waitFor(() => expect(moveDiaphragm).toBeEnabled());
     fireEvent.change(target, { target: { value: '20' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Move CrimpingDiaphragm1 to target' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    fireEvent.click(moveDiaphragm);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2Fdv01/command/move_axis_abs',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ args: 20 }),
       })
     ));
-
-    view.unmount();
-    global.fetch = originalFetch;
   });
 
   test('requires acceptance or restore before a finished alignment can be changed', async () => {
@@ -1249,20 +1288,14 @@ describe('LaserPointing optical point presentation', () => {
       other_devices: [],
       manual_devices: [],
     };
-    const originalFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: true, snapshot }),
-    });
-
-    const view = render(<LaserPointingController deviceName={snapshot.device} />);
+    const fetchMock = renderLaserPointingSnapshot(snapshot);
     expect(await screen.findByRole('button', { name: 'Accept as next-day reference' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Keep current alignment' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Discard and restore' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Start automatic search' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Accept as next-day reference' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam1/command/accept_alignment_reference',
       expect.objectContaining({
         method: 'POST',
@@ -1270,16 +1303,15 @@ describe('LaserPointing optical point presentation', () => {
       })
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Keep current alignment' }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    const keepAlignment = screen.getByRole('button', { name: 'Keep current alignment' });
+    await waitFor(() => expect(keepAlignment).toBeEnabled());
+    fireEvent.click(keepAlignment);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/device/manip%2FV0%2FLaserPointing-Cam1/command/cancel_automatic_search',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({}),
       })
     ));
-
-    view.unmount();
-    global.fetch = originalFetch;
   });
 });

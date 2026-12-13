@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import TabsControl, { summarizeFolderSetProgress } from './TabsControl';
 import { TreatmentContext } from './DataWindowVD2';
 import {
   enqueueStandardFolderTreatment,
   enqueueTreatmentRecipe,
+  fetchCleaningView,
   fetchFileSummary,
   fetchFolderListing,
   fetchTreatmentQueue,
@@ -15,7 +16,7 @@ import {
 
 jest.mock('./api/treatmentClient', () => ({
   TREATMENT_AUTH_MESSAGE: 'Sign in to continue data treatment, then retry your action.',
-  fetchCleaningView: jest.fn().mockResolvedValue({ success: true, cleaning_view: null }),
+  fetchCleaningView: jest.fn(),
   fetchCompressionJob: jest.fn(),
   fetchFileSummary: jest.fn(),
   fetchFolderListing: jest.fn().mockResolvedValue({ success: true, folders: [], files: [] }),
@@ -32,6 +33,10 @@ jest.mock('./api/treatmentClient', () => ({
   startCompressionJob: jest.fn(),
   updateSelectionConfig: jest.fn(),
 }));
+
+beforeEach(() => {
+  fetchCleaningView.mockResolvedValue({ success: true, cleaning_view: null });
+});
 
 const sessionPayload = {
   success: true,
@@ -262,6 +267,7 @@ test('Cleaning exposes Absorption Base and Bruit with missing roles visibly disa
     paths:{NOISE:'E:\\noise.h5'},path_sources:{NOISE:'E:\\noise.h5'},active_data_type:'NOISE'}});
   renderStudioTabs();
   fireEvent.click(await screen.findByRole('button',{name:'Cleaning',exact:true}));
+  await waitForElementToBeRemoved(() => screen.queryByText('Loading cleaning preview...'));
   expect(screen.getByRole('button',{name:/Absorption Not assigned/})).toBeDisabled();
   expect(screen.getByRole('button',{name:/Base Not assigned/})).toBeDisabled();
   expect(screen.getByRole('button',{name:/Bruit \/ Noise noise.h5/})).toBeEnabled();

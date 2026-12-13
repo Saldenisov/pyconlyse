@@ -3,6 +3,17 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { AcquisitionWatchdog, MachineFrequency, acquisitionLinkState, frequencyReadback } from './SupervisionHeader';
 import Elyse from './Elyse';
 
+jest.mock('./api/supervisionCounterClient', () => ({
+  supervisionCounterClient: {
+    synchronization: async () => ({
+      schema_version: 1, owner: 'supervision', available: false, read_only: true,
+      hardware_acknowledged: false, age_seconds: null, values: null,
+    }),
+  },
+}));
+
+const videoClient = { subscribe: () => () => {} };
+
 function fixture() {
   const record = { data: Array(33).fill(0), age_seconds: 0.1, stale: false,
     error: { status: false, code: 0 }, lv_type: { type: 'Cluster', name: 'C10-11 NI6602',
@@ -89,7 +100,7 @@ test('all alarm details stay in journal tab and both views share one cooling pol
     errorJournal: jest.fn().mockResolvedValue({ storage: 'server_sqlite', events: [], days: [], sources: [],
       observed_utc: '2026-10-26T12:00:00Z' }), replay: jest.fn() };
   try {
-    const view = render(<Elyse client={client} />);
+    const view = render(<Elyse client={client} videoClient={videoClient} />);
     await act(async () => { await Promise.resolve(); });
     expect(screen.getByRole('status', { name: 'Watchdog Acquisition' })).toHaveTextContent('CANON');
     expect(view.container.querySelector('.cooling-alarm')).not.toBeInTheDocument();
@@ -163,7 +174,7 @@ test('one poller feeds header, display tabs and raw telemetry, and expires witho
     snapshot: jest.fn().mockResolvedValue({ dps_fields: [], pages: {}, display_fields: {} }),
     replay: jest.fn(), stageIntent: jest.fn(), submitIntent: jest.fn() };
   try {
-    const view = render(<Elyse client={client} />);
+    const view = render(<Elyse client={client} videoClient={videoClient} />);
     await screen.findByText('Watchdog Acquisition : connecté');
     expect(screen.queryByRole('group', { name: 'Mode affichage' })).not.toBeInTheDocument();
     expect(screen.queryByText('Mesures en direct')).not.toBeInTheDocument();
