@@ -44,7 +44,12 @@ export function useV0Configuration({
     } finally {
       if (deriveControllerRef.current === controller) { deriveControllerRef.current = null; setDeriveBusy(false); }
     }
-  }, [derivedSources]);
+  }, [
+    derivedSources, deriveControllerRef, odDisplayEpochRef, setActiveTab, setDeriveBusy,
+    setDeriveError, setLoadedOdDataset, setLocalIndex, setOdDisplayOwner, setPlotRevision,
+    setRawDataset, setSelectedDelayRange, setSelectedWavelengthRange, setSourceOdDataset,
+    setSpectraViewMode, setTreatmentOpen, setTreatmentPreview,
+  ]);
 
   const handleSettingChange = useCallback((key, value) => {
     setSettings((current) => {
@@ -78,7 +83,7 @@ export function useV0Configuration({
     if (key === 'pointCount') {
       setLocalIndex((index) => Math.min(index, Number(value) - 1));
     }
-  }, []);
+  }, [setLocalIndex, setSettings]);
 
   const handleDelayPointsLoad = useCallback((text) => {
     try {
@@ -88,14 +93,14 @@ export function useV0Configuration({
     } catch (error) {
       setDelayImportError(error.message);
     }
-  }, [handleSettingChange, settings.realZeroPs]);
+  }, [handleSettingChange, setDelayImportError, settings.realZeroPs]);
 
   const handleHardwareModeChange = useCallback((mode) => {
     setHardwareConfig((current) => ({
       ...current,
       controlMode: mode === 'tango' ? 'tango' : 'emulator',
     }));
-  }, []);
+  }, [setHardwareConfig]);
 
   const handleConfigLoad = useCallback((text) => {
     try {
@@ -135,7 +140,11 @@ export function useV0Configuration({
     } catch (error) {
       setBackendError(`Config load failed: ${error.message}`);
     }
-  }, []);
+  }, [
+    setBackendError, setDataFolderName, setDataSelectedPath, setDataTopPath, setDeviceConfig,
+    setHardwareConfig, setSampleName, setSamplePositionMm, setSamplePositionsMm, setSampleTargetMm,
+    setSettings,
+  ]);
 
   const handleConfigSave = useCallback(() => {
     const payload = {
@@ -178,13 +187,13 @@ export function useV0Configuration({
       } : current));
       postAndRefresh('/sample-stage/move', { position_mm: next });
     }
-  }, [hardwareConfig.controlMode, postAndRefresh]);
+  }, [hardwareConfig.controlMode, postAndRefresh, setBackendState, setSampleTargetMm]);
 
   const setSampleMarker = useCallback((index, positionMmValue) => {
     setSamplePositionsMm((current) => current.map((marker, markerIndex) => (
       markerIndex === index ? clamp(positionMmValue, SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM) : marker
     )));
-  }, []);
+  }, [setSamplePositionsMm]);
 
   const stopSampleStage = useCallback(() => {
     if (hardwareConfig.controlMode === 'tango') {
@@ -192,7 +201,7 @@ export function useV0Configuration({
       return;
     }
     setSampleTargetMm(samplePositionMm);
-  }, [hardwareConfig.controlMode, postAndRefresh, samplePositionMm]);
+  }, [hardwareConfig.controlMode, postAndRefresh, samplePositionMm, setSampleTargetMm]);
 
   useEffect(() => {
     if (hardwareConfig.controlMode === 'tango') {
@@ -213,16 +222,21 @@ export function useV0Configuration({
       });
     }, 50);
     return () => window.clearInterval(timerId);
-  }, [hardwareConfig.controlMode, sampleTargetMm]);
+  }, [hardwareConfig.controlMode, sampleTargetMm, setSamplePositionMm]);
+
+  const cancelRefreshRequest = useCallback(() => {
+    // Each poll replaces the request, so read the active controller at cleanup.
+    refreshRequestRef.current.controller?.abort();
+  }, [refreshRequestRef]);
 
   useEffect(() => {
     refreshState();
     const timerId = window.setInterval(refreshState, 250);
     return () => {
       window.clearInterval(timerId);
-      refreshRequestRef.current.controller?.abort();
+      cancelRefreshRequest();
     };
-  }, [refreshState]);
+  }, [cancelRefreshRequest, refreshState]);
 
   const configurationPayload = useMemo(() => ({
     ...settingsToApi(settings),
@@ -259,7 +273,10 @@ export function useV0Configuration({
     configQueueRef.current = pending.promise;
     configRequestRef.current = pending;
     return pending.promise;
-  }, []);
+  }, [
+    configQueueRef, configRequestRef, desiredConfigRef, setBackendState, setConfigurationError,
+    stateMutationRevisionRef,
+  ]);
 
   const awaitLatestConfiguration = useCallback(async () => {
     // Settings may change while an older request is pending.
@@ -269,7 +286,7 @@ export function useV0Configuration({
       const state = await queueConfiguration(payload);
       if (signature === JSON.stringify(desiredConfigRef.current)) return state;
     }
-  }, [queueConfiguration]);
+  }, [desiredConfigRef, queueConfiguration]);
 
   useEffect(() => {
     if (!hardwareConfigReady) return;
@@ -343,7 +360,12 @@ export function useV0Configuration({
       }
     } catch (error) { setActionError(error.message); }
     finally { runBusyRef.current = false; setRunBusy(false); }
-  }, [awaitLatestConfiguration, backendState, createRunFolder, postAndRefresh, running, sampleName, diagnosticDark]);
+  }, [
+    awaitLatestConfiguration, backendState, createRunFolder, deriveControllerRef, diagnosticDark,
+    odDisplayEpochRef, postAndRefresh, runBusyRef, running, sampleName, setActionError,
+    setDeriveBusy, setOdDisplayOwner, setPlotRevision, setRunBusy, setSelectedDelayRange,
+    setSelectedWavelengthRange, setSpectraViewMode, setTangoRunPreview, setTreatmentOpen,
+  ]);
 
   return {
     deriveDatasets, handleSettingChange, handleDelayPointsLoad, handleHardwareModeChange,

@@ -786,17 +786,83 @@ test('missing destination review on an old Web process fails before any acquisit
   } finally {view.unmount();global.fetch=originalFetch;}
 });
 
-test('leaving the page during the passive folder review cannot start a late acquisition',async()=>{
-  repeatFixture();const normal=global.fetch.getMockImplementation();let finish;
-  global.fetch.mockImplementation(async(url,options)=>url.endsWith('/protocol/plan')?new Promise(resolve=>{finish=resolve;}):normal(url,options));
-  const view=render(<PumpProbeVD2 />);
+test.each([
+  ['leaving the page during the passive folder review cannot start a late acquisition', 'response headers'],
+  ['leaving the page while reading the folder review body aborts the request and prevents acquisition', 'response body'],
+])(
+  '%s',
+  async (_title, pending) => {
+    jest.useFakeTimers();
+    repeatFixture();
+    const normal = global.fetch.getMockImplementation();
+    const plan = { success: true, conflict: false, choices: { record: { token: 'record', run_name: 'water' } } };
+    let finish;
+    let signal;
+    const waitForPlan = () => new Promise(resolve => { finish = resolve; });
+    global.fetch.mockImplementation(async (url, options) => {
+      if (!url.endsWith('/protocol/plan')) return normal(url, options);
+      signal = options.signal;
+      return pending === 'response headers' ? waitForPlan() : { ok: true, json: waitForPlan };
+    });
+
+    const setTimeoutSpy = jest.spyOn(window, 'setTimeout');
+    const clearTimeoutSpy = jest.spyOn(window, 'clearTimeout');
+    const view = render(<PumpProbeVD2 />);
+    try {
+      const phase = screen.getByRole('button', { name: 'Absorption', exact: true });
+      await waitFor(() => expect(phase).toBeEnabled());
+      fireEvent.doubleClick(phase);
+      await waitFor(() => expect(finish).toBeDefined());
+      const deadlineIndex = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 10000);
+      expect(deadlineIndex).toBeGreaterThanOrEqual(0);
+      const deadline = setTimeoutSpy.mock.results[deadlineIndex].value;
+      expect(signal.aborted).toBe(false);
+      view.unmount();
+      const abortedOnUnmount = signal.aborted;
+      // Deliver a late response even though the client asked to abort.
+      await act(async () => finish(pending === 'response headers' ? { ok: true, json: async () => plan } : plan));
+      expect(abortedOnUnmount).toBe(true);
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(deadline);
+      expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/protocol/start'))).toHaveLength(0);
+    } finally {
+      view.unmount();
+      setTimeoutSpy.mockRestore();
+      clearTimeoutSpy.mockRestore();
+      global.fetch = originalFetch;
+      jest.useRealTimers();
+    }
+  },
+);
+
+test('an expired folder review cannot start acquisition after a late response body', async () => {
+  jest.useFakeTimers();
+  repeatFixture();
+  const normal = global.fetch.getMockImplementation();
+  let finish;
+  let signal;
+  global.fetch.mockImplementation(async (url, options) => {
+    if (!url.endsWith('/protocol/plan')) return normal(url, options);
+    signal = options.signal;
+    return { ok: true, json: () => new Promise(resolve => { finish = resolve; }) };
+  });
+
+  const view = render(<PumpProbeVD2 />);
   try {
-    await waitFor(()=>expect(screen.getByRole('button',{name:'Absorption',exact:true})).toBeEnabled());
-    fireEvent.doubleClick(screen.getByRole('button',{name:'Absorption',exact:true}));
-    await waitFor(()=>expect(finish).toBeDefined());view.unmount();
-    await act(async()=>finish({ok:true,json:async()=>({success:true,conflict:false,choices:{record:{token:'record',run_name:'water'}}})}));
-    expect(global.fetch.mock.calls.some(([url])=>url.endsWith('/protocol/start'))).toBe(false);
-  } finally {view.unmount();global.fetch=originalFetch;}
+    const phase = screen.getByRole('button', { name: 'Absorption', exact: true });
+    await waitFor(() => expect(phase).toBeEnabled());
+    fireEvent.doubleClick(phase);
+    await waitFor(() => expect(finish).toBeDefined());
+    await act(async () => { jest.advanceTimersByTime(10000); });
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish({ success: true, choices: { record: { token: 'record', run_name: 'water' } } }));
+    expect(screen.getByText('Measurement folder review timed out.')).toBeVisible();
+    expect(phase).toBeEnabled();
+    expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/protocol/start'))).toHaveLength(0);
+  } finally {
+    view.unmount();
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  }
 });
 
 test('Acquisition ROI movement and Clear persist after page remount',async()=>{

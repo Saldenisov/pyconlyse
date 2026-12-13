@@ -122,7 +122,10 @@ export function useVd2AcquisitionActions({
       if (startingLive) setLiveStarting(false);
       setBusy(false);
     }
-  }, [reportError, updatePairedCapture]);
+  }, [
+    previewController, previewPaused, reportError, setBusy, setLiveStarting, setPreviewEnabled,
+    setPreviewError, setPreviewStream, setState, stateReadEpoch, updatePairedCapture,
+  ]);
 
   const writeParameter = useCallback(async (name, value, options = {}) => {
     const body = { value, ...options };
@@ -190,14 +193,17 @@ export function useVd2AcquisitionActions({
     } finally {
       setBusy(false);
     }
-  }, [loadPreview, reportError, resolveReadErrors]);
+  }, [
+    lastPollError, loadPreview, previewPaused, previewReadComplete, reportError, resolveReadErrors,
+    setBusy, setCalibrationAttempt, setPreviewEnabled, setState, stateReadEpoch,
+  ]);
   const updateProtocolSetting = useCallback((name, value) => {
     setProtocolSettings(current => ({
       ...current, [name]: value,
       ...(name === 'outputRoot' && value !== current.outputRoot && current.reuseBruit !== 'none'
         && { reuseBruit: 'latest' }),
     }));
-  }, []);
+  }, [setProtocolSettings]);
 
   const startProtocolPhase = useCallback(async (phase,resolution=null) => {
     if(protocolStartActive.current)return;
@@ -211,13 +217,27 @@ export function useVd2AcquisitionActions({
       };
       let choice=resolution?.choice;
       if(!choice) {
-        const abort=new AbortController();phasePlanAbort.current=abort;
-        const timer=window.setTimeout(()=>abort.abort(),10000);
-        let planned;
-        try {planned=await fetchWithCsrfToken(`${API_BASE}/protocol/plan`,{method:'POST',credentials:'include',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
-        finally {window.clearTimeout(timer);phasePlanAbort.current=null;}
-        if(planned.status===404)throw new Error('Measurement overwrite options need Web reload. No acquisition was started.');
-        const plan=await planned.json();
+        const controller = new AbortController();
+        phasePlanAbort.current = controller;
+        const timer = window.setTimeout(() => controller.abort(), 10000);
+        let planned, plan;
+        try {
+          planned = await fetchWithCsrfToken(`${API_BASE}/protocol/plan`, {
+            method: 'POST',
+            credentials: 'include',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (planned.status === 404) {
+            throw new Error('Measurement overwrite options need Web reload. No acquisition was started.');
+          }
+          plan = await planned.json();
+          if (controller.signal.aborted) throw new Error('Measurement folder review timed out.');
+        } finally {
+          window.clearTimeout(timer);
+          phasePlanAbort.current = null;
+        }
         if(!protocolAlive.current)return;
         if(!planned.ok||!plan.success)throw new Error(plan.error||'Unable to review the measurement folder');
         if(plan.conflict) {setPreparedPhase(null);setRepeatConflict({body,plan});return;}
@@ -261,7 +281,11 @@ export function useVd2AcquisitionActions({
       protocolStartActive.current=false;
       if(protocolAlive.current)setProtocolStarting(false);
     }
-  }, [protocolSettings, reportError]);
+  }, [
+    phasePlanAbort, previewPaused, protocolAlive, protocolSettings, protocolStartActive, reportError,
+    setPreparedPhase, setPreviewEnabled, setPreviewError, setProtocol, setProtocolSettings,
+    setProtocolStarting, setRepeatConflict,
+  ]);
 
   const cancelPreparedPhase = () => setPreparedPhase(null);
 
@@ -270,14 +294,14 @@ export function useVd2AcquisitionActions({
     phaseClickTimer.current = window.setTimeout(() => {
       setPreparedPhase({ phase, readyAt: Date.now() + PHASE_PROTOCOLS[phase].preparationSeconds * 1000 });
     }, 230);
-  }, []);
+  }, [phaseClickTimer, setPreparedPhase]);
 
   const startProtocolPhaseImmediately = useCallback((phase) => {
     window.clearTimeout(phaseClickTimer.current);
     startProtocolPhase(phase);
-  }, [startProtocolPhase]);
+  }, [phaseClickTimer, startProtocolPhase]);
 
-  useEffect(() => () => window.clearTimeout(phaseClickTimer.current), []);
+  useEffect(() => () => window.clearTimeout(phaseClickTimer.current), [phaseClickTimer]);
 
   useEffect(() => {
     if (!preparedPhase) return undefined;
@@ -285,7 +309,7 @@ export function useVd2AcquisitionActions({
     window.requestAnimationFrame(() => document.querySelector('.vd2-phase-dialog')?.focus());
     const interval = window.setInterval(() => setPreparationTick(Date.now()), 200);
     return () => window.clearInterval(interval);
-  }, [preparedPhase]);
+  }, [preparedPhase, setPreparationTick]);
 
   const preparationRemaining = preparedPhase
     ? Math.max(0, Math.ceil((preparedPhase.readyAt - preparationTick) / 1000))
@@ -310,14 +334,14 @@ export function useVd2AcquisitionActions({
       }
       return { ...previous, maximum: Math.max(value, previous.minimum + 1) };
     });
-  }, []);
+  }, [setLutRange]);
   const autoscaleLut = useCallback(() => {
     if (!preview) return;
     setLutRange({
       minimum: clamp(Number(preview.minimum) || 0, 0, 254),
       maximum: clamp(Number(preview.maximum) || 255, 1, 255),
     });
-  }, [preview]);
+  }, [preview, setLutRange]);
   const previewPoint = useCallback((event) => {
     const box = previewOverlay.current?.getBoundingClientRect();
     if (!box || !preview) return null;
@@ -326,7 +350,7 @@ export function useVd2AcquisitionActions({
       x: clamp(Math.round((event.clientX - box.left - (box.width - preview.width * scale) / 2) / scale), 0, preview.width - 1),
       y: clamp(Math.round((event.clientY - box.top - (box.height - preview.height * scale) / 2) / scale), 0, preview.height - 1),
     };
-  }, [preview]);
+  }, [preview, previewOverlay]);
   const constrainRoi = useCallback((roi) => {
     if (!preview) return roi;
     if (roi.type === 'vertical') return { ...roi, y0: 0, y1: preview.height - 1 };
@@ -345,12 +369,12 @@ export function useVd2AcquisitionActions({
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     setDrawingRoi(constrainRoi({ type: roiTool, x0: point.x, y0: point.y, x1: point.x, y1: point.y }));
-  }, [constrainRoi, preview, previewPoint, roiTool]);
+  }, [constrainRoi, preview, previewPoint, roiTool, setDrawingRoi, setSelectedRoiId]);
   const updateRoi = useCallback((event) => {
     if (!drawingRoi) return;
     const point = previewPoint(event);
     if (point) setDrawingRoi((roi) => constrainRoi({ ...roi, x1: point.x, y1: point.y }));
-  }, [constrainRoi, drawingRoi, previewPoint]);
+  }, [constrainRoi, drawingRoi, previewPoint, setDrawingRoi]);
   const completeRoi = useCallback((event) => {
     if (!drawingRoi || !preview) return;
     const point = previewPoint(event);
@@ -367,11 +391,11 @@ export function useVd2AcquisitionActions({
     const id = `roi-${nextRoiId.current++}`;
     setRois((current) => [...current, { ...roi, id }]);
     setSelectedRoiId(id);
-  }, [constrainRoi, drawingRoi, preview, previewPoint,rois,setRois]);
+  }, [constrainRoi, drawingRoi, nextRoiId, preview, previewPoint, rois, setDrawingRoi, setRois, setSelectedRoiId]);
   const removeRoi = useCallback((id) => {
     setRois((current) => current.filter((roi) => roi.id !== id));
     setSelectedRoiId((current) => current === id ? null : current);
-  }, [setRois]);
+  }, [setRois, setSelectedRoiId]);
   const values = state?.values || {};
   const alignmentControlsBlocked = busy || protocolStarting || !state?.connected || !state?.application_running
     || protocolHardwareActive;

@@ -46,9 +46,9 @@ const emptyLedger = () => ({ schema_version: 1, intents: [], stop_intent: null, 
 const validIntent = (item) => /^[0-9a-f]{32}$/.test(item?.command_id || '')
   && /^[0-9a-f]{32}$/.test(item?.session_id || '') && typeof item.operation === 'string'
   && Number.isSafeInteger(item.expected_revision) && item.expected_revision >= 0
-  && (validValue(item.operation, item.value) || item.vi_value === true
-    && (typeof item.value === 'boolean' || typeof item.value === 'number' && Number.isFinite(item.value)
-      || typeof item.value === 'string' && item.value.length <= 512));
+  && (validValue(item.operation, item.value) || (item.vi_value === true
+    && (typeof item.value === 'boolean' || (typeof item.value === 'number' && Number.isFinite(item.value))
+      || (typeof item.value === 'string' && item.value.length <= 512))));
 function readLedger() {
   try {
     const raw = window.sessionStorage.getItem(COMMAND_INTENTS_KEY);

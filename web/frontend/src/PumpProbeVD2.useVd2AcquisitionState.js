@@ -144,9 +144,18 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const [preparationTick, setPreparationTick] = useState(Date.now());
   const [protocolStarting, setProtocolStarting] = useState(false);
   const protocolStartActive=useRef(false);
-  const protocolAlive=useRef(true),phasePlanAbort=useRef(null);
+  const protocolAlive = useRef(true);
+  const phasePlanAbort = useRef(null);
   const [repeatConflict,setRepeatConflict]=useState(null);
-  useEffect(()=>{protocolAlive.current=true;return()=>{protocolAlive.current=false;phasePlanAbort.current?.abort();};},[]);
+  useEffect(() => {
+    protocolAlive.current = true;
+    // The operator starts the plan after this effect runs. Read the controller at cleanup.
+    const abortPendingPhasePlan = () => phasePlanAbort.current?.abort();
+    return () => {
+      protocolAlive.current = false;
+      abortPendingPhasePlan();
+    };
+  }, []);
   const alignmentMeasurements = useMemo(() => new AlignmentSignalBuffer(), []);
   const requestActive = useRef(false);
   const stateReadEpoch = useRef(0);

@@ -62,8 +62,8 @@ const sessionPayload = {
   },
 };
 
-function renderStudioTabs(overrides = {}, preview = null) {
-  return render(
+function studioTabs(overrides = {}, preview = null) {
+  return (
     <TreatmentContext.Provider
       value={{
         treatmentSessionId: 'test-session',
@@ -76,6 +76,10 @@ function renderStudioTabs(overrides = {}, preview = null) {
       <TabsControl preview={preview} />
     </TreatmentContext.Provider>
   );
+}
+
+function renderStudioTabs(overrides, preview) {
+  return render(studioTabs(overrides, preview));
 }
 
 test('the tree shows names and fetches metadata only from Details', async () => {
@@ -369,6 +373,7 @@ describe('Studio treatment inputs', () => {
   beforeEach(() => {
     window.localStorage.removeItem('pyconlyse.treatment.activeTab.test-session');
     window.localStorage.removeItem('pyconlyse.treatment.sessionBackup.test-session');
+    window.localStorage.removeItem('pyconlyse.treatment.sessionBackup.next-session');
     window.localStorage.removeItem('pyconlyse.treatment.folderTreeOpen.test-session');
     window.localStorage.removeItem('pyconlyse.treatment.cleaningDraft.test-session.angle');
     window.localStorage.removeItem('pyconlyse.treatment.cleaningDraft.test-session.surface');
@@ -572,6 +577,139 @@ describe('Studio treatment inputs', () => {
       'test-session', '/api/treatment/session/restore', { session: backup }
     ));
     expect(await screen.findByDisplayValue('od.dat')).toBeInTheDocument();
+  });
+
+  test('restores, links and configures each session once across parent rerenders', async () => {
+    const folder = '/runs/linked';
+    const backups = {
+      'test-session': { ...readySessionPayload.session, save_file_name: 'first-backup.dat' },
+      'next-session': { ...readySessionPayload.session, save_file_name: 'next-backup.dat' },
+    };
+    for (const [id, backup] of Object.entries(backups)) {
+      window.localStorage.setItem('pyconlyse.treatment.sessionBackup.' + id, JSON.stringify(backup));
+    }
+    const empty = {
+      ...sessionPayload,
+      allowed_root: folder,
+      session_persistence: 'sqlite',
+      session: { ...sessionPayload.session, status_label: 'Treatment session is ready.' },
+    };
+    const linked = {
+      ...empty,
+      session: { ...empty.session, folder_path: folder, exp_type: 'HIS+NOISE' },
+    };
+    fetchTreatmentSession.mockClear().mockImplementation(async id => ({ ...empty, session_id: id }));
+    postTreatment.mockClear().mockImplementation(async (id, endpoint) => {
+      if (endpoint.endsWith('/restore')) return { ...empty, session_id: id, session: backups[id] };
+      if (endpoint.endsWith('/folder')) return { ...linked, session_id: id };
+      return {
+        ...linked,
+        session_id: id,
+        session: { ...linked.session, exp_type: 'ABS+BASE+NOISE', save_file_name: id + '-linked.dat' },
+      };
+    });
+    fetchFolderListing.mockClear().mockImplementation(async (id) => ({
+      folders: [{ name: id + ' sample', path: folder + '/' + id }],
+      files: [],
+    }));
+    fetchTreatmentQueue.mockClear().mockImplementation(async (id) => ({
+      queue: { running: false, jobs: [{
+        job_id: id, label: id + ' queue', status: 'completed', recipe: { kind: 'standard_folder_set' },
+      }] },
+    }));
+
+    const requestSelectionRefresh = jest.fn();
+    const workspace = (id, revision) => studioTabs({
+      treatmentSessionId: id, initialFolder: folder, requestSelectionRefresh, selectionRefreshToken: revision,
+    }, <section aria-label="Preview" />);
+    const { rerender } = render(workspace('test-session', 0));
+    await screen.findByRole('button', { name: 'test-session sample' });
+    rerender(workspace('test-session', 1));
+    expect(postTreatment).toHaveBeenCalledTimes(3);
+    expect(fetchTreatmentSession.mock.calls).toEqual([['test-session']]);
+    expect(fetchTreatmentQueue.mock.calls).toEqual([['test-session']]);
+    expect(JSON.parse(window.localStorage.getItem('pyconlyse.treatment.sessionBackup.test-session')))
+      .toHaveProperty('save_file_name', 'test-session-linked.dat');
+
+    rerender(workspace('next-session', 0));
+    expect(JSON.parse(window.localStorage.getItem('pyconlyse.treatment.sessionBackup.next-session')))
+      .toEqual(backups['next-session']);
+    expect(await screen.findByRole('button', { name: 'next-session sample' })).toBeVisible();
+    expect(screen.getByText('next-session queue · completed')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'test-session sample' })).not.toBeInTheDocument();
+    expect(postTreatment.mock.calls).toEqual(['test-session', 'next-session'].flatMap(id => [
+      [id, '/api/treatment/session/restore', { session: backups[id] }],
+      [id, '/api/treatment/session/folder', { folder_path: folder }],
+      [id, '/api/treatment/session/config', expect.objectContaining({ exp_type: 'ABS+BASE+NOISE' })],
+    ]));
+    expect(fetchTreatmentSession.mock.calls).toEqual([['test-session'], ['next-session']]);
+    expect(fetchTreatmentQueue.mock.calls).toEqual([['test-session'], ['next-session']]);
+    expect(fetchFolderListing.mock.calls).toEqual([
+      ['test-session', folder], ['test-session', folder], ['next-session', folder], ['next-session', folder],
+    ]);
+    expect(requestSelectionRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  test('ignores a pending restore and queue read after switching sessions', async () => {
+    let finishRestore;
+    let finishQueue;
+    const backup = readySessionPayload.session;
+    const empty = {
+      ...sessionPayload,
+      session_persistence: 'sqlite',
+      session: { ...sessionPayload.session, status_label: 'Treatment session is ready.' },
+    };
+    window.localStorage.setItem('pyconlyse.treatment.sessionBackup.test-session', JSON.stringify(backup));
+    fetchTreatmentSession.mockClear().mockResolvedValueOnce(empty).mockResolvedValue(readySessionPayload);
+    postTreatment.mockClear().mockImplementationOnce(() => new Promise(resolve => { finishRestore = resolve; }));
+    fetchTreatmentQueue.mockClear().mockImplementationOnce(() => new Promise(resolve => { finishQueue = resolve; }));
+
+    const requestSelectionRefresh = jest.fn();
+    const { rerender } = renderStudioTabs({ initialFolder: '/runs/old-link', requestSelectionRefresh });
+    await waitFor(() => expect(postTreatment).toHaveBeenCalledWith(
+      'test-session', '/api/treatment/session/restore', { session: backup },
+    ));
+
+    rerender(studioTabs({ treatmentSessionId: 'next-session', requestSelectionRefresh }));
+    expect(await screen.findByDisplayValue('od.dat')).toBeVisible();
+    await act(async () => {
+      finishRestore({ ...empty, session: { ...empty.session, exp_type: 'HIS+NOISE' } });
+      finishQueue({ queue: { running: false, jobs: [{
+        job_id: 'old-job', status: 'failed', error: 'Prior session queue failure',
+      }] } });
+    });
+    expect(postTreatment).toHaveBeenCalledTimes(1);
+    expect(fetchTreatmentQueue.mock.calls).toEqual([['test-session'], ['next-session']]);
+    expect(screen.queryByText('Prior session queue failure')).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('od.dat')).toBeVisible();
+    expect(requestSelectionRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps the active tree when an earlier session finishes listing the same folder', async () => {
+    let finishListing;
+    const folder = '/runs/linked';
+    fetchTreatmentSession.mockResolvedValue({
+      ...sessionPayload, allowed_root: folder, session: { ...sessionPayload.session, folder_path: folder },
+    });
+    fetchFolderListing.mockClear()
+      .mockImplementationOnce(() => new Promise(resolve => { finishListing = resolve; }))
+      .mockResolvedValue({ folders: [{ name: 'current sample', path: folder + '/current' }], files: [] });
+
+    const preview = <section aria-label="Preview" />;
+    const requestSelectionRefresh = jest.fn();
+    const { rerender } = renderStudioTabs({ requestSelectionRefresh }, preview);
+    await waitFor(() => expect(fetchFolderListing).toHaveBeenCalledWith('test-session', folder));
+
+    rerender(studioTabs({ treatmentSessionId: 'next-session', requestSelectionRefresh }, preview));
+    expect(await screen.findByRole('button', { name: 'current sample' })).toBeVisible();
+    await act(async () => finishListing({
+      folders: [{ name: 'previous sample', path: folder + '/previous' }], files: [],
+    }));
+    expect(fetchFolderListing.mock.calls).toEqual([
+      ['test-session', folder], ['next-session', folder], ['next-session', folder],
+    ]);
+    expect(screen.queryByRole('button', { name: 'previous sample' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'current sample' })).toBeVisible();
   });
 
   test('keeps controls available if a saved browser backup is stale', async () => {

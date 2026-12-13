@@ -122,14 +122,17 @@ export function useTreatmentWorkspace({
   }, [activeTab, treatmentSessionId]);
 
   const session = treatment ? treatment.session : null;
+  const loadedSessionId = treatment?.session_id;
   const sourceFolder = treeRoot || session?.folder_path || treatment?.allowed_root || '';
   const cleaningFolders = selectedFolders.length > 0
     ? selectedFolders
     : sourceFolder && sourceFolder !== treatment?.allowed_root ? [sourceFolder] : [];
 
   useEffect(() => {
-    saveSessionBackup(treatmentSessionId, session);
-  }, [session, treatmentSessionId]);
+    if (loadedSessionId === treatmentSessionId) {
+      saveSessionBackup(treatmentSessionId, session);
+    }
+  }, [loadedSessionId, session, treatmentSessionId]);
 
   useEffect(() => {
     try {

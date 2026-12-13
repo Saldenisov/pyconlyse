@@ -189,7 +189,7 @@ export function useTreatmentQueueAndRefresh({
         }));
       }
     },
-    [fileSummaryCache, treatmentSessionId]
+    [fileSummaryCache, setFileSummaryCache, treatmentSessionId]
   );
 
   const refreshCleaningView = useCallback(async () => {
@@ -204,7 +204,7 @@ export function useTreatmentQueueAndRefresh({
     } finally {
       setIsCleaningViewLoading(false);
     }
-  }, [treatmentSessionId]);
+  }, [setCleaningView, setIsCleaningViewLoading, treatmentSessionId]);
 
   const cacheFolderListing = useCallback((folderPath, payload) => {
     if (!folderPath) {
@@ -217,16 +217,16 @@ export function useTreatmentQueueAndRefresh({
         files: payload.files || [],
       },
     }));
-  }, []);
+  }, [setFolderTreeCache]);
 
   const refreshFolderListing = useCallback(
-    async (folderPath) => {
+    async (folderPath, isCurrent = () => true) => {
       if (!folderPath) {
         return;
       }
 
       const payload = await fetchFolderListing(treatmentSessionId, folderPath);
-      cacheFolderListing(folderPath, payload);
+      if (isCurrent()) cacheFolderListing(folderPath, payload);
     },
     [cacheFolderListing, treatmentSessionId]
   );
@@ -243,7 +243,7 @@ export function useTreatmentQueueAndRefresh({
   );
 
   const ensureFolderTreePath = useCallback(
-    async (folderPath, allowedRoot) => {
+    async (folderPath, allowedRoot, isCurrent) => {
       const chain = folderPathChain(folderPath, allowedRoot);
       if (chain.length === 0) {
         return;
@@ -256,17 +256,16 @@ export function useTreatmentQueueAndRefresh({
       });
 
       await Promise.all(
-        chain.map(async (path) => {
-          const payload = await fetchFolderListing(treatmentSessionId, path);
-          cacheFolderListing(path, payload);
-        })
+        chain.map((path) => refreshFolderListing(path, isCurrent))
       );
     },
-    [cacheFolderListing, treatmentSessionId]
+    [refreshFolderListing, setExpandedFolders]
   );
 
+  const initialFolder = treatmentContext?.initialFolder;
   useEffect(() => {
     let cancelled = false;
+    const isCurrent = () => !cancelled;
 
     const loadSession = async () => {
       let presetError = null;
@@ -287,13 +286,14 @@ export function useTreatmentQueueAndRefresh({
             }
           }
         }
-        if (treatmentContext?.initialFolder && payload.session.folder_path !== treatmentContext.initialFolder) {
+        if (cancelled) return;
+        if (initialFolder && payload.session.folder_path !== initialFolder) {
           try {
             payload = await postTreatment(treatmentSessionId, '/api/treatment/session/folder', {
-              folder_path: treatmentContext.initialFolder,
+              folder_path: initialFolder,
             });
             if (!cancelled) {
-              setTreeRoot(treatmentContext.initialFolder);
+              setTreeRoot(initialFolder);
               setIsFolderTreeOpen(true);
             }
           } catch (err) {
@@ -301,7 +301,7 @@ export function useTreatmentQueueAndRefresh({
             if (!cancelled) setError(`Cannot open selected folder: ${err.message}. Check Data Root.`);
           }
         }
-        if (shouldApplyAutoPreset(payload.session, profilePreset)) {
+        if (!cancelled && shouldApplyAutoPreset(payload.session, profilePreset)) {
           try {
             payload = await postTreatment(
               treatmentSessionId,
@@ -323,8 +323,10 @@ export function useTreatmentQueueAndRefresh({
         }
 
         if (!cancelled && payload.session.folder_path) {
-          await refreshFolderListing(payload.session.folder_path);
-          await ensureFolderTreePath(payload.session.folder_path, payload.allowed_root);
+          await refreshFolderListing(payload.session.folder_path, isCurrent);
+          if (!cancelled) {
+            await ensureFolderTreePath(payload.session.folder_path, payload.allowed_root, isCurrent);
+          }
         }
         if (
           !cancelled &&
@@ -352,11 +354,15 @@ export function useTreatmentQueueAndRefresh({
   }, [
     cacheFolderListing,
     ensureFolderTreePath,
+    initialFolder,
     profilePreset,
     refreshFolderListing,
     requestSelectionRefresh,
+    setError,
+    setIsFolderTreeOpen,
+    setTreatment,
+    setTreeRoot,
     treatmentSessionId,
-    treatmentContext?.initialFolder,
   ]);
 
   useEffect(() => {
@@ -373,7 +379,7 @@ export function useTreatmentQueueAndRefresh({
     return () => {
       cancelled = true;
     };
-  }, [isStudioLayout, refreshTreatmentQueue, treatmentSessionId]);
+  }, [isStudioLayout, refreshTreatmentQueue, setError, treatmentSessionId]);
 
   useEffect(() => {
     if (!isStudioLayout || !treatmentQueue?.running) {
@@ -398,7 +404,7 @@ export function useTreatmentQueueAndRefresh({
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [isStudioLayout, refreshTreatmentQueue, treatmentQueue?.running]);
+  }, [isStudioLayout, refreshTreatmentQueue, setError, treatmentQueue?.running]);
 
   useEffect(() => {
     if (activeTab === 'cleaning') {
@@ -417,7 +423,7 @@ export function useTreatmentQueueAndRefresh({
       window.removeEventListener('click', closeContextMenu);
       window.removeEventListener('keydown', closeContextMenu);
     };
-  }, []);
+  }, [setFileContextMenu, setFolderContextMenu]);
 
   useEffect(() => {
     if (!session) {
@@ -426,7 +432,14 @@ export function useTreatmentQueueAndRefresh({
     setDraftSaveFolder(session.save_folder || '');
     setDraftSaveFileName(session.save_file_name || '');
     setDraftAllowedRoot(manifestProjectFolder?(session.folder_path||manifestProjectFolder):(treatment?.allowed_root || ''));
-  }, [session, treatment?.allowed_root,manifestProjectFolder]);
+  }, [
+    manifestProjectFolder,
+    session,
+    setDraftAllowedRoot,
+    setDraftSaveFileName,
+    setDraftSaveFolder,
+    treatment?.allowed_root,
+  ]);
 
   useEffect(() => {
     if (!persistedCleaningPreview) {
@@ -443,13 +456,13 @@ export function useTreatmentQueueAndRefresh({
       }
       return persistedCleaningPreview;
     });
-  }, [persistedCleaningPreview]);
+  }, [persistedCleaningPreview, setPendingCleaningPreview]);
 
   useEffect(() => {
     if (!treeRoot && (session?.folder_path || treatment?.allowed_root)) {
       setTreeRoot(session?.folder_path || treatment?.allowed_root || '');
     }
-  }, [session?.folder_path, treatment?.allowed_root, treeRoot]);
+  }, [session?.folder_path, setTreeRoot, treatment?.allowed_root, treeRoot]);
 
   useEffect(() => {
     const rootsToExpand = [treatment?.allowed_root, session?.folder_path].filter(Boolean);
@@ -461,7 +474,7 @@ export function useTreatmentQueueAndRefresh({
       rootsToExpand.forEach((folderPath) => next.add(folderPath));
       return next;
     });
-  }, [session?.folder_path, treatment?.allowed_root]);
+  }, [session?.folder_path, setExpandedFolders, treatment?.allowed_root]);
 
   useEffect(() => {
     if (treeFirst) return;

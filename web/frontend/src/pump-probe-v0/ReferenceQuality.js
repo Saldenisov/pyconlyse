@@ -140,7 +140,7 @@ export default function ReferenceQuality({ open, wavelengths, spectra }) {
         <label>Max distance<input type="number" min="0" step="0.000001" value={cosineLimit}
           onChange={(event) => setCosineLimit(event.target.value)} /></label>
       </>}
-      <output role="status" className={pair && stable !== null && (isModel ? enoughModelLight : validBand)
+      <output className={pair && stable !== null && (isModel ? enoughModelLight : validBand)
         ? (stable ? 'is-pass' : 'is-fail') : ''}>{status}</output>
     </div>
   </div>;

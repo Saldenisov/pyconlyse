@@ -1,5 +1,5 @@
 // DSItestPSUClient.js - Multi-slot DS iTest PSU web client
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import io from 'socket.io-client';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import './DSItestPSUClient.css';
@@ -22,7 +22,6 @@ const formatCurrentInput = (value, digits = 3) => {
 
 const DSItestPSUClient = ({ deviceName }) => {
   const [slots, setSlots] = useState([]);
-  const [slotCount, setSlotCount] = useState(0);
   const [connected, setConnected] = useState(false);
   const [monitoring, setMonitoring] = useState(false);
   const [error, setError] = useState(null);
@@ -30,69 +29,73 @@ const DSItestPSUClient = ({ deviceName }) => {
   const [globalStep, setGlobalStep] = useState(0.01);
   
   const socketRef = useRef(null);
+  const slotLoadControllerRef = useRef(null);
   const inputRefs = useRef({});
 
-  useEffect(() => {
-    if (deviceName) {
-      fetchSlotData();
-      initializeWebSocket();
-    }
+  const fetchSlotData = useCallback(async (signal) => {
+    if (!signal || signal.aborted) return;
 
-    return () => {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-      }
-    };
-  }, [deviceName]);
-
-  const initializeWebSocket = () => {
-    socketRef.current = io('/', {
-      withCredentials: true,
-    });
-
-    socketRef.current.on('connect', () => {
-      setConnected(true);
-    });
-
-    socketRef.current.on('disconnect', () => {
-      setConnected(false);
-      setMonitoring(false);
-    });
-
-    socketRef.current.on('device_update', (data) => {
-      if (data.device === deviceName && data.slots) {
-        setSlots(data.slots);
-      }
-    });
-
-    socketRef.current.on('device_error', (data) => {
-      if (data.device === deviceName) {
-        setError(data.error);
-      }
-    });
-  };
-
-  const fetchSlotData = async () => {
     try {
       setLoading(true);
       const response = await fetch(`/api/device/ds_itest_psu/${deviceName}/slots`, {
-        credentials: 'include'
+        credentials: 'include', signal,
       });
-      
+
       if (response.ok) {
         const data = await response.json();
+        if (signal.aborted) return;
         setSlots(data.slots || []);
-        setSlotCount(data.slot_count || 0);
         setError(null);
       } else {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
     } catch (err) {
-      setError(err.message);
+      if (!signal.aborted) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [deviceName]);
+
+  useEffect(() => {
+    if (!deviceName) return undefined;
+
+    const slotLoadController = new AbortController();
+    const pendingInputEdits = inputRefs.current;
+    slotLoadControllerRef.current = slotLoadController;
+    fetchSlotData(slotLoadController.signal);
+    const socket = io('/', { withCredentials: true });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      setConnected(true);
+    });
+
+    socket.on('disconnect', () => {
+      setConnected(false);
+      setMonitoring(false);
+    });
+
+    socket.on('device_update', (data) => {
+      if (data.device === deviceName && data.slots) {
+        setSlots(data.slots);
+      }
+    });
+
+    socket.on('device_error', (data) => {
+      if (data.device === deviceName) {
+        setError(data.error);
+      }
+    });
+
+    return () => {
+      slotLoadController.abort();
+      slotLoadControllerRef.current = null;
+      for (const timeout of Object.values(pendingInputEdits)) clearTimeout(timeout);
+      inputRefs.current = {};
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [deviceName, fetchSlotData]);
 
   const toggleMonitoring = () => {
     if (!socketRef.current || !connected) return;
@@ -309,7 +312,7 @@ const DSItestPSUClient = ({ deviceName }) => {
       {error && (
         <div className="error-alert">
           <strong>Error:</strong> {error}
-          <button onClick={fetchSlotData}>Retry</button>
+          <button onClick={() => fetchSlotData(slotLoadControllerRef.current?.signal)}>Retry</button>
         </div>
       )}
 

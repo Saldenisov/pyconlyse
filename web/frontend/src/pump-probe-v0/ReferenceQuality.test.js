@@ -24,7 +24,7 @@ test('cosine compares only the illuminated, dark-corrected reference band', () =
 test('XGBoost receives only the corrected reference pair and shows the threshold result', async () => {
   pumpProbeRequest.mockResolvedValue({ predicted_noise_mod: 6.4 });
   render(<ReferenceQuality open wavelengths={wavelengths} spectra={spectra} />);
-  expect(screen.getByText(/^Pass ·/)).toBeTruthy();
+  expect(screen.getByRole('status')).toHaveTextContent(/^Pass ·/);
   expect(pumpProbeRequest).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByLabelText('Method'), { target: { value: 'xgboost' } });

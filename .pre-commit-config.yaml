@@ -1,0 +1,25 @@
+repos:
+  - repo: local
+    hooks:
+      - id: staged-whitespace
+        name: Staged whitespace
+        entry: git diff --cached --check
+        language: system
+        always_run: true
+        pass_filenames: false
+
+      - id: ruff-pyflakes
+        name: Ruff (Python software scope)
+        entry: ruff check --select F --no-fix --no-cache --
+        language: system
+        # Keep these filters aligned with scripts/refactor/verify_refactor.py.
+        files: '^(DeviceServers|gui/controllers/openers|utilities/dataio|web/backend|scripts/refactor|tests)/.*\.py$'
+        exclude: '^tests/(manual|integration|legacy|main_app|utilities)/'
+
+      - id: frontend-eslint
+        name: ESLint (frontend application)
+        # ESLint loads the CRA configuration from web/frontend/package.json.
+        entry: node web/frontend/node_modules/eslint/bin/eslint.js --max-warnings=0 --
+        language: system
+        files: '^web/frontend/src/.*\.jsx?$'
+        exclude: '/__tests__/|(?:\.(?:test|spec)|/setupTests)\.jsx?$'

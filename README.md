@@ -303,11 +303,24 @@ mypy .
 
 # Security scanning
 bandit -r .
-
-# Pre-commit hooks
-pre-commit install
-pre-commit run --all-files
 ```
+
+Run the local checks from the repository root with Git, Node, and the locked
+Python development tools on PATH. If frontend dependencies are missing, install
+them from the populated npm cache:
+
+```bash
+conda activate pyconlyse312
+npm ci --prefix web/frontend --offline --legacy-peer-deps --no-audit --no-fund
+```
+
+With the intended changes staged, run `pre-commit run`. The checks use local
+tools and require no Git hook installation. Git checks whitespace across the
+staged diff. Ruff checks Pyflakes rules on staged Python files in the software
+verification scope. ESLint uses the frontend CRA configuration on staged
+`.js` and `.jsx` files under `web/frontend/src/`. It skips Jest test
+directories, `.test` and `.spec` files, and `setupTests` files.
+The checks preserve staged contents and restore any unstaged edits.
 
 ### Testing
 
@@ -361,7 +374,7 @@ plt.show()
 1. **Fork the repository**
 2. **Create a feature branch**: `git checkout -b feature/new-device`
 3. **Make changes** and ensure tests pass
-4. **Run code quality tools**: `pre-commit run --all-files`
+4. **Check staged changes** with `pre-commit run`
 5. **Submit a pull request**
 
 ### Development Guidelines

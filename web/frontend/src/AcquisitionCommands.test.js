@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import AcquisitionCommands, { AcquisitionCommand } from './AcquisitionCommands';
+import AcquisitionCommands, { AcquisitionCommand, COMMAND_INTENTS_KEY } from './AcquisitionCommands';
 import { HighTensionPanel } from './SupervisionControlPanels';
 
 beforeEach(() => { window.sessionStorage.clear(); });
@@ -148,6 +148,43 @@ test('lost response is never retried automatically', async () => {
 test('persisted unknown command is displayed, never submitted on mount', async () => {
   const { client } = setup(state({ capabilities: {}, commands: [{ operation: 'chauffage.start', outcome: 'INDETERMINATE' }] }));
   expect(await screen.findByText(/Ne pas renvoyer la commande/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Marche GENERAL/ })).toBeDisabled();
+  expect(client.command).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['ordinary null', false, 'null', true],
+  ['ordinary finite number', false, '12.5', false],
+  ['ordinary boolean', false, 'true', false],
+  ['ordinary 512-character string', false, JSON.stringify('a'.repeat(512)), false],
+  ['VI finite number', true, '12.5', true],
+  // JSON.parse reads 1e309 as Infinity. JSON.stringify would store Infinity as null.
+  ['VI nonfinite number', true, '1e309', false],
+  ['VI true', true, 'true', true],
+  ['VI false', true, 'false', true],
+  ['VI 512-character string', true, JSON.stringify('a'.repeat(512)), true],
+  ['VI 513-character string', true, JSON.stringify('a'.repeat(513)), false],
+])('validates persisted %s through the command ledger', async (_label, viValue, valueJson, accepted) => {
+  window.sessionStorage.setItem(COMMAND_INTENTS_KEY, `{
+    "schema_version": 1,
+    "intents": [{
+      "command_id": "${'b'.repeat(32)}",
+      "session_id": "${'a'.repeat(32)}",
+      "expected_revision": 7,
+      "operation": "modulator.general.start",
+      "vi_value": ${viValue},
+      "value": ${valueJson}
+    }],
+    "stop_intent": null,
+    "error": ""
+  }`);
+
+  const { client } = setup(viValue ? state({
+    source_mode: 'LABVIEW_VI', supervision_access: { unlocked: true },
+  }) : state());
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    accepted ? 'Intention non résolue' : 'Historique local illisible'
+  );
   expect(screen.getByRole('button', { name: /Marche GENERAL/ })).toBeDisabled();
   expect(client.command).not.toHaveBeenCalled();
 });

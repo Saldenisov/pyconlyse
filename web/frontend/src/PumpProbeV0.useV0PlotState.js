@@ -57,7 +57,7 @@ export function useV0PlotState({
       setLocalElectronState(localFaradayClosed ? 'OFF' : 'ON');
     }, 200);
     return () => window.clearInterval(timerId);
-  }, [backendState, localRunning, localFaradayClosed, delays.length]);
+  }, [backendState, localRunning, localFaradayClosed, delays.length, setLocalElectronState, setLocalIndex]);
 
   useEffect(() => {
     if (backendState) {
@@ -65,7 +65,7 @@ export function useV0PlotState({
     }
     const delayPs = delays[currentIndex] || 0;
     setLocalPositionMm(clamp(-(delayPs + settings.realZeroPs) * MM_PER_PS, STAGE_MIN_MM, STAGE_MAX_MM));
-  }, [backendState, currentIndex, delays, settings.realZeroPs]);
+  }, [backendState, currentIndex, delays, setLocalPositionMm, settings.realZeroPs]);
 
   const spectra = useMemo(
     () => backendState?.spectra || makeCurrentSpectra(liveWavelengths, activeCurrentIndex, electronState),

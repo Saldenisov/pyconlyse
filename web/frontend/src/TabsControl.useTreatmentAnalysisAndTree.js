@@ -293,12 +293,19 @@ export function useTreatmentAnalysisAndTree({
     setStitchRightWavelengthEnd(String(region.right_wavelength_end ?? region.wavelength_end ?? ''));
     setStitchRegionStart(String(region.delay_start ?? ''));
     setStitchRegionEnd(String(region.delay_end ?? ''));
-  }, []);
+  }, [
+    setStitchLeftWavelengthEnd,
+    setStitchLeftWavelengthStart,
+    setStitchRegionEnd,
+    setStitchRegionStart,
+    setStitchRightWavelengthEnd,
+    setStitchRightWavelengthStart,
+  ]);
 
   const handleStitchRegionsChange = useCallback((regions) => {
     setStitchRegions(regions);
     syncStitchRegionInputs(regions?.[regions.length - 1]);
-  }, [syncStitchRegionInputs]);
+  }, [setStitchRegions, syncStitchRegionInputs]);
 
   const refreshStitchPreview = async (fitRight = false, silent = false, auto = false, coefficientOverrides = null) => {
     setError('');
@@ -598,7 +605,7 @@ export function useTreatmentAnalysisAndTree({
       return;
     }
     setStitchOutputName(stitchedNameForPaths(stitchFileA, stitchFileB, stitchPreview?.stitched));
-  }, [stitchFileA, stitchFileB, stitchOutputName, stitchPreview]);
+  }, [setStitchOutputName, stitchFileA, stitchFileB, stitchOutputName, stitchPreview]);
 
   useEffect(() => {
     if (!stitchPreview || isBusy || !stitchFileA || !stitchFileB) {

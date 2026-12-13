@@ -4,15 +4,13 @@ This directory contains automated scripts to maintain code quality and project d
 
 ## 🔧 Setup
 
-The scripts use Poetry for dependency management and pre-commit for automation:
+Install the development dependencies for the PowerShell workflows with Poetry.
 
 ```powershell
-# Install development dependencies (already done if you followed setup)
 poetry install
-
-# Install pre-commit hooks
-poetry run pre-commit install
 ```
+
+Use the [local tool setup](../README.md#code-quality) for the staged checks.
 
 ## 📝 WARP File Maintenance
 
@@ -62,17 +60,10 @@ poetry run pre-commit install
 
 ## 🎯 Git Integration
 
-Pre-commit hooks automatically run on every commit:
-
-- **Code formatting** (Black, Ruff)
-- **Import sorting** (isort)
-- **Linting** (Ruff with auto-fix)
-- **WARP file validation** (custom check)
-
-To bypass hooks temporarily:
-```powershell
-git commit -m "message" --no-verify
-```
+Run `pre-commit run` from the repository root to check staged whitespace,
+Python software files with Ruff Pyflakes rules, and frontend application
+JavaScript with CRA ESLint. The checks preserve staged contents and restore any
+unstaged edits. Use the commands above for formatting or WARP maintenance.
 
 ## 🛠️ Tools Configured
 

@@ -273,6 +273,36 @@ test('Start rechecks settings edited while folder creation is in flight', async 
 });
 
 
+test('unmount aborts the current state poll and stops polling', async () => {
+  jest.useFakeTimers();
+  try {
+    let firstPoll = true;
+    pumpProbeRequest.mockImplementation(async (path, options) => {
+      if (path !== '/state') return serverState;
+      if (firstPoll) {
+        firstPoll = false;
+        return serverState;
+      }
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      });
+    });
+
+    const polls = () => pumpProbeRequest.mock.calls.filter(([path]) => path === '/state');
+    const view = render(<PumpProbeV0 />);
+    await waitFor(() => expect(polls()).toHaveLength(2));
+    const [[, initial], [, active]] = polls();
+    expect(active.signal).not.toBe(initial.signal);
+    expect(active.signal.aborted).toBe(false);
+
+    view.unmount();
+    expect(active.signal.aborted).toBe(true);
+    expect(initial.signal.aborted).toBe(false);
+    await act(async () => { jest.advanceTimersByTime(500); });
+    expect(polls()).toHaveLength(2);
+  } finally { jest.useRealTimers(); }
+});
+
 test('pre-ACK state replies cannot undo a mutation; later state polls can report completion', async () => {
   jest.useFakeTimers();
   let finishOldState;
