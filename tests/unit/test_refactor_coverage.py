@@ -104,7 +104,7 @@ class TestCoverageGate(unittest.TestCase):
     def test_accepts_all_focused_module_floors(self):
         payload = _payload(
             {
-                path: max(80.0, minimum)
+                path: max(90.0, minimum)
                 for path, minimum in verify_coverage.MINIMUM_MODULE_COVERAGE.items()
             }
         )
@@ -239,7 +239,7 @@ class TestCoverageGate(unittest.TestCase):
     def test_accepts_empty_ungated_files_and_uses_statement_counts(self):
         basler_path = "DeviceServers/cameras/basler/DS_Basler_camera.py"
         for basler, extra, passes in (
-            ((1500, 5000), (1000, 1000), False),
+                ((1500, 5000), (50000, 50000), False),
             ((100, 100), (0, 2500), True),
         ):
             with self.subTest(basler=basler, extra=extra):
@@ -258,6 +258,26 @@ class TestCoverageGate(unittest.TestCase):
                     self.assertEqual(percentages["other.py"], 0.0)
                 else:
                     with self.assertRaisesRegex(
-                        verify_coverage.CoverageGateError, "total: 57.8% < 60.0%"
+                        verify_coverage.CoverageGateError, "total: 57.8% < 90.0%"
                     ):
                         verify_coverage.check_coverage_payload(payload)
+
+    def test_exact_ninety_percent_and_rounding_boundary(self):
+        self.assertEqual(verify_coverage.MINIMUM_TOTAL_COVERAGE, 90.0)
+        path = "DeviceServers/cameras/basler/DS_Basler_camera.py"
+        payload = _payload(dict.fromkeys(verify_coverage.MINIMUM_MODULE_COVERAGE, 100))
+        # The other modules are fully covered. Keep Basler above its own floor.
+        others = payload["totals"]["num_statements"] - 100
+        statements = others // 5
+        covered = (others + statements) * 9 // 10 - others
+        payload["files"][path] = _file_summary(covered, statements)
+        totals = payload["totals"]
+        totals.update(covered_lines=others + covered, num_statements=others + statements)
+        self.assertEqual(totals["covered_lines"] * 10, totals["num_statements"] * 9)
+        verify_coverage.check_coverage_payload(payload)
+
+        payload["files"][path]["summary"]["num_statements"] += 1
+        totals["num_statements"] += 1
+        self.assertEqual(round(100 * totals["covered_lines"] / totals["num_statements"], 1), 90.0)
+        with self.assertRaisesRegex(verify_coverage.CoverageGateError, "statements < 90.0%"):
+            verify_coverage.check_coverage_payload(payload)

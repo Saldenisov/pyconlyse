@@ -1,6 +1,7 @@
 """Offscreen SK-Ana tab tests with synthetic matrices; no Treatment app startup."""
 
 import csv
+import importlib
 import json
 import threading
 from time import monotonic
@@ -156,11 +157,25 @@ def test_invalid_advanced_options_are_not_sent_to_worker(panel, raw):
 
 
 def test_real_shared_engine_svd_runs_off_ui_thread_and_result_invalidation(panel, app):
+    # Keep one-time imports of the scientific stack outside the worker deadline,
+    # independent of which other tests ran before this one.
+    importlib.import_module("skana")
+    ui_thread = threading.get_ident()
+    worker_threads = []
+    real_runner = panel._runner
+
+    def observe_runner(*args):
+        worker_threads.append(threading.get_ident())
+        return real_runner(*args)
+
+    panel._runner = observe_runner
     source = measurement()
     before = source.data.copy()
     panel.modelIsChanged(source)
     panel.start_analysis()
     wait_for(app, lambda: panel._worker is None)
+    assert len(worker_threads) == 1
+    assert worker_threads[0] != ui_thread
     assert panel._result is not None, panel.status_label.text()
     assert panel.export_button.isEnabled()
     assert panel._result["method"] == "svd"

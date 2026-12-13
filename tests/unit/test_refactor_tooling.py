@@ -183,6 +183,8 @@ class TestRefactorTooling(unittest.TestCase):
         )
         self.assertIn("--deny-network", tooling)
         self.assertIn("tests/unit/test_network_isolation.py", tooling)
+        coverage_report = next(args for args in argv if "coverage" in args and "report" in args)
+        self.assertEqual(coverage_report[-2:], ("--fail-under", "90"))
         ruff = next(command for command in argv if "ruff" in command)
         self.assertEqual(
             ruff,

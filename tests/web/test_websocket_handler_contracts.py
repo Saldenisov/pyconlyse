@@ -1,6 +1,6 @@
 """Software-only contracts for WebSocket device monitoring."""
 
-import importlib
+import importlib.util
 import json
 import math
 import sys
@@ -85,8 +85,7 @@ class FailingThread(FakeThread):
 def handler(monkeypatch):
     """Import handler against test Tango stub without retaining global state."""
     backend = Path(__file__).resolve().parents[2] / "web" / "backend"
-    if str(backend) not in sys.path:
-        sys.path.insert(0, str(backend))
+    monkeypatch.syspath_prepend(str(backend))
     flask_module = types.ModuleType("flask")
     flask_module.current_app = SimpleNamespace(config={})
     flask_module.request = SimpleNamespace(sid=None, cookies={})
@@ -102,9 +101,21 @@ def handler(monkeypatch):
     monkeypatch.setitem(sys.modules, "flask", flask_module)
     monkeypatch.setitem(sys.modules, "flask_socketio", socketio_module)
     monkeypatch.setitem(sys.modules, "flask_jwt_extended", jwt_module)
-    monkeypatch.delitem(sys.modules, "web.backend.websocket_handler", raising=False)
-    monkeypatch.delitem(sys.modules, "hardware_authorization", raising=False)
-    module = importlib.import_module("web.backend.websocket_handler")
+    # A fake Flask import cannot serve a later test that expects the real app.
+    # Patch both new and pre-existing entries, without mutating web.backend.
+    def load_isolated(name, filename):
+        spec = importlib.util.spec_from_file_location(name, backend / filename)
+        loaded = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, name, loaded)
+        spec.loader.exec_module(loaded)
+        return loaded
+
+    monkeypatch.setitem(sys.modules, "audit_log", SimpleNamespace(
+        websocket_browser_actor=lambda: (None, []),
+        record_websocket_mutation=lambda **event: pytest.fail("unexpected audit write"),
+    ))
+    load_isolated("hardware_authorization", "hardware_authorization.py")
+    module = load_isolated("offline_websocket_handler", "websocket_handler.py")
     module.monitoring_rooms.clear()
     module.device_subscriptions.clear()
     module.client_subscriptions.clear()

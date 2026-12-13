@@ -268,7 +268,7 @@ def build_verification_commands(
                         "--rcfile",
                         COVERAGE_CONFIG,
                         "--fail-under",
-                        "60",
+                        "90",
                     )
                 ),
                 Command(

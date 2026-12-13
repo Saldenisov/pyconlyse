@@ -115,7 +115,7 @@ Focused coverage command, run from repository root:
 ```bash
 conda run -n pyconlyse312 python -m coverage erase
 conda run -n pyconlyse312 python -m coverage run --rcfile=.coveragerc -m pytest --strict-config --deny-network
-conda run -n pyconlyse312 python -m coverage report --rcfile=.coveragerc --fail-under=60
+conda run -n pyconlyse312 python -m coverage report --rcfile=.coveragerc --fail-under=90
 conda run -n pyconlyse312 python -m coverage json --rcfile=.coveragerc -o .coverage-refactor.json
 conda run -n pyconlyse312 python scripts/refactor/verify_coverage.py --json .coverage-refactor.json
 ```
@@ -367,7 +367,7 @@ lifecycle and backend modules:
 | `web/backend/mutation_auth.py` | 90.0% |
 | `web/backend/hardware_authorization.py` | 60.0% |
 | `web/start_production.py` | 50.0% |
-| Combined focused modules | 60% |
+| Combined focused modules | 90% |
 
 Frontend Jest coverage is restricted to `src/api/csrfRequest.js`,
 `src/api/treatmentClient.js`, and `src/utils/deviceFamily.js`. The full gate

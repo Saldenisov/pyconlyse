@@ -46,7 +46,7 @@ MINIMUM_MODULE_COVERAGE = {
     "web/backend/hardware_authorization.py": 60.0,
     "web/start_production.py": 50.0,
 }
-MINIMUM_TOTAL_COVERAGE = 60.0
+MINIMUM_TOTAL_COVERAGE = 90.0
 
 
 class CoverageGateError(RuntimeError):
@@ -155,13 +155,16 @@ def check_coverage_payload(payload: Mapping[str, object]) -> dict[str, float]:
         for path, minimum in MINIMUM_MODULE_COVERAGE.items()
         if percentages[path] < minimum
     ]
-    total_percent = _percent(
-        sum(counts[path][0] for path in MINIMUM_MODULE_COVERAGE),
-        sum(counts[path][1] for path in MINIMUM_MODULE_COVERAGE),
-    )
+    covered = sum(counts[path][0] for path in MINIMUM_MODULE_COVERAGE)
+    statements = sum(counts[path][1] for path in MINIMUM_MODULE_COVERAGE)
+    total_percent = _percent(covered, statements)
     if total_percent < MINIMUM_TOTAL_COVERAGE:
+        # A near miss can round to the threshold at report precision.
+        score = f"{total_percent:.1f}%"
+        if round(total_percent, 1) == MINIMUM_TOTAL_COVERAGE:
+            score = f"{covered}/{statements} statements"
         failures.append(
-            f"total: {total_percent:.1f}% < {MINIMUM_TOTAL_COVERAGE:.1f}%"
+            f"total: {score} < {MINIMUM_TOTAL_COVERAGE:.1f}%"
         )
     if failures:
         raise CoverageGateError("Coverage floor failed: " + "; ".join(failures))
