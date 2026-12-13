@@ -1,0 +1,47 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_INIT_NI6602.vi",
+  "sha256": "CE8BCA30E727C9B8C1EE9681263FBCE1D60247C2DBECDD0B73A37A385C88104F",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-fb24962139ec0ca9\\vi_BDHb.xml",
+      "sha256": "3E4A29FF2DBBD54CD79EF3AF6123E5A0A68C8B035AFC585443DAE93BA8E01378"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-fb24962139ec0ca9\\vi_FPHb.xml",
+      "sha256": "EA2F6DA059BAE0EAE8E7C0E52865AFEE07237B3DE9DD9BEC18401ED2FC238A08"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-fb24962139ec0ca9\\vi.xml",
+      "sha256": "E0FF3B0D29C23F25E5A46EC8E2B67816D784BD704E8BCF1BDB66FD9EB8082A30"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "243",
+      "param_idx": 0,
+      "control_uid": "13106",
+      "name": "ID_NI6602_DAQmx"
+    }
+  ],
+  "cases": [],
+  "graph_locals": [
+    {
+      "uid": "243",
+      "name": "ID_NI6602_DAQmx",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_INIT_NI6602.vi::13108",
+      "write": false
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_INIT_NI6602.vi::243"
+  },
+  "warnings": ""
+}

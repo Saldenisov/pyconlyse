@@ -6,10 +6,11 @@ No operating permission or electrical interlock truth table is inferred.
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from build_acq_modulator_catalog import build as build_catalog
 from export_sup_live_display_map import REPO, digest
+from sup_static_evidence import recorded_path
 from trace_acq_modulator_stage_safety import ACQ, build as build_safety
 from validate_acq_dio96_exchange import checked_roots, validate_callers, validate_exchange
 from validate_acq_modulator_start_event_guards import require, unique
@@ -168,7 +169,13 @@ def build():
             "Hardware polarity, cable routing, independent safety logic and present physical state",
             "Saved-source equality with currently deployed VI and external driver/instrument outcomes",
         ],
-        evidence_images={str(path): digest(path) for path in SAVED_IMAGES},
+        evidence_images={
+            (
+                recorded_path(path) if path.is_relative_to(REPO)
+                else str(PureWindowsPath(path))
+            ): digest(path)
+            for path in SAVED_IMAGES
+        },
         image_limit="Historical screenshots show selected frames only; complete command order is proved by pinned XML, not a new full native-frame sweep",
         user_reported_circulation=False,
         screen_used=False, vi_run_or_saved=False, serial_ports_opened=False,

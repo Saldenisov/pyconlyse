@@ -1,0 +1,1640 @@
+{
+  "source_vi_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\0_SUP_ELYSE.vi",
+  "xml_inputs": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_BDHb.xml",
+      "sha256": "F629730C43DBF5EDA3C4E8BD1B22A89EAD90813E5770275A5C80CC28717665D7"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_FPHb.xml",
+      "sha256": "E221D536F9D3C69D6492487C2906915E1F0F07AD00E1952370E3C5535849FF06"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi.xml",
+      "sha256": "C00E57C1E82FB2E8C00529F5B0856232622569BA688648DE9A169995284B8921"
+    }
+  ],
+  "lvkit_components": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\orchestrator\\full_coverage_orchestration_20261009\\lvkit\\src\\lvkit\\parser\\saved_types.py",
+      "sha256": "4CEE5ACC195A43B9C3519D031DBCBB18E585FA988EB1D204C9D7BD3BCC1D54FD"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\orchestrator\\full_coverage_orchestration_20261009\\lvkit\\src\\lvkit\\data\\primitives\\boolean.json",
+      "sha256": "6D410E1C3C6200CE9CBD5B33BB79D764B98BD9A47753B749608031A7287D04B5"
+    }
+  ],
+  "lvkit_use": "isolated saved-type component and Boolean metadata; no full parser/codegen execution",
+  "published_baseline_sha256": "D1F3379615EA71304B975E33051762561C1FA54DC2724061C84C3D8D0AF7AD7C",
+  "scope": "caller wire/type/sequence joins only, not complete indicator or button equivalence",
+  "observations": {
+    "sequence_uid": "32847",
+    "ordered_diagrams": [
+      "32886",
+      "61384",
+      "37609",
+      "12639",
+      "47435",
+      "25807",
+      "47563",
+      "84525"
+    ],
+    "running_routes": [
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "16059",
+          "raw_index": 31,
+          "label_path": [
+            "31 BPA7 b34 Dipôle 1 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            31
+          ]
+        },
+        "primitive_uid": "28359",
+        "primitive_res_id": "1064",
+        "input_net": "60808",
+        "output_net": "30492",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "10223",
+          "raw_index": 2,
+          "label_path": [
+            "Dipôle 1",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "16065",
+          "raw_index": 28,
+          "label_path": [
+            "28 BPA4 b40 Focale injection en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            28
+          ]
+        },
+        "primitive_uid": "28895",
+        "primitive_res_id": "1064",
+        "input_net": "9707",
+        "output_net": "13155",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "15913",
+          "raw_index": 14,
+          "label_path": [
+            "Focale",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "16075",
+          "raw_index": 35,
+          "label_path": [
+            "35 BPB3 b26 Guidage H 1 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            35
+          ]
+        },
+        "primitive_uid": "29554",
+        "primitive_res_id": "1064",
+        "input_net": "59361",
+        "output_net": "13154",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "16759",
+          "raw_index": 38,
+          "label_path": [
+            "Correcteur H1",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "16086",
+          "raw_index": 37,
+          "label_path": [
+            "37 BPB5 b22 Guidage V 1 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            37
+          ]
+        },
+        "primitive_uid": "29444",
+        "primitive_res_id": "1064",
+        "input_net": "9722",
+        "output_net": "4081",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "17146",
+          "raw_index": 50,
+          "label_path": [
+            "Correcteur V1",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "16092",
+          "raw_index": 39,
+          "label_path": [
+            "39 BPB7 b18 Guidage H 2 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            39
+          ]
+        },
+        "primitive_uid": "29427",
+        "primitive_res_id": "1064",
+        "input_net": "6467",
+        "output_net": "14682",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "17506",
+          "raw_index": 62,
+          "label_path": [
+            "Correcteur H2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "16098",
+          "raw_index": 41,
+          "label_path": [
+            "41 BPC1 b14 Guidage V 2 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            41
+          ]
+        },
+        "primitive_uid": "29529",
+        "primitive_res_id": "1064",
+        "input_net": "32335",
+        "output_net": "14681",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "17862",
+          "raw_index": 74,
+          "label_path": [
+            "Correcteur V2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "14417",
+          "raw_index": 12,
+          "label_path": [
+            "12 APB4 b23 Triplet 1-1 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            12
+          ]
+        },
+        "primitive_uid": "29419",
+        "primitive_res_id": "1064",
+        "input_net": "32337",
+        "output_net": "13165",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "14815",
+          "raw_index": 86,
+          "label_path": [
+            "Triplet 1-1",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "14429",
+          "raw_index": 14,
+          "label_path": [
+            "14 APB6 b19 Triplet 1-2 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            14
+          ]
+        },
+        "primitive_uid": "30133",
+        "primitive_res_id": "1064",
+        "input_net": "32339",
+        "output_net": "17747",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "16104",
+          "raw_index": 98,
+          "label_path": [
+            "Triplet 1-2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "15896",
+          "raw_index": 43,
+          "label_path": [
+            "43 BPC3 b10 Guidage H 3 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            43
+          ]
+        },
+        "primitive_uid": "29240",
+        "primitive_res_id": "1064",
+        "input_net": "32341",
+        "output_net": "18391",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "14074",
+          "raw_index": 110,
+          "label_path": [
+            "Correcteur H3",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            9,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie directe",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "15792",
+          "terminal": "15902",
+          "raw_index": 45,
+          "label_path": [
+            "45 BPC5 b06 Guidage V 3 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            45
+          ]
+        },
+        "primitive_uid": "13158",
+        "primitive_res_id": "1064",
+        "input_net": "13173",
+        "output_net": "13170",
+        "destination": {
+          "mux_uid": "10168",
+          "terminal": "14822",
+          "raw_index": 122,
+          "label_path": [
+            "Correcteur V3",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            10,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23831",
+          "raw_index": 24,
+          "label_path": [
+            "24 BPA0 b48 Quadripôple 1 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            24
+          ]
+        },
+        "primitive_uid": "68179",
+        "primitive_res_id": "1064",
+        "input_net": "68194",
+        "output_net": "14",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "6795",
+          "raw_index": 2,
+          "label_path": [
+            "Quadrupôle 1",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23839",
+          "raw_index": 26,
+          "label_path": [
+            "26 BPA2 b44 Quadripôple 2 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            26
+          ]
+        },
+        "primitive_uid": "68871",
+        "primitive_res_id": "1064",
+        "input_net": "59357",
+        "output_net": "68886",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "6832",
+          "raw_index": 14,
+          "label_path": [
+            "Quadrupôle 2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23846",
+          "raw_index": 20,
+          "label_path": [
+            "20 APC4 b07 Triplet 2-2 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            20
+          ]
+        },
+        "primitive_uid": "13174",
+        "primitive_res_id": "1064",
+        "input_net": "9721",
+        "output_net": "60807",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "6843",
+          "raw_index": 38,
+          "label_path": [
+            "Triplet 2-2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23853",
+          "raw_index": 47,
+          "label_path": [
+            "47 BPC7 b02 Guidage H 4 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            47
+          ]
+        },
+        "primitive_uid": "13143",
+        "primitive_res_id": "1064",
+        "input_net": "13139",
+        "output_net": "61376",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "7372",
+          "raw_index": 50,
+          "label_path": [
+            "Correcteur H4",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23861",
+          "raw_index": 49,
+          "label_path": [
+            "49 CPA1 b95 Guidage V 4 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            49
+          ]
+        },
+        "primitive_uid": "9737",
+        "primitive_res_id": "1064",
+        "input_net": "6306",
+        "output_net": "61979",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "9897",
+          "raw_index": 62,
+          "label_path": [
+            "Correcteur V4",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23871",
+          "raw_index": 33,
+          "label_path": [
+            "33 BPB1 b30 Dipôle 2 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            33
+          ]
+        },
+        "primitive_uid": "13161",
+        "primitive_res_id": "1064",
+        "input_net": "13186",
+        "output_net": "62553",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "16915",
+          "raw_index": 74,
+          "label_path": [
+            "Dipôle 2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23877",
+          "raw_index": 51,
+          "label_path": [
+            "51 CPA3 b91 Réserve"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            51
+          ]
+        },
+        "primitive_uid": "69865",
+        "primitive_res_id": "1064",
+        "input_net": "13184",
+        "output_net": "63168",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "18563",
+          "raw_index": 86,
+          "label_path": [
+            "Correcteur H5",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "23889",
+          "raw_index": 53,
+          "label_path": [
+            "53 CPA5 b87 Guidage V 5 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            53
+          ]
+        },
+        "primitive_uid": "9765",
+        "primitive_res_id": "1064",
+        "input_net": "14680",
+        "output_net": "9742",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "23744",
+          "raw_index": 98,
+          "label_path": [
+            "Correcteur V5",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 0,
+        "source_bank": "C3_IN_DIO96",
+        "source": {
+          "mux_uid": "23807",
+          "terminal": "30166",
+          "raw_index": 18,
+          "label_path": [
+            "18 APC2 b11 Triplet 2-1 en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            18
+          ]
+        },
+        "primitive_uid": "69363",
+        "primitive_res_id": "1064",
+        "input_net": "69378",
+        "output_net": "9767",
+        "destination": {
+          "mux_uid": "6785",
+          "terminal": "29257",
+          "raw_index": 26,
+          "label_path": [
+            "Triplet 2-1",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            2,
+            1
+          ]
+        },
+        "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+      }
+    ],
+    "running_route_count": 19,
+    "fault_helper": {
+      "call_uid": "55320",
+      "inputs": [
+        {
+          "call_uid": "55320",
+          "call_terminal": "55335",
+          "raw_param_index": 2,
+          "direction": "in",
+          "net": "53437",
+          "local": "C3_OUT_DIO96",
+          "reference_uid": "42859",
+          "reference_terminal": "42871"
+        },
+        {
+          "call_uid": "55320",
+          "call_terminal": "55338",
+          "raw_param_index": 3,
+          "direction": "in",
+          "net": "49780",
+          "local": "C3_IN_DIO96",
+          "reference_uid": "45416",
+          "reference_terminal": "45427"
+        }
+      ],
+      "outputs": [
+        {
+          "call_terminal": "55332",
+          "raw_param_index": "1",
+          "net": "47965",
+          "aggregate_terminal": "47148",
+          "source_mux": "47142"
+        },
+        {
+          "call_terminal": "55329",
+          "raw_param_index": null,
+          "net": "49774",
+          "aggregate_terminal": "49168",
+          "source_mux": "47971"
+        }
+      ],
+      "guard": {
+        "case_uid": "13076",
+        "ranges": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            1
+          ]
+        ],
+        "true_diagram": "13112",
+        "selector_terminal": "13136",
+        "selector_net": "50037",
+        "shift_register_uid": "27183",
+        "shift_register_terminal": "50022",
+        "runtime_selector_value": null
+      }
+    },
+    "fault_routes": [
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "28069",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "47151",
+          "raw_index": null,
+          "label_path": null,
+          "type": null,
+          "addressing": "omitted-index-unqualified"
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70582",
+          "raw_index": 4,
+          "label_path": [
+            "Dipôle 1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "39983",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55839",
+          "raw_index": 1,
+          "label_path": [
+            "Focale"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70585",
+          "raw_index": 16,
+          "label_path": [
+            "Focale",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "39999",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55844",
+          "raw_index": 2,
+          "label_path": [
+            "H1"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            2
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70588",
+          "raw_index": 40,
+          "label_path": [
+            "Correcteur H1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "40003",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55847",
+          "raw_index": 3,
+          "label_path": [
+            "V1"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70591",
+          "raw_index": 52,
+          "label_path": [
+            "Correcteur V1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "40012",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55850",
+          "raw_index": 4,
+          "label_path": [
+            "H2"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70594",
+          "raw_index": 62,
+          "label_path": [
+            "Correcteur H2",
+            "en marche"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            1
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "42854",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55853",
+          "raw_index": 5,
+          "label_path": [
+            "V2"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70597",
+          "raw_index": 76,
+          "label_path": [
+            "Correcteur V2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "45133",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55856",
+          "raw_index": 6,
+          "label_path": [
+            "T1-1"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70605",
+          "raw_index": 88,
+          "label_path": [
+            "Triplet 1-1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "46557",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55859",
+          "raw_index": 7,
+          "label_path": [
+            "T1-2"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70608",
+          "raw_index": 100,
+          "label_path": [
+            "Triplet 1-2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "47500",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55862",
+          "raw_index": 8,
+          "label_path": [
+            "H3"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70611",
+          "raw_index": 112,
+          "label_path": [
+            "Correcteur H3",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            9,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie directe",
+        "frame": 3,
+        "net": "48548",
+        "source": {
+          "mux_uid": "47142",
+          "terminal": "55865",
+          "raw_index": 9,
+          "label_path": [
+            "V3"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            9
+          ]
+        },
+        "destination": {
+          "mux_uid": "70571",
+          "terminal": "70614",
+          "raw_index": 124,
+          "label_path": [
+            "Correcteur V3",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            10,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "49611",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "49172",
+          "raw_index": null,
+          "label_path": null,
+          "type": null,
+          "addressing": "omitted-index-unqualified"
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70638",
+          "raw_index": 4,
+          "label_path": [
+            "Quadrupôle 1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "50304",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54533",
+          "raw_index": 1,
+          "label_path": [
+            "Q2"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70641",
+          "raw_index": 16,
+          "label_path": [
+            "Quadrupôle 2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "50591",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54538",
+          "raw_index": 2,
+          "label_path": [
+            "T2-2"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            2
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70644",
+          "raw_index": 40,
+          "label_path": [
+            "Triplet 2-2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "51315",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54541",
+          "raw_index": 3,
+          "label_path": [
+            "H4"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70647",
+          "raw_index": 52,
+          "label_path": [
+            "Correcteur H4",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "52041",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54544",
+          "raw_index": 4,
+          "label_path": [
+            "V4"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70650",
+          "raw_index": 64,
+          "label_path": [
+            "Correcteur V4",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "52622",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54547",
+          "raw_index": 5,
+          "label_path": [
+            "DIP2"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70653",
+          "raw_index": 76,
+          "label_path": [
+            "Dipôle 2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "52976",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54550",
+          "raw_index": 6,
+          "label_path": [
+            "H5"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70656",
+          "raw_index": 88,
+          "label_path": [
+            "Correcteur H5",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "53438",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "54553",
+          "raw_index": 7,
+          "label_path": [
+            "V5"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70659",
+          "raw_index": 100,
+          "label_path": [
+            "Correcteur V5",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            3
+          ]
+        }
+      },
+      {
+        "local": "Voie déviée",
+        "frame": 3,
+        "net": "53895",
+        "source": {
+          "mux_uid": "47971",
+          "terminal": "5831",
+          "raw_index": 8,
+          "label_path": [
+            "T2-1"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8
+          ]
+        },
+        "destination": {
+          "mux_uid": "70632",
+          "terminal": "70662",
+          "raw_index": 28,
+          "label_path": [
+            "Triplet 2-1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            2,
+            3
+          ]
+        }
+      }
+    ],
+    "fault_route_count": 19,
+    "explicit_fault_source_indices": 17,
+    "comparison_calls": [
+      {
+        "call_uid": "18812",
+        "callee": "2_SUP_Ecart_lu_ecr_VDirecte.vi",
+        "frame": 2,
+        "io": [
+          {
+            "call_uid": "18812",
+            "call_terminal": "18821",
+            "raw_param_index": null,
+            "direction": "out",
+            "net": "13546",
+            "local": "Voie directe",
+            "reference_uid": "16437",
+            "reference_terminal": "16446"
+          },
+          {
+            "call_uid": "18812",
+            "call_terminal": "18824",
+            "raw_param_index": 1,
+            "direction": "in",
+            "net": "14957",
+            "local": "Voie directe",
+            "reference_uid": "16457",
+            "reference_terminal": "16461"
+          },
+          {
+            "call_uid": "18812",
+            "call_terminal": "18827",
+            "raw_param_index": 2,
+            "direction": "in",
+            "net": "16526",
+            "local": "Ecart lu / écrit ",
+            "reference_uid": "16157",
+            "reference_terminal": "16168"
+          }
+        ]
+      },
+      {
+        "call_uid": "26357",
+        "callee": "2_SUP_Ecart_lu_ecr_VDéviée.vi",
+        "frame": 2,
+        "io": [
+          {
+            "call_uid": "26357",
+            "call_terminal": "26368",
+            "raw_param_index": null,
+            "direction": "out",
+            "net": "28889",
+            "local": "Voie déviée",
+            "reference_uid": "27917",
+            "reference_terminal": "27924"
+          },
+          {
+            "call_uid": "26357",
+            "call_terminal": "26372",
+            "raw_param_index": 1,
+            "direction": "in",
+            "net": "28620",
+            "local": "Voie déviée",
+            "reference_uid": "27378",
+            "reference_terminal": "27385"
+          },
+          {
+            "call_uid": "26357",
+            "call_terminal": "26376",
+            "raw_param_index": 2,
+            "direction": "in",
+            "net": "16526",
+            "local": "Ecart lu / écrit ",
+            "reference_uid": "16157",
+            "reference_terminal": "16168"
+          }
+        ]
+      }
+    ],
+    "comparison_guard": {
+      "case_uid": "6792",
+      "ranges": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1
+        ]
+      ],
+      "true_diagram": "6809",
+      "selector_terminal": "6823",
+      "selector_net": "38988",
+      "shift_register_uid": "37626",
+      "shift_register_terminal": "24051",
+      "runtime_selector_value": null
+    },
+    "h2_cross_lamp": {
+      "local": "Voie directe",
+      "frame": 3,
+      "net": "40012",
+      "source": {
+        "mux_uid": "47142",
+        "terminal": "55850",
+        "raw_index": 4,
+        "label_path": [
+          "H2"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          4
+        ]
+      },
+      "destination": {
+        "mux_uid": "70571",
+        "terminal": "70594",
+        "raw_index": 62,
+        "label_path": [
+          "Correcteur H2",
+          "en marche"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          5,
+          1
+        ]
+      }
+    },
+    "earlier_h2_fault": {
+      "frame": 1,
+      "destination": {
+        "mux_uid": "61408",
+        "terminal": "61432",
+        "raw_index": 64,
+        "label_path": [
+          "Correcteur H2",
+          "en défaut"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          5,
+          3
+        ]
+      },
+      "net": "57876",
+      "source_terminal": "61494",
+      "source_mux": "61466"
+    },
+    "h2_native_panel": {
+      "row_uid": "39127",
+      "lamp_uids": [
+        "39166",
+        "39159",
+        "39152"
+      ],
+      "lamp_labels": [
+        "en marche",
+        "orange",
+        "en défaut"
+      ]
+    },
+    "primitive_1064_name_in_current_lvkit": "Not"
+  },
+  "inferences": [
+    "Nineteen frame-0 running updates invert explicit C3_IN_DIO96 leaves if LVKit primitive 1064=Not is accepted.",
+    "A stateless one-bank lamp mapping would omit later gated writers and Supervision-local threshold/state.",
+    "H2 helper output targets running rather than fault in frame 3; this is a source-level cross-lamp anomaly, not measured hardware behaviour.",
+    "The two comparison callers share one local threshold, not an established constant live threshold."
+  ],
+  "unknowns": [
+    "No native screenshot pinpoints the newly joined H2 wire; FPHb/BDHb/type-table joins are static only.",
+    "Saved-version omitted nMux/connector index defaults remain unqualified; no absent index becomes zero.",
+    "Helper original whole-VI/native ABI equivalence is not promoted by these caller joins.",
+    "Frame-0 Phase HF / Laser lamp is not updated by writer 10168; its complete producer path remains open.",
+    "C3 index51 typed label contains Reserve text whereas target is H5; physical assignment is not established here.",
+    "Guard shift-register runtime values, other writers, iteration timing and race/flash behaviour remain open.",
+    "M/A, X1/X10 and button command/latch behaviour are not closed by this indicator audit.",
+    "Runtime threshold and local UI states are not reconstructed from saved defaults or the 27 ACQ banks."
+  ],
+  "hardware_writes": false,
+  "network_io": false,
+  "vi_run_or_save": false,
+  "web_deployment": false,
+  "commands_enabled": false,
+  "new_whole_vi_models": 0,
+  "native_equivalence_claims": 0
+}

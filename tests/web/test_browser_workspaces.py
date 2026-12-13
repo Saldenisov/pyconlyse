@@ -109,7 +109,11 @@ def test_folder_picker_lists_one_level_and_cannot_escape_data_root(client, tmp_p
 def seed_treatment(tmp_path):
     source = f'browser:{BROWSER}:profile:vd2'
     treatment.session_store.set_folder(source, str(tmp_path))
-    treatment.session_store.update_config(source, {'save_file_name': 'water.dat', 'calc_mode': 'individual'})
+    treatment.session_store.update_config(source, {
+        'save_file_name': 'water.dat',
+        'exp_type': 'HIS+NOISE',
+        'calc_mode': 'individual',
+    })
     treatment.session_store.update_selection(source, {'map_index': 3, 'selection': {'x1': 4, 'x2': 8}})
     return source
 
@@ -117,7 +121,7 @@ def seed_treatment(tmp_path):
 def test_treatment_restore_clones_legacy_browser_work_without_queue_replay(client, tmp_path):
     source = seed_treatment(tmp_path)
     target = f'browser:{BROWSER}:window:{WINDOW}:profile:vd2:workspace:restored-one'
-    other = f'browser:another-browser-1234:profile:vd2'
+    other = 'browser:another-browser-1234:profile:vd2'
     treatment.session_store.update_config(other, {'save_file_name': 'private.dat'})
     result = client.get('/api/treatment/session/saved', headers=headers(session=target))
     assert [item['session_id'] for item in result.json['sessions']] == [source]
@@ -126,6 +130,7 @@ def test_treatment_restore_clones_legacy_browser_work_without_queue_replay(clien
     assert copied.status_code == 200 and copied.json['restored']
     state = treatment.session_store.snapshot(target)
     assert (state['save_file_name'], state['calc_mode'], state['map_index'], state['selection']) == ('water.dat', 'individual', 3, {'x1': 4, 'x2': 8})
+    assert state['exp_type'] == 'HIS+NOISE'
     assert treatment.treatment_queue_store.snapshot(target)['jobs'] == []
     treatment.session_store.update_config(target, {'save_file_name': 'independent.dat'})
     assert treatment.session_store.snapshot(source)['save_file_name'] == 'water.dat'
@@ -135,7 +140,7 @@ def test_treatment_restore_clones_legacy_browser_work_without_queue_replay(clien
 def test_treatment_restore_rejects_other_browser_profile_and_changed_path_boundary(client, tmp_path, monkeypatch):
     source = seed_treatment(tmp_path)
     target = f'browser:{BROWSER}:window:{WINDOW}:profile:vd2:workspace:restored-one'
-    for foreign in [f'browser:another-browser-1234:profile:vd2', f'browser:{BROWSER}:profile:v0']:
+    for foreign in ['browser:another-browser-1234:profile:vd2', f'browser:{BROWSER}:profile:v0']:
         assert client.post('/api/treatment/session/copy', headers=headers(session=target), json={'source_session_id': foreign}).status_code == 400
     narrower = tmp_path / 'new-root'; narrower.mkdir()
     monkeypatch.setenv('PYCONLYSE_TREATMENT_ROOT', str(narrower))

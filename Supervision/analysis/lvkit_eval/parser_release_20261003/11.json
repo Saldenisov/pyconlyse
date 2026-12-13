@@ -1,0 +1,33 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\BuildHelpPath.vi",
+  "sha256": "462E5C80CA0B8648881B56DB181941344E48FD02AB65BCBFC08BA4067BAFD7E5",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-59ac8ae9e77afc42\\vi_BDHb.xml",
+      "sha256": "6E43FAE8EACD3261E166B2AF8A11908C83FC70FF0968BF14999B6F3CB87D32E7"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-59ac8ae9e77afc42\\vi_FPHb.xml",
+      "sha256": "D33CA5F12AC13FD4AFD17D368EA993FACCA1BECF1A4E963B69A3BBC7B289A571"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-59ac8ae9e77afc42\\vi.xml",
+      "sha256": "ED26C5625E2910EF358844011E33EC641BF0FCA04F18888D5A6259E907554A3B"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'GetHelpDir.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\BuildHelpPath.vi\n  Wired terminal: direction=output, type=Path\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'GetHelpDir.vi' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": ""
+}

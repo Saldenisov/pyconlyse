@@ -20,8 +20,11 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 import tango_gateway
 from auth import browser_session
-from legacy.xp_acq_control.elyse_agent.command_protocol import (MAX_COMMAND_BYTES, OPERATIONS,
-                                                               validate_request, strict_json)
+# Match the exact native catalog enforced by both ControlClient and CommandBroker.
+# The Supervision VI catalog below also supports operations absent from that transport.
+from legacy.xp_acq_control.elyse_agent.acquisition_remote import (
+    MAX_COMMAND_BYTES, OPERATIONS, validate_request, strict_json,
+)
 from legacy.xp_acq_control.elyse_agent.runtime_identity import valid_hex
 from mutation_auth import install_mutation_auth, mutation_auth_required
 from hardware_authorization import (AuthorizationError, Operation, authorize_runtime_operation,

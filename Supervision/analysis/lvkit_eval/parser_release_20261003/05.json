@@ -1,0 +1,71 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDéviée.vi",
+  "sha256": "BB17412EA188A1EBC0218673E5DD694775A8A1F25034CCC5AA8740F236641C0C",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a458b009bdcf6520\\vi_BDHb.xml",
+      "sha256": "CE78426A29FFC1BEB65C230CBA8804DE1C74280000538DF9CB2919F6DE494279"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a458b009bdcf6520\\vi_FPHb.xml",
+      "sha256": "453A169027342AEB3D5C1D97F57D3297C93B063B7CC2A72DE27D999CA44EDF9A"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a458b009bdcf6520\\vi.xml",
+      "sha256": "AB77E2E70711ED3CC3CA8D1B3377E3C27767A6E34F01CFAA36FA15236C26FFCA"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "5927",
+      "param_idx": 2,
+      "control_uid": "5283",
+      "name": "Voie déviée OUT"
+    },
+    {
+      "uid": "3800",
+      "param_idx": 2,
+      "control_uid": "5283",
+      "name": "Voie déviée OUT"
+    },
+    {
+      "uid": "1336",
+      "param_idx": 2,
+      "control_uid": "5283",
+      "name": "Voie déviée OUT"
+    }
+  ],
+  "cases": [],
+  "graph_locals": [
+    {
+      "uid": "5927",
+      "name": "Voie déviée OUT",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDéviée.vi::5285",
+      "write": true
+    },
+    {
+      "uid": "3800",
+      "name": "Voie déviée OUT",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDéviée.vi::5285",
+      "write": true
+    },
+    {
+      "uid": "1336",
+      "name": "Voie déviée OUT",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDéviée.vi::5285",
+      "write": false
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDéviée.vi::5927"
+  },
+  "warnings": ""
+}

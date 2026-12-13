@@ -1,0 +1,727 @@
+{
+  "source_vi_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "prior_evidence": {
+    "phase": {
+      "path": "Supervision\\integration_analysis\\phase_status_20261017\\RESULT.json",
+      "sha256": "92C9C259FB4EA154E513B84F88A36101F3954E0C4E04806D828B3BF98D9B7236"
+    },
+    "guards": {
+      "path": "Supervision\\integration_analysis\\periodic_indicator_guards_20261017\\RESULT.json",
+      "sha256": "B34424C1F8446EC680DE2C605BF7EDBB4F3D78E36C009051112E2638189536ED"
+    }
+  },
+  "observations": {
+    "periodic_PSP_read_chain": [
+      {
+        "uid": "11793",
+        "bank": "C1NI6071E",
+        "frame": 0,
+        "uri": "ni.var.psp://localhost/SUPERVISION/C1NI6071E",
+        "uri_literal": "13664",
+        "ports": {
+          "url": "11813",
+          "ref_out": "12889",
+          "error_in": "12909",
+          "error_out": "12922",
+          "typed_in": "12971",
+          "value": "12997",
+          "timestamp": "13000"
+        },
+        "typed_input_local": "12032",
+        "typed_input_wire": "32883",
+        "result_local_writer": "9061",
+        "result_wire": "37078",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": []
+      },
+      {
+        "uid": "12558",
+        "bank": "C2NI6071E",
+        "frame": 0,
+        "uri": "ni.var.psp://localhost/SUPERVISION/C2NI6071E",
+        "uri_literal": "13685",
+        "ports": {
+          "url": "12560",
+          "ref_out": "12564",
+          "error_in": "12598",
+          "error_out": "12602",
+          "typed_in": "12605",
+          "value": "12608",
+          "timestamp": "12611"
+        },
+        "typed_input_local": "7398",
+        "typed_input_wire": "37088",
+        "result_local_writer": "12614",
+        "result_wire": "37096",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "12922",
+            "target": "12598",
+            "kind": "wire",
+            "uid": "37190"
+          }
+        ]
+      },
+      {
+        "uid": "37001",
+        "bank": "VAM-A",
+        "frame": 0,
+        "uri": "ni.var.psp://localhost/SUPERVISION/VAM-A",
+        "uri_literal": "37162",
+        "ports": {
+          "url": "37003",
+          "ref_out": "37006",
+          "error_in": "37009",
+          "error_out": "37012",
+          "typed_in": "37015",
+          "value": "37018",
+          "timestamp": "37021"
+        },
+        "typed_input_local": "36993",
+        "typed_input_wire": "37158",
+        "result_local_writer": "37024",
+        "result_wire": "37150",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "12602",
+            "target": "37009",
+            "kind": "wire",
+            "uid": "37206"
+          }
+        ]
+      },
+      {
+        "uid": "15567",
+        "bank": "C3_IN_DIO96",
+        "frame": 1,
+        "uri": "ni.var.psp://localhost/SUPERVISION/C3_IN_DIO96",
+        "uri_literal": "14853",
+        "ports": {
+          "url": "15569",
+          "ref_out": "15576",
+          "error_in": "15579",
+          "error_out": "15582",
+          "typed_in": "15585",
+          "value": "15588",
+          "timestamp": "15591"
+        },
+        "typed_input_local": "14209",
+        "typed_input_wire": "45326",
+        "result_local_writer": "15663",
+        "result_wire": "45355",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "37012",
+            "target": "27853",
+            "kind": "wire",
+            "uid": "15421"
+          },
+          {
+            "source": "27853",
+            "target": "18109",
+            "kind": "sequence-local",
+            "uid": "26808"
+          },
+          {
+            "source": "18109",
+            "target": "15579",
+            "kind": "wire",
+            "uid": "12652"
+          }
+        ]
+      },
+      {
+        "uid": "15594",
+        "bank": "C4_IN_DIO96",
+        "frame": 1,
+        "uri": "ni.var.psp://localhost/SUPERVISION/C4_IN_DIO96",
+        "uri_literal": "14951",
+        "ports": {
+          "url": "15596",
+          "ref_out": "15599",
+          "error_in": "15602",
+          "error_out": "15605",
+          "typed_in": "15610",
+          "value": "15614",
+          "timestamp": "15617"
+        },
+        "typed_input_local": "15149",
+        "typed_input_wire": "45332",
+        "result_local_writer": "15669",
+        "result_wire": "46329",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "15582",
+            "target": "15602",
+            "kind": "wire",
+            "uid": "26492"
+          }
+        ]
+      },
+      {
+        "uid": "15620",
+        "bank": "C5_IN_DIO96",
+        "frame": 1,
+        "uri": "ni.var.psp://localhost/SUPERVISION/C5_IN_DIO96",
+        "uri_literal": "15478",
+        "ports": {
+          "url": "15622",
+          "ref_out": "15625",
+          "error_in": "15629",
+          "error_out": "15632",
+          "typed_in": "15635",
+          "value": "15638",
+          "timestamp": "15643"
+        },
+        "typed_input_local": "15467",
+        "typed_input_wire": "45298",
+        "result_local_writer": "15676",
+        "result_wire": "46330",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "15605",
+            "target": "15629",
+            "kind": "wire",
+            "uid": "26528"
+          }
+        ]
+      },
+      {
+        "uid": "27082",
+        "bank": "VTA",
+        "frame": 2,
+        "uri": "ni.var.psp://localhost/SUPERVISION/VTA",
+        "uri_literal": "50163",
+        "ports": {
+          "url": "27147",
+          "ref_out": "27153",
+          "error_in": "27159",
+          "error_out": "27165",
+          "typed_in": "27170",
+          "value": "27179",
+          "timestamp": "27187"
+        },
+        "typed_input_local": "26362",
+        "typed_input_wire": "50204",
+        "result_local_writer": "50049",
+        "result_wire": "50213",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "15632",
+            "target": "32882",
+            "kind": "wire",
+            "uid": "26767"
+          },
+          {
+            "source": "32882",
+            "target": "32881",
+            "kind": "sequence-local",
+            "uid": "26723"
+          },
+          {
+            "source": "32881",
+            "target": "26358",
+            "kind": "sequence-local",
+            "uid": "26723"
+          },
+          {
+            "source": "26358",
+            "target": "27159",
+            "kind": "wire",
+            "uid": "50183"
+          }
+        ]
+      },
+      {
+        "uid": "27194",
+        "bank": "VTL",
+        "frame": 2,
+        "uri": "ni.var.psp://localhost/SUPERVISION/VTL",
+        "uri_literal": "50145",
+        "ports": {
+          "url": "27197",
+          "ref_out": "27204",
+          "error_in": "27215",
+          "error_out": "27221",
+          "typed_in": "27225",
+          "value": "27231",
+          "timestamp": "27241"
+        },
+        "typed_input_local": "26424",
+        "typed_input_wire": "50207",
+        "result_local_writer": "50067",
+        "result_wire": "50216",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "27165",
+            "target": "27215",
+            "kind": "wire",
+            "uid": "50189"
+          }
+        ]
+      },
+      {
+        "uid": "48340",
+        "bank": "EPS",
+        "frame": 2,
+        "uri": "ni.var.psp://localhost/SUPERVISION/EPS",
+        "uri_literal": "48283",
+        "ports": {
+          "url": "48344",
+          "ref_out": "48352",
+          "error_in": "48358",
+          "error_out": "48366",
+          "typed_in": "48393",
+          "value": "48402",
+          "timestamp": "48418"
+        },
+        "typed_input_local": "48321",
+        "typed_input_wire": "48468",
+        "result_local_writer": "48425",
+        "result_wire": "48502",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "27221",
+            "target": "48358",
+            "kind": "wire",
+            "uid": "58551"
+          }
+        ]
+      },
+      {
+        "uid": "54724",
+        "bank": "EPC",
+        "frame": 2,
+        "uri": "ni.var.psp://localhost/SUPERVISION/EPC",
+        "uri_literal": "54694",
+        "ports": {
+          "url": "54731",
+          "ref_out": "54734",
+          "error_in": "54737",
+          "error_out": "54740",
+          "typed_in": "54745",
+          "value": "54752",
+          "timestamp": "54755"
+        },
+        "typed_input_local": "54714",
+        "typed_input_wire": "54778",
+        "result_local_writer": "54764",
+        "result_wire": "54771",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "48366",
+            "target": "54737",
+            "kind": "wire",
+            "uid": "26168"
+          }
+        ]
+      },
+      {
+        "uid": "50607",
+        "bank": "VDM-A",
+        "frame": 3,
+        "uri": "ni.var.psp://localhost/SUPERVISION/VDM-A",
+        "uri_literal": "51098",
+        "ports": {
+          "url": "50616",
+          "ref_out": "50620",
+          "error_in": "50626",
+          "error_out": "50631",
+          "typed_in": "50641",
+          "value": "50648",
+          "timestamp": "50655"
+        },
+        "typed_input_local": "50562",
+        "typed_input_wire": "51165",
+        "result_local_writer": "50724",
+        "result_wire": "51174",
+        "result_write_error_gated": false,
+        "timestamp_connected": false,
+        "previous_read_error_path": [
+          {
+            "source": "54740",
+            "target": "56313",
+            "kind": "wire",
+            "uid": "57015"
+          },
+          {
+            "source": "56313",
+            "target": "56311",
+            "kind": "sequence-local",
+            "uid": "54399"
+          },
+          {
+            "source": "56311",
+            "target": "56314",
+            "kind": "sequence-local",
+            "uid": "54399"
+          },
+          {
+            "source": "56314",
+            "target": "50626",
+            "kind": "wire",
+            "uid": "9680"
+          }
+        ]
+      }
+    ],
+    "C3_local_writer_census": [
+      "15663"
+    ],
+    "C3_status_snapshots": [
+      {
+        "frame": 0,
+        "name": "C3_IN_DIO96",
+        "reference_uid": "14210",
+        "reference_terminal": "14841",
+        "aggregate_terminal": "16042",
+        "net": "28214"
+      },
+      {
+        "frame": 1,
+        "name": "C3_IN_DIO96",
+        "reference_uid": "61458",
+        "reference_terminal": "61461",
+        "aggregate_terminal": "61468",
+        "net": "71586"
+      }
+    ],
+    "ingest_outer_frame": 4,
+    "indicator_outer_frame": 6,
+    "Voie_directe_RMW_writers": [
+      {
+        "writer": "7430",
+        "bundle": "11207",
+        "reader": "9745",
+        "frame_uid": "7699",
+        "changed_leaf": "Consigne",
+        "changed_indices": [
+          42,
+          54,
+          66,
+          78,
+          114,
+          126,
+          6,
+          18,
+          90,
+          102,
+          30
+        ],
+        "read_wire": "39997",
+        "write_wire": "38005",
+        "whole_cluster_output": true,
+        "retained_fields_source": "earlier source local snapshot, not latest UI at write time",
+        "loop": "6017"
+      },
+      {
+        "writer": "7502",
+        "bundle": "12099",
+        "reader": "12100",
+        "frame_uid": "7699",
+        "changed_leaf": "Lecture",
+        "changed_indices": [
+          7,
+          19,
+          31,
+          43,
+          55,
+          67,
+          79,
+          91,
+          103,
+          115,
+          127
+        ],
+        "read_wire": "12243",
+        "write_wire": "7441",
+        "whole_cluster_output": true,
+        "retained_fields_source": "earlier source local snapshot, not latest UI at write time",
+        "loop": "6017"
+      },
+      {
+        "writer": "7649",
+        "bundle": "10168",
+        "reader": "15775",
+        "frame_uid": "32886",
+        "changed_leaf": "en marche",
+        "changed_indices": [
+          2,
+          14,
+          38,
+          50,
+          62,
+          74,
+          86,
+          98,
+          110,
+          122
+        ],
+        "read_wire": "37086",
+        "write_wire": "37105",
+        "whole_cluster_output": true,
+        "retained_fields_source": "earlier source local snapshot, not latest UI at write time",
+        "loop": "5846"
+      },
+      {
+        "writer": "61451",
+        "bundle": "61408",
+        "reader": "61400",
+        "frame_uid": "61384",
+        "changed_leaf": "en défaut",
+        "changed_indices": [
+          4,
+          16,
+          40,
+          52,
+          64,
+          76,
+          88,
+          100,
+          112,
+          124
+        ],
+        "read_wire": "71592",
+        "write_wire": "71589",
+        "whole_cluster_output": true,
+        "retained_fields_source": "earlier source local snapshot, not latest UI at write time",
+        "loop": "5846"
+      }
+    ],
+    "numeric_RMWs_in_same_frame_are_not_ordered_by_sequence": true,
+    "numeric_frame_is_sequence_not_True_case": {
+      "sequence": "13595",
+      "ordinal": 4,
+      "diagram": "7699"
+    },
+    "comparison_writer": {
+      "uid": "16437",
+      "call": "18812",
+      "output_wire": "13546",
+      "input_wire": "14957",
+      "input_local": "16457"
+    },
+    "row_property_writer": {
+      "uid": "8025",
+      "read_uid": "8048",
+      "same_reference_wire": "11108",
+      "source_control_reference": "7979",
+      "branches": [
+        {
+          "action": 0,
+          "diagram": "8464",
+          "identity_wires": [
+            {
+              "wire": "8509",
+              "ports": [
+                "8311",
+                "8341"
+              ]
+            },
+            {
+              "wire": "8503",
+              "ports": [
+                "8288",
+                "8365"
+              ]
+            }
+          ]
+        },
+        {
+          "action": 1,
+          "diagram": "8515",
+          "identity_wires": [
+            {
+              "wire": "8560",
+              "ports": [
+                "8312",
+                "8342"
+              ]
+            },
+            {
+              "wire": "8554",
+              "ports": [
+                "8289",
+                "8366"
+              ]
+            }
+          ]
+        },
+        {
+          "action": 16,
+          "diagram": "8566",
+          "identity_wires": [
+            {
+              "wire": "8611",
+              "ports": [
+                "8313",
+                "8343"
+              ]
+            },
+            {
+              "wire": "8605",
+              "ports": [
+                "8290",
+                "8367"
+              ]
+            }
+          ]
+        },
+        {
+          "action": 128,
+          "diagram": "8617",
+          "identity_wires": [
+            {
+              "wire": "9074",
+              "ports": [
+                "8314",
+                "8344"
+              ]
+            },
+            {
+              "wire": "9068",
+              "ports": [
+                "8291",
+                "8368"
+              ]
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "6002",
+          "identity_wires": [
+            {
+              "wire": "17414",
+              "ports": [
+                "16769",
+                "16778"
+              ]
+            },
+            {
+              "wire": "17408",
+              "ports": [
+                "16763",
+                "16784"
+              ]
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "7494",
+          "identity_wires": [
+            {
+              "wire": "10182",
+              "ports": [
+                "8117",
+                "8185"
+              ]
+            },
+            {
+              "wire": "10172",
+              "ports": [
+                "8082",
+                "8226"
+              ]
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "7655",
+          "identity_wires": [
+            {
+              "wire": "11559",
+              "ports": [
+                "7947",
+                "10435"
+              ]
+            },
+            {
+              "wire": "11553",
+              "ports": [
+                "7689",
+                "10449"
+              ]
+            }
+          ]
+        }
+      ],
+      "flags": "copied unchanged after successful typed read"
+    },
+    "computed_fault_writer_enabled": false,
+    "comparison_writer_enabled": true,
+    "C3_internal_writer_and_status_readers_share_one_ordered_loop": true
+  },
+  "inferences": [
+    "All eleven periodic read results are wired directly to local writers. Their TimeStamp outputs are unused. The audited path has no per-bank age/quality policy that invalidates direct-line lamps.",
+    "C3 receives the preceding C1/C2/VAM-A error chain without a per-bank reset. Native read behavior on an incoming/outgoing error is not inferred.",
+    "Once reads complete and execution reaches sequence32847, running and raw-fault updates are not conditioned on PSP success. The main-loop sequence orders frames4 then6, but not the independent Timeout loop.",
+    "If a native read supplies old bits, periodic raw indicators recompute from those old bits; re-execution alone does not establish freshness.",
+    "If execution stalls before the next writer, the audited writers do not independently expire the already displayed statuses.",
+    "Timeout Consigne/Lecture writers echo all running/fault flags from their own earlier whole-cluster read. A write after another loop's status refresh can restore older flags. This is a source-supported interleaving, not an observed native race or measured probability.",
+    "A stale numeric writer can replace a newer numeric field too: Consigne and Lecture are separate whole-cluster RMWs in the same frame, with no direct ordering edge between them.",
+    "The comparison helper and selected-row Value writer likewise retain running/fault snapshots; neither is an independent fresh status source.",
+    "The comparison helper follows raw updates in the same periodic loop; its copy-back is not evidence of a race with that loop's next raw pass.",
+    "A following successful periodic pass can repair the ten raw running and ten raw fault fields, unless another older copy-back follows it. Phase running/fault have no such repair producer in the audited paths.",
+    "C3 has one diagram local writer, in this same periodic loop before both status frames. Separate running/fault C3 reads alone do not prove different C3 generations within a pass; no intervening Main diagram write was found. External UI/VI Server writes are not excluded.",
+    "A completed display pass is nevertheless not an atomic multi-bank equipment snapshot: eleven PSP reads are sequential, running/fault are separate UI writes, and Timeout changes Voie directe independently."
+  ],
+  "requires_native_evidence_or_remains_unknown": [
+    "PSP returned values, caching, output timestamp and blocking behavior on a failed read or pre-existing input error. No zero, retention, cached-success or skip-on-error default is assumed.",
+    "Actual scheduling, observed race frequency, recovery latency and status colors on deployed systems; neither timing nor live values were measured.",
+    "Property/Variant errors and external UI/VI Server writers remain unqualified; the previous seven-arm successful-read proof is reused.",
+    "Historical screenshots have no capture-time VI hash. They corroborate displayed fragments, not identity of a deployed VI.",
+    "End-to-end local/remote error journaling, its propagation across other procedures and every loop-exit path are outside this bounded trace."
+  ],
+  "saved_screenshots": [
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd62.png",
+      "sha256": "27A74C40C3DCA257BA9966041996B6A376E5029A588BD9760ED623A3EC3DEBFE"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd63.png",
+      "sha256": "72B43B578CAB716E4018A99994DC0E4C367FE553509536609667A83A83C33E3F"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd64.png",
+      "sha256": "5BE0D3BC559A50DD93687866073D61567797F8C14CB96E7DF0345957C0798C1A"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd65.png",
+      "sha256": "5E09BFD13D21FF3B04AFE978BD188B0953A2FC5FBE9AB7EA2DC9D576951EF85A"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd172.png",
+      "sha256": "A83C2CE80DED714FBD4B397159AD32AEE41FEE48CDF9F386642A8E825725F76E"
+    }
+  ],
+  "native_PSP_failure_policy_verified": false,
+  "observed_live_race": false,
+  "complete_Supervision_coverage": false,
+  "screen_used": false,
+  "vi_run_or_save": false,
+  "hardware_io": false,
+  "network_io": false,
+  "production_changes": false
+}

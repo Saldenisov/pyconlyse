@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Dict
+
+if TYPE_CHECKING:
+    from tango import DeviceProxy
+    from vd2_measurement_protocol import PhaseRequest
+
 
 def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
     """Bind implementation to the owning module and its runtime state."""
@@ -83,7 +89,7 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
     _alignment_current_snapshot.__qualname__ = "_alignment_current_snapshot"
 
     def alignment_snapshots():
-        if api.request.method == "GET":
+        if api.request.method in {"GET", "HEAD"}:
             try:
                 device = api.alignment_device_name(api.request.args.get("device", api.ALIGNMENT_DEVICE))
             except ValueError as exc:

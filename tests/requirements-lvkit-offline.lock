@@ -1,0 +1,16 @@
+# Windows x64, CPython 3.12. Derived from the LVKit uv.lock at
+# d8058677e15c47094e725439bd72417fe9527754. Install into a test-only target.
+# The base test environment supplies Pillow and typing-extensions.
+--only-binary=:all:
+annotated-types==0.7.0 \
+    --hash=sha256:1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53
+networkx==3.6.1 \
+    --hash=sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762
+pydantic==2.12.5 \
+    --hash=sha256:e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d
+pydantic-core==2.41.5 \
+    --hash=sha256:1962293292865bca8e54702b08a4f26da73adc83dd1fcf26fbc875b35d81c815
+pylabview==0.1.2 \
+    --hash=sha256:6646e5fd645e5c20d80b2908b336b48b23a9f6ab7cfbbc1a809204771f9ac45a
+typing-inspection==0.4.2 \
+    --hash=sha256:4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7

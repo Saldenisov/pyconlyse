@@ -1,0 +1,838 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi",
+  "source_sha256": "5CD315417FDFC2FA5115D0C26D3450825E5EF54441A9C43FC6D0F6C0A9E45333",
+  "scope": "Final stored OUT control state, finite isolated invocation",
+  "complete_source_defined_output_model_within_domain": true,
+  "native_connector_or_runtime_equivalence": false,
+  "rows": [
+    {
+      "row": 0,
+      "label": "Dipôle 1",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2577",
+          "raw_index": 6,
+          "label_path": [
+            "Dipôle 1",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            5
+          ]
+        },
+        "wire": "3360",
+        "operand": "3332"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2580",
+          "raw_index": 7,
+          "label_path": [
+            "Dipôle 1",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            6
+          ]
+        },
+        "wire": "3347",
+        "operand": "3329"
+      },
+      "subtract": "3320",
+      "absolute": "3408",
+      "greater": "1400",
+      "greater_output": "1408",
+      "arithmetic_wires": [
+        "3454",
+        "61"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1578",
+        "raw_index": 3,
+        "label_path": [
+          "Dipôle 1",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          0,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 1,
+      "label": "Focale",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2583",
+          "raw_index": 18,
+          "label_path": [
+            "Focale",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            5
+          ]
+        },
+        "wire": "3488",
+        "operand": "3472"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2586",
+          "raw_index": 19,
+          "label_path": [
+            "Focale",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            6
+          ]
+        },
+        "wire": "3532",
+        "operand": "3469"
+      },
+      "subtract": "3460",
+      "absolute": "3478",
+      "greater": "68",
+      "greater_output": "1810",
+      "arithmetic_wires": [
+        "3486",
+        "52"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1583",
+        "raw_index": 15,
+        "label_path": [
+          "Focale",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          1,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 2,
+      "label": "Phase HF / Laser",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2589",
+          "raw_index": 30,
+          "label_path": [
+            "Phase HF / Laser",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            2,
+            5
+          ]
+        },
+        "wire": "1321",
+        "operand": "3557"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2592",
+          "raw_index": 31,
+          "label_path": [
+            "Phase HF / Laser",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            2,
+            6
+          ]
+        },
+        "wire": "1334",
+        "operand": "3554"
+      },
+      "subtract": "3545",
+      "absolute": "3563",
+      "greater": "1346",
+      "greater_output": "1357",
+      "arithmetic_wires": [
+        "3594",
+        "1348"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1586",
+        "raw_index": 27,
+        "label_path": [
+          "Phase HF / Laser",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          2,
+          2
+        ]
+      },
+      "result_used": false,
+      "orange_rule": "False"
+    },
+    {
+      "row": 3,
+      "label": "Correcteur H1",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2595",
+          "raw_index": 42,
+          "label_path": [
+            "Correcteur H1",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            5
+          ]
+        },
+        "wire": "1347",
+        "operand": "3579"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2598",
+          "raw_index": 43,
+          "label_path": [
+            "Correcteur H1",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            6
+          ]
+        },
+        "wire": "1360",
+        "operand": "3576"
+      },
+      "subtract": "3571",
+      "absolute": "3582",
+      "greater": "1847",
+      "greater_output": "1849",
+      "arithmetic_wires": [
+        "3590",
+        "1363"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1589",
+        "raw_index": 39,
+        "label_path": [
+          "Correcteur H1",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          3,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 4,
+      "label": "Correcteur V1",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2601",
+          "raw_index": 54,
+          "label_path": [
+            "Correcteur V1",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            5
+          ]
+        },
+        "wire": "1373",
+        "operand": "3645"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2604",
+          "raw_index": 55,
+          "label_path": [
+            "Correcteur V1",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            6
+          ]
+        },
+        "wire": "1386",
+        "operand": "3642"
+      },
+      "subtract": "3592",
+      "absolute": "3651",
+      "greater": "1362",
+      "greater_output": "1372",
+      "arithmetic_wires": [
+        "3726",
+        "1376"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1592",
+        "raw_index": 51,
+        "label_path": [
+          "Correcteur V1",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          4,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 5,
+      "label": "Correcteur H2",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2607",
+          "raw_index": 66,
+          "label_path": [
+            "Correcteur H2",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            5
+          ]
+        },
+        "wire": "1399",
+        "operand": "3667"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2610",
+          "raw_index": 67,
+          "label_path": [
+            "Correcteur H2",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            6
+          ]
+        },
+        "wire": "1412",
+        "operand": "3664"
+      },
+      "subtract": "3659",
+      "absolute": "3670",
+      "greater": "1869",
+      "greater_output": "1871",
+      "arithmetic_wires": [
+        "3723",
+        "1388"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1595",
+        "raw_index": 63,
+        "label_path": [
+          "Correcteur H2",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          5,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 6,
+      "label": "Correcteur V2",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2613",
+          "raw_index": 78,
+          "label_path": [
+            "Correcteur V2",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            5
+          ]
+        },
+        "wire": "1425",
+        "operand": "3686"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2616",
+          "raw_index": 79,
+          "label_path": [
+            "Correcteur V2",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            6
+          ]
+        },
+        "wire": "1448",
+        "operand": "3683"
+      },
+      "subtract": "3678",
+      "absolute": "3689",
+      "greater": "1375",
+      "greater_output": "1385",
+      "arithmetic_wires": [
+        "3716",
+        "1401"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1598",
+        "raw_index": 75,
+        "label_path": [
+          "Correcteur V2",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          6,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 7,
+      "label": "Triplet 1-1",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2619",
+          "raw_index": 90,
+          "label_path": [
+            "Triplet 1-1",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            5
+          ]
+        },
+        "wire": "1438",
+        "operand": "3705"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2622",
+          "raw_index": 91,
+          "label_path": [
+            "Triplet 1-1",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            6
+          ]
+        },
+        "wire": "1464",
+        "operand": "3702"
+      },
+      "subtract": "3697",
+      "absolute": "3708",
+      "greater": "1891",
+      "greater_output": "1893",
+      "arithmetic_wires": [
+        "3720",
+        "1414"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1601",
+        "raw_index": 87,
+        "label_path": [
+          "Triplet 1-1",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          7,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 8,
+      "label": "Triplet 1-2",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2625",
+          "raw_index": 102,
+          "label_path": [
+            "Triplet 1-2",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            5
+          ]
+        },
+        "wire": "1477",
+        "operand": "3809"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2628",
+          "raw_index": 103,
+          "label_path": [
+            "Triplet 1-2",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            6
+          ]
+        },
+        "wire": "1490",
+        "operand": "3806"
+      },
+      "subtract": "3728",
+      "absolute": "3815",
+      "greater": "1449",
+      "greater_output": "1732",
+      "arithmetic_wires": [
+        "3861",
+        "1426"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1604",
+        "raw_index": 99,
+        "label_path": [
+          "Triplet 1-2",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          8,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 9,
+      "label": "Correcteur H3",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2631",
+          "raw_index": 114,
+          "label_path": [
+            "Correcteur H3",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            9,
+            5
+          ]
+        },
+        "wire": "1503",
+        "operand": "3831"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2634",
+          "raw_index": 115,
+          "label_path": [
+            "Correcteur H3",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            9,
+            6
+          ]
+        },
+        "wire": "1516",
+        "operand": "3828"
+      },
+      "subtract": "3823",
+      "absolute": "3834",
+      "greater": "1945",
+      "greater_output": "1947",
+      "arithmetic_wires": [
+        "3868",
+        "1450"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1607",
+        "raw_index": 111,
+        "label_path": [
+          "Correcteur H3",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          9,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    },
+    {
+      "row": 10,
+      "label": "Correcteur V3",
+      "Consigne": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2637",
+          "raw_index": 126,
+          "label_path": [
+            "Correcteur V3",
+            "Consigne"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            10,
+            5
+          ]
+        },
+        "wire": "1529",
+        "operand": "3850"
+      },
+      "Lecture": {
+        "field": {
+          "mux_uid": "2568",
+          "terminal": "2640",
+          "raw_index": 127,
+          "label_path": [
+            "Correcteur V3",
+            "Lecture"
+          ],
+          "type": "NumFloat64",
+          "addressing": "explicit-index",
+          "position_path": [
+            10,
+            6
+          ]
+        },
+        "wire": "1542",
+        "operand": "3847"
+      },
+      "subtract": "3842",
+      "absolute": "3853",
+      "greater": "1956",
+      "greater_output": "1958",
+      "arithmetic_wires": [
+        "3865",
+        "1527"
+      ],
+      "output": {
+        "mux_uid": "1555",
+        "terminal": "1633",
+        "raw_index": 123,
+        "label_path": [
+          "Correcteur V3",
+          "orange"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          10,
+          2
+        ]
+      },
+      "result_used": true,
+      "orange_rule": "abs(Consigne-Lecture)>threshold"
+    }
+  ],
+  "copy_paths": {
+    "IN_to_initial_OUT": [
+      {
+        "source": "1304",
+        "target": "5180",
+        "kind": "wire",
+        "uid": "2647"
+      },
+      {
+        "source": "5180",
+        "target": "5920",
+        "kind": "tunnel",
+        "uid": "5180"
+      },
+      {
+        "source": "5920",
+        "target": "5934",
+        "kind": "wire",
+        "uid": "5964"
+      }
+    ],
+    "IN_to_arithmetic": [
+      {
+        "source": "1304",
+        "target": "5180",
+        "kind": "wire",
+        "uid": "2647"
+      },
+      {
+        "source": "5180",
+        "target": "5179",
+        "kind": "tunnel",
+        "uid": "5180"
+      },
+      {
+        "source": "5179",
+        "target": "2574",
+        "kind": "wire",
+        "uid": "5183"
+      }
+    ],
+    "threshold": [
+      {
+        "source": "1741",
+        "target": "5159",
+        "kind": "wire",
+        "uid": "1421"
+      },
+      {
+        "source": "5159",
+        "target": "5158",
+        "kind": "tunnel",
+        "uid": "5159"
+      }
+    ],
+    "OUT_read_to_bundle": [
+      {
+        "source": "1369",
+        "target": "1577",
+        "kind": "wire",
+        "uid": "1330"
+      }
+    ],
+    "bundle_to_final_OUT": [
+      {
+        "source": "1565",
+        "target": "3813",
+        "kind": "wire",
+        "uid": "3862"
+      }
+    ]
+  },
+  "changed_fields": 11,
+  "retained_fields": 110,
+  "arithmetic_nodes_accounted": 33,
+  "unused_Phase_arithmetic_nodes": 3,
+  "domain": "11x11 carrier;99 exact Bool/22 finite float;finite threshold and differences; isolated invocation",
+  "inferences": [
+    "OUT is first initialized from IN; no preexisting OUT default is required.",
+    "Ten orange indicators use strict abs(command-reading)>threshold. Equality is not a deviation.",
+    "Phase HF/Laser orange is forced False. Its numeric comparison exists but its result is unwired.",
+    "All110 other fields are retained from IN; no command, status read or device IO is produced."
+  ],
+  "limits": [
+    "NaN/infinity/overflow, native connector invocation and panel concurrency are outside the domain.",
+    "Recorded source arithmetic is not a claim that compiled native code evaluates unused expressions."
+  ],
+  "screen_used": false,
+  "VI_run_or_save": false,
+  "hardware_io": false,
+  "production_changes": false,
+  "full_Supervision_coverage": false
+}

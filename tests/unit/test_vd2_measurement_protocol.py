@@ -11,6 +11,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from vd2_measurement_protocol import Vd2MeasurementProtocol, Vd2ProtocolError
+from vd2_project_manifest import Vd2ProjectManifest
 
 
 class FakeProxy:
@@ -37,7 +38,7 @@ def test_repeat_with_corrected_frame_count_runs_full_his_h5_manifest_pipeline_wi
     import h5py
     import numpy as np
     from vd2_phase_destination import PhaseDestinations
-    from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, load_manifest
+    from vd2_project_manifest import MANIFEST_NAME, load_manifest
     from vd2_sequence_processing import check_new_sequence, process_saved_sequence, retire_source_his
     class FileProxy(FakeProxy):
         frames = 0
@@ -264,7 +265,7 @@ def test_old_conversion_failure_cannot_release_or_overwrite_a_new_camera_save():
 
 def test_slow_manifest_preparation_does_not_hold_the_status_lock():
     entered=threading.Event();release=threading.Event();status_read=threading.Event()
-    class Journal:
+    class Journal(Vd2ProjectManifest):
         def prepare(self,request):
             entered.set();assert release.wait(5);return {'artifact_id':'synthetic'}
         def record(self,*args,**kwargs):pass
@@ -278,6 +279,7 @@ def test_slow_manifest_preparation_does_not_hold_the_status_lock():
         assert protocol.status()['acquisition_phase']=='preparing'
     finally:
         release.set();starter.join(3);protocol.wait(3)
+    assert protocol.status()["status"] == "completed"
 
 
 def test_conversion_failure_is_not_reported_as_completed():
@@ -307,7 +309,7 @@ def test_artifact_conflict_rejects_before_any_hardware_access():
 def test_manifest_is_prepared_before_hardware_and_snapshots_surround_acquisition():
     events = []
     proxy = FakeProxy()
-    class Journal:
+    class Journal(Vd2ProjectManifest):
         def prepare(self, request):
             assert proxy.calls == []
             assert request.sample_description == 'Water, 10 mm'
@@ -327,7 +329,7 @@ def test_manifest_is_prepared_before_hardware_and_snapshots_surround_acquisition
 
 def test_manifest_failure_does_not_replay_acquisition():
     proxy = FakeProxy()
-    class Journal:
+    class Journal(Vd2ProjectManifest):
         def prepare(self, request): return {'artifact_id': 'phase'}
         def record(self, request, identity, status, **details):
             if status == 'completed': raise OSError('Manifest disk full')
@@ -341,7 +343,7 @@ def test_manifest_failure_does_not_replay_acquisition():
 
 def test_source_retirement_runs_only_after_durable_completed_manifest():
     events = []
-    class Journal:
+    class Journal(Vd2ProjectManifest):
         def prepare(self, request): return {'artifact_id': 'phase'}
         def record(self, request, identity, status, **details): events.append(status)
         def record_retention(self, request, identity, cleanup):
@@ -361,7 +363,7 @@ def test_source_retirement_runs_only_after_durable_completed_manifest():
 
 
 def test_manifest_failure_preserves_source_before_retirement():
-    class Journal:
+    class Journal(Vd2ProjectManifest):
         def prepare(self, request): return {'artifact_id': 'phase'}
         def record(self, request, identity, status, **details):
             if status == 'completed': raise OSError('Manifest unavailable')

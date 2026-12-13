@@ -1,0 +1,426 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\General Error Handler CORE.vi",
+  "sha256": "12A5F68A25702C2638F5CD599C8909DE43926FAA9DA23006386FD570A93A0A64",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ed96d65a59c13210\\vi_BDHb.xml",
+      "sha256": "32DED3021EC2A1E6EB92C93BE4BC93E97FABF5FC324DFAF64EA09C6F10205D46"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ed96d65a59c13210\\vi_FPHb.xml",
+      "sha256": "5E25893B97E3DF9C27D345984111721594DB40310CD0555CAA6C3991174981AC"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ed96d65a59c13210\\vi.xml",
+      "sha256": "57E61516B88D251CB5CF69313D234A93C4968963A604D2A9F880EDA9B9A18E0A"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "1212",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "-2147483648..0",
+          "default": true,
+          "ranges": [
+            [
+              -2147483648,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1..2147483647",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              2147483647
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "1211",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1210",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1214",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1213",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1217",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1907",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1272",
+      "type": null,
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "2133",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3206",
+      "type": null,
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "1216",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3550",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1215",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "Default",
+          "default": true,
+          "ranges": []
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1652",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1835",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1227",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1505",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2875",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2750",
+      "type": null,
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3001",
+      "type": null,
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ],
+            [
+              5,
+              5
+            ]
+          ]
+        },
+        {
+          "value": "3",
+          "default": false,
+          "ranges": [
+            [
+              3,
+              3
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'Check Special Tags.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\General Error Handler CORE.vi\n  Wired terminal: direction=input, type=String\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'Check Special Tags.vi' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": ""
+}

@@ -17,6 +17,12 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, digest, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_path,
+)
 from trace_sup_beam_switches import Wires, terms
 from trace_sup_normal_stop import (
     MOTOR,
@@ -131,13 +137,14 @@ PICTURES = {
 
 
 def motor_original():
-    require(digest(MOTOR_RECEIPT) == MOTOR_RECEIPT_SHA, "motor receipt changed")
-    receipt = json.loads(MOTOR_RECEIPT.read_text("utf-8"))
+    receipt = read_pinned_json(MOTOR_RECEIPT, MOTOR_RECEIPT_SHA, "motor receipt changed")
     require(digest(receipt["source"]) == receipt["sha256"], "motor source changed")
     roots = {}
     for key, row in zip(("bd", "fp", "meta"), receipt["xml"], strict=True):
-        require(digest(row["path"]) == row["sha256"], f"motor {key} XML changed")
-        roots[key] = ET.parse(row["path"]).getroot()
+        data = read_pinned_bytes(
+            evidence_path(row["path"]), row["sha256"], f"motor {key} XML changed"
+        )
+        roots[key] = ET.fromstring(data)
     return receipt, roots
 
 
@@ -242,8 +249,8 @@ def verify(receipt=None, roots=None, motor_sources=None):
     if receipt is None or roots is None:
         receipt, roots = original()
     mr, mx = motor_original() if motor_sources is None else motor_sources
-    require(digest(BASELINE) == BASELINE_SHA, "frozen baseline changed")
-    require(digest(PREVIOUS) == PREVIOUS_SHA, "normal-stop proof changed")
+    read_pinned_bytes(BASELINE, BASELINE_SHA, "frozen baseline changed")
+    read_pinned_bytes(PREVIOUS, PREVIOUS_SHA, "normal-stop proof changed")
     T, _ = components()
     g = SourceGraph(receipt, roots, T(roots["meta"]))
     m = SourceGraph(mr, mx, T(mx["meta"]))
@@ -576,7 +583,7 @@ def verify(receipt=None, roots=None, motor_sources=None):
     for filename, sha in PICTURES.items():
         path = REPO / "Supervision/analysis/labview_print_hidden_frames" / filename
         require(digest(path) == sha, f"saved Print image changed {filename}")
-        pictures.append({"path": str(path), "sha256": sha})
+        pictures.append({"path": recorded_path(path), "sha256": sha})
     events = []
     for idx in (24, 25, 28, 29, 30):
         entries = [s for s in specs if s["diagramIdx"] == str(idx)]
@@ -595,7 +602,7 @@ def verify(receipt=None, roots=None, motor_sources=None):
             "sha256": mr["sha256"],
             "xml": mr["xml"],
         },
-        "previous_normal_stop_proof": {"path": str(PREVIOUS), "sha256": PREVIOUS_SHA},
+        "previous_normal_stop_proof": {"path": recorded_path(PREVIOUS), "sha256": PREVIOUS_SHA},
         "observations": {
             "controls": controls,
             "Wait_writers": wait_writes,

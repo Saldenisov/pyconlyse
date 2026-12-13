@@ -1,0 +1,27 @@
+# Preserve exact bytes for published Supervision evidence.
+/analysis/lvkit_eval/parser_release_20261003/[0-2][0-9].json -text whitespace=cr-at-eol
+/analysis/lvkit_eval/parser_release_20261003/3[0-7].json -text whitespace=cr-at-eol
+/analysis/lvkit_eval/parser_release_20261003/receipt.json -text whitespace=cr-at-eol
+/analysis/lvkit_eval/parser_motor_release_20261003/receipt.json -text whitespace=cr-at-eol
+/integration_analysis/CURRENT_EVIDENCE.json -text whitespace=cr-at-eol
+/integration_analysis/beam_indicator_join_20261016/routes.json -text whitespace=cr-at-eol
+/integration_analysis/beam_switch_trace_20261016/trace.json -text whitespace=cr-at-eol
+/integration_analysis/cleanup_errors_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/completion_audit_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/direct_comparison_complete_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/h1_triplet_source_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/native_timeouts_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/normal_stop_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/periodic_indicator_guards_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/phase_status_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/psp_journals_stop_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/psp_stale_status_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/simple_error_handler_stop_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/wait_motor_stop_20261017/RESULT.json -text whitespace=cr-at-eol
+/integration_analysis/cleanup_errors_20261017/INPUTS.json -text whitespace=cr-at-eol
+/integration_analysis/completion_audit_20261017/INPUTS.json -text whitespace=cr-at-eol
+/integration_analysis/native_timeouts_20261017/INPUTS.json -text whitespace=cr-at-eol
+/integration_analysis/simple_error_handler_stop_20261017/library/receipt.json -text whitespace=cr-at-eol
+/integration_analysis/orchestrator/full_coverage_orchestration_20261009/lvkit/src/lvkit/data/primitives/boolean.json -text whitespace=cr-at-eol
+/integration_analysis/orchestrator/full_coverage_orchestration_20261009/lvkit/src/lvkit/data/primitives/comparison.json -text whitespace=cr-at-eol
+/integration_analysis/SUP_ACQ_DPS_FIELD_CROSSWALK_2026-09-29.csv -text

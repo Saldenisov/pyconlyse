@@ -10,7 +10,6 @@ import argparse
 import json
 import re
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 from export_sup_beam_indicator_routes import (
     BASELINE,
@@ -19,6 +18,12 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, digest, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_path,
+)
 from trace_sup_beam_switches import COMPARISON, COMPARISON_SHA, terms
 from trace_sup_native_timeouts import evidence as native_evidence
 from trace_sup_normal_stop import bool_constant
@@ -40,24 +45,28 @@ PREVIOUS = {
 
 
 def load_added():
-    require(digest(INPUTS) == INPUTS_SHA, "cleanup input catalog changed")
-    catalog = json.loads(INPUTS.read_text("utf-8"))
+    catalog = read_pinned_json(INPUTS, INPUTS_SHA, "cleanup input catalog changed")
     libraries, help_text = {}, {}
     for row in catalog["library"]:
-        require(digest(row["path"]) == row["sha256"], "cleanup receipt changed")
-        r = json.loads(Path(row["path"]).read_text("utf-8"))
+        r = read_pinned_json(
+            evidence_path(row["path"]), row["sha256"], "cleanup receipt changed"
+        )
         require(digest(r["source"]) == r["sha256"], "cleanup candidate VI changed")
         require(digest(r["archive"]) == r["archive_sha256"], "NI archive changed")
         roots = {}
         for key, entry in zip(("bd", "fp", "meta"), r["xml"], strict=True):
-            require(digest(entry["path"]) == entry["sha256"], "cleanup XML changed")
-            roots[key] = ET.parse(entry["path"]).getroot()
+            data = read_pinned_bytes(
+                evidence_path(entry["path"]), entry["sha256"], "cleanup XML changed"
+            )
+            roots[key] = ET.fromstring(data)
         require(not r["VI_executed"] and not r["native_library_loaded"], "IO evidence")
         libraries[row["name"]] = (r, roots)
     for row in catalog["local_NI_help"]:
-        require(digest(row["path"]) == row["sha256"], "local help changed")
+        data = read_pinned_bytes(
+            evidence_path(row["path"]), row["sha256"], "local help changed"
+        )
         require(digest(row["archive"]) == row["archive_sha256"], "help CHM changed")
-        text = Path(row["path"]).read_text("cp1252")
+        text = data.decode("cp1252")
         help_text[row["name"]] = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text))
     for row in catalog["saved_screenshots"] + catalog["extractors"]:
         require(digest(row["path"]) == row["sha256"], "cleanup support changed")
@@ -424,9 +433,10 @@ def verify(sources=None, supporting=None, added=None):
     receipt, roots = original() if sources is None else sources
     _, libraries, _ = native_evidence() if supporting is None else supporting
     catalog, extra, docs = load_added() if added is None else added
-    require(digest(BASELINE) == BASELINE_SHA, "frozen coverage evidence changed")
-    require(digest(COMPARISON) == COMPARISON_SHA, "comparison definitions changed")
-    definitions = json.loads(COMPARISON.read_text("utf-8"))["primitives"]
+    read_pinned_bytes(BASELINE, BASELINE_SHA, "frozen coverage evidence changed")
+    definitions = read_pinned_json(
+        COMPARISON, COMPARISON_SHA, "comparison definitions changed"
+    )["primitives"]
     require(
         definitions["1102"]["name"] == "Equal?"
         and definitions["1113"]["name"] == "Equal To 0?",
@@ -435,8 +445,8 @@ def verify(sources=None, supporting=None, added=None):
     previous = []
     for path, sha in PREVIOUS.items():
         p = REPO / "Supervision/integration_analysis" / path
-        require(digest(p) == sha, "previous cleanup qualification changed")
-        previous.append({"path": str(p), "sha256": sha})
+        read_pinned_bytes(p, sha, "previous cleanup qualification changed")
+        previous.append({"path": recorded_path(p), "sha256": sha})
     T, _ = components()
     g = SourceGraph(receipt, roots, T(roots["meta"]))
     graphs = {name: graph(bundle, T) for name, bundle in {**libraries, **extra}.items()}
@@ -480,7 +490,7 @@ def verify(sources=None, supporting=None, added=None):
             "state or complete Supervision coverage is proven.",
         ],
         "previous_evidence": previous,
-        "added_input_catalog": {"path": str(INPUTS), "sha256": INPUTS_SHA},
+        "added_input_catalog": {"path": recorded_path(INPUTS), "sha256": INPUTS_SHA},
         "saved_screenshots": catalog["saved_screenshots"],
         "screen_used": False,
         "VI_run_or_save": False,

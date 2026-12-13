@@ -1,0 +1,96 @@
+{
+  "library": [
+    {
+      "name": "IMAQ_Dispose",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\library\\IMAQ_Dispose\\receipt.json",
+      "sha256": "053B68A3F55622919E926CB5D584A8302CC38937F6DD079D6BAF0045002FF55C"
+    },
+    {
+      "name": "IMAQUnregisterSession",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\library\\IMAQUnregisterSession\\receipt.json",
+      "sha256": "7D836D457B685A9781CB5BC9D8595EE0111FA00AF37B02844AC86E429EF80795"
+    },
+    {
+      "name": "imgUpdateErrorCluster",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\library\\imgUpdateErrorCluster\\receipt.json",
+      "sha256": "642EFE5C931423BB45A87F58C1A1FD1C7DA6F9C20D4B966C763AB5DC95D2E0AF"
+    }
+  ],
+  "local_NI_help": [
+    {
+      "name": "Invoke_Node",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\help\\glang\\Invoke_Node.html",
+      "sha256": "4E1B3CE433C6F20E3E62C2F781FBB824453F07B5C1D4EEC5E7D0805C6BF1A3AE",
+      "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\help\\glang.chm",
+      "archive_sha256": "53034CD57F6300662A44FBB2586A9E6626BECC710ECB0B37E476400054D6094B",
+      "member": "Invoke_Node.html"
+    },
+    {
+      "name": "merge_errors_function",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\help\\glang\\merge_errors_function.html",
+      "sha256": "90B559085D4C254D3C2F04A6BDA376E8C303C9BC101715B5E91CE4FD3289F625",
+      "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\help\\glang.chm",
+      "archive_sha256": "53034CD57F6300662A44FBB2586A9E6626BECC710ECB0B37E476400054D6094B",
+      "member": "merge_errors_function.html"
+    },
+    {
+      "name": "IMAQ_Dispose",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\help\\IMAQVision\\IMAQ_Dispose.html",
+      "sha256": "A8FEF0A8A74D2348A0B7A9767F28F7FDA9B798F7F233CD4C2F992853D3DC9193",
+      "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\help\\IMAQVision.chm",
+      "archive_sha256": "798CE17B4302F963794BEC25388254C141835F225119C579FE0C7EA6FD7EE178",
+      "member": "IMAQ_Dispose.html"
+    },
+    {
+      "name": "Invoke_Node_NET",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\help\\lvcomm\\Invoke_Node_NET.html",
+      "sha256": "E9D048D4336D808B3BBA933C2FFAADCCE79DCEC7E36DB208F7BF64674FDFFB73",
+      "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\help\\lvcomm.chm",
+      "archive_sha256": "47F5D3772B7221F3227C1B6FFADBF87ADDD642823CC1DCC727FCD604FD365B2F",
+      "member": "Invoke_Node_NET.html"
+    },
+    {
+      "name": "using_standard_error_in",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\help\\lvconcepts\\using_standard_error_in.html",
+      "sha256": "74EE23BDD6F5DF3C724A8F3AB0F0950DF936331FE225B8E21CFB713DE7CD3894",
+      "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\help\\lvconcepts.chm",
+      "archive_sha256": "72ECAA4556257808080832CB6EF87BAC7B770BCE16AF1CCE4F96A64B454C7093",
+      "member": "using_standard_error_in.html"
+    },
+    {
+      "name": "IMAQ_Close",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\help\\NIIMAQVIReference\\IMAQ_Close.html",
+      "sha256": "04155CABEC8A24F78158C08989BAE9F7C4612DE9013E1B2AA74CFB489B5DD496",
+      "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\help\\NIIMAQVIReference.chm",
+      "archive_sha256": "28877AE07F9FD55F2E4338015AD16A61DB03B987BEE5BEFBF5E4EBDCC146F601",
+      "member": "IMAQ_Close.html"
+    }
+  ],
+  "saved_screenshots": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\Shutdownd.png",
+      "sha256": "9A7A41270AEEE6C4ED575EEB62ACE6CBC97FDACE5AFBF0CE70A005229DF62F92"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\AbortMotiond.png",
+      "sha256": "DEC52D54BDD8F6FEC7E6D026F5585CD64DFC2A451BA2F04C3D352890A82044F3"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\AbortMotiond4.png",
+      "sha256": "8DAFC0081D915BB68609335FD355E93D4AB8BF2EA43BD3ED431AD4ADFCD2FF53"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_3_full.png",
+      "sha256": "86A2D09FF76648DAB97A62EE7C55BFF61E15DEA4F0BE0E51B6F6E639367DC726"
+    }
+  ],
+  "extractors": [
+    {
+      "path": "C:\\dev\\pyconlyse\\.tmp\\extract-cleanup-errors-20261017.py",
+      "sha256": "227D7332AEB68BE3EBFE600411B7850C6EFA5F74F76CBF40BCAE770EBB145D56"
+    }
+  ],
+  "screen_used": false,
+  "VI_run_or_save": false,
+  "native_library_loaded": false
+}

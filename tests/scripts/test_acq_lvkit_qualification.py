@@ -15,6 +15,7 @@ from qualify_acq_lvkit import (  # noqa: E402
     DEFAULT_CHECKOUT,
     DEFAULT_SOURCE,
     audit_generated,
+    digest,
     qualify,
     verify_checkout,
 )
@@ -83,9 +84,20 @@ def helper(threshold: float=0.5, cluster: tuple=None) -> Result:
 class GeneratedExecutionGateTests(unittest.TestCase):
     def test_unpatched_direct_and_ni6602_outputs_are_not_executable_candidates(self):
         artifacts = REPO / "legacy/xp_acq_agent/data/converter_qualification/20261003"
-        for filename in ("baseline_direct.py.txt", "rejected_ni6602.py.txt"):
-            with self.subTest(filename=filename), self.assertRaises(AssertionError):
-                audit_generated((artifacts / filename).read_text(encoding="utf-8"))
+        fixtures = {
+            "baseline_direct.py.txt": (
+                "3BA2A21A9EA59384197489D297D51D68575643280A269DDE55971E22F796D7B6"
+            ),
+            "rejected_ni6602.py.txt": (
+                "30E2AAC7A1093C4A34F5CF644F034A8A903909BAC99368F2212C61AAC0D4BDEB"
+            ),
+        }
+        for filename, sha256 in fixtures.items():
+            path = artifacts / filename
+            with self.subTest(filename=filename):
+                self.assertEqual(digest(path), sha256)
+                with self.assertRaises(AssertionError):
+                    audit_generated(path.read_text(encoding="utf-8"))
 
     def test_small_pure_grammar_accepted(self):
         self.assertEqual(audit_generated(SAFE_SOURCE)[1], "helper")

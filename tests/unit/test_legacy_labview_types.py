@@ -11,6 +11,7 @@ from tools.resolve_legacy_labview_types import (
     inspect_primitive_dco, corroborate_exact_port,
 )
 from tools.decode_labview_pointer_heap import decode_pointer_heap, PointerHeapGap
+from tools.sup_static_evidence import evidence_path
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PACKETS = os.path.join(REPO, 'Supervision', 'integration_analysis', 'orchestrator')
@@ -23,7 +24,7 @@ def load(path):
 
 
 def long_path(path):
-    path = os.path.abspath(path)
+    path = os.path.abspath(str(evidence_path(path)))
     prefix = chr(92) * 2 + '?' + chr(92)
     return prefix + path if os.name == 'nt' and not path.startswith(prefix) else path
 
@@ -42,8 +43,7 @@ def original_fixture():
     original = checked(row['original'])
     prior = load(os.path.join(PACKETS, 'original_primitive_followup_20261009', 'AUDIT.json'))
     prior_row = next(r for r in prior['rows'] if r['source_id'] == SID)
-    model = load(prior_row['model']['path'])
-    checked(prior_row['model'])
+    model = json.loads(checked(prior_row['model']).decode('utf-8'))
     legacy = load(os.path.join(PACKETS, 'refusal_followup_20261008', 'NATIVE_LEGACY.json'))
     member = next(m for m in legacy['members'] if SID in m['original_source_ids_by_raw_name'])
     modern = checked(member['binary'])

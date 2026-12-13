@@ -1,0 +1,102 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Details Display Dialog.vi",
+  "sha256": "58ABC11B9A7C92E8224C0D3C6401D5C181119859118268FE87F0D87086FA1426",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a5bbaaf16c8a61a6\\vi_BDHb.xml",
+      "sha256": "0D768BD320FCD31A0A731E4653EE47131C6DDDA225AB47779735DD90BE718A54"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a5bbaaf16c8a61a6\\vi_FPHb.xml",
+      "sha256": "4EE3C2682F40FC06BCC9DC4AF13918A5794A31E9A5BC97C85DA73588081FF53A"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a5bbaaf16c8a61a6\\vi.xml",
+      "sha256": "24E3B4BE76830342EEEBC9287F4713C5590D015F228DBC1EEA97766BE118D366"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "2349",
+      "type": "error",
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "1296",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "312",
+      "type": null,
+      "frames": [
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "CodeGenError",
+    "message": "property value terminal identities are unresolved"
+  },
+  "warnings": ""
+}

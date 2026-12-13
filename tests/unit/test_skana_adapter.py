@@ -34,6 +34,7 @@ def dataset(unit='ns'):
 
 def test_vendored_upstream_modules_match_recorded_source_hashes():
     root = Path(__file__).resolve().parents[2]
+    assert Path(skana.__file__).resolve() == root / 'skana/__init__.py'
     provenance = json.loads((root / 'skana/UPSTREAM.json').read_text(encoding='utf-8'))
     assert provenance['commit'] == UPSTREAM_COMMIT
     assert provenance['branch'] == 'SKAna-Python'

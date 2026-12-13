@@ -15,6 +15,7 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
+from sup_static_evidence import read_pinned_json, recorded_relative_path
 from trace_sup_beam_switches import terms
 from validate_sup_modulator_request_gate import require
 
@@ -150,8 +151,7 @@ def verify(receipt=None, roots=None):
     require(receipt["sha256"] == SOURCE_SHA, "wrong original source version")
     table, _ = components()
     graph = SourceGraph(receipt, roots, table(roots["meta"]))
-    require(digest(PRIOR) == PRIOR_SHA, "prior caller receipt changed")
-    prior = json.loads(PRIOR.read_text("utf-8"))
+    prior = read_pinned_json(PRIOR, PRIOR_SHA, "prior caller receipt changed")
     require(
         [d.get("uid") for d in graph.nodes["32847"].findall("diagramList/*")] == FRAMES,
         "indicator frame order changed",
@@ -256,7 +256,7 @@ def verify(receipt=None, roots=None):
     for name, sha in IMAGES.items():
         path = REPO / "Supervision/analysis/labview_print_hidden_frames" / name
         require(digest(path) == sha, "saved native image changed")
-        images.append({"path": str(path.relative_to(REPO)), "sha256": sha})
+        images.append({"path": recorded_relative_path(path), "sha256": sha})
     return {
         "source_vi_sha256": SOURCE_SHA,
         "scope": (
@@ -318,7 +318,7 @@ def verify(receipt=None, roots=None):
             "or hardware response follows "
             "from the Boolean projection alone.",
         ],
-        "prior_receipt": {"path": str(PRIOR.relative_to(REPO)), "sha256": PRIOR_SHA},
+        "prior_receipt": {"path": recorded_relative_path(PRIOR), "sha256": PRIOR_SHA},
         "complete_business_logic_coverage": False,
         "fresh_native_source_qualification": False,
         "screen_used": False,

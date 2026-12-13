@@ -5,6 +5,9 @@
 
 /.mypy_cache
 /.tmp/treatment_smb_cache/
+/.tmp/pr11-parser-deps/
+/.tmp/pr11-lv-cache/
+/.tmp/sup_native_contracts_20261016/
 
 *.pyc
 /web/.env
@@ -46,6 +49,8 @@
 
 *.txt
 !Gamma-spectrometer/requirements*.txt
+!/legacy/xp_acq_agent/data/converter_qualification/20261003/baseline_direct.py.txt
+!/legacy/xp_acq_agent/data/converter_qualification/20261003/rejected_ni6602.py.txt
 
 .idea/pyconlyse.iml
 /DeviceServers/DS_DenisBox_Motor.exe

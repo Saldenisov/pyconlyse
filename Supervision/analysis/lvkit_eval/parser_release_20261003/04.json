@@ -1,0 +1,71 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi",
+  "sha256": "5CD315417FDFC2FA5115D0C26D3450825E5EF54441A9C43FC6D0F6C0A9E45333",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-9e4cfe2c5d9cd0e0\\vi_BDHb.xml",
+      "sha256": "7D505058C50EF80E5E0BCCDE4F0524CA69A198C17119E3F3AA90FDE957D3AFE5"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-9e4cfe2c5d9cd0e0\\vi_FPHb.xml",
+      "sha256": "1141526E54A4C353ECD469999EC8FBCA69ED8A209C85CAD95AA550D5AC9A6AF8"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-9e4cfe2c5d9cd0e0\\vi.xml",
+      "sha256": "9A750207DCB2B9A7B5039B55872BC6B87E7D24918F1F763AE955054D3AF6DB90"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "5927",
+      "param_idx": 2,
+      "control_uid": "2983",
+      "name": "Voie directe sortie"
+    },
+    {
+      "uid": "3800",
+      "param_idx": 2,
+      "control_uid": "2983",
+      "name": "Voie directe sortie"
+    },
+    {
+      "uid": "1336",
+      "param_idx": 2,
+      "control_uid": "2983",
+      "name": "Voie directe sortie"
+    }
+  ],
+  "cases": [],
+  "graph_locals": [
+    {
+      "uid": "5927",
+      "name": "Voie directe sortie",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi::2985",
+      "write": true
+    },
+    {
+      "uid": "3800",
+      "name": "Voie directe sortie",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi::2985",
+      "write": true
+    },
+    {
+      "uid": "1336",
+      "name": "Voie directe sortie",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi::2985",
+      "write": false
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi::5927"
+  },
+  "warnings": ""
+}

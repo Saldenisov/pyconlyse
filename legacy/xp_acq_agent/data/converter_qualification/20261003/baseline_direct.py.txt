@@ -1,0 +1,41 @@
+from __future__ import annotations
+from typing import Any, NamedTuple
+
+class Var2SupEcartLuEcrVdirecteResult(NamedTuple):
+    voie_directe_sortie: dict[str, Any]
+
+def var_2_sup_ecart_lu_ecr_vdirecte(ecart_lu__écrit_: float=0.5, voie_directe_entrée: dict[str, Any]=None) -> Var2SupEcartLuEcrVdirecteResult:
+    difference = voie_directe_entrée[6] - voie_directe_entrée[7]
+    abs_x = abs(difference)
+    difference_3460 = voie_directe_entrée[18] - voie_directe_entrée[19]
+    abs_x_3478 = abs(difference_3460)
+    difference_3545 = voie_directe_entrée[30] - voie_directe_entrée[31]
+    abs(difference_3545)
+    difference_3571 = voie_directe_entrée[42] - voie_directe_entrée[43]
+    abs_x_3582 = abs(difference_3571)
+    difference_3592 = voie_directe_entrée[54] - voie_directe_entrée[55]
+    abs_x_3651 = abs(difference_3592)
+    difference_3659 = voie_directe_entrée[66] - voie_directe_entrée[67]
+    abs_x_3670 = abs(difference_3659)
+    difference_3678 = voie_directe_entrée[78] - voie_directe_entrée[79]
+    abs_x_3689 = abs(difference_3678)
+    difference_3697 = voie_directe_entrée[90] - voie_directe_entrée[91]
+    abs_x_3708 = abs(difference_3697)
+    difference_3728 = voie_directe_entrée[102] - voie_directe_entrée[103]
+    abs_x_3815 = abs(difference_3728)
+    difference_3823 = voie_directe_entrée[114] - voie_directe_entrée[115]
+    abs_x_3834 = abs(difference_3823)
+    difference_3842 = voie_directe_entrée[126] - voie_directe_entrée[127]
+    abs_x_3853 = abs(difference_3842)
+    voie_directe_entrée.correcteur_h1 = abs_x > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3478 > ecart_lu__écrit_
+    voie_directe_entrée.orange = False
+    voie_directe_entrée.orange = abs_x_3582 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3651 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3670 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3689 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3708 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3815 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3834 > ecart_lu__écrit_
+    voie_directe_entrée.orange = abs_x_3853 > ecart_lu__écrit_
+    return Var2SupEcartLuEcrVdirecteResult(voie_directe_sortie=None)

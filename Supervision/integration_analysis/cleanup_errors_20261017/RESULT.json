@@ -1,0 +1,137 @@
+{
+  "scope": "Static error propagation in final Supervision cleanup only",
+  "source_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "observations": {
+    "Main": {
+      "frame": "14127",
+      "Abort_to_Shutdown_wire": "177516",
+      "Shutdown_error_to_handler_wire": "177509",
+      "Abort_error_input_wired": false,
+      "image_count": 9,
+      "Dispose_All_Images": true,
+      "Dispose_initial_error": false,
+      "Dispose_to_Close_wire": "23665",
+      "Close_to_handler_wire": "11757",
+      "runtime_error_not_directly_used_as_dispose_seed": true,
+      "image_and_motion_cleanup_independent": true
+    },
+    "motion": {
+      "Abort_false_return": {
+        "status": true,
+        "code": 1,
+        "source": "AbortMotion.vi I/O Error."
+      },
+      "Shutdown_wrapper_entered_after_Abort_returns": true,
+      "Shutdown_error_input_direct_to_DotNet_invoke": [
+        "598",
+        "352"
+      ],
+      "Shutdown_raw_invokeFlags": "08",
+      "invokeFlags_bit_meaning_decoded": false,
+      "no_error_clear_or_cleanup_exception_in_wrapper": true,
+      "contract_based_conclusion": "Under the documented standard .NET Invoke error-in contract, an Abort error with status=True is passed through: the managed Shutdown method is NOT invoked. Wrapper scheduling is not method execution. A status=False warning does not impose that error short circuit.",
+      "contract_source": "local NI2020 .NET Invoke + standard error-in help",
+      "LV2012_runtime_short_circuit_experiment": false,
+      "Abort_never_returns": "Shutdown wrapper cannot proceed on its error wire",
+      "error_handler": "Main194898 receives Shutdown error-out; not cleanup retry"
+    },
+    "image": {
+      "library_identity": "installed NI2020 candidates, not verified deployed NI2012",
+      "IMAQ_Close_gate": "session==null -> pass error; non-null -> unregister then imgClose",
+      "incoming_error_used_as_close_selector": false,
+      "unregister": {
+        "native_symbol": "ImaqUnRegisterSesn",
+        "diagram_error_gate": false,
+        "input_error_to_output": [
+          "155",
+          "163"
+        ],
+        "error_cluster_not_passed_to_native": true
+      },
+      "imgClose_gate": "interfaceID==0 -> pass error; nonzero -> native close attempt",
+      "native_close": {
+        "symbol": "imgClose_LV",
+        "UID": "131",
+        "frame": "123",
+        "clean": 1,
+        "native_error_cluster_input": false,
+        "native_return_code_to_error_update": [
+          "136",
+          "216"
+        ],
+        "prior_error_only_enters_post_call_error_update": [
+          "150",
+          "218"
+        ],
+        "success_and_bounded_return_proven": false
+      },
+      "merge_priority": [
+        "unregister error = incoming error",
+        "post-close error update"
+      ],
+      "prior_error_can_hide_close_error": true,
+      "Dispose": {
+        "native_symbol": "LV_Dispose",
+        "diagram_error_gate": false,
+        "error_cluster_is_native_argument": true,
+        "DLL_internal_error_short_circuit_verified": false,
+        "error_contract_documented_standard": true,
+        "image_type_opaque": true
+      },
+      "documentation_conflict": "IMAQ Close help contains generic skip-on-error boilerplate, but the examined wrapper gates on null reference and zero interface ID, not error.status. The source graph governs this candidate conclusion.",
+      "conclusion": "A returned Dispose error does NOT by itself prevent the NI2020 candidate imgClose_LV attempt when the session is non-null and unregistration yields a nonzero interface ID. A pending Dispose or Unregister still blocks downstream progress; a failed native close can leave resources open and be hidden behind the earlier error."
+    }
+  },
+  "supported_inferences": [
+    "Motion cleanup is not finally: a returned Abort error suppresses the managed Shutdown method under the documented .NET Invoke contract.",
+    "Image cleanup is different: the inspected NI2020 Close graph dispatches native close independently of error.status, subject to non-null session and nonzero interface ID. Dispatch is not proof of success.",
+    "The preserved prior error can obscure a later camera-close failure. An error dialog alone cannot establish whether native close succeeded."
+  ],
+  "unknowns": [
+    "NI2020 Close/Dispose/helper byte identity with deployed NI2012 not proven. No historical screenshots of their internal branches are available.",
+    "Shutdown invokeFlags=08 is pinned but its bit-level semantics are not reverse engineered. The skip conclusion is contract-based, not a new LabVIEW2012 runtime experiment or assembly execution.",
+    "LV_Dispose takes the error cluster inside opaque native code. Wrapper entry cannot prove what it frees after an incoming error; no success or idempotency claim is made for repeated All Images=True calls.",
+    "Null-reference comparison is not proof every stale non-null session is valid. A non-null session may still yield interface ID zero or fail.",
+    "No total close deadline, automatic reference reclamation, device safe state or complete Supervision coverage is proven."
+  ],
+  "previous_evidence": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\normal_stop_20261017\\RESULT.json",
+      "sha256": "713FCFC90073EBB4212FF5927624A54945B8D5D076C941E67960CD87BED321BC"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\native_timeouts_20261017\\RESULT.json",
+      "sha256": "F3427E4344F6D5E6AE5BEB76E0DAA18EE4D55878B4A61FADAD4E6963AF7D6CE4"
+    }
+  ],
+  "added_input_catalog": {
+    "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\INPUTS.json",
+    "sha256": "41AFF273F583C9EE2C1897F38947ECC76D39EDE708547B6ABC12DA8CDC379545"
+  },
+  "saved_screenshots": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\Shutdownd.png",
+      "sha256": "9A7A41270AEEE6C4ED575EEB62ACE6CBC97FDACE5AFBF0CE70A005229DF62F92"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\AbortMotiond.png",
+      "sha256": "DEC52D54BDD8F6FEC7E6D026F5585CD64DFC2A451BA2F04C3D352890A82044F3"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\AbortMotiond4.png",
+      "sha256": "8DAFC0081D915BB68609335FD355E93D4AB8BF2EA43BD3ED431AD4ADFCD2FF53"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_3_full.png",
+      "sha256": "86A2D09FF76648DAB97A62EE7C55BFF61E15DEA4F0BE0E51B6F6E639367DC726"
+    }
+  ],
+  "screen_used": false,
+  "VI_run_or_save": false,
+  "native_library_loaded": false,
+  "network_io": false,
+  "hardware_io": false,
+  "production_changes": false,
+  "guaranteed_resource_release": false,
+  "full_Supervision_coverage": false
+}

@@ -1,0 +1,1345 @@
+{
+  "scope": "Every runtime loop of pinned original Main, cooperative stop and frame3 cleanup",
+  "source": {
+    "VI": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\0_SUP_ELYSE.vi",
+    "sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+    "xml": [
+      {
+        "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_BDHb.xml",
+        "sha256": "F629730C43DBF5EDA3C4E8BD1B22A89EAD90813E5770275A5C80CC28717665D7"
+      },
+      {
+        "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_FPHb.xml",
+        "sha256": "E221D536F9D3C69D6492487C2906915E1F0F07AD00E1952370E3C5535849FF06"
+      },
+      {
+        "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi.xml",
+        "sha256": "C00E57C1E82FB2E8C00529F5B0856232622569BA688648DE9A169995284B8921"
+      }
+    ]
+  },
+  "observations": {
+    "lifecycle_frames": [
+      "1034",
+      "5807",
+      "5902",
+      "14127",
+      "41997"
+    ],
+    "stop_control": {
+      "control": "6042",
+      "ddo": "6015",
+      "label": "stop",
+      "caption": "STOP",
+      "Main_local_bank": 49,
+      "unused_FP_terminal": "6061",
+      "program_True_writers": [],
+      "sole_program_writer": {
+        "uid": "12664",
+        "value": false,
+        "frame": "14127"
+      },
+      "statically_bound_property_writers": []
+    },
+    "event_registrations": [
+      {
+        "diagramIdx": "0",
+        "source": "4",
+        "regFlags": "0",
+        "eSource": "0",
+        "type": "1073741825",
+        "eFlags": "1",
+        "ddoUID": "0",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "19",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "7618",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "31",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "20397",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "22",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "950",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "23",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "6235",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "26",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "19401",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "21",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "20715",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "24",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741832",
+        "eFlags": "4",
+        "ddoUID": "16626",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "24",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741832",
+        "eFlags": "4",
+        "ddoUID": "27586",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "32",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "22608",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "20",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "83226",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "17",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "29896",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "14",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "125053",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "15",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "54878",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "6",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "37853",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "1",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "53463",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "18",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "56140",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "16",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "36888",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "25",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "19489",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "3",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "6118",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "7",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "28475",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "12",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "29388",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "13",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "30881",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "8",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "24718",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "9",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "16628",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "4",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "30328",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "10",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "73520",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "11",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "74855",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "5",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "26229",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "2",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "118175",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "2",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "81225",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "33",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "198151",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "27",
+        "source": "3",
+        "regFlags": "0",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "59114",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "28",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "58907",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "28",
+        "source": "3",
+        "regFlags": "0",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "58706",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "29",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "58787",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "29",
+        "source": "3",
+        "regFlags": "1",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "58628",
+        "menuTag": null,
+        "dynIndex": "0"
+      },
+      {
+        "diagramIdx": "30",
+        "source": "3",
+        "regFlags": "-2147483648",
+        "eSource": "0",
+        "type": "1073741826",
+        "eFlags": "4",
+        "ddoUID": "58091",
+        "menuTag": null,
+        "dynIndex": "0"
+      }
+    ],
+    "STOP_event_registered": false,
+    "event_timeout_ms": 80,
+    "outer_loops": [
+      {
+        "loop": "17671",
+        "name": "timed monitoring",
+        "stop_reader": "15290",
+        "source_port": "15304",
+        "test_port": "17961",
+        "wire": "38219",
+        "stop_if_true": true,
+        "iteration_must_finish": true
+      },
+      {
+        "loop": "6017",
+        "name": "event dispatch",
+        "stop_reader": "11786",
+        "source_port": "14053",
+        "test_port": "6080",
+        "wire": "11791",
+        "stop_if_true": true,
+        "iteration_must_finish": true
+      },
+      {
+        "loop": "5846",
+        "name": "periodic PSP/UI processing",
+        "stop_reader": "26092",
+        "source_port": "26099",
+        "test_port": "6059",
+        "wire": "3683",
+        "stop_if_true": true,
+        "iteration_must_finish": true
+      },
+      {
+        "loop": "5841",
+        "name": "camera processing",
+        "stop_reader": "21235",
+        "source_port": "21242",
+        "test_port": "6039",
+        "wire": "21395",
+        "stop_if_true": true,
+        "iteration_must_finish": true
+      }
+    ],
+    "runtime_loop_census": [
+      {
+        "loop": "17671",
+        "class": "timeLoop",
+        "event": null,
+        "stop_local_reads_within_body": [
+          [
+            "15290",
+            "stop"
+          ]
+        ],
+        "test_port": "17961",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "6017",
+        "class": "whileLoop",
+        "event": null,
+        "stop_local_reads_within_body": [
+          [
+            "11786",
+            "stop"
+          ]
+        ],
+        "test_port": "6080",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "80242",
+        "class": "whileLoop",
+        "event": 3,
+        "stop_local_reads_within_body": [],
+        "test_port": "80262",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "42544",
+        "class": "forLoop",
+        "event": 6,
+        "stop_local_reads_within_body": [],
+        "test_port": null,
+        "mode": "counted"
+      },
+      {
+        "loop": "7742",
+        "class": "forLoop",
+        "event": 19,
+        "stop_local_reads_within_body": [],
+        "test_port": null,
+        "mode": "counted"
+      },
+      {
+        "loop": "33677",
+        "class": "forLoop",
+        "event": 20,
+        "stop_local_reads_within_body": [],
+        "test_port": null,
+        "mode": "counted"
+      },
+      {
+        "loop": "1195",
+        "class": "forLoop",
+        "event": 23,
+        "stop_local_reads_within_body": [],
+        "test_port": null,
+        "mode": "counted"
+      },
+      {
+        "loop": "274199",
+        "class": "forLoop",
+        "event": 27,
+        "stop_local_reads_within_body": [],
+        "test_port": null,
+        "mode": "counted"
+      },
+      {
+        "loop": "95809",
+        "class": "whileLoop",
+        "event": 28,
+        "stop_local_reads_within_body": [],
+        "test_port": "95850",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "266207",
+        "class": "whileLoop",
+        "event": 29,
+        "stop_local_reads_within_body": [],
+        "test_port": "266244",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "89716",
+        "class": "whileLoop",
+        "event": 30,
+        "stop_local_reads_within_body": [],
+        "test_port": "89729",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "89775",
+        "class": "whileLoop",
+        "event": 30,
+        "stop_local_reads_within_body": [],
+        "test_port": "89805",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "91149",
+        "class": "whileLoop",
+        "event": 30,
+        "stop_local_reads_within_body": [],
+        "test_port": "91178",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "82586",
+        "class": "whileLoop",
+        "event": 30,
+        "stop_local_reads_within_body": [],
+        "test_port": "187540",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "40191",
+        "class": "whileLoop",
+        "event": 30,
+        "stop_local_reads_within_body": [],
+        "test_port": "101992",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "5846",
+        "class": "whileLoop",
+        "event": null,
+        "stop_local_reads_within_body": [
+          [
+            "26092",
+            "stop"
+          ]
+        ],
+        "test_port": "6059",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "115256",
+        "class": "forLoop",
+        "event": null,
+        "stop_local_reads_within_body": [],
+        "test_port": null,
+        "mode": "counted"
+      },
+      {
+        "loop": "5841",
+        "class": "whileLoop",
+        "event": null,
+        "stop_local_reads_within_body": [
+          [
+            "26296",
+            "stop"
+          ],
+          [
+            "21235",
+            "stop"
+          ]
+        ],
+        "test_port": "6039",
+        "mode": "stop-if-true"
+      },
+      {
+        "loop": "21949",
+        "class": "whileLoop",
+        "event": null,
+        "stop_local_reads_within_body": [
+          [
+            "26296",
+            "stop"
+          ]
+        ],
+        "test_port": "21983",
+        "mode": "continue-if-true"
+      },
+      {
+        "loop": "6584",
+        "class": "whileLoop",
+        "event": null,
+        "stop_local_reads_within_body": [],
+        "test_port": "20770",
+        "mode": "continue-if-true"
+      }
+    ],
+    "loop_class_counts": {
+      "timeLoop": 1,
+      "whileLoop": 13,
+      "forLoop": 6
+    },
+    "motor_stop_routes": [
+      {
+        "loop": "95809",
+        "reader": "96014",
+        "port": "96017",
+        "test": "95850",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "96147",
+            "from": "96017",
+            "to": "95905"
+          },
+          {
+            "kind": "OR",
+            "uid": "95900",
+            "from": "95905",
+            "to": "95902"
+          },
+          {
+            "kind": "wire",
+            "uid": "96165",
+            "from": "95902",
+            "to": "95850"
+          }
+        ]
+      },
+      {
+        "loop": "266207",
+        "reader": "266408",
+        "port": "266411",
+        "test": "266244",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "266542",
+            "from": "266411",
+            "to": "266299"
+          },
+          {
+            "kind": "OR",
+            "uid": "266294",
+            "from": "266299",
+            "to": "266296"
+          },
+          {
+            "kind": "wire",
+            "uid": "266560",
+            "from": "266296",
+            "to": "266244"
+          }
+        ]
+      },
+      {
+        "loop": "89716",
+        "reader": "92738",
+        "port": "92746",
+        "test": "89729",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "92755",
+            "from": "92746",
+            "to": "92726"
+          },
+          {
+            "kind": "OR",
+            "uid": "92721",
+            "from": "92726",
+            "to": "92723"
+          },
+          {
+            "kind": "wire",
+            "uid": "92764",
+            "from": "92723",
+            "to": "89729"
+          }
+        ]
+      },
+      {
+        "loop": "89775",
+        "reader": "89837",
+        "port": "89849",
+        "test": "89805",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "91091",
+            "from": "89849",
+            "to": "89834"
+          },
+          {
+            "kind": "OR",
+            "uid": "89817",
+            "from": "89834",
+            "to": "89819"
+          },
+          {
+            "kind": "wire",
+            "uid": "195077",
+            "from": "89819",
+            "to": "91051"
+          },
+          {
+            "kind": "OR",
+            "uid": "91046",
+            "from": "91051",
+            "to": "91048"
+          },
+          {
+            "kind": "wire",
+            "uid": "91060",
+            "from": "91048",
+            "to": "89805"
+          }
+        ]
+      },
+      {
+        "loop": "91149",
+        "reader": "91192",
+        "port": "91195",
+        "test": "91178",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "92561",
+            "from": "91195",
+            "to": "91189"
+          },
+          {
+            "kind": "OR",
+            "uid": "91181",
+            "from": "91189",
+            "to": "91183"
+          },
+          {
+            "kind": "wire",
+            "uid": "92564",
+            "from": "91183",
+            "to": "92531"
+          },
+          {
+            "kind": "OR",
+            "uid": "92526",
+            "from": "92531",
+            "to": "92528"
+          },
+          {
+            "kind": "wire",
+            "uid": "92540",
+            "from": "92528",
+            "to": "91178"
+          }
+        ]
+      },
+      {
+        "loop": "82586",
+        "reader": "83448",
+        "port": "83451",
+        "test": "187540",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "36643",
+            "from": "83451",
+            "to": "202242"
+          },
+          {
+            "kind": "OR",
+            "uid": "37014",
+            "from": "202242",
+            "to": "202236"
+          },
+          {
+            "kind": "wire",
+            "uid": "84481",
+            "from": "202236",
+            "to": "83439"
+          },
+          {
+            "kind": "OR",
+            "uid": "35883",
+            "from": "83439",
+            "to": "83436"
+          },
+          {
+            "kind": "wire",
+            "uid": "35784",
+            "from": "83436",
+            "to": "187540"
+          }
+        ]
+      },
+      {
+        "loop": "40191",
+        "reader": "114357",
+        "port": "114364",
+        "test": "101992",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "114372",
+            "from": "114364",
+            "to": "122959"
+          },
+          {
+            "kind": "OR",
+            "uid": "122947",
+            "from": "122959",
+            "to": "122953"
+          },
+          {
+            "kind": "wire",
+            "uid": "214726",
+            "from": "122953",
+            "to": "37102"
+          },
+          {
+            "kind": "OR",
+            "uid": "36986",
+            "from": "37102",
+            "to": "37094"
+          },
+          {
+            "kind": "wire",
+            "uid": "36348",
+            "from": "37094",
+            "to": "101992"
+          }
+        ]
+      }
+    ],
+    "motion_poll_exit": "stop motor OR Boolean from motion error cluster OR GetMotionDone result",
+    "camera_retry": {
+      "loop": "21949",
+      "continue_when": "NOT stop AND Boolean from setup error cluster"
+    },
+    "camera_wait": {
+      "loop": "6584",
+      "continue_when": "Wait",
+      "sleep_ms": 50,
+      "checks_global_stop": false
+    },
+    "Wait_writers": [
+      {
+        "writer": "57122",
+        "literal": "57172",
+        "value": false,
+        "event": null,
+        "path": [
+          {
+            "source": "57172",
+            "target": "57142",
+            "kind": "wire",
+            "uid": "12145"
+          }
+        ]
+      },
+      {
+        "writer": "14709",
+        "literal": "14803",
+        "value": false,
+        "event": 24,
+        "path": [
+          {
+            "source": "14803",
+            "target": "42210",
+            "kind": "wire",
+            "uid": "49678"
+          },
+          {
+            "source": "42210",
+            "target": "49675",
+            "kind": "tunnel",
+            "uid": "49675"
+          },
+          {
+            "source": "49675",
+            "target": "14734",
+            "kind": "wire",
+            "uid": "32115"
+          }
+        ]
+      },
+      {
+        "writer": "16708",
+        "literal": "18376",
+        "value": true,
+        "event": 24,
+        "path": [
+          {
+            "source": "18376",
+            "target": "20074",
+            "kind": "wire",
+            "uid": "18385"
+          }
+        ]
+      },
+      {
+        "writer": "92224",
+        "literal": "92202",
+        "value": true,
+        "event": 25,
+        "path": [
+          {
+            "source": "92202",
+            "target": "92227",
+            "kind": "wire",
+            "uid": "93912"
+          }
+        ]
+      },
+      {
+        "writer": "58781",
+        "literal": "61608",
+        "value": false,
+        "event": 25,
+        "path": [
+          {
+            "source": "61608",
+            "target": "60026",
+            "kind": "wire",
+            "uid": "61761"
+          }
+        ]
+      },
+      {
+        "writer": "14418",
+        "literal": "12976",
+        "value": true,
+        "event": 30,
+        "path": [
+          {
+            "source": "12976",
+            "target": "14714",
+            "kind": "wire",
+            "uid": "15130"
+          }
+        ]
+      },
+      {
+        "writer": "95369",
+        "literal": "95359",
+        "value": false,
+        "event": 30,
+        "path": [
+          {
+            "source": "95359",
+            "target": "95372",
+            "kind": "wire",
+            "uid": "95375"
+          }
+        ]
+      },
+      {
+        "writer": "72350",
+        "literal": "72358",
+        "value": true,
+        "event": 30,
+        "path": [
+          {
+            "source": "72358",
+            "target": "72353",
+            "kind": "wire",
+            "uid": "91797"
+          }
+        ]
+      },
+      {
+        "writer": "72251",
+        "literal": "72125",
+        "value": false,
+        "event": 30,
+        "path": [
+          {
+            "source": "72125",
+            "target": "72256",
+            "kind": "wire",
+            "uid": "72264"
+          }
+        ]
+      }
+    ],
+    "other_nested_loop": {
+      "loop": "80242",
+      "iteration_cap_predicate": "i >1200",
+      "max_completed_iterations_without_earlier_exit": 1202,
+      "wait_ms_per_iteration": 100,
+      "checks_global_stop": false,
+      "remaining_predicates_not_newly_interpreted": true
+    },
+    "cleanup": {
+      "frame": "14127",
+      "requires_runtime_frame_completion": true,
+      "PSP_close_loop": "11851",
+      "PSP_URL_count": 13,
+      "PSP_close_target_URLs": [
+        "ni.var.psp://localhost/SUPERVISION/C1NI6071E",
+        "ni.var.psp://localhost/SUPERVISION/C2NI6071E",
+        "ni.var.psp://localhost/SUPERVISION/C3_IN_DIO96",
+        "ni.var.psp://localhost/SUPERVISION/C3_OUT_DIO96",
+        "ni.var.psp://localhost/SUPERVISION/C4_IN_DIO96",
+        "ni.var.psp://localhost/SUPERVISION/C4_OUT_DIO96",
+        "ni.var.psp://localhost/SUPERVISION/C5_IN_DIO96",
+        "ni.var.psp://localhost/SUPERVISION/C5_OUT_DIO96",
+        "ni.var.psp://localhost/SUPERVISION/C6NI6703",
+        "ni.var.psp://localhost/SUPERVISION/C7NI6703",
+        "ni.var.psp://localhost/SUPERVISION/C8NI6703",
+        "ni.var.psp://localhost/SUPERVISION/C9NI6703",
+        "ni.var.psp://localhost/SUPERVISION/MARA"
+      ],
+      "runtime_PSP_URL_sites": {
+        "ni.var.psp://localhost/SUPERVISION/VAD": [
+          "36360"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/VDD": [
+          "36228"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/DPS": [
+          "36097",
+          "38229",
+          "38989",
+          "55466",
+          "32048",
+          "33792"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/DPC": [
+          "35960"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C1011NI6602": [
+          "27617",
+          "49916",
+          "51964",
+          "70253",
+          "20132"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C5_OUT_DIO96": [
+          "19970",
+          "53537",
+          "58344",
+          "60437",
+          "74915",
+          "85829",
+          "13366",
+          "25971",
+          "77310",
+          "61030",
+          "82999",
+          "53908",
+          "86028",
+          "56584",
+          "56849",
+          "54669",
+          "55252",
+          "78302",
+          "78531",
+          "62647",
+          "62956"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C4_OUT_DIO96": [
+          "12956"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C3_OUT_DIO96": [
+          "12682"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C9NI6703": [
+          "17409",
+          "88939",
+          "65027",
+          "57358",
+          "71458",
+          "73369",
+          "39649",
+          "70809",
+          "60592",
+          "75435",
+          "13981",
+          "47073"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C8NI6703": [
+          "13825",
+          "36455",
+          "42992",
+          "44982",
+          "48837",
+          "49259",
+          "69180",
+          "72012",
+          "73519",
+          "56337",
+          "74049",
+          "52858",
+          "68526",
+          "58597",
+          "58956",
+          "63059",
+          "71502",
+          "13838",
+          "47056"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C7NI6703": [
+          "13185",
+          "13145",
+          "47039"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C6NI6703": [
+          "12699",
+          "12969",
+          "47022"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/VTS": [
+          "8475"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/VTA": [
+          "26430",
+          "27082"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/VTL": [
+          "41646",
+          "27194"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/VAM-A": [
+          "37001"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C2NI6071E": [
+          "12558"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C1NI6071E": [
+          "11793"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C5_IN_DIO96": [
+          "15620"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C4_IN_DIO96": [
+          "15594"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/C3_IN_DIO96": [
+          "15567"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/EPC": [
+          "54724"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/EPS": [
+          "48340"
+        ],
+        "ni.var.psp://localhost/SUPERVISION/VDM-A": [
+          "50607"
+        ]
+      },
+      "runtime_PSP_URLs_not_in_explicit_close_array": [
+        "ni.var.psp://localhost/SUPERVISION/C1011NI6602",
+        "ni.var.psp://localhost/SUPERVISION/DPC",
+        "ni.var.psp://localhost/SUPERVISION/DPS",
+        "ni.var.psp://localhost/SUPERVISION/EPC",
+        "ni.var.psp://localhost/SUPERVISION/EPS",
+        "ni.var.psp://localhost/SUPERVISION/VAD",
+        "ni.var.psp://localhost/SUPERVISION/VAM-A",
+        "ni.var.psp://localhost/SUPERVISION/VDD",
+        "ni.var.psp://localhost/SUPERVISION/VDM-A",
+        "ni.var.psp://localhost/SUPERVISION/VTA",
+        "ni.var.psp://localhost/SUPERVISION/VTL",
+        "ni.var.psp://localhost/SUPERVISION/VTS"
+      ],
+      "Main_PSP_close_primitive_sites": [
+        "14463"
+      ],
+      "PSP_initial_error_shift_register_not_wired": true,
+      "image_disposal_loop": "21424",
+      "image_count": 9,
+      "image_disposal_all": true,
+      "initial_image_error_cluster_zero": true,
+      "addressed_AbortMotion_then_Shutdown": [
+        "177515",
+        "192398"
+      ],
+      "handler_calls": [
+        "14492",
+        "22962",
+        "194898"
+      ],
+      "independent_group_order": "no total order",
+      "stop_False_reset_ordered_after_resource_closes": false,
+      "Main_PSP_zeroing_or_shutdown_writes": []
+    }
+  },
+  "inferences": [
+    "The ordinary request is the front-panel STOP control value read by Main locals. There is no Main program writer setting it True, no STOP event callback and no statically bound property writer to this control. Operator/UI is a source; external VI Server or dynamic name-based control writers are not excluded.",
+    "Each of four outer runtime loops exits only after its current body finishes and its conditional terminal sees stop=True. The stop read has no explicit dependency ordering it after that loop's sequence/event work, so its sample can be older than the user's latest request. Current work is not cancelled.",
+    "The event Timeout constant is 80 ms, not a global shutdown deadline. Busy event cases, modal handlers, motion polling, UI locking and native calls can delay completion. A queued action is not automatically flushed by STOP.",
+    "Seven motion/autotune while loops use separate stop motor in their OR conditions, not Main stop. Forward/reverse polling also exits on motion-done or its Boolean error-cluster output. Pending motion without either exit condition can keep the enclosing event loop from finishing despite Main STOP.",
+    "The camera setup/retry loop explicitly includes NOT stop. The separate camera Wait loop continues while Wait=True, sleeping 50 ms, without any stop read. Wait is set/cleared by initialization and event24/25/30 sequences; normal STOP does not itself clear it. This is a distinct cooperative-stop gap.",
+    "The remaining event3 nested loop80242 has i>1200 OR another predicate, so it ends by completed iteration index1201 even if the other predicate stays False. This bounds completed iteration count, not wall-clock time or response to STOP; all body operations still have to return.",
+    "All twenty runtime loops of Main are enumerated: four top-level, ten nested conditional loops and six counted loops. Counted loops have no cancellation terminal and must finish their bodies. Callee-internal loops are not thereby qualified or guaranteed to return.",
+    "Frame3 becomes eligible only when the entire runtime frame2 has completed. If all four outer loops return, it attempts thirteen PSP closes, nine image disposals and IMAQ Close, and addressed AbortMotion followed by Shutdown. These are three independent chains, not one ordered shutdown transaction.",
+    "The explicit close array is not a complete runtime PSP inventory: Main uses twenty-four distinct saved runtime URLs, while twelve of them are absent from its thirteen-target close array. MARA is in the close list but not this runtime-site census. This is an explicit-cleanup coverage gap, not proof of a native leak: automatic connection reclamation remains unqualified.",
+    "The stop=False reset runs independently inside frame3, not after successful resource release. A released STOP button is therefore not a cleanup-success acknowledgement. A failed native close or a waiting error dialog can leave partial cleanup. The PSP close error register has no explicit initializer.",
+    "Normal application exit is not an emergency hardware shutdown. Main cleanup has no PSP state-zeroing publication and does not establish Acquisition card safe outputs. The addressed motor AbortMotion is a different, limited action."
+  ],
+  "unknown_or_requires_further_evidence": [
+    "Actual front-panel mechanical action, OS/UI event locking, deployed source identity, native operation timeouts and measured shutdown latency were not tested.",
+    "Saved camera sequence frame08/09 filenames are misleading: their displayed camera selector is 0[0..9], not Wait frame9. They cannot visually certify the Wait-loop path; that path is supported here by pinned source XML only.",
+    "The other predicate ORed with i>1200 in nested loop80242, and automatic reclamation/closure of every resource acquired inside every callee, are not newly established. No guaranteed full-release or full-Supervision claim.",
+    "Motion-done/error values and Wait persistence witnesses are supplied states, not observations that a hang or unsafe hardware state occurred on the machine."
+  ],
+  "previous_proofs": [
+    {
+      "path": "Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\RESULT.json",
+      "sha256": "3AA7E2E8130356339F93D0A7E30747DD539C63DCC56FA70B1B0386359274B09F"
+    },
+    {
+      "path": "Supervision\\integration_analysis\\psp_journals_stop_20261017\\RESULT.json",
+      "sha256": "909D63EC5A8E6E62E7EA85A8AD1553CAC80B61FCDA7AEA1B6A83B19B45670AB6"
+    }
+  ],
+  "saved_screenshots": [
+    {
+      "path": "Supervision\\analysis\\screenshots\\0_SUP_ELYSE_front_panel_full.png",
+      "sha256": "8DB4F2C6EC79A4C16E790885AA9BCF285B455846F501C40719BB72211ABCB5C0"
+    },
+    {
+      "path": "Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_2_full.png",
+      "sha256": "654E0427A5D0038A5B564F1A7AAFC7BC3A8D09F1AF90BA69ECFE7026295BE5F1"
+    },
+    {
+      "path": "Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_3_full.png",
+      "sha256": "86A2D09FF76648DAB97A62EE7C55BFF61E15DEA4F0BE0E51B6F6E639367DC726"
+    },
+    {
+      "path": "Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_2_camera_sequence_frame_09_full.png",
+      "sha256": "E99E475100049DD39BEFC0B82AE24B812EEFD9A692228F9D8265CF084ABACD6A"
+    }
+  ],
+  "screen_used": false,
+  "VI_run_or_save": false,
+  "network_io": false,
+  "hardware_io": false,
+  "production_changes": false,
+  "all_runtime_Main_loops_enumerated": true,
+  "all_stop_paths_finish_cleanup_guaranteed": false,
+  "hardware_safe_state_proven": false,
+  "full_Supervision_coverage": false
+}

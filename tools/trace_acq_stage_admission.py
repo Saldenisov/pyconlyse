@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 from build_acq_modulator_catalog import build as build_catalog
 from trace_acq_modulator_stage_safety import ACQ, inspect_c4_consumers
@@ -24,7 +25,6 @@ from validate_acq_vam_status import checked_vam
 
 REPO = Path(__file__).resolve().parents[1]
 OUTPUT = REPO / "docs/ELYSE_ACQ_STAGE_ADMISSION_2026-10-19.json"
-FP = REPO / ".tmp/acq_original_diagram_census_20261001/0_ACQ_ELYSE/vi_FPHb.xml"
 FP_SHA = "000E82C66074929C7A9C7434B66629ADF6934C411AB85109E663BF0474F49E72"
 ROWS = (
     ("chauffage.start", 4, 12, 12, 14, 17, 3, "66579", "29098"),
@@ -133,9 +133,11 @@ def inspect_eps(root, meta):
 
 
 def checked_fp():
-    require(hashlib.sha256(FP.read_bytes()).hexdigest().upper() == FP_SHA,
+    with ZipFile(MEMBERS) as members:
+        raw = members.read("0_ACQ_ELYSE.vi/vi_FPHb.xml")
+    require(hashlib.sha256(raw).hexdigest().upper() == FP_SHA,
             "Original EPS front-panel export changed")
-    return ET.parse(FP).getroot()
+    return ET.fromstring(raw)
 
 
 def inspect_targets(root, fp):

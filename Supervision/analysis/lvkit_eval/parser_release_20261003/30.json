@@ -1,0 +1,33 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Longest Line Length in Pixels.vi",
+  "sha256": "0FDDBA5E644072731726E2B015D7FBE57E7C9334AEC76B96324CFEE938EB1D4C",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-723f69e3986be681\\vi_BDHb.xml",
+      "sha256": "A2724F416AA7775CB0F34682C4384DA86157EE423AC69017A8349844535C4765"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-723f69e3986be681\\vi_FPHb.xml",
+      "sha256": "7CE064227D51F73E275EE0A9B597046668020540F4EE973FA88A19E303707B87"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-723f69e3986be681\\vi.xml",
+      "sha256": "F4D6ED34962E1281631A5339F5EA0D1D9A7D2FB9C32F4DBBED80D0A16C15A57F"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "error": {
+    "type": "CodeGenError",
+    "message": "property value terminal identities are unresolved"
+  },
+  "warnings": ""
+}

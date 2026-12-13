@@ -1,0 +1,244 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Three Button Dialog CORE.vi",
+  "sha256": "F9492C803787A451A8D4D5B94CAE5C2850C3DAF5BDDDA22CEDE6EB89CA80AD90",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-00f8aaeb88cc8084\\vi_BDHb.xml",
+      "sha256": "18E0C730E0C58622C4DD4DC06373439EBA6B55B70C89AFAEB50A06212D81D9CD"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-00f8aaeb88cc8084\\vi_FPHb.xml",
+      "sha256": "93CED1C646C781FF91C79F1D25D263E6C68799B37CFB76CBAED0DEEE5C6CB54C"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-00f8aaeb88cc8084\\vi.xml",
+      "sha256": "AECBF11F12897BE999A5D4171D37F98E8B6B1A5C7959B5F5A08B8AAEAD66774C"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "2388",
+      "param_idx": 5,
+      "control_uid": "47",
+      "name": "message"
+    }
+  ],
+  "cases": [
+    {
+      "uid": "2607",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2728",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2681",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2765",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3100",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3000",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2968",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "838",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3655",
+      "type": null,
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "1789",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2885",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    }
+  ],
+  "graph_locals": [
+    {
+      "uid": "2388",
+      "name": "message",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Three Button Dialog CORE.vi::323",
+      "write": true
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Three Button Dialog CORE.vi::2388"
+  },
+  "warnings": ""
+}

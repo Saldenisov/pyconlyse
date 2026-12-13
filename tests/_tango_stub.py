@@ -94,6 +94,9 @@ def install_tango_stub(monkeypatch) -> types.ModuleType:
 
     tango.AttrWriteType = AttrWriteType
     tango.Database = lambda: None
+    # Registration populates these data carriers before calling a fake database.
+    tango.DbDevInfo = types.SimpleNamespace
+    tango.DbServerInfo = types.SimpleNamespace
     tango.DevBoolean = bool
     tango.DevFloat = float
     tango.DevState = DevState

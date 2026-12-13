@@ -1,0 +1,60 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Set Bold Text.vi",
+  "sha256": "1F2A74598465F0EF0C38E5084E73A25AB77001E9EDF68DBBAE8320CB1A560307",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ad8529866f7006ea\\vi_BDHb.xml",
+      "sha256": "C352513F945EDA585DA0C643A7F5EE266D9FFE0C45A65571251FA409A7C4DA9E"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ad8529866f7006ea\\vi_FPHb.xml",
+      "sha256": "68542B97B3205FABCADC559A074A57CF03EBC1BF4169096375BD626DB7EEB3A9"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ad8529866f7006ea\\vi.xml",
+      "sha256": "F972C335CB2E59D4B5AA2D289D0C415493F4D49A24B20B7A050214F97B6F9621"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "364",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "0",
+          "default": true,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "CodeGenError",
+    "message": "property value terminal identities are unresolved"
+  },
+  "warnings": ""
+}

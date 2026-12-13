@@ -4,6 +4,7 @@ import sys
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY / "tools"))
@@ -23,7 +24,7 @@ class TpgSourceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.roots = checked_roots(
             REPOSITORY
-            / "legacy/xp_acq_agent/data/source_exports/TPG300_startup_XML_20261002.zip"
+            / "legacy/xp_acq_agent/data/source_exports/TPG300_startup_diagrams_20261002.zip"
         )
 
     def test_original_graphs_pass_without_claiming_core_protocol(self):
@@ -33,6 +34,18 @@ class TpgSourceTests(unittest.TestCase):
         self.assertIn(
             "three diagrams, 18 nets", validate_serial(self.roots["TPG300-Serial Init"])
         )
+
+    def test_diagram_copy_is_pinned_and_cannot_replace_the_full_archive(self):
+        source = REPOSITORY / "legacy/xp_acq_agent/data/source_exports/TPG300_startup_diagrams_20261002.zip"
+        with TemporaryDirectory() as folder:
+            copy = Path(folder) / source.name
+            copy.write_bytes(source.read_bytes() + b"unexpected")
+            with self.assertRaisesRegex(AssertionError, "archive hash changed"):
+                checked_roots(copy)
+            original = Path(folder) / "TPG300_startup_XML_20261002.zip"
+            original.write_bytes(source.read_bytes())
+            with self.assertRaisesRegex(AssertionError, "archive hash changed"):
+                checked_roots(original)
 
     def test_all_nine_initializer_nets_and_operation_censuses_reject_mutation(self):
         for uid in INIT_NETS:

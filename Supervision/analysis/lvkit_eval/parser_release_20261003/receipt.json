@@ -1,0 +1,301 @@
+{
+  "source_library_sha256": "D427B2BA8544E4FFD6868F4E2EF74762363C7C713E30B2FF151E5F5AD168BCF4",
+  "prior_manifest_sha256": "520471601C87FA4C7142E424A971AF90F0C13CABF710811E426A9943016E60D6",
+  "source_original_main_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "recovered_members": 38,
+  "converter_fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "local_checks": {
+    "53628": true,
+    "57843": true,
+    "13401": true,
+    "57296": true,
+    "57311": true,
+    "19732": true,
+    "21619": true
+  },
+  "default_checks": {
+    "67856": true,
+    "77739": true,
+    "82079": true
+  },
+  "parse_counts": {
+    "OK": 38
+  },
+  "generation_counts": {
+    "REFUSED": 27,
+    "QUARANTINED_TEXT": 10,
+    "BLOCKED_OPAQUE": 1
+  },
+  "rows": [
+    {
+      "vi": "0_SUP_ELYSE.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\00.json",
+      "sha256": "FE605F15D9A481749C945AF7F406315C73BA78E572C8225A6658EC4396042FD5",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "1_SUP_INIT_NI6602.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\01.json",
+      "sha256": "39E2DF8B9F13F69AF9576BD93BCD64FF4641F1CF673F9F59D64EB1814FEBFC1F",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "1_SUP_PROFILS XY.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\02.json",
+      "sha256": "9D46229390EE9DD890C1C7BD9AEF3E952F9FECFFF4E4662BEBC5ACAFAB3ED1BB",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "1_SUP_WRITE_NI6602.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\03.json",
+      "sha256": "EA06EA64AE743D09ADA0742E8EDA5CC7922194665377A755F8ED5407432D9E33",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "2_SUP_Ecart_lu_ecr_VDirecte.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\04.json",
+      "sha256": "4BC73489268882E3DC1DB68BA62553684C6D1D38D082234F1FD3AEDF7165473A",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "2_SUP_Ecart_lu_ecr_VDéviée.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\05.json",
+      "sha256": "1352A7DCB4C91A59AA22202FD800F4B1C3265E3C4C3643A66E9C642775FFCE84",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "2_SUP_Graph _Radioprot.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\06.json",
+      "sha256": "1E242B68CEC93E18B4265A42DBECA0E7E7E1DD6BB53369A8DC8B82219D7B3A73",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "2_SUP_Journal_des _erreurs.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\07.json",
+      "sha256": "9B9EE2F3E6839747C4D3801AE1B497E7827C93B81C0D8F91B825200465BBE40D",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "2_SUP_marche_defaut_VIDE.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\08.json",
+      "sha256": "AAA1F3A3403E10CEDF948DF91BBEDF1FE659196F1D3028522960F3E11944F19A",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "3_SUP_en_défaut_alims.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\09.json",
+      "sha256": "730B6ED1D9750C6B2149E49F73D82A2BFF7575491FACE40ED4A39B959FCB25B3",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Add Item.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\10.json",
+      "sha256": "9B009382156990FF238AE8EA2CECCA0E5C6F722E6405977EDE3DCB377C5A4374",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "BuildHelpPath.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\11.json",
+      "sha256": "56A8026D77EA57BD11F8DB0A315CAE78C50D32E02F6F1F4B3DE1649304A05249",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Check Special Tags.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\12.json",
+      "sha256": "6D6EE2C2FD8F004836FF00364E51AFC9B137CC22210C1205E4A1FFB3585B6F5E",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "Convert property node font to graphics font.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\13.json",
+      "sha256": "4A49D1C5D7D3F2FB3ED9E17576DF3974167DF2B6B9B2D2F586C51708550D576F",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "Details Display Dialog.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\14.json",
+      "sha256": "B85C9E064F015851D3CE2A45EF117F427C80B2B9003CEADBB295255D72D711D5",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Directory to Tree.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\15.json",
+      "sha256": "209A6E90D9D1917D3C81F9882106AADDB199DABDC7D7984D5FCB4427F526C190",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Error Code Database.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\16.json",
+      "sha256": "DADF2077D06C19C573144F9BC7A380F229C3D2BED8B7012A9543417B0B2F62A5",
+      "parse": "OK",
+      "generation": "BLOCKED_OPAQUE"
+    },
+    {
+      "vi": "Find Tag.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\17.json",
+      "sha256": "E300F9197AA0FEDA5AA1AD75275EA27F25DEE5A951A4DAC37A1FA8138614714F",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Format Message String.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\18.json",
+      "sha256": "4CB85036DC01E72750F4F7682D80FC3E10200B151533E333D397CBB1201EE74B",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "FW102x Close.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\19.json",
+      "sha256": "6036216D8952CB765528C7FCF1815425989F9F655C82CD642980E68F683BE5FE",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "FW102x Error Message.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\20.json",
+      "sha256": "BEEB664E3538995EDD145ACE6D784F8E3E102DC8049177AA20190EB5BCD1DEE8",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "FW102x Get Position.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\21.json",
+      "sha256": "B9034BCAEF897BD3279425AC33436A442A254847A31EC14CF0C21118A4C0E4B0",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "FW102x Initialize.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\22.json",
+      "sha256": "2EA65B0D940BDFAD3F0C109327EBEB3959A88B55B895B7616179671216515B0A",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "FW102x IVI Error Converter.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\23.json",
+      "sha256": "3E12AE53F93621A4D2AF45A0353C28C6DB12BC3B616BDC18EF9341A8B111BE44",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "FW102x Set Position.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\24.json",
+      "sha256": "706DE506747436BF001F55B8F1E4E6B7E1133BCE9B9F9793D989814C7D221E10",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "General Error Handler CORE.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\25.json",
+      "sha256": "E12B1A6FC0DD5173A42F25CB7E4E5BE242CCC4E98C95DF23BB7ACB91353DEFE0",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "General Error Handler.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\26.json",
+      "sha256": "D69A197F76A00EE9D0D5D8FF5BC3046E67180185D1D8595542C3596EA9E3824A",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "GetHelpDir.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\27.json",
+      "sha256": "C95A4121D67D681E9F8082E96D7E1994D2182DEC2A1AE0F01B5458FAC5419CEE",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "Init_Open_Close.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\28.json",
+      "sha256": "B5959A79EEBC35F824309DA8D34BF6519AA29879CFC274C57043761C4EBFBC57",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Initialize.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\29.json",
+      "sha256": "C6ABC948EBDFC916F730C9D80778006FD100FD1F2AFC4B6523F2FA6B4CCBBF0C",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "Longest Line Length in Pixels.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\30.json",
+      "sha256": "BBE31822D852173E17FECAAA9A22142ACD02ADEDE4DE25CBBF4F3ABD5725D64C",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Not Found Dialog.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\31.json",
+      "sha256": "46ADB662F0D688F638622F9A879A45C2043417F5545EF17C703560A6F3ECA08E",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Search and Replace Pattern.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\32.json",
+      "sha256": "F3DAFAEA1D8A63C60643CE4FB6AE21962342CCC1DF5E905D5A47BF0DACFACC95",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "Set Bold Text.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\33.json",
+      "sha256": "A9F2DA3BC046CBB7411BD605FC7155C4ED148653E14474211DB6751C9ED51936",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "sous vi LigneCentroide2.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\34.json",
+      "sha256": "1BBC16AF060EBF3AA02129712453C435545A1693CCBE27E040220614779EA38B",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    },
+    {
+      "vi": "Three Button Dialog CORE.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\35.json",
+      "sha256": "3B5B384AF9904A9EBAE6C3329AE9EFF7340476E51899F7A7F5E52FF091B76FBF",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Three Button Dialog.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\36.json",
+      "sha256": "9FA09D69FF45B05F40BEA7F260D6DC5899CB052870E59E5E3A5B8D6BA5A1373A",
+      "parse": "OK",
+      "generation": "REFUSED"
+    },
+    {
+      "vi": "Validate.vi",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\37.json",
+      "sha256": "34DE72297691F4721FB80BA56FC98C6F39E76753A08835C0AF2F57FE4082C2B8",
+      "parse": "OK",
+      "generation": "QUARANTINED_TEXT"
+    }
+  ],
+  "native_execution": false,
+  "hardware_access": false,
+  "full_vi_replacements_verified": 0,
+  "identity_qualification": "PASS"
+}

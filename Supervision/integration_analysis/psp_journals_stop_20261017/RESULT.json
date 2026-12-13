@@ -1,0 +1,2325 @@
+{
+  "source_vi_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "journal_vi_sha256": "E8B8E05803ED7BC37F3AE82F2C133D4BC43E1DE7AD22E76B2C2D6DDA26681E49",
+  "scope": "Original Main runtime PSP errors, journal clearing and shared-stop consumers",
+  "observations": {
+    "runtime_PSP_write_error_sink_counts": {
+      "unwired error output": 5,
+      "Simple Error Handler.vi": 30,
+      "TER via downstream error case": 1,
+      "TER error case": 25,
+      "remote journal acknowledgement chain": 2
+    },
+    "runtime_PSP_write_error_sinks": [
+      {
+        "uid": "49916",
+        "event": 0,
+        "error_out": "49934",
+        "sink": {
+          "kind": "unwired error output"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "70253",
+        "event": 1,
+        "error_out": "70264",
+        "sink": {
+          "kind": "unwired error output"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "88939",
+        "event": 2,
+        "error_out": "88950",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "83833",
+          "error_port": "86386",
+          "dialog_override_wired": false,
+          "wire": "86392"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "53537",
+        "event": 3,
+        "error_out": "53549",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "63304",
+          "error_port": "63361",
+          "dialog_override_wired": false,
+          "wire": "63371"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "65027",
+        "event": 3,
+        "error_out": "65040",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "65260",
+          "error_port": "65298",
+          "dialog_override_wired": false,
+          "wire": "65305"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "58344",
+        "event": 3,
+        "error_out": "58375",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "62215",
+          "error_port": "62269",
+          "dialog_override_wired": false,
+          "wire": "62278"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "60437",
+        "event": 3,
+        "error_out": "60448",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "67340",
+          "error_port": "67389",
+          "dialog_override_wired": false,
+          "wire": "67412"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "74915",
+        "event": 3,
+        "error_out": "74962",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "75146",
+          "error_port": "75199",
+          "dialog_override_wired": false,
+          "wire": "75203"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "85829",
+        "event": 3,
+        "error_out": "85840",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "85871",
+          "error_port": "85901",
+          "dialog_override_wired": false,
+          "wire": "85904"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "13366",
+        "event": 3,
+        "error_out": "13508",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "13984",
+          "error_port": "14661",
+          "dialog_override_wired": false,
+          "wire": "14667"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "25971",
+        "event": 4,
+        "error_out": "26375",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "27103",
+          "error_port": "27605",
+          "dialog_override_wired": false,
+          "wire": "28317"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "77310",
+        "event": 4,
+        "error_out": "77322",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "77353",
+          "error_port": "77383",
+          "dialog_override_wired": false,
+          "wire": "77583"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "61030",
+        "event": 5,
+        "error_out": "61050",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "61084",
+          "error_port": "61124",
+          "dialog_override_wired": false,
+          "wire": "61201"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "82999",
+        "event": 5,
+        "error_out": "83010",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "83041",
+          "error_port": "83071",
+          "dialog_override_wired": false,
+          "wire": "83088"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "20132",
+        "event": 6,
+        "error_out": "20148",
+        "sink": {
+          "kind": "TER via downstream error case",
+          "case": "20154",
+          "selector": "20156",
+          "writer": "20535",
+          "No_Error_clears_TER": false,
+          "intervening_operations": [
+            {
+              "node": "40236",
+              "input": "40252",
+              "output": "40259",
+              "class": "propNode"
+            },
+            {
+              "node": "40404",
+              "input": "40418",
+              "output": "40409",
+              "class": "prim",
+              "resid": "8016"
+            },
+            {
+              "node": "40371",
+              "input": "40379",
+              "output": "40382",
+              "class": "propNode"
+            },
+            {
+              "node": "62591",
+              "input": "62606",
+              "output": "62617",
+              "class": "prim",
+              "resid": "8003"
+            },
+            {
+              "node": "22086",
+              "input": "53676",
+              "output": "53679",
+              "class": "printf"
+            }
+          ]
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "20148",
+            "target": "29481",
+            "kind": "wire",
+            "uid": "19777"
+          },
+          {
+            "source": "29481",
+            "target": "29512",
+            "kind": "tunnel",
+            "uid": "29512"
+          },
+          {
+            "source": "29512",
+            "target": "29281",
+            "kind": "wire",
+            "uid": "29331"
+          },
+          {
+            "source": "29281",
+            "target": "29296",
+            "kind": "tunnel",
+            "uid": "29296"
+          },
+          {
+            "source": "29296",
+            "target": "20038",
+            "kind": "wire",
+            "uid": "29227"
+          },
+          {
+            "source": "20038",
+            "target": "20057",
+            "kind": "sequence-local",
+            "uid": "19389"
+          },
+          {
+            "source": "20057",
+            "target": "40252",
+            "kind": "wire",
+            "uid": "38634"
+          },
+          {
+            "source": "40259",
+            "target": "40418",
+            "kind": "wire",
+            "uid": "40464"
+          },
+          {
+            "source": "40409",
+            "target": "40379",
+            "kind": "wire",
+            "uid": "40470"
+          },
+          {
+            "source": "40382",
+            "target": "62606",
+            "kind": "wire",
+            "uid": "5834"
+          },
+          {
+            "source": "62617",
+            "target": "53676",
+            "kind": "wire",
+            "uid": "25535"
+          },
+          {
+            "source": "53679",
+            "target": "20156",
+            "kind": "wire",
+            "uid": "12916"
+          }
+        ]
+      },
+      {
+        "uid": "57358",
+        "event": 7,
+        "error_out": "57370",
+        "sink": {
+          "kind": "unwired error output"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "53908",
+        "event": 8,
+        "error_out": "53930",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "54213",
+          "error_port": "70702",
+          "dialog_override_wired": false,
+          "wire": "73013"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "86028",
+        "event": 8,
+        "error_out": "86039",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "86045",
+          "error_port": "86075",
+          "dialog_override_wired": false,
+          "wire": "86109"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "56584",
+        "event": 8,
+        "error_out": "56644",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "56650",
+          "error_port": "56706",
+          "dialog_override_wired": false,
+          "wire": "56717"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "56849",
+        "event": 8,
+        "error_out": "56864",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "56870",
+          "error_port": "56900",
+          "dialog_override_wired": false,
+          "wire": "56906"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "54669",
+        "event": 9,
+        "error_out": "54682",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "54688",
+          "error_port": "54830",
+          "dialog_override_wired": false,
+          "wire": "54846"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "55252",
+        "event": 9,
+        "error_out": "55281",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "55317",
+          "error_port": "55468",
+          "dialog_override_wired": false,
+          "wire": "55509"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "78302",
+        "event": 10,
+        "error_out": "78392",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "78398",
+          "error_port": "78428",
+          "dialog_override_wired": false,
+          "wire": "78434"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "78531",
+        "event": 10,
+        "error_out": "78542",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "78548",
+          "error_port": "78600",
+          "dialog_override_wired": false,
+          "wire": "78613"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "62647",
+        "event": 11,
+        "error_out": "62663",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "62674",
+          "error_port": "62763",
+          "dialog_override_wired": false,
+          "wire": "62794"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "62956",
+        "event": 11,
+        "error_out": "62969",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "62975",
+          "error_port": "63023",
+          "dialog_override_wired": false,
+          "wire": "63033"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "71458",
+        "event": 12,
+        "error_out": "71480",
+        "sink": {
+          "kind": "unwired error output"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "73369",
+        "event": 13,
+        "error_out": "73380",
+        "sink": {
+          "kind": "unwired error output"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "38229",
+        "event": 14,
+        "error_out": "38243",
+        "sink": {
+          "kind": "TER error case",
+          "case": "38249",
+          "selector": "38251",
+          "writer": "38326",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "38243",
+            "target": "39504",
+            "kind": "wire",
+            "uid": "27908"
+          },
+          {
+            "source": "39504",
+            "target": "39512",
+            "kind": "tunnel",
+            "uid": "39512"
+          },
+          {
+            "source": "39512",
+            "target": "38251",
+            "kind": "wire",
+            "uid": "10161"
+          }
+        ]
+      },
+      {
+        "uid": "36455",
+        "event": 14,
+        "error_out": "36621",
+        "sink": {
+          "kind": "TER error case",
+          "case": "38249",
+          "selector": "38251",
+          "writer": "38326",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "36621",
+            "target": "37877",
+            "kind": "wire",
+            "uid": "37884"
+          },
+          {
+            "source": "37877",
+            "target": "37881",
+            "kind": "tunnel",
+            "uid": "37881"
+          },
+          {
+            "source": "37881",
+            "target": "37831",
+            "kind": "wire",
+            "uid": "37844"
+          },
+          {
+            "source": "37831",
+            "target": "37837",
+            "kind": "tunnel",
+            "uid": "37837"
+          },
+          {
+            "source": "37837",
+            "target": "39508",
+            "kind": "wire",
+            "uid": "39515"
+          },
+          {
+            "source": "39508",
+            "target": "39512",
+            "kind": "tunnel",
+            "uid": "39512"
+          },
+          {
+            "source": "39512",
+            "target": "38251",
+            "kind": "wire",
+            "uid": "10161"
+          }
+        ]
+      },
+      {
+        "uid": "42992",
+        "event": 14,
+        "error_out": "43003",
+        "sink": {
+          "kind": "TER error case",
+          "case": "38249",
+          "selector": "38251",
+          "writer": "38326",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "43003",
+            "target": "42974",
+            "kind": "wire",
+            "uid": "43115"
+          },
+          {
+            "source": "42974",
+            "target": "37881",
+            "kind": "tunnel",
+            "uid": "37881"
+          },
+          {
+            "source": "37881",
+            "target": "37831",
+            "kind": "wire",
+            "uid": "37844"
+          },
+          {
+            "source": "37831",
+            "target": "37837",
+            "kind": "tunnel",
+            "uid": "37837"
+          },
+          {
+            "source": "37837",
+            "target": "39508",
+            "kind": "wire",
+            "uid": "39515"
+          },
+          {
+            "source": "39508",
+            "target": "39512",
+            "kind": "tunnel",
+            "uid": "39512"
+          },
+          {
+            "source": "39512",
+            "target": "38251",
+            "kind": "wire",
+            "uid": "10161"
+          }
+        ]
+      },
+      {
+        "uid": "44982",
+        "event": 14,
+        "error_out": "45013",
+        "sink": {
+          "kind": "TER error case",
+          "case": "38249",
+          "selector": "38251",
+          "writer": "38326",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "45013",
+            "target": "44929",
+            "kind": "wire",
+            "uid": "45287"
+          },
+          {
+            "source": "44929",
+            "target": "37881",
+            "kind": "tunnel",
+            "uid": "37881"
+          },
+          {
+            "source": "37881",
+            "target": "37831",
+            "kind": "wire",
+            "uid": "37844"
+          },
+          {
+            "source": "37831",
+            "target": "37837",
+            "kind": "tunnel",
+            "uid": "37837"
+          },
+          {
+            "source": "37837",
+            "target": "39508",
+            "kind": "wire",
+            "uid": "39515"
+          },
+          {
+            "source": "39508",
+            "target": "39512",
+            "kind": "tunnel",
+            "uid": "39512"
+          },
+          {
+            "source": "39512",
+            "target": "38251",
+            "kind": "wire",
+            "uid": "10161"
+          }
+        ]
+      },
+      {
+        "uid": "48837",
+        "event": 14,
+        "error_out": "48848",
+        "sink": {
+          "kind": "TER error case",
+          "case": "38249",
+          "selector": "38251",
+          "writer": "38326",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "48848",
+            "target": "28746",
+            "kind": "wire",
+            "uid": "48959"
+          },
+          {
+            "source": "28746",
+            "target": "37881",
+            "kind": "tunnel",
+            "uid": "37881"
+          },
+          {
+            "source": "37881",
+            "target": "37831",
+            "kind": "wire",
+            "uid": "37844"
+          },
+          {
+            "source": "37831",
+            "target": "37837",
+            "kind": "tunnel",
+            "uid": "37837"
+          },
+          {
+            "source": "37837",
+            "target": "39508",
+            "kind": "wire",
+            "uid": "39515"
+          },
+          {
+            "source": "39508",
+            "target": "39512",
+            "kind": "tunnel",
+            "uid": "39512"
+          },
+          {
+            "source": "39512",
+            "target": "38251",
+            "kind": "wire",
+            "uid": "10161"
+          }
+        ]
+      },
+      {
+        "uid": "38989",
+        "event": 15,
+        "error_out": "39000",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "39000",
+            "target": "38897",
+            "kind": "wire",
+            "uid": "39009"
+          },
+          {
+            "source": "38897",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "39649",
+        "event": 15,
+        "error_out": "39698",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "39698",
+            "target": "39416",
+            "kind": "wire",
+            "uid": "39785"
+          },
+          {
+            "source": "39416",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "70809",
+        "event": 15,
+        "error_out": "70820",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "70820",
+            "target": "70779",
+            "kind": "wire",
+            "uid": "71062"
+          },
+          {
+            "source": "70779",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "60592",
+        "event": 15,
+        "error_out": "60614",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "60614",
+            "target": "60555",
+            "kind": "wire",
+            "uid": "60870"
+          },
+          {
+            "source": "60555",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "75435",
+        "event": 15,
+        "error_out": "75446",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "75446",
+            "target": "62251",
+            "kind": "wire",
+            "uid": "75664"
+          },
+          {
+            "source": "62251",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "49259",
+        "event": 15,
+        "error_out": "49271",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "49271",
+            "target": "49235",
+            "kind": "wire",
+            "uid": "49430"
+          },
+          {
+            "source": "49235",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "69180",
+        "event": 15,
+        "error_out": "69191",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "69191",
+            "target": "69150",
+            "kind": "wire",
+            "uid": "69413"
+          },
+          {
+            "source": "69150",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "72012",
+        "event": 15,
+        "error_out": "72023",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "72023",
+            "target": "71982",
+            "kind": "wire",
+            "uid": "72243"
+          },
+          {
+            "source": "71982",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "73519",
+        "event": 15,
+        "error_out": "73530",
+        "sink": {
+          "kind": "TER error case",
+          "case": "41026",
+          "selector": "41029",
+          "writer": "41201",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "73530",
+            "target": "56101",
+            "kind": "wire",
+            "uid": "73751"
+          },
+          {
+            "source": "56101",
+            "target": "39408",
+            "kind": "tunnel",
+            "uid": "39408"
+          },
+          {
+            "source": "39408",
+            "target": "39088",
+            "kind": "wire",
+            "uid": "40602"
+          },
+          {
+            "source": "39088",
+            "target": "39082",
+            "kind": "tunnel",
+            "uid": "39082"
+          },
+          {
+            "source": "39082",
+            "target": "38898",
+            "kind": "wire",
+            "uid": "40683"
+          },
+          {
+            "source": "38898",
+            "target": "38894",
+            "kind": "tunnel",
+            "uid": "38894"
+          },
+          {
+            "source": "38894",
+            "target": "41029",
+            "kind": "wire",
+            "uid": "41518"
+          }
+        ]
+      },
+      {
+        "uid": "55466",
+        "event": 16,
+        "error_out": "55492",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "55492",
+            "target": "53827",
+            "kind": "wire",
+            "uid": "55542"
+          },
+          {
+            "source": "53827",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "56337",
+        "event": 16,
+        "error_out": "56352",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "56352",
+            "target": "56018",
+            "kind": "wire",
+            "uid": "56472"
+          },
+          {
+            "source": "56018",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "74049",
+        "event": 16,
+        "error_out": "74060",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "74060",
+            "target": "74019",
+            "kind": "wire",
+            "uid": "74287"
+          },
+          {
+            "source": "74019",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "52858",
+        "event": 16,
+        "error_out": "52870",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "52870",
+            "target": "51374",
+            "kind": "wire",
+            "uid": "53128"
+          },
+          {
+            "source": "51374",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "68526",
+        "event": 16,
+        "error_out": "68537",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "68537",
+            "target": "57024",
+            "kind": "wire",
+            "uid": "68883"
+          },
+          {
+            "source": "57024",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "58597",
+        "event": 16,
+        "error_out": "58608",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "58608",
+            "target": "56379",
+            "kind": "wire",
+            "uid": "58908"
+          },
+          {
+            "source": "56379",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "58956",
+        "event": 16,
+        "error_out": "58967",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "58967",
+            "target": "56394",
+            "kind": "wire",
+            "uid": "59475"
+          },
+          {
+            "source": "56394",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "63059",
+        "event": 16,
+        "error_out": "63071",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "63071",
+            "target": "63025",
+            "kind": "wire",
+            "uid": "63336"
+          },
+          {
+            "source": "63025",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "71502",
+        "event": 16,
+        "error_out": "71513",
+        "sink": {
+          "kind": "TER error case",
+          "case": "58205",
+          "selector": "58207",
+          "writer": "58262",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "71513",
+            "target": "71468",
+            "kind": "wire",
+            "uid": "71732"
+          },
+          {
+            "source": "71468",
+            "target": "56012",
+            "kind": "tunnel",
+            "uid": "56012"
+          },
+          {
+            "source": "56012",
+            "target": "55689",
+            "kind": "wire",
+            "uid": "58036"
+          },
+          {
+            "source": "55689",
+            "target": "55683",
+            "kind": "tunnel",
+            "uid": "55683"
+          },
+          {
+            "source": "55683",
+            "target": "53828",
+            "kind": "wire",
+            "uid": "58064"
+          },
+          {
+            "source": "53828",
+            "target": "53824",
+            "kind": "tunnel",
+            "uid": "53824"
+          },
+          {
+            "source": "53824",
+            "target": "58207",
+            "kind": "wire",
+            "uid": "58488"
+          }
+        ]
+      },
+      {
+        "uid": "32048",
+        "event": 17,
+        "error_out": "32661",
+        "sink": {
+          "kind": "TER error case",
+          "case": "19594",
+          "selector": "36566",
+          "writer": "40558",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "32661",
+            "target": "36566",
+            "kind": "wire",
+            "uid": "37373"
+          }
+        ]
+      },
+      {
+        "uid": "33792",
+        "event": 18,
+        "error_out": "33926",
+        "sink": {
+          "kind": "TER error case",
+          "case": "33976",
+          "selector": "33992",
+          "writer": "37686",
+          "No_Error_clears_TER": false,
+          "intervening_operations": []
+        },
+        "path_to_TER_selector": [
+          {
+            "source": "33926",
+            "target": "33992",
+            "kind": "wire",
+            "uid": "40025"
+          }
+        ]
+      },
+      {
+        "uid": "13981",
+        "event": 19,
+        "error_out": "13998",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "11287",
+          "error_port": "11568",
+          "dialog_override_wired": false,
+          "wire": "13641"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "13838",
+        "event": 19,
+        "error_out": "13916",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "10185",
+          "error_port": "10590",
+          "dialog_override_wired": false,
+          "wire": "13770"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "13145",
+        "event": 19,
+        "error_out": "13261",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "9315",
+          "error_port": "9407",
+          "dialog_override_wired": false,
+          "wire": "14051"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "12969",
+        "event": 19,
+        "error_out": "13010",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "8654",
+          "error_port": "9120",
+          "dialog_override_wired": false,
+          "wire": "14030"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "47073",
+        "event": 20,
+        "error_out": "47084",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "46989",
+          "error_port": "47019",
+          "dialog_override_wired": false,
+          "wire": "47123"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "47056",
+        "event": 20,
+        "error_out": "47067",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "46948",
+          "error_port": "46978",
+          "dialog_override_wired": false,
+          "wire": "47114"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "47039",
+        "event": 20,
+        "error_out": "47050",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "46909",
+          "error_port": "46939",
+          "dialog_override_wired": false,
+          "wire": "47090"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "47022",
+        "event": 20,
+        "error_out": "47033",
+        "sink": {
+          "kind": "Simple Error Handler.vi",
+          "call": "46870",
+          "error_port": "46900",
+          "dialog_override_wired": false,
+          "wire": "47099"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "26430",
+        "event": null,
+        "error_out": "26454",
+        "sink": {
+          "kind": "remote journal acknowledgement chain"
+        },
+        "path_to_TER_selector": []
+      },
+      {
+        "uid": "41646",
+        "event": null,
+        "error_out": "41686",
+        "sink": {
+          "kind": "remote journal acknowledgement chain"
+        },
+        "path_to_TER_selector": []
+      }
+    ],
+    "read_error_sinks": [
+      {
+        "error_out": "8626",
+        "component_size": 9,
+        "error_cases": [],
+        "journal_or_stop_writer_found": false
+      },
+      {
+        "error_out": "52012",
+        "component_size": 1,
+        "error_cases": [],
+        "journal_or_stop_writer_found": false
+      },
+      {
+        "error_out": "50631",
+        "component_size": 155,
+        "error_cases": [
+          "33861",
+          "34296",
+          "41732",
+          "42334",
+          "42824"
+        ],
+        "journal_or_stop_writer_found": false
+      }
+    ],
+    "journal_Message_OUTPUT": {
+      "value": "",
+      "connector": 1,
+      "literal": "455",
+      "wire": "353"
+    },
+    "in_memory_journal_order": "timestamp + message + CRLF + previous journal",
+    "journal_disk_call_has_consumed_output": false,
+    "local_flush": [
+      {
+        "buffer": "TER",
+        "case": "45128",
+        "nonempty_compare": "45345",
+        "source_local": "45115",
+        "clear_writer": "45305",
+        "helper": "45223",
+        "message_output_port": "45239",
+        "clear_wire": "45327",
+        "cleared_when_helper_returns": true,
+        "clearing_depends_on_disk_success": false
+      },
+      {
+        "buffer": "TME",
+        "case": "39474",
+        "nonempty_compare": "44921",
+        "source_local": "39455",
+        "clear_writer": "44766",
+        "helper": "44471",
+        "message_output_port": "44560",
+        "clear_wire": "44834",
+        "cleared_when_helper_returns": true,
+        "clearing_depends_on_disk_success": false
+      }
+    ],
+    "Main_TER_local_writers": [
+      {
+        "writer": "20535",
+        "kind": "String concat formatter",
+        "concat": "20422",
+        "literal_candidates_not_branch_execution": [
+          "20200"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "38326",
+        "kind": "String concat formatter",
+        "concat": "38302",
+        "literal_candidates_not_branch_execution": [
+          "37519",
+          "37662",
+          "37829",
+          "38282",
+          "43070",
+          "45169",
+          "48914"
+        ],
+        "candidate_empty_literal_present": true
+      },
+      {
+        "writer": "41201",
+        "kind": "String concat formatter",
+        "concat": "41165",
+        "literal_candidates_not_branch_execution": [
+          "38944",
+          "39257",
+          "39453",
+          "39617",
+          "49368",
+          "60788",
+          "69339",
+          "70991",
+          "72170",
+          "73683",
+          "75595"
+        ],
+        "candidate_empty_literal_present": true
+      },
+      {
+        "writer": "58262",
+        "kind": "String concat formatter",
+        "concat": "58245",
+        "literal_candidates_not_branch_execution": [
+          "53044",
+          "55289",
+          "55804",
+          "56160",
+          "56309",
+          "58778",
+          "59307",
+          "63252",
+          "68810",
+          "71664",
+          "74219"
+        ],
+        "candidate_empty_literal_present": true
+      },
+      {
+        "writer": "40558",
+        "kind": "String concat formatter",
+        "concat": "37324",
+        "literal_candidates_not_branch_execution": [
+          "35281"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "37686",
+        "kind": "String concat formatter",
+        "concat": "37074",
+        "literal_candidates_not_branch_execution": [
+          "34420"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "48604",
+        "kind": "String concat formatter",
+        "concat": "48592",
+        "literal_candidates_not_branch_execution": [
+          "48570"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "52237",
+        "kind": "String concat formatter",
+        "concat": "52222",
+        "literal_candidates_not_branch_execution": [
+          "52202"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "39629",
+        "kind": "String concat formatter",
+        "concat": "39610",
+        "literal_candidates_not_branch_execution": [
+          "39567"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "92829",
+        "kind": "String concat formatter",
+        "concat": "92817",
+        "literal_candidates_not_branch_execution": [
+          "92797"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "95417",
+        "kind": "String concat formatter",
+        "concat": "95405",
+        "literal_candidates_not_branch_execution": [
+          "95384"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "72329",
+        "kind": "String concat formatter",
+        "concat": "72317",
+        "literal_candidates_not_branch_execution": [
+          "72296"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "22469",
+        "kind": "String concat formatter",
+        "concat": "18188",
+        "literal_candidates_not_branch_execution": [
+          "18084"
+        ],
+        "candidate_empty_literal_present": false
+      },
+      {
+        "writer": "45305",
+        "kind": "journal Message OUTPUT empty String"
+      },
+      {
+        "writer": "52046",
+        "kind": "String concat formatter",
+        "concat": "22814",
+        "literal_candidates_not_branch_execution": [
+          "22784",
+          "23091"
+        ],
+        "candidate_empty_literal_present": false
+      }
+    ],
+    "remote_flush": [
+      {
+        "bank": "VTA",
+        "case": "38605",
+        "delete": "12642",
+        "delete_count": 1,
+        "delete_index": 0,
+        "publish_tail_writer": "26430",
+        "tail_and_local_wire": "41510",
+        "journal_call": "38650",
+        "local_tail_write_error_gated": false,
+        "journal_call_has_PSP_error_input": false
+      },
+      {
+        "bank": "VTL",
+        "case": "18268",
+        "delete": "41595",
+        "delete_count": 1,
+        "delete_index": 0,
+        "publish_tail_writer": "41646",
+        "tail_and_local_wire": "41712",
+        "journal_call": "41487",
+        "local_tail_write_error_gated": false,
+        "journal_call_has_PSP_error_input": false
+      }
+    ],
+    "acknowledgement_error_to_VTL": [
+      {
+        "source": "26454",
+        "target": "18199",
+        "kind": "wire",
+        "uid": "27333"
+      },
+      {
+        "source": "18199",
+        "target": "18217",
+        "kind": "tunnel",
+        "uid": "18217"
+      },
+      {
+        "source": "18217",
+        "target": "27143",
+        "kind": "wire",
+        "uid": "15132"
+      },
+      {
+        "source": "27143",
+        "target": "38179",
+        "kind": "sequence-local",
+        "uid": "38159"
+      },
+      {
+        "source": "38179",
+        "target": "18240",
+        "kind": "sequence-local",
+        "uid": "38159"
+      },
+      {
+        "source": "18240",
+        "target": "42910",
+        "kind": "wire",
+        "uid": "26337"
+      },
+      {
+        "source": "42910",
+        "target": "42906",
+        "kind": "tunnel",
+        "uid": "42910"
+      },
+      {
+        "source": "42906",
+        "target": "41671",
+        "kind": "wire",
+        "uid": "42913"
+      }
+    ],
+    "VTL_acknowledgement_error_to_first_card_read": [
+      {
+        "source": "41686",
+        "target": "18317",
+        "kind": "wire",
+        "uid": "41705"
+      },
+      {
+        "source": "18317",
+        "target": "18311",
+        "kind": "tunnel",
+        "uid": "18311"
+      },
+      {
+        "source": "18311",
+        "target": "39894",
+        "kind": "wire",
+        "uid": "18346"
+      },
+      {
+        "source": "39894",
+        "target": "39891",
+        "kind": "sequence-local",
+        "uid": "26333"
+      },
+      {
+        "source": "39891",
+        "target": "39896",
+        "kind": "sequence-local",
+        "uid": "26333"
+      },
+      {
+        "source": "39896",
+        "target": "28698",
+        "kind": "wire",
+        "uid": "15081"
+      },
+      {
+        "source": "28698",
+        "target": "26977",
+        "kind": "tunnel",
+        "uid": "28698"
+      },
+      {
+        "source": "26977",
+        "target": "12909",
+        "kind": "wire",
+        "uid": "35138"
+      }
+    ],
+    "global_stop_loop_consumers": [
+      {
+        "loop": "17671",
+        "stop_local": "15290",
+        "wire": "38219",
+        "test_port": "17961"
+      },
+      {
+        "loop": "6017",
+        "stop_local": "11786",
+        "wire": "11791",
+        "test_port": "6080"
+      },
+      {
+        "loop": "5846",
+        "stop_local": "26092",
+        "wire": "3683",
+        "test_port": "6059"
+      },
+      {
+        "loop": "5841",
+        "stop_local": "21235",
+        "wire": "21395",
+        "test_port": "6039"
+      }
+    ],
+    "global_stop_local_writers": [
+      "12664"
+    ],
+    "global_stop_reset": {
+      "outer_frame": 3,
+      "value": false,
+      "wire": "12845"
+    },
+    "explicit_Clear_Errors_calls": [
+      {
+        "call": "72477",
+        "event": 25,
+        "camera_loop": false
+      },
+      {
+        "call": "32145",
+        "event": 30,
+        "camera_loop": false
+      },
+      {
+        "call": "71621",
+        "event": 30,
+        "camera_loop": false
+      },
+      {
+        "call": "7038",
+        "event": null,
+        "camera_loop": true
+      }
+    ],
+    "polling_or_event_error_shift_register_found": false
+  },
+  "inferences": [
+    "Runtime read errors and textual TER are distinct channels: the final Timeout error is unused, the independent counter-read error is unwired, and periodic-read errors reach only numeric calculation error cases, not a journal helper or a Main stop writer in this audited graph.",
+    "Thirty write sites invoke Simple Error Handler with no wired dialog override or consumed output. Twenty-five feed TER error cases; one feeds a TER case after UI/property/conversion/format operations. Five discard their errors and two acknowledge remote journal queues.",
+    "No Error in the six audited TER dispatch families does not clear TER. A nonempty TER is later flushed in periodic sequence9424 frame1. Once its helper returns, Message OUTPUT is an explicit empty String, so buffer clearing does not prove successful disk persistence.",
+    "The fifteen Main TER local writers comprise fourteen String concat formatters and one journal-helper empty String return. Empty TER is therefore not proof of restored communication: its visible local clear is consumption by the journal, not a PSP success acknowledgement.",
+    "TER and TME are single String slots, not transactional queues. Other event-loop producers can overwrite a pending message before flushing, or a pending clear can erase a newer message written after the read. These source-supported interleavings were not observed live.",
+    "Remote VTA/VTL processing logs the first nonempty String and sends the array with its first entry deleted back to PSP and the local. Logging and acknowledgement have no success dependency in this frame; neither exactly-once delivery nor durable logging is established.",
+    "If tail publication fails and a later read again supplies the old remote array, the same message can be logged again. A local tail write alone is not confirmation that the remote queue was cleared.",
+    "The remote VTA acknowledgement starts without a wired error input; its error can feed VTL acknowledgement, whose result feeds C1 and the remaining periodic read chain. A journal-acknowledgement failure can therefore precede a card read even when that card is not the origin.",
+    "No PSP error in this Main diagram writes global stop=True. Four outer runtime loops have direct shared stop bindings; the only local write to stop is False in outer frame3, after the runtime region completes.",
+    "The four explicit Clear Errors calls belong to camera/motion work, not these periodic PSP error paths. No previous PSP error is wired through a shift register of the polling or event loop.",
+    "If loops remain running and native calls return, later iterations make read attempts again, and acknowledgement attempts when a remote queue head is nonempty. Recovery is not gated by clearing TER or pressing a Main error-reset button. Native reconnection and fresh data are not guaranteed by these local wires.",
+    "The cleanup stop=False assignment is not a communication-recovery routine and does not restart exited loops. Modal-handler aborts cannot be equated to orderly loop completion and resource cleanup."
+  ],
+  "unknown_or_requires_native_qualification": [
+    "Simple Error Handler implementation/default dialog mode at the deployed LabVIEW version, modal waiting, Continue/Stop actions and abort effects. The named standard callee can contain effects absent from Main.",
+    "Native PSP caching, incoming-error behavior, reconnect delay, invalid outputs and defaults of unwired error-case output tunnels. No zero or previous-error retention default is invented.",
+    "Spreadsheet polymorphic connector/native implementation, file error dialogs, actual disk persistence and completion under failure. The historical source receipt refused code generation for this dependency.",
+    "Actual scheduling and message losses/duplicates. External UI/VI Server writers and termination inside standard VIs are not excluded.",
+    "Command retry behavior inside every procedure, startup failure and hardware-safe-state equivalence are not established by this runtime trace.",
+    "Historical screenshots lack capture-time source hashes; displayed fragments corroborate wiring but do not pin a deployed VI version.",
+    "The additional fourteen-formatter census records candidate literals across alternative arms, not selected runtime prefixes. Some candidates are empty; nonempty output of every formatter is not newly proven."
+  ],
+  "saved_screenshots": [
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd50.png",
+      "sha256": "F8BDDEEC4B71155865A8184B86AAACA8B48FB1D1AA607B9F5443304971C4833C"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd54.png",
+      "sha256": "86C0935C03CCA29EFB5C1E6F88EF458C7D95651EBF27BEB9A75267786D127CA4"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd57.png",
+      "sha256": "41CB3640CC54D03DE9F995FCB4A23103D7F7559BABB36C132303ED038AF917A7"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd60.png",
+      "sha256": "562E561D815E02EB02D316B234BC7B17C25A1EB52BC93F99B720C58A12A5C3FE"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\2__SUP__Journal__des___erreursd.png",
+      "sha256": "900FCE94757DB5CC970D2AF682382E179016088E6004099389608DB41ACA3BC2"
+    }
+  ],
+  "paths_are_bindings_not_alternative_branch_execution": true,
+  "native_failure_or_recovery_executed": false,
+  "complete_Supervision_coverage": false,
+  "screen_used": false,
+  "vi_run_or_save": false,
+  "network_io": false,
+  "hardware_io": false,
+  "production_changes": false
+}

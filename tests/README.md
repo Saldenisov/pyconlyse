@@ -114,6 +114,38 @@ python -m unittest tests.unit.test_imports
 python -m unittest tests.unit.netio.test_netio_state
 ```
 
+### Offline LVKit qualification on Windows
+
+Use the CPython 3.12 x64 test environment (`pyconlyse312`) and set `$wheelhouse`
+to the local directory containing the six wheels in
+`tests/requirements-lvkit-offline.lock`. The base test environment supplies
+Pillow and typing-extensions. The tools use the reviewed LVKit 0.8.6 checkout
+and overlays at `C:/dev/ELYSE-ACQ-analysis/converter/lvkit` with upstream
+revision `d8058677e15c47094e725439bd72417fe9527754`. Before import, the
+qualification tools verify the fingerprint of all 454 Python and JSON files,
+including the overlays and resolver tables.
+
+`C367AAD25927C1962FDAECBE6CFE881A3792DD006C4394A278AF97567DA4E0A4`
+
+The tools also check the source and archive hashes for saved-VI evidence.
+
+```powershell
+python -m pip --disable-pip-version-check install --no-index --no-cache-dir --no-deps --require-hashes --find-links $wheelhouse --target .tmp/pr11-parser-deps -r tests/requirements-lvkit-offline.lock
+$env:PYTHONPATH = @(
+    (Resolve-Path .tmp/pr11-parser-deps).Path
+    (Resolve-Path tools).Path
+) -join [IO.Path]::PathSeparator
+$env:LVKIT_CACHE_DIR = Join-Path $PWD.Path '.tmp/pr11-lv-cache'
+$env:PYCONLYSE_SUP_EVIDENCE_ROOT = 'C:/dev'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONPYCACHEPREFIX = Join-Path $env:LVKIT_CACHE_DIR 'pycache'
+$env:PYTHONNOUSERSITE = '1'
+$env:PYCONLYSE_DENY_NETWORK = '1'
+$env:TANGO_HOST = '127.0.0.1:1'
+$env:QT_QPA_PLATFORM = 'offscreen'
+python -m pytest --deny-network --strict-config -W error::pytest.PytestUnhandledThreadExceptionWarning tests/scripts
+```
+
 ## Web equipment initialization and command round trips
 
 Run the software-only transport regression tests with the project Python environment:

@@ -1,0 +1,5 @@
+*.py text eol=crlf
+/requirements-integration.txt text eol=lf
+/UPSTREAM.json text eol=crlf
+# Keep the original upstream license, including trailing spaces.
+/LICENSE-CeCILL-2.1.txt whitespace=-blank-at-eol,-blank-at-eof

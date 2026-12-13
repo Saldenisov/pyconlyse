@@ -1,0 +1,82 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x IVI Error Converter.vi",
+  "sha256": "8D2D046461005F61795FAD239EB3F557752A319972DF9968AAB6559F8CF44777",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-cafea6639cf14dcd\\vi_BDHb.xml",
+      "sha256": "915424D0678E2BF91BE87044AF013B9C09E0B1B5A3D1A2463D410060146EB9AB"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-cafea6639cf14dcd\\vi_FPHb.xml",
+      "sha256": "8FEB285DA9A00A49DF41F6202E36D51B4B6A017E23B1E3E655E040C4CC873B00"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-cafea6639cf14dcd\\vi.xml",
+      "sha256": "EF98D38CB532704BE735FF6A7F64E3503F05DCC70B7FBF61CAAA2D2469498F06"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "183",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "594",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "349",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'IVI Error Message Builder.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x IVI Error Converter.vi\n  Wired terminal: direction=input, type=String\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'IVI Error Message Builder.vi' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": ""
+}

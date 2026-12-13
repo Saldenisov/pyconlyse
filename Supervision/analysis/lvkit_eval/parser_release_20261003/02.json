@@ -1,0 +1,66 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_PROFILS XY.vi",
+  "sha256": "1AFEED32C671255FC42238F007CFA94D531598A1800F1CB05FD6E2744B4541C6",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-5a72b73d6322607e\\vi_BDHb.xml",
+      "sha256": "9EE4DE0051F573E6E61FD343D4F5F06456A91D91022A8FE0938244679DBA6150"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-5a72b73d6322607e\\vi_FPHb.xml",
+      "sha256": "5C80074D9AE39F10666C24E3E927342906D523F8B77DFBC86CB6CFEB30041EBB"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-5a72b73d6322607e\\vi.xml",
+      "sha256": "0B9F028F8448EB1FF9B9D3923117CEDCE1D6016FA2F8190A9232855D81AB75CC"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "815",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "1143",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'IMAQ GetRowCol'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_PROFILS XY.vi\n  Wired terminal: direction=input, type=Void\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'IMAQ GetRowCol' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_PROFILS XY.vi: Warning: Block b'DFDS' section 0 parse exception: LVVariant 0 ver 0x9495D61 types count 1363766625 exceeds limit.\nC:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\1_SUP_PROFILS XY.vi: Warning: Block b'DFDS' section 0 size is 2498 and does not match parsed size 0\nUnparsed controls in local identity table in C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-5a72b73d6322607e\\vi_FPHb.xml: ['666', '1080']\nUnparsed controls in local identity table in C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-5a72b73d6322607e\\vi_FPHb.xml: ['666', '1080']\n"
+}

@@ -1,0 +1,90 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\General Error Handler.vi",
+  "sha256": "C184162B74BA6A1F7121C4F62F6C114D6A64A7420EEFB317E09A2E82F42B8F7B",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a6bb92b24d7ba2ae\\vi_BDHb.xml",
+      "sha256": "8B37BDA1B49CF18EC349C816679FB9560799C360E943DDF405D0E784D1BCC066"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a6bb92b24d7ba2ae\\vi_FPHb.xml",
+      "sha256": "CE87747C1ADFBF353BEF11B83AEEC80674446F94904059B9D1C30BBA4055F007"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a6bb92b24d7ba2ae\\vi.xml",
+      "sha256": "CDF02D9692B89111BECD967733FD68754949C1BB211E22C1A6C3362655BDA6F9"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "403",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "0",
+          "default": true,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "3",
+          "default": false,
+          "ranges": [
+            [
+              3,
+              3
+            ]
+          ]
+        },
+        {
+          "value": "4",
+          "default": false,
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'General Error Handler CORE.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\General Error Handler.vi\n  Wired terminal: direction=input, type=NumInt32\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'General Error Handler CORE.vi' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": ""
+}

@@ -12,6 +12,12 @@ import xml.etree.ElementTree as ET
 
 from export_sup_beam_indicator_routes import SourceGraph, components
 from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_relative_path,
+)
 from trace_sup_beam_switches import Wires, alias, terms
 from validate_sup_modulator_request_gate import require
 
@@ -53,16 +59,17 @@ IMAGES = {
 
 
 def helper_sources():
-    require(digest(HELPER_RECEIPT) == HELPER_RECEIPT_SHA, "helper receipt changed")
-    receipt = json.loads(HELPER_RECEIPT.read_text("utf-8"))
+    receipt = read_pinned_json(HELPER_RECEIPT, HELPER_RECEIPT_SHA, "helper receipt changed")
     require(
         receipt["sha256"] == HELPER_SHA and digest(receipt["source"]) == HELPER_SHA,
         "original comparison helper changed",
     )
     roots = {}
     for key, entry in zip(("bd", "fp", "meta"), receipt["xml"], strict=True):
-        require(digest(entry["path"]) == entry["sha256"], "helper XML changed")
-        roots[key] = ET.parse(entry["path"]).getroot()
+        data = read_pinned_bytes(
+            evidence_path(entry["path"]), entry["sha256"], "helper XML changed"
+        )
+        roots[key] = ET.fromstring(data)
     return receipt, roots
 
 
@@ -342,7 +349,7 @@ def verify(receipt=None, roots=None, helper=None):
     for name, sha in IMAGES.items():
         path = REPO / "Supervision" / name
         require(digest(path) == sha, "saved Phase screenshot changed")
-        images.append({"path": str(path.relative_to(REPO)), "sha256": sha})
+        images.append({"path": recorded_relative_path(path), "sha256": sha})
     load_frames = {
         str(i): g.nodes["5909"].findall("diagramList/*")[i].get("uid") for i in (22, 23)
     }

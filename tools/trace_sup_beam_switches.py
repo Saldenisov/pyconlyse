@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import struct
 import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
-from pathlib import Path
 
 from export_sup_beam_indicator_routes import SourceGraph, components
-from export_sup_live_display_map import REPO, SOURCE_SHA, original
+from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
 from export_sup_workspace import CORRECTOR_BUTTONS
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_path,
+)
 from validate_acq_final_cleanup import constant
 from validate_acq_modulator_start_event_guards import ARCHIVE_SHA256, require
 from validate_acq_runtime_io_frame import heap_type
@@ -154,21 +158,14 @@ def check_whole_cluster_helpers():
             REPO
             / f"Supervision/analysis/lvkit_eval/parser_release_20261003/{name}.json"
         )
+        receipt = read_pinned_json(path, expected, "whole-cluster helper receipt changed")
         require(
-            hashlib.sha256(path.read_bytes()).hexdigest().upper() == expected,
-            "whole-cluster helper receipt changed",
-        )
-        receipt = json.loads(path.read_text("utf-8"))
-        require(
-            hashlib.sha256(Path(receipt["source"]).read_bytes()).hexdigest().upper()
-            == receipt["sha256"],
+            digest(receipt["source"]) == receipt["sha256"],
             "whole-cluster helper source changed",
         )
         entry = next(x for x in receipt["xml"] if x["path"].endswith("_BDHb.xml"))
-        data = Path(entry["path"]).read_bytes()
-        require(
-            hashlib.sha256(data).hexdigest().upper() == entry["sha256"],
-            "helper XML changed",
+        data = read_pinned_bytes(
+            evidence_path(entry["path"]), entry["sha256"], "helper XML changed"
         )
         bd = ET.fromstring(data)
         classes = {n.get("class") for n in bd.iter() if n.get("class")}
@@ -221,9 +218,8 @@ def build_trace(receipt=None, roots=None, acq=None):
     if roots is None:
         receipt, roots = original()
     saved_types, _ = components()
-    require(
-        hashlib.sha256(COMPARISON.read_bytes()).hexdigest().upper() == COMPARISON_SHA,
-        "current Select metadata hash changed",
+    primitives = read_pinned_json(
+        COMPARISON, COMPARISON_SHA, "current Select metadata hash changed"
     )
     graph = SourceGraph(receipt, roots, saved_types(roots["meta"]))
     wires = Wires(graph)
@@ -243,7 +239,7 @@ def build_trace(receipt=None, roots=None, acq=None):
             if index < len(fields) and fields[index]["label_path"][-1] == "M/A":
                 explicit_ma_reads.append(term.get("uid"))
     require(not explicit_ma_reads, "new explicit M/A consumer requires analysis")
-    select = json.loads(COMPARISON.read_text("utf-8"))["primitives"]["1516"]
+    select = primitives["primitives"]["1516"]
     require(
         [t["name"] for t in select["terminals"][1:]]
         == ["f_value", "selector", "t_value"]
@@ -650,7 +646,7 @@ def build_trace(receipt=None, roots=None, acq=None):
         source_vi_sha256=SOURCE_SHA,
         source_inputs=receipt["xml"],
         lines=results,
-        acq_archive=str(ACQ_ARCHIVE),
+        acq_archive=recorded_path(ACQ_ARCHIVE),
         acq_archive_sha256=ARCHIVE_SHA256,
         acq_receivers=receivers,
         acq_runtime_writer=runtime,
@@ -658,9 +654,7 @@ def build_trace(receipt=None, roots=None, acq=None):
         acq_explicit_line_signaling_writers=line_signaling,
         whole_cluster_helpers=check_whole_cluster_helpers(),
         select_semantics_reference="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/select.html",
-        lvkit_select_metadata_sha256=hashlib.sha256(
-            COMPARISON.read_bytes()
-        ).hexdigest(),
+        lvkit_select_metadata_sha256=COMPARISON_SHA.lower(),
         findings=[
             "M/A-only and X1/X10-only changes preserve seven retained cell fields "
             "and do not transfer new analog setpoints.",

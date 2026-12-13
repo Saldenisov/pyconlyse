@@ -21,6 +21,9 @@ from validate_acq_runtime_io_frame import heap_type
 from validate_acq_runtime_publication import operations
 
 ARCHIVE_SHA256 = "AE6CC7EE631BEE764738D09E1E9787916BC1AAC01B843A50DB669C60F5A2CDB1"
+# The portable fixture contains only the nine unchanged XML members of the
+# original archive. Keep the original archive and individual member pins.
+DIAGRAMS_SHA256 = "882BED7A11E7A92A415965F57339DEE1C4DDE78C38E40DEB63BFE91BD836AA4B"
 XML_HASHES = {
     "Initialize": (
         "8C23EF29332A46089AA4F5E00AA6F48D518D2AE78EF27A541BF6AEA0ECFADA12",
@@ -236,8 +239,12 @@ INIT_TUNNELS = {
 
 
 def checked_roots(path):
+    expected_archive = (
+        DIAGRAMS_SHA256 if path.name == "TPG300_startup_diagrams_20261002.zip"
+        else ARCHIVE_SHA256
+    )
     require(
-        hashlib.sha256(path.read_bytes()).hexdigest().upper() == ARCHIVE_SHA256,
+        hashlib.sha256(path.read_bytes()).hexdigest().upper() == expected_archive,
         "copied TPG archive hash changed",
     )
     result = {}

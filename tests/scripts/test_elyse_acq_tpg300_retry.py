@@ -17,7 +17,7 @@ class RetrySourceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.roots = checked_roots(
             REPOSITORY
-            / "legacy/xp_acq_agent/data/source_exports/TPG300_startup_XML_20261002.zip"
+            / "legacy/xp_acq_agent/data/source_exports/TPG300_startup_diagrams_20261002.zip"
         )["TPG300-Driver Core"]
 
     def test_original_outer_facets_pass(self):

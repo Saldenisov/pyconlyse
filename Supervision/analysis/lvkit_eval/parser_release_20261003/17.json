@@ -1,0 +1,33 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Find Tag.vi",
+  "sha256": "62CC3ED0BEED484A5E328EC830C0431FA2337F22788C2755209839BFB7E1860B",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-9dcfa9d4ec4e17f0\\vi_BDHb.xml",
+      "sha256": "BCB4BB49D9D2E52279A4C2643C7582EE8BC4DDEE05470768904E58B9D1EFEE4D"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-9dcfa9d4ec4e17f0\\vi_FPHb.xml",
+      "sha256": "B4AC1F26BF09ABD0F9699BED370577F8207AA6F99ED790A904C28D8FD541F753"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-9dcfa9d4ec4e17f0\\vi.xml",
+      "sha256": "3ADFE2F9B510696891D8A37BA690C785B34FA734DDD8B8F2689B955580EA2F27"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for vilib VI 'Search and Replace Pattern.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Find Tag.vi\n  Wired terminal: direction=input, type=String\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: add/update terminal index in .lvkit/data/vilib/<category>.json (project-local) or data/vilib/<category>.json (upstream) under VI 'Search and Replace Pattern.vi'"
+  },
+  "warnings": ""
+}

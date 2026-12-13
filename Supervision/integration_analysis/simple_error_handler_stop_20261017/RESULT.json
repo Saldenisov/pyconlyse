@@ -1,0 +1,654 @@
+{
+  "scope": "Static control-flow proof, not a device controller or native abort experiment",
+  "source_pins": {
+    "main": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\0_SUP_ELYSE.vi",
+      "sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_BDHb.xml",
+          "sha256": "F629730C43DBF5EDA3C4E8BD1B22A89EAD90813E5770275A5C80CC28717665D7"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_FPHb.xml",
+          "sha256": "E221D536F9D3C69D6492487C2906915E1F0F07AD00E1952370E3C5535849FF06"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi.xml",
+          "sha256": "C00E57C1E82FB2E8C00529F5B0856232622569BA688648DE9A169995284B8921"
+        }
+      ]
+    },
+    "simple": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler.vi",
+      "sha256": "50DBDF398DE7DE36AF277C30145A23BF1D613D8E6BA62AB13F41160394585073",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler_BDHb.xml",
+          "sha256": "5DB81EAE7B85AB76C95D4E282A5DCCE63ABDAE4238446361A99010875A6E87DE"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler_FPHb.xml",
+          "sha256": "851B7324C39BD98E112EEB57577FA5486C2D4B2340D95653B9C31E72890FAD89"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler.xml",
+          "sha256": "19A950E8789AAA8AF3BC33D17C4AAF1ADACDB6FB3EE0FC1687E5D02E38972342"
+        }
+      ]
+    },
+    "wrapper": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\General Error Handler.vi",
+      "sha256": "C184162B74BA6A1F7121C4F62F6C114D6A64A7420EEFB317E09A2E82F42B8F7B",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a6bb92b24d7ba2ae\\vi_BDHb.xml",
+          "sha256": "8B37BDA1B49CF18EC349C816679FB9560799C360E943DDF405D0E784D1BCC066"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a6bb92b24d7ba2ae\\vi_FPHb.xml",
+          "sha256": "CE87747C1ADFBF353BEF11B83AEEC80674446F94904059B9D1C30BBA4055F007"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a6bb92b24d7ba2ae\\vi.xml",
+          "sha256": "CDF02D9692B89111BECD967733FD68754949C1BB211E22C1A6C3362655BDA6F9"
+        }
+      ]
+    },
+    "core": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\General Error Handler CORE.vi",
+      "sha256": "12A5F68A25702C2638F5CD599C8909DE43926FAA9DA23006386FD570A93A0A64",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ed96d65a59c13210\\vi_BDHb.xml",
+          "sha256": "32DED3021EC2A1E6EB92C93BE4BC93E97FABF5FC324DFAF64EA09C6F10205D46"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ed96d65a59c13210\\vi_FPHb.xml",
+          "sha256": "5E25893B97E3DF9C27D345984111721594DB40310CD0555CAA6C3991174981AC"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-ed96d65a59c13210\\vi.xml",
+          "sha256": "57E61516B88D251CB5CF69313D234A93C4968963A604D2A9F880EDA9B9A18E0A"
+        }
+      ]
+    },
+    "not_found": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Not Found Dialog.vi",
+      "sha256": "6DAA7DBDD94EC838F5AB1A8BF36B3933D40950DBB66AE78BD208090816D279C7",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-7a53851defafdfb4\\vi_BDHb.xml",
+          "sha256": "F5B20F94115B297D90B9C62091FA954ECD7FED67F29E4EA754E92C41B5EBE31E"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-7a53851defafdfb4\\vi_FPHb.xml",
+          "sha256": "0D6055FA19B00C45A29065BA6A4738DB42DF6C4CE4D64BC650A56909F1EAE3B3"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-7a53851defafdfb4\\vi.xml",
+          "sha256": "D868DCD9F162C8FECA8DF5278A6959CCD634EC90948D8CE6A9EDC359E1709D0D"
+        }
+      ]
+    },
+    "details": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Details Display Dialog.vi",
+      "sha256": "58ABC11B9A7C92E8224C0D3C6401D5C181119859118268FE87F0D87086FA1426",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a5bbaaf16c8a61a6\\vi_BDHb.xml",
+          "sha256": "0D768BD320FCD31A0A731E4653EE47131C6DDDA225AB47779735DD90BE718A54"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a5bbaaf16c8a61a6\\vi_FPHb.xml",
+          "sha256": "4EE3C2682F40FC06BCC9DC4AF13918A5794A31E9A5BC97C85DA73588081FF53A"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-a5bbaaf16c8a61a6\\vi.xml",
+          "sha256": "24E3B4BE76830342EEEBC9287F4713C5590D015F228DBC1EEA97766BE118D366"
+        }
+      ]
+    },
+    "three_buttons": {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Three Button Dialog.vi",
+      "sha256": "D4535F1559A2E46BB93AACF7294C2D1329751E0566DEE5072A6F7868857C5E08",
+      "xml": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-101087432920ddf6\\vi_BDHb.xml",
+          "sha256": "22AE5DC2108F2DFC5F8733EB8F5605FC3676AAFD3C7D951EFB2B58AE59536815"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-101087432920ddf6\\vi_FPHb.xml",
+          "sha256": "03D53320FAA752BF72D9F7B12625172861B008B91A0EAD3C16C2BA21D71814F5"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-101087432920ddf6\\vi.xml",
+          "sha256": "09688204179BF2A37BEC685861A9818EB255E7F8719A5C3B47FF271FD5783CC4"
+        }
+      ]
+    }
+  },
+  "observations": {
+    "Simple_installed_library": "LabVIEW 2020 32-bit vi.lib/Utility/error.llb",
+    "Simple_dialog_default": 1,
+    "Simple_dialog_default_label": "OK message",
+    "Simple_to_General": {
+      "call": "238",
+      "mode_wire": "220",
+      "error_wire": "221"
+    },
+    "General_wrapper_default": 1,
+    "General_to_CORE_mode_remap": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        5
+      ]
+    ],
+    "Main_handler_calls": [
+      {
+        "call": "15302",
+        "callee": "General Error Handler.vi",
+        "outer_frame": "5807",
+        "error_input": "15365",
+        "wire": "29226",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "57775",
+        "callee": "General Error Handler.vi",
+        "outer_frame": "5807",
+        "error_input": "57856",
+        "wire": "124279",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "57670",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5807",
+        "error_input": "57705",
+        "wire": "57216",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "83833",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "86386",
+        "wire": "86392",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "63304",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "63361",
+        "wire": "63371",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "65260",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "65298",
+        "wire": "65305",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "62215",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "62269",
+        "wire": "62278",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "67340",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "67389",
+        "wire": "67412",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "75146",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "75199",
+        "wire": "75203",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "85871",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "85901",
+        "wire": "85904",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "13984",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "14661",
+        "wire": "14667",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "27103",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "27605",
+        "wire": "28317",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "77353",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "77383",
+        "wire": "77583",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "61084",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "61124",
+        "wire": "61201",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "83041",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "83071",
+        "wire": "83088",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "54213",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "70702",
+        "wire": "73013",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "86045",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "86075",
+        "wire": "86109",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "56650",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "56706",
+        "wire": "56717",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "56870",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "56900",
+        "wire": "56906",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "54688",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "54830",
+        "wire": "54846",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "55317",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "55468",
+        "wire": "55509",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "78398",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "78428",
+        "wire": "78434",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "78548",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "78600",
+        "wire": "78613",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "62674",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "62763",
+        "wire": "62794",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "62975",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "63023",
+        "wire": "63033",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "16572",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "42572",
+        "wire": "22359",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "11287",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "11568",
+        "wire": "13641",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "10185",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "10590",
+        "wire": "13770",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "9315",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "9407",
+        "wire": "14051",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "8654",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "9120",
+        "wire": "14030",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "46989",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "47019",
+        "wire": "47123",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "46948",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "46978",
+        "wire": "47114",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "46909",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "46939",
+        "wire": "47090",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "46870",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "46900",
+        "wire": "47099",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "20468",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "20498",
+        "wire": "3592",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "4581",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "4632",
+        "wire": "11359",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "6121",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "6154",
+        "wire": "12518",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "28756",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "error_input": "28794",
+        "wire": "23242",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "194898",
+        "callee": "General Error Handler.vi",
+        "outer_frame": "14127",
+        "error_input": "194938",
+        "wire": "177509",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "22962",
+        "callee": "General Error Handler.vi",
+        "outer_frame": "14127",
+        "error_input": "23029",
+        "wire": "11757",
+        "dialog_override": false,
+        "output_consumed": false
+      },
+      {
+        "call": "14492",
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "14127",
+        "error_input": "14522",
+        "wire": "282",
+        "dialog_override": false,
+        "output_consumed": false
+      }
+    ],
+    "Main_handler_counts": [
+      {
+        "callee": "General Error Handler.vi",
+        "outer_frame": "14127",
+        "count": 2
+      },
+      {
+        "callee": "General Error Handler.vi",
+        "outer_frame": "5807",
+        "count": 2
+      },
+      {
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "14127",
+        "count": 1
+      },
+      {
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5807",
+        "count": 1
+      },
+      {
+        "callee": "Simple Error Handler.vi",
+        "outer_frame": "5902",
+        "count": 35
+      }
+    ],
+    "PSP_writes_using_default_Simple": 30,
+    "Not_Found_Stop": {
+      "dialog": "326",
+      "choice_center": 1,
+      "help_right": 2,
+      "Stop_primitive": "431",
+      "auto_mode_excluded": 3,
+      "wire_to_Stop": "447",
+      "stop_event_if_center_and_returned": "dialog_mode ==3"
+    },
+    "CORE_fallback_Stop": {
+      "dialog": "3092",
+      "Stop_primitive": "2855",
+      "active_case": "continue or stop message, continue/stop + warnings",
+      "wire_to_Stop": "3041",
+      "normal_output_literal": false
+    },
+    "Details_Stop": {
+      "Continue_frame": "435",
+      "Stop_frame": "1117",
+      "event_loop": "1818",
+      "close_FP_property": "1128",
+      "post_close_sequence": "422",
+      "Stop_primitive": "403",
+      "Stop_gate": "Stop request AND dialog mode !=3"
+    },
+    "cleanup": {
+      "outer_sequence": "988",
+      "runtime_frame": "5902",
+      "cleanup_frame": "14127",
+      "PSP_connections": 13,
+      "image_buffers": 9,
+      "addressed_motion_abort_then_shutdown": true,
+      "resource_groups_have_total_order": false,
+      "stop_local_reset": false,
+      "is_finally_handler": false
+    }
+  },
+  "inferences": [
+    "Continue acknowledges the dialog and lets its normal caller path proceed; it does not itself stop the top-level VI, clear the underlying PSP error, repair/retry a failed write, or request Main cleanup.",
+    "In ordinary Continue/Stop modes2 or5, Stop drives the LabVIEW Stop primitive, not the Main Boolean stop local. By Stop-primitive semantics this aborts the calling top-level hierarchy, not just the handler. It does not mean Quit LabVIEW or stopping an unrelated top-level VI/process.",
+    "Auto error handling mode3 is an explicit exception: a Stop choice is propagated as a result but these branches suppress the actual Stop primitive. No conclusion about an external auto-handler caller is invented.",
+    "Details Display Dialog requests closing its own front panel before its Stop primitive can run. This small dialog cleanup is not the application's PSP/IMAQ/CmdLib release region.",
+    "Main frame3 is a later ordinary sequence frame, entered only after the runtime frame finishes normally. Aborting inside runtime bypasses this source-level cleanup path; no finally-style resource release or hardware safe state follows from pressing dialog Stop.",
+    "If all runtime loops finish normally and native cleanup calls return, frame3 attempts PSP closes, image disposal/IMAQ Close and addressed AbortMotion then Shutdown. Independent chains have no total order; error propagation or a modal/aborted cleanup call can prevent complete successful release.",
+    "All direct Main Simple/General handler calls consume only an error input. Thus the thirty already traced PSP-write handlers have no explicit Continue/Stop override. With the checked installed Simple wrapper, they use default1 OK-message mode, not Stop-choice mode. Remote/deployed library identity is still unqualified.",
+    "The Not Found Center arm copies mode==3 to its stop-event output while its NOT feeds Stop. Thus normal Stop modes2/5 do not return a True result: they abort, and the wired result would be False. The older passive dialog_error.py projection records True for this nonreturning case; this additive trace does not promote that value to the actual original wire semantics."
+  ],
+  "unknown_or_requires_further_evidence": [
+    "The installed 2020 Simple Error Handler bytes are pinned, but the deployed Supervision computer's Simple/General/CORE vi.lib identities are not established. No XP access or version equivalence is claimed.",
+    "Legacy extracted helper XML lacks SelectRangeArray32/EventNodeEvents. Current offline re-extraction of Not Found Dialog did not recover ranges. Active branch captions, connector wiring and saved Print images support the stated button paths; complete selector/event decoding is not certified.",
+    "Actual abort scope/timing, simultaneous shared callers, OS key/close behavior, automatic LabVIEW/driver reclamation and cleanup-call success were not executed. No user shutdown frame is guaranteed by an abort.",
+    "Error Code Database descriptions, special-tag policy, all native error-default behavior and all nested dependencies are not newly qualified. This is not full Supervision or hardware-safety coverage.",
+    "Saved historical images lack capture-time VI hashes; they corroborate displayed paths rather than proving deployed version identity."
+  ],
+  "saved_screenshots": [
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\Not_Found_Dialogd.png",
+      "sha256": "4712434FDDE2B1F2217A9F988BE73004966E261C85FE246E47C5CF302B034A9A"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\Details_Display_Dialogd.png",
+      "sha256": "92C3EB1559AEE81879F3A4DF90C082A768617DE748752618422E2A2176FADA35"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\Details_Display_Dialogd11.png",
+      "sha256": "EF611FECB896BE811CB44E8AB82DBA43B7FF71DA68527ACFD985450FC8342E4E"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\Details_Display_Dialogd12.png",
+      "sha256": "813C7385FCDA84DD31140F1EA5195A1AC8A4686BDFC2AF61D240053E999538B3"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\General_Error_Handler_COREd33.png",
+      "sha256": "C934765F7F9F584C3399A247CA708B2F6C58B14BFD5245D0FC8B6F3368D5754C"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\General_Error_Handlerd.png",
+      "sha256": "DD23C763B26BE8A1BA973E40D8DFBA01FBA3E2EDBEF25FD41F2D45850D9402A6"
+    },
+    {
+      "path": "Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_3_full.png",
+      "sha256": "86A2D09FF76648DAB97A62EE7C55BFF61E15DEA4F0BE0E51B6F6E639367DC726"
+    }
+  ],
+  "screenshots_are_not_capture_time_source_pins": true,
+  "full_Supervision_coverage": false,
+  "deployed_library_equivalence": false,
+  "screen_used": false,
+  "vi_run_or_save": false,
+  "network_io": false,
+  "hardware_io": false,
+  "production_changes": false
+}

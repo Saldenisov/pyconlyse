@@ -1,0 +1,131 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi",
+  "sha256": "A67EE1CD5714C1D303FEE98FB3903BA2DBCC82D3FB6DB76488D73EDD64A324EB",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-c2ba430c04a18232\\vi_BDHb.xml",
+      "sha256": "D4542F256B473EB6E18BE6BEE2160231264E22DCA30176DC3EF0051A87C74DDE"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-c2ba430c04a18232\\vi_FPHb.xml",
+      "sha256": "575490775308D1D2C7E329AFA1EB5DF72F6E782393649005EB134FFF76F9A370"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-c2ba430c04a18232\\vi.xml",
+      "sha256": "9A39ACAB2F3EA5ECDD5D031CA468F87CE9DF819C7E1521AB3F815D78487A8556"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "4795",
+      "param_idx": 3,
+      "control_uid": "4184",
+      "name": "ED Voie déviée"
+    },
+    {
+      "uid": "4787",
+      "param_idx": 3,
+      "control_uid": "4184",
+      "name": "ED Voie déviée"
+    },
+    {
+      "uid": "376",
+      "param_idx": 0,
+      "control_uid": "575",
+      "name": "C3_OUT_DIO96"
+    },
+    {
+      "uid": "363",
+      "param_idx": 1,
+      "control_uid": "1112",
+      "name": "C3_IN_DIO96"
+    },
+    {
+      "uid": "2072",
+      "param_idx": 2,
+      "control_uid": "3121",
+      "name": "ED Voie directe"
+    },
+    {
+      "uid": "2025",
+      "param_idx": 2,
+      "control_uid": "3121",
+      "name": "ED Voie directe"
+    },
+    {
+      "uid": "1135",
+      "param_idx": 0,
+      "control_uid": "575",
+      "name": "C3_OUT_DIO96"
+    },
+    {
+      "uid": "1129",
+      "param_idx": 1,
+      "control_uid": "1112",
+      "name": "C3_IN_DIO96"
+    }
+  ],
+  "cases": [],
+  "graph_locals": [
+    {
+      "uid": "4795",
+      "name": "ED Voie déviée",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::4186",
+      "write": false
+    },
+    {
+      "uid": "4787",
+      "name": "ED Voie déviée",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::4186",
+      "write": true
+    },
+    {
+      "uid": "376",
+      "name": "C3_OUT_DIO96",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::577",
+      "write": false
+    },
+    {
+      "uid": "363",
+      "name": "C3_IN_DIO96",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::1114",
+      "write": false
+    },
+    {
+      "uid": "2072",
+      "name": "ED Voie directe",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::3123",
+      "write": false
+    },
+    {
+      "uid": "2025",
+      "name": "ED Voie directe",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::3123",
+      "write": true
+    },
+    {
+      "uid": "1135",
+      "name": "C3_OUT_DIO96",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::577",
+      "write": false
+    },
+    {
+      "uid": "1129",
+      "name": "C3_IN_DIO96",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::1114",
+      "write": false
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\3_SUP_en_défaut_alims.vi::4795"
+  },
+  "warnings": ""
+}

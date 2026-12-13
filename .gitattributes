@@ -1,2 +1,10 @@
 .py filter=lfs diff=lfs merge=lfs -text
 *.iml filter=lfs diff=lfs merge=lfs -text
+/spectrokinetic_transformers.py text eol=crlf
+
+legacy/xp_acq_agent/data/converter_qualification/20261003/baseline_direct.py.txt -text
+legacy/xp_acq_agent/data/converter_qualification/20261003/rejected_ni6602.py.txt -text
+docs/data-treatment/TRANCON_CLIENT_WIRE_EVIDENCE_2026-10-02.csv -text whitespace=cr-at-eol
+docs/data-treatment/TRANCON_CLIENT_CONTINUATION_WIRES_2026-10-02.csv -text whitespace=cr-at-eol
+docs/data-treatment/TRANCON_CLIENT_SOURCE_LEDGER_2026-10-02.csv -text whitespace=cr-at-eol
+docs/ELYSE_ACQ_STARTUP_REQUESTED_AO_2026-09-29.csv -text

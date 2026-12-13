@@ -1,0 +1,26 @@
+# Only published Supervision evidence is included.
+!/analysis/lvkit_eval/parser_release_20261003/[0-2][0-9].json
+!/analysis/lvkit_eval/parser_release_20261003/3[0-7].json
+!/analysis/lvkit_eval/parser_release_20261003/receipt.json
+!/analysis/lvkit_eval/parser_motor_release_20261003/receipt.json
+!/integration_analysis/CURRENT_EVIDENCE.json
+!/integration_analysis/beam_indicator_join_20261016/routes.json
+!/integration_analysis/beam_switch_trace_20261016/trace.json
+!/integration_analysis/cleanup_errors_20261017/RESULT.json
+!/integration_analysis/completion_audit_20261017/RESULT.json
+!/integration_analysis/direct_comparison_complete_20261017/RESULT.json
+!/integration_analysis/h1_triplet_source_20261017/RESULT.json
+!/integration_analysis/native_timeouts_20261017/RESULT.json
+!/integration_analysis/normal_stop_20261017/RESULT.json
+!/integration_analysis/periodic_indicator_guards_20261017/RESULT.json
+!/integration_analysis/phase_status_20261017/RESULT.json
+!/integration_analysis/psp_journals_stop_20261017/RESULT.json
+!/integration_analysis/psp_stale_status_20261017/RESULT.json
+!/integration_analysis/simple_error_handler_stop_20261017/RESULT.json
+!/integration_analysis/wait_motor_stop_20261017/RESULT.json
+!/integration_analysis/cleanup_errors_20261017/INPUTS.json
+!/integration_analysis/completion_audit_20261017/INPUTS.json
+!/integration_analysis/native_timeouts_20261017/INPUTS.json
+!/integration_analysis/simple_error_handler_stop_20261017/library/receipt.json
+!/integration_analysis/orchestrator/full_coverage_orchestration_20261009/lvkit/src/lvkit/data/primitives/boolean.json
+!/integration_analysis/orchestrator/full_coverage_orchestration_20261009/lvkit/src/lvkit/data/primitives/comparison.json

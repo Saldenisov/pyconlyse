@@ -10,7 +10,7 @@ import argparse
 import json
 import xml.etree.ElementTree as ET
 from collections import Counter
-from pathlib import Path
+from pathlib import PureWindowsPath
 
 from export_sup_beam_indicator_routes import (
     BASELINE,
@@ -19,6 +19,13 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, digest, original
+from sup_static_evidence import (
+    checkout_path,
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_path,
+)
 from trace_sup_beam_switches import terms
 from trace_sup_cleanup_errors import images, load_added
 from trace_sup_normal_stop import bool_constant
@@ -48,24 +55,25 @@ STATES = {
 
 
 def pinned(path, sha):
-    require(digest(path) == sha, f"source evidence changed: {path}")
-    return json.loads(Path(path).read_text("utf-8"))
+    return read_pinned_json(path, sha, f"source evidence changed: {path}")
 
 
 def load_inputs():
     catalog = pinned(INPUTS, INPUTS_SHA)
     remote, proofs = {}, {}
     for row in catalog["remote_cleanup"]:
-        r = pinned(row["path"], row["sha256"])
+        r = pinned(evidence_path(row["path"]), row["sha256"])
         require(digest(r["source"]) == r["sha256"], "remote candidate VI changed")
         require(digest(r["archive"]) == r["archive_sha256"], "remote archive changed")
         roots = {}
         for key, item in zip(("bd", "fp", "meta"), r["xml"], strict=True):
-            require(digest(item["path"]) == item["sha256"], "remote XML changed")
-            roots[key] = ET.parse(item["path"]).getroot()
+            data = read_pinned_bytes(
+                evidence_path(item["path"]), item["sha256"], "remote XML changed"
+            )
+            roots[key] = ET.fromstring(data)
         remote[row["name"]] = (r, roots)
     for row in catalog["prior_focused_proofs"]:
-        proofs[row["name"]] = pinned(row["path"], row["sha256"])
+        proofs[row["name"]] = pinned(checkout_path(row["path"]), row["sha256"])
     for row in (
         catalog["historical_boundaries"]
         + catalog["saved_screenshots"]
@@ -80,7 +88,9 @@ def load_inputs():
 
 def inventory():
     index = pinned(RECEIPT, RECEIPT_SHA)
-    entries = [(r["vi"], pinned(r["path"], r["sha256"])) for r in index["rows"]]
+    entries = [
+        (r["vi"], pinned(checkout_path(r["path"]), r["sha256"])) for r in index["rows"]
+    ]
     entries.append(("Moteurs SdC GoTo.vi", pinned(MOTOR, MOTOR_SHA)))
     require(
         len(entries) == len({name for name, _ in entries}) == 39,
@@ -89,9 +99,13 @@ def inventory():
     rows = []
     for name, r in entries:
         require(digest(r["source"]) == r["sha256"], "original VI changed")
-        for item in r["xml"]:
+        diagram, *other_xml = r["xml"]
+        data = read_pinned_bytes(
+            evidence_path(diagram["path"]), diagram["sha256"], "original XML changed"
+        )
+        for item in other_xml:
             require(digest(item["path"]) == item["sha256"], "original XML changed")
-        bd = ET.parse(r["xml"][0]["path"]).getroot()
+        bd = ET.fromstring(data)
         classes = Counter(n.get("class") for n in bd.iter() if n.get("class"))
         calls = Counter(
             n.findtext("label/textRec/text")
@@ -469,7 +483,7 @@ def remote_cleanup(remote):
 def verify(sources=None, added=None):
     receipt, roots = original() if sources is None else sources
     catalog, remote, _ = load_inputs() if added is None else added
-    require(digest(BASELINE) == BASELINE_SHA, "frozen baseline changed")
+    read_pinned_bytes(BASELINE, BASELINE_SHA, "frozen baseline changed")
     T, _ = components()
     g = SourceGraph(receipt, roots, T(roots["meta"]))
     members = inventory()
@@ -484,9 +498,9 @@ def verify(sources=None, added=None):
     whole = next(
         row
         for row in catalog["historical_boundaries"]
-        if Path(row["path"]).name == "WHOLE_VI_STATUS.json"
+        if PureWindowsPath(row["path"]).name == "WHOLE_VI_STATUS.json"
     )
-    old_status = json.loads(Path(whole["path"]).read_text("utf-8"))
+    old_status = pinned(evidence_path(whole["path"]), whole["sha256"])
     sup = [r for r in old_status["per_VI_original_baseline"] if r["program"] == "SUP"]
     return {
         "scope": (
@@ -500,7 +514,7 @@ def verify(sources=None, added=None):
         "new_initialization_findings": initialize(g, receipt),
         "copied_remote_NI2012_cleanup": remote_cleanup(remote),
         "additional_finite_source_model": {
-            "path": str(DIRECT_OUTPUT),
+            "path": recorded_path(DIRECT_OUTPUT),
             "sha256": DIRECT_SHA,
             "source": "2_SUP_Ecart_lu_ecr_VDirecte.vi",
             "complete_final_OUT_projection_within_declared_domain": True,

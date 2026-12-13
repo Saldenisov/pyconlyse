@@ -17,6 +17,7 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, digest, original
+from sup_static_evidence import read_pinned_bytes, read_pinned_json, recorded_relative_path
 from trace_sup_beam_switches import (
     COMPARISON,
     COMPARISON_SHA,
@@ -197,7 +198,7 @@ def cooperative_witness(stop_samples, *, wait_held=False, motion_pending=False):
 def verify(receipt=None, roots=None):
     if receipt is None:
         receipt, roots = original()
-    require(digest(BASELINE) == BASELINE_SHA, "frozen baseline changed")
+    read_pinned_bytes(BASELINE, BASELINE_SHA, "frozen baseline changed")
     T, _ = components()
     g = SourceGraph(receipt, roots, T(roots["meta"]))
     w = Wires(g)
@@ -400,10 +401,10 @@ def verify(receipt=None, roots=None):
         and g.nodes["55105"].findtext("primResID") == "1110",
         "iteration-comparison constant/operator changed",
     )
-    require(
-        digest(COMPARISON) == COMPARISON_SHA, "qualified comparison definitions changed"
+    definitions = read_pinned_json(
+        COMPARISON, COMPARISON_SHA, "qualified comparison definitions changed"
     )
-    greater = json.loads(COMPARISON.read_text("utf-8"))["primitives"]["1110"]
+    greater = definitions["primitives"]["1110"]
     require(
         greater["python_code"] == {"result": "in_2 > in_1"}
         and g.nodes["55137"].findtext("dco/parmIndex") == "1"
@@ -599,13 +600,13 @@ def verify(receipt=None, roots=None):
     previous = []
     for relative, sha in PREVIOUS.items():
         p = REPO / "Supervision/integration_analysis" / relative
-        require(digest(p) == sha, "previous error/cleanup proof changed")
-        previous.append({"path": str(p.relative_to(REPO)), "sha256": sha})
+        read_pinned_bytes(p, sha, "previous error/cleanup proof changed")
+        previous.append({"path": recorded_relative_path(p), "sha256": sha})
     pictures = []
     for name, sha in PICTURES.items():
         p = REPO / "Supervision/analysis/screenshots" / name
         require(digest(p) == sha, "saved screenshot changed")
-        pictures.append({"path": str(p.relative_to(REPO)), "sha256": sha})
+        pictures.append({"path": recorded_relative_path(p), "sha256": sha})
     return {
         "scope": (
             "Every runtime loop of pinned original Main, cooperative stop "

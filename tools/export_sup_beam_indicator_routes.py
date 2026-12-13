@@ -11,7 +11,13 @@ import argparse
 import importlib.util
 import json
 
-from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
+from export_sup_live_display_map import REPO, SOURCE_SHA, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_path,
+)
 from validate_sup_modulator_request_gate import require
 
 OUTPUT = (
@@ -100,17 +106,15 @@ FAULT = {
 
 
 def components():
-    require(digest(TYPE_COMPONENT) == TYPE_SHA, "current LVKit type component changed")
-    require(
-        digest(BOOLEAN_COMPONENT) == BOOLEAN_SHA,
-        "current LVKit Boolean metadata changed",
+    type_path = evidence_path(TYPE_COMPONENT)
+    source = read_pinned_bytes(type_path, TYPE_SHA, "current LVKit type component changed")
+    primitives = read_pinned_json(
+        BOOLEAN_COMPONENT, BOOLEAN_SHA, "current LVKit Boolean metadata changed"
     )
-    spec = importlib.util.spec_from_file_location(
-        "sup_indicator_saved_types", TYPE_COMPONENT
-    )
+    spec = importlib.util.spec_from_file_location("sup_indicator_saved_types", type_path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    primitive = json.loads(BOOLEAN_COMPONENT.read_text("utf-8"))["primitives"]["1064"]
+    exec(compile(source, str(type_path), "exec"), module.__dict__)
+    primitive = primitives["primitives"]["1064"]
     require(primitive["name"] == "Not", "LVKit primitive 1064 mapping changed")
     return module.SavedTypeTable, primitive
 
@@ -287,9 +291,8 @@ def build_routes(receipt=None, roots=None):
     if roots is None:
         receipt, roots = original()
     saved_types, primitive = components()
-    require(
-        digest(BASELINE) == BASELINE_SHA,
-        "published evidence baseline changed; rebase audit",
+    read_pinned_bytes(
+        BASELINE, BASELINE_SHA, "published evidence baseline changed; rebase audit"
     )
     graph = SourceGraph(receipt, roots, saved_types(roots["meta"]))
     require(
@@ -507,8 +510,8 @@ def build_routes(receipt=None, roots=None):
         "source": receipt["source"],
         "xml_inputs": receipt["xml"],
         "lvkit_components": [
-            {"path": str(TYPE_COMPONENT), "sha256": TYPE_SHA},
-            {"path": str(BOOLEAN_COMPONENT), "sha256": BOOLEAN_SHA},
+            {"path": recorded_path(TYPE_COMPONENT), "sha256": TYPE_SHA},
+            {"path": recorded_path(BOOLEAN_COMPONENT), "sha256": BOOLEAN_SHA},
         ],
         "lvkit_use": (
             "isolated saved-type component and Boolean metadata; "

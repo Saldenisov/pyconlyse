@@ -11,6 +11,7 @@ import json
 
 from export_sup_beam_indicator_routes import SourceGraph, components
 from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
+from sup_static_evidence import read_pinned_json, recorded_relative_path
 from trace_sup_beam_switches import Wires, terms, url_literal
 from trace_sup_phase_status import exact_net, scalar_updates
 from validate_sup_modulator_request_gate import require
@@ -64,11 +65,10 @@ def prior_reports():
     reports, identities = {}, {}
     for name, (relative, sha) in PRIOR.items():
         path = REPO / "Supervision/integration_analysis" / relative
-        require(sha is not None and digest(path) == sha, "prior evidence changed")
-        value = json.loads(path.read_text("utf-8"))
+        value = read_pinned_json(path, sha, "prior evidence changed")
         require(value["source_vi_sha256"] == SOURCE_SHA, "prior original mismatch")
         reports[name] = value
-        identities[name] = {"path": str(path.relative_to(REPO)), "sha256": sha}
+        identities[name] = {"path": recorded_relative_path(path), "sha256": sha}
     return reports, identities
 
 
@@ -320,7 +320,7 @@ def verify(receipt=None, roots=None):
     for name, sha in IMAGES.items():
         path = REPO / "Supervision/analysis/labview_print_hidden_frames" / name
         require(digest(path) == sha, "saved PSP/copy-back screenshot changed")
-        images.append({"path": str(path.relative_to(REPO)), "sha256": sha})
+        images.append({"path": recorded_relative_path(path), "sha256": sha})
     return {
         "source_vi_sha256": SOURCE_SHA,
         "prior_evidence": identities,

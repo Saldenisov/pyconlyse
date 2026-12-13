@@ -123,25 +123,42 @@ def test_flash_lamp_rejects_faults_motion_invalid_position_or_limits(monkeypatch
 @pytest.mark.parametrize("url", ["flash-lamp", "open-shutters"])
 def test_camera_setup_actions_do_not_race_active_measurement(monkeypatch, url):
     monkeypatch.setattr(vd2, "_approval_or_response", lambda *args: None)
-    monkeypatch.setattr(vd2, "_proxy", lambda: object())
-    monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda _: (_ for _ in ()).throw(RuntimeError("Measurement busy")))
+    monkeypatch.setattr(vd2, "_proxy", object)
+    monkeypatch.setattr(vd2, "VD2_CAMERA_ONLY", False)
+    monkeypatch.setattr(vd2, "_protocol_hardware_phase", lambda: "acquiring")
     monkeypatch.setattr(vd2, "_zaber_stage_state", lambda: pytest.fail("must not touch mirror"))
     response = client().post("/api/pump-probe-vd2/alignment/" + url, json={})
     assert response.status_code == 503
-    assert response.json["error"] == "Measurement busy"
+    assert response.json["error"] == "Stop the VD2 measurement before Prepare"
 
 
 @pytest.mark.parametrize("first_readback,expected_writes,code", [("Open", 2, 200), ("Closed", 1, 503)])
 def test_open_shutters_verifies_each_readback_without_starting_acquisition(monkeypatch, first_readback, expected_writes, code):
-    writes = []
-    proxy = SimpleNamespace(write_attribute=lambda *args: writes.append(args))
+    calls = []
+    proxy = SimpleNamespace(
+        write_attribute=lambda *args: calls.append(args),
+        command_inout=lambda *args: pytest.fail("opening shutters issued an acquisition command"),
+    )
+
+    def assert_idle(camera, *, allow_live):
+        assert camera is proxy and allow_live is False
+        calls.append("idle verified")
+
+    def readback(camera, query):
+        assert camera is proxy
+        calls.append(query)
+        return {"DevParamGet(TD,Shutter)": first_readback, "DevParamGet(Spec,Shutter)": "Open"}[query]
+
+    monkeypatch.setattr(vd2, "VD2_CAMERA_ONLY", False)
     monkeypatch.setattr(vd2, "_approval_or_response", lambda *args: None)
     monkeypatch.setattr(vd2, "_proxy", lambda: proxy)
-    monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda _: None)
-    monkeypatch.setattr(vd2, "_remoteex_readback", lambda _, query: first_readback if "TD" in query else "Open")
+    monkeypatch.setattr(vd2, "_assert_preparation_idle", assert_idle)
+    monkeypatch.setattr(vd2, "_remoteex_readback", readback)
     response = client().post("/api/pump-probe-vd2/alignment/open-shutters", json={})
-    assert response.status_code == code
-    assert writes == [("streak_shutter", "Open"), ("spectrograph_shutter", "Open")][:expected_writes]
+    assert response.status_code == code, response.json
+    shutter_calls = [("streak_shutter", "Open"), "DevParamGet(TD,Shutter)",
+                     ("spectrograph_shutter", "Open"), "DevParamGet(Spec,Shutter)"]
+    assert calls == ["idle verified", *shutter_calls[:2 * expected_writes]]
 
 
 def test_align_verifies_settings_before_live_and_never_writes_magnets(monkeypatch):
@@ -150,21 +167,36 @@ def test_align_verifies_settings_before_live_and_never_writes_magnets(monkeypatc
         def write_attribute(self, name, value):
             calls.append((name, value))
         def read_attribute(self, name):
+            calls.append(("read", name))
             return SimpleNamespace(value="Open")
         def command_inout(self, command, value=None):
             calls.append((command, value))
     proxy = Proxy()
+
+    def readback(camera, query):
+        assert camera is proxy
+        calls.append(query)
+        return {"DevParamGet(TD,Mode)": "Operate", "DevParamGet(TD,Time Range)": "1 us"}[query]
+
+    def verify_timing(camera, *, live):
+        assert camera is proxy and live is True
+        calls.append("timing verified")
+
+    monkeypatch.setattr(vd2, "VD2_CAMERA_ONLY", False)
     monkeypatch.setattr(vd2, "_proxy", lambda: proxy)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda *_: pytest.fail("alignment accessed another device"))
     monkeypatch.setattr(vd2, "_approval_or_response", lambda *args: None)
     monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda _: calls.append("idle verified"))
-    monkeypatch.setattr(vd2, "_remoteex_readback", lambda _, query: "Operate" if "Mode" in query else "1 us")
-    monkeypatch.setattr(vd2, "_apply_vd2_timing", lambda *_: calls.append("timing applied"))
-    monkeypatch.setattr(vd2, "_verify_vd2_timing_ready", lambda _: calls.append("timing verified"))
+    monkeypatch.setattr(vd2, "_remoteex_readback", readback)
+    monkeypatch.setattr(vd2, "_apply_vd2_timing", lambda *_: pytest.fail("alignment overwrote manual timing"))
+    monkeypatch.setattr(vd2, "_verify_vd2_timing_ready", verify_timing)
     monkeypatch.setattr(vd2, "_snapshot", lambda _: {})
-    assert client().post("/api/pump-probe-vd2/alignment/start", json={}).status_code == 200
-    assert calls == ["idle verified", ("streak_mode", "Operate"), ("time_range", "1 us"),
-                     "timing applied", ("streak_shutter", "Open"),
-                     ("spectrograph_shutter", "Open"), "timing verified", ("StartLive", None)]
+    response = client().post("/api/pump-probe-vd2/alignment/start", json={})
+    assert response.status_code == 200, response.json
+    assert calls == ["idle verified", ("streak_mode", "Operate"), "DevParamGet(TD,Mode)",
+                     ("time_range", "1 us"), "DevParamGet(TD,Time Range)", "timing verified",
+                     ("streak_shutter", "Open"), ("read", "streak_shutter"),
+                     ("spectrograph_shutter", "Open"), ("read", "spectrograph_shutter"), ("StartLive", None)]
 
 
 @pytest.mark.parametrize("status,code", [("idle", 200), ("busy,Live", 200), ("busy,Acquire", 503)])
@@ -427,50 +459,56 @@ def test_save_phase_overrides_an_otherwise_fresh_cached_preview(monkeypatch):
 
 @pytest.mark.parametrize("failure", [False, True])
 def test_parallel_viewer_shares_pending_frame_or_its_failure_without_another_native_read(monkeypatch, failure):
-    from threading import Event, Lock, Thread
-    started, waiting, release = Event(), Event(), Event()
-    native_lock = Lock()
-    class ObservedLock:
-        def acquire(self, **kwargs):
-            if "timeout" in kwargs:
-                waiting.set()
-            return native_lock.acquire(**kwargs)
-        def release(self):
-            native_lock.release()
-    monkeypatch.setattr(vd2, "_preview_lock", ObservedLock())
+    from threading import Event, Thread
+
+    started, viewer_returned, release = Event(), Event(), Event()
+    monkeypatch.setattr(vd2.time, "monotonic", lambda: 20.0)
     monkeypatch.setattr(vd2, "_preview_cache", ({"success": True, "width": 1}, 200))
-    reads, responses = [], []
+    reads, responses = [], {}
+
     def read(_):
         reads.append(True)
         started.set()
-        assert release.wait(2)
+        assert release.wait(5)
         if failure:
             raise RuntimeError("Camera read failed")
         return {"width": 2, "height": 3}
+
     preview_reader(monkeypatch, read)
+
     def request():
         response = client().get("/api/pump-probe-vd2/preview")
-        responses.append((response.status_code, response.json))
-    owner, viewer = Thread(target=request), Thread(target=request)
+        return response.status_code, response.json
+
+    def request_while_waiting():
+        responses["waiting"] = request()
+        viewer_returned.set()
+
+    owner = Thread(target=lambda: responses.update(owner=request()))
+    viewer = Thread(target=request_while_waiting)
     owner.start()
     try:
         assert started.wait(2)
         viewer.start()
-        assert waiting.wait(2)
-        release.set()
+        assert viewer_returned.wait(2)
+        assert responses["waiting"] == (200, {"success": True, "frame_available": False,
+                                              "stream_state": "waiting_for_frame"})
+        assert len(reads) == 1
     finally:
         release.set()
-        owner.join(2)
+        owner.join(5)
         if viewer.ident is not None:
-            viewer.join(2)
+            viewer.join(5)
+
+    result = request()
+    assert result == responses["owner"]
     assert len(reads) == 1
-    assert len(responses) == 2
-    assert responses[0] == responses[1]
     if failure:
-        assert responses[0] == (503, {"success": False, "error": "Camera read failed"})
+        assert result == (503, {"success": False, "error": "Camera read failed"})
     else:
-        assert responses[0][1]["width"] == 2
-        assert "received_at" in responses[0][1]
+        assert result[0] == 200
+        assert result[1]["width"] == 2
+        assert "received_at" in result[1]
 
 
 def test_snapshot_batches_cached_attributes_and_preserves_individual_faults(monkeypatch):

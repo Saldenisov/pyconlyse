@@ -244,8 +244,16 @@ def test_10_hz_bruit_stops_live_and_fires_external_clock_with_lamp_blocked(tmp_p
     lamp = FlashLamp("fake")
     lamp._gate = gate = FakeGate()
     configuration = json.dumps({"rate_hz": 10, "dark_checkout": False, "time_range": "1 us"})
+    state = {"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us",
+             "values": {"streak_mode": "Operate"}}
+
+    def stop_live():
+        assert not gate.active
+        gate.events.append("StopLive")
+        state.update(state="ON", phase="idle")
 
     def arm(source):
+        assert state["state"] == "ON" and state["phase"] == "idle"
         assert source == 1 and not gate.active
         gate.events.append("ArmPaired")
         return configuration
@@ -259,8 +267,7 @@ def test_10_hz_bruit_stops_live_and_fires_external_clock_with_lamp_blocked(tmp_p
         path.write_bytes(bytes(frames))
 
     coordinator = SimpleNamespace(
-        GetState=lambda: json.dumps({"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us"}),
-        StopLive=lambda: gate.events.append("StopLive"), ArmPaired=arm, FirePaired=fire,
+        GetState=lambda: json.dumps(state), StopLive=stop_live, ArmPaired=arm, FirePaired=fire,
         PairedConfiguration=lambda: configuration, StopPaired=lambda: gate.events.append("StopPaired"),
     )
     target = tmp_path / "BRUIT.his"

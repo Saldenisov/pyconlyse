@@ -83,44 +83,11 @@ def _install_tango_stub():
     sys.modules["tango.server"] = server
 
 
-def _install_requests_stub():
-    if "requests" in sys.modules:
-        return
-
-    requests = types.ModuleType("requests")
-
-    class RequestException(Exception):
-        pass
-
-    class ConnectionError(RequestException):
-        pass
-
-    class Response:
-        def __init__(self, status_code=200, payload=None):
-            self.status_code = status_code
-            self._payload = payload or {}
-
-        def json(self):
-            return self._payload
-
-    def _unconfigured(*args, **kwargs):
-        raise NotImplementedError("requests stub not configured for this test")
-
-    requests.RequestException = RequestException
-    requests.ConnectionError = ConnectionError
-    requests.Response = Response
-    requests.get = _unconfigured
-    requests.post = _unconfigured
-
-    sys.modules["requests"] = requests
-
-
 ROOT = Path(__file__).resolve().parents[4]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 _install_tango_stub()
-_install_requests_stub()
 
 from DeviceServers.power.netio import DS_Netio_pdu as netio_module
 

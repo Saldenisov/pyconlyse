@@ -60,7 +60,10 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
     opener = HamamatsuFileOpener()
     original = opener.read_critical_info(source)
     if original.number_maps != request.frames_per_his:
-        raise Vd2ProtocolError("HIS frame count does not match the request; original retained")
+        raise Vd2ProtocolError(
+            f"HIS contains {original.number_maps} frames; expected {request.frames_per_his}; "
+            "original retained"
+        )
     if request.spectral_axis_nm is not None:
         if output.exists() and (original.scaling_xunit != 'nm'
                                 or not np.array_equal(original.wavelengths, request.spectral_axis_nm)):

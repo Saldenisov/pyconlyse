@@ -30,6 +30,9 @@ from validate_acq_deviation_helpers import (
 
 REPO = Path(__file__).resolve().parents[1]
 UPSTREAM_COMMIT = "d8058677e15c47094e725439bd72417fe9527754"
+PARSER_SOURCE_SHA256 = (
+    "C367AAD25927C1962FDAECBE6CFE881A3792DD006C4394A278AF97567DA4E0A4"
+)
 DEFAULT_CHECKOUT = Path("C:/dev/ELYSE-ACQ-analysis/converter/lvkit")
 DEFAULT_SOURCE = Path("C:/dev/ELYSE-ACQ-analysis/offline/extracted/ACQUISITION_VIs")
 ARCHIVE = (
@@ -42,12 +45,34 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest().upper()
 
 
+def parser_source_fingerprint(package):
+    """Hash the Python and JSON tree, including reviewed untracked overlays."""
+    files = sorted(
+        path.relative_to(package).as_posix()
+        for path in package.rglob("*")
+        if path.suffix in (".py", ".json") and path.is_file()
+    )
+    fingerprint = hashlib.sha256()
+    for relative in files:
+        fingerprint.update(relative.encode("utf-8") + b"\0")
+        fingerprint.update(hashlib.sha256((package / relative).read_bytes()).digest())
+    return len(files), fingerprint.hexdigest().upper()
+
+
 def verify_checkout(checkout):
     commit = subprocess.check_output(
         ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True
     ).strip()
     require(commit == UPSTREAM_COMMIT, "checkout must match the pinned upstream commit")
-    sys.path.insert(0, str(checkout / "src"))
+    _, fingerprint = parser_source_fingerprint(checkout / "src/lvkit")
+    require(
+        fingerprint == PARSER_SOURCE_SHA256,
+        f"reviewed LVKit source fingerprint changed: {fingerprint}",
+    )
+    source = str(checkout / "src")
+    if source in sys.path:
+        sys.path.remove(source)
+    sys.path.insert(0, source)
     import lvkit
 
     require(

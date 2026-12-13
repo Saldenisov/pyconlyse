@@ -21,20 +21,22 @@ from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from qualify_acq_lvkit import DEFAULT_CHECKOUT, REPO, digest, verify_checkout
+from sup_static_evidence import evidence_path
 from validate_acq_deviation_helpers import require, unique
 
 SUP_SOURCE = REPO / "Supervision/extracted/PILOTAGE_ELYSE_SUP/SUPERVISION_VIs"
 PROFILES = {
     "supervision_vacuum": {
-        "source": SUP_SOURCE / "2_SUP_marche_defaut_VIDE.vi",
+        "source": evidence_path(SUP_SOURCE / "2_SUP_marche_defaut_VIDE.vi"),
         "sha256": "FB7C3BE5A95B7701B8FB20DE81B6BD9CACCA108B07766F9052BAF08BA4C083B1",
         "prior_evaluation_sha256": (
             "E1D2BB8D8E6D5EEB2541A06E286BADE5610B5409037D5F918923E9B270D110AF"
         ),
         "screenshots": [
-            REPO
-            / "Supervision/analysis/screenshots"
-            / "2_SUP_marche_defaut_VIDE_block_diagram_full.png"
+            evidence_path(
+                REPO / "Supervision/analysis/screenshots"
+                / "2_SUP_marche_defaut_VIDE_block_diagram_full.png"
+            )
         ],
         "native_capture_identity": (
             "Same-name archived capture corroborates topology; "

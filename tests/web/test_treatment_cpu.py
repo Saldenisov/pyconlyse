@@ -2,7 +2,8 @@
 
 import os
 import sys
-import time
+from concurrent.futures import Future
+from multiprocessing import Pipe
 from pathlib import Path
 from threading import Thread
 
@@ -20,11 +21,10 @@ from treatment_api import (
     _run_parallel_cpu_jobs,
     h5py,
 )
-
-
-def _worker_process_id(_data_type, _progress_queue):
-    time.sleep(0.75)
-    return os.getpid()
+from tests.web.treatment_cpu_workers import (
+    _overlapping_worker_process_id,
+    _worker_process_id,
+)
 
 
 def _clean_worker_with_pid(data_type, state, angle, surface, output_name, progress_queue):
@@ -50,19 +50,31 @@ def _write_source_h5(path, compression_level=9):
 
 
 def test_cpu_jobs_use_separate_processes():
-    result = {}
+    abs_peer, base_peer = Pipe()
+    startup, signal_startup = Pipe(duplex=False)
+    outcome = Future()
 
     def run_from_queue_thread():
-        result["process_ids"] = _run_parallel_cpu_jobs(
-            {"ABS": (), "BASE": ()},
-            _worker_process_id,
-        )
+        try:
+            process_ids = _run_parallel_cpu_jobs(
+                {"ABS": (abs_peer, signal_startup), "BASE": (base_peer, None)},
+                _overlapping_worker_process_id,
+            )
+        except Exception as exc:
+            outcome.set_exception(exc)
+        else:
+            outcome.set_result(process_ids)
 
-    queue_thread = Thread(target=run_from_queue_thread, daemon=True)
-    queue_thread.start()
-    queue_thread.join(timeout=15)
-    assert not queue_thread.is_alive()
-    process_ids = result["process_ids"]
+    with abs_peer, base_peer, startup, signal_startup:
+        queue_thread = Thread(target=run_from_queue_thread, daemon=True)
+        queue_thread.start()
+        if not startup.poll(30):
+            if outcome.done():
+                outcome.result()
+            pytest.fail("The ABS CPU worker did not report startup")
+        startup.recv()
+        process_ids = outcome.result(timeout=20)
+
     assert len(set(process_ids.values())) == 2
     assert os.getpid() not in process_ids.values()
 

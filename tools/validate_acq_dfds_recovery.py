@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from qualify_acq_lvkit import DEFAULT_SOURCE
+from qualify_acq_lvkit import DEFAULT_CHECKOUT, DEFAULT_SOURCE, verify_checkout
 from validate_acq_helper_source_facets import ARCHIVE
 from validate_acq_modulator_start_event_guards import require, unique
 from validate_acq_vam_status import checked_vam
@@ -189,6 +189,7 @@ def compare_heap(root, tables):
 def recovered_source(source=DEFAULT_SOURCE / "0_ACQ_ELYSE.vi"):
     # In-memory resource reading only. Do not export/write/save the source VI.
     require(sha(source.read_bytes()) == ROOT_SHA256, "original Acquisition VI changed")
+    verify_checkout(DEFAULT_CHECKOUT)
     from lvkit.extractor import _lv_rsrc, _make_read_po
 
     po = _make_read_po(
@@ -234,6 +235,7 @@ def read_recovered_source(source=DEFAULT_SOURCE / "0_ACQ_ELYSE.vi", extra_type_i
 
 
 def compare_converter(xml, tables):
+    verify_checkout(DEFAULT_CHECKOUT)
     from lvkit.parser.nodes.case import parse_selector_tables
 
     # Extra records can be inspected separately; only the independently
@@ -290,6 +292,7 @@ def check_tail_alignment(payload, xml):
         and cluster[3].findtext("dim") == "0",
         "corrected tail table shape changed",
     )
+    verify_checkout(DEFAULT_CHECKOUT)
     from lvkit.parser.nodes.case import parse_selector_tables
 
     require(

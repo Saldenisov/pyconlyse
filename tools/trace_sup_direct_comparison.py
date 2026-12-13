@@ -13,6 +13,7 @@ from collections import Counter
 
 from export_sup_beam_indicator_routes import SourceGraph, components
 from export_sup_live_display_map import REPO, digest
+from sup_static_evidence import read_pinned_json
 from trace_sup_beam_switches import COMPARISON, COMPARISON_SHA, Wires, terms
 from trace_sup_phase_status import exact_net, helper_sources, scalar_updates
 from validate_sup_modulator_request_gate import require
@@ -67,11 +68,11 @@ def verify(bundle=None):
         == {"5927", "1336", "3800"},
         "comparison locals changed",
     )
-    require(
-        digest(COMPARISON) == COMPARISON_SHA, "comparison primitive definitions changed"
+    definitions = read_pinned_json(
+        COMPARISON, COMPARISON_SHA, "comparison primitive definitions changed"
     )
     require(
-        json.loads(COMPARISON.read_text("utf-8"))["primitives"]["1110"]["python_code"]
+        definitions["primitives"]["1110"]["python_code"]
         == {"result": "in_2 > in_1"},
         "greater operand policy changed",
     )

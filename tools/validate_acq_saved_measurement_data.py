@@ -173,9 +173,9 @@ DBL_ELEMENT_DESCRIPTOR = "000b400a00046d65616e00"
 
 
 def read_source_data():
-    from lvkit._pylabview_dfds import _ExactReadStream
-
     with recovered_source() as (vi, section, payload):
+        from lvkit._pylabview_dfds import _ExactReadStream
+
         records = {record.index: record for record in section.content}
         result = read_control_table(vi, records)
         result["controls"] = {}

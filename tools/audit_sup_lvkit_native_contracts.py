@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
@@ -21,6 +20,8 @@ from audit_acq_lvkit_native_contracts import (
     compare_structures,
     source_fingerprint,
 )
+from qualify_acq_lvkit import verify_checkout
+from sup_static_evidence import evidence_path, read_pinned_json
 from validate_sup_ht_request_gate import validate_tree as validate_ht
 from validate_sup_modulator_request_gate import (
     require,
@@ -73,12 +74,13 @@ def digest(path):
 
 
 def pinned_json(path, expected):
-    require(digest(path) == expected, f"evidence identity changed: {path}")
-    return json.loads(Path(path).read_text("utf-8"))
+    path = evidence_path(path)
+    return read_pinned_json(path, expected, f"evidence identity changed: {path}")
 
 
 def validate_references(name, parsed, fp_root):
     """Keep reference identity and saved type; infer no image/driver ABI."""
+    verify_checkout(CHECKOUT)
     from lvkit.graph import InMemoryVIGraph
 
     expected = REFERENCES.get(name, {})
@@ -132,17 +134,15 @@ def validate_references(name, parsed, fp_root):
 
 
 def audit():
-    sys.path.insert(0, str(CHECKOUT / "src"))
-    import lvkit
+    verify_checkout(CHECKOUT)
     from lvkit.extractor import extract_vi_xml
     from lvkit.parser import parse_vi
 
-    require(
-        Path(lvkit.__file__).resolve().is_relative_to(CHECKOUT.resolve()),
-        "lvkit import came from another installation",
-    )
     before = source_fingerprint()
-    require(digest(LIBRARY) == LIBRARY_SHA, "original Supervision LLB changed")
+    require(
+        digest(evidence_path(LIBRARY)) == LIBRARY_SHA,
+        "original Supervision LLB changed",
+    )
     receipt = pinned_json(RECEIPT, RECEIPT_SHA)
     require(receipt["recovered_members"] == 38, "original LLB member count changed")
     require(receipt["source_original_main_sha256"] == MAIN_SHA, "Main identity changed")
@@ -154,24 +154,29 @@ def audit():
     )
 
     totals = Counter()
-    results, references, refreshed = [], {}, []
+    results, references, refreshed, sources = [], {}, [], []
     for index, (name, entry) in enumerate(rows):
+        source = evidence_path(entry["source"])
         require(
-            digest(entry["source"]) == entry["sha256"],
+            digest(source) == entry["sha256"],
             f"original VI bytes changed: {name}",
         )
+        sources.append((source, entry["sha256"]))
+        xml_paths = []
         for item in entry["xml"]:
+            xml = evidence_path(item["path"])
             require(
-                digest(item["path"]) == item["sha256"],
+                digest(xml) == item["sha256"],
                 f"source XML identity changed: {name}",
             )
-        bd, fp, meta = (Path(item["path"]) for item in entry["xml"])
+            xml_paths.append(xml)
+        bd, fp, meta = xml_paths
         if name in REFERENCES:
             # Historical metadata contains corrupt-stub Void descriptors.
             # Retain it unchanged; re-extract the same original bytes with
             # the updated reader. Independent BD/FP hashes must still agree.
             fresh_bd, fresh_fp, fresh_meta = extract_vi_xml(
-                entry["source"], output_dir=CACHE / f"{index:02d}"
+                source, output_dir=CACHE / f"{index:02d}"
             )
             require(
                 digest(fresh_bd) == digest(bd) and digest(fresh_fp) == digest(fp),
@@ -216,7 +221,7 @@ def audit():
     images = []
     for name, (sha, observed) in IMAGES.items():
         path = ANALYSIS / "screenshots" / name
-        require(digest(path) == sha, "manually inspected image changed")
+        require(digest(evidence_path(path)) == sha, "manually inspected image changed")
         images.append(
             {
                 "path": str(path),
@@ -228,7 +233,7 @@ def audit():
         )
     require(source_fingerprint() == before, "shared lvkit changed during audit")
     require(
-        all(digest(entry["source"]) == entry["sha256"] for _, entry in rows),
+        all(digest(source) == sha256 for source, sha256 in sources),
         "original VI bytes changed during audit",
     )
     return {

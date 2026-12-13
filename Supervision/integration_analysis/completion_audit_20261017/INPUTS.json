@@ -1,0 +1,151 @@
+{
+  "remote_cleanup": [
+    {
+      "name": "IMAQ_Close",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\completion_audit_20261017\\remote_cleanup\\IMAQ_Close\\receipt.json",
+      "sha256": "7A28638AC21856D43FE04E1D95B9051ADA1284555AEFF00EFF432457AFC606C2"
+    },
+    {
+      "name": "IMAQ_Dispose",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\completion_audit_20261017\\remote_cleanup\\IMAQ_Dispose\\receipt.json",
+      "sha256": "70F345E57E43254DC6A8AF58D69B95DD834C908182313DE0E1ABF5765871CF8F"
+    },
+    {
+      "name": "IMAQUnregisterSession",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\completion_audit_20261017\\remote_cleanup\\IMAQUnregisterSession\\receipt.json",
+      "sha256": "11338309F28A408D47218F5A40EE991C305266C64EA6E2BADC5906AB352C5596"
+    },
+    {
+      "name": "imgClose",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\completion_audit_20261017\\remote_cleanup\\imgClose\\receipt.json",
+      "sha256": "71C5B0A48D357320732CE076533E301F4BDDC12CA647439E53AF9A11EAC4FCDA"
+    },
+    {
+      "name": "imgUpdateErrorCluster",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\completion_audit_20261017\\remote_cleanup\\imgUpdateErrorCluster\\receipt.json",
+      "sha256": "92DB99A88DAD3853FFBC5C64AE838D768CD678C2FABBFE70CDF1732418128231"
+    }
+  ],
+  "saved_screenshots": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_1_init_subframe_4_motor_subframe_1_full.png",
+      "sha256": "D68EC28F9216F3C463BA33F5FA1F6CF179AC1722BAFE0F7295DACBC335E6D245"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_1_init_subframe_4_motor_subframe_1_selector_alt_full.png",
+      "sha256": "BAC3F5962F15DB70EF120C06160D0CF945E09D72CE86D9C458E719B560C3F817"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_3_full.png",
+      "sha256": "86A2D09FF76648DAB97A62EE7C55BFF61E15DEA4F0BE0E51B6F6E639367DC726"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd407.png",
+      "sha256": "9F41DE9402C7D18519B8A908B9C29ACD10F3B245F752A46A6CDD871C7886107E"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd408.png",
+      "sha256": "9B04AF6087B173CA40B66C46BCE3F688B1FDD86398968B9A4CC89A13F060679F"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd409.png",
+      "sha256": "444A192E4265F5A610E00BC2EBCA76657ECBDDFA940FDB18ED051924D8EF6AD0"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd410.png",
+      "sha256": "7188403774BA1FDCA3F7509EACED6B573C9B4C213EBB0610B3E568510F4CCC9C"
+    }
+  ],
+  "prior_focused_proofs": [
+    {
+      "name": "beam_indicator_join_20261016",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\beam_indicator_join_20261016\\routes.json",
+      "sha256": "5B06ED186CF36CF9D39812B75F56D9670806F196A4808516BE471A816EAD1352"
+    },
+    {
+      "name": "beam_switch_trace_20261016",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\beam_switch_trace_20261016\\trace.json",
+      "sha256": "3F99461538321F152A9134D87AC1969F5E1CAAAF9A2464574DB9443EA3C74F7F"
+    },
+    {
+      "name": "h1_triplet_source_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\h1_triplet_source_20261017\\RESULT.json",
+      "sha256": "E34AFE631FAFB945E3184F5B4EA224817816E99D811016F2E813099778813363"
+    },
+    {
+      "name": "periodic_indicator_guards_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\periodic_indicator_guards_20261017\\RESULT.json",
+      "sha256": "B34424C1F8446EC680DE2C605BF7EDBB4F3D78E36C009051112E2638189536ED"
+    },
+    {
+      "name": "phase_status_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\phase_status_20261017\\RESULT.json",
+      "sha256": "92C9C259FB4EA154E513B84F88A36101F3954E0C4E04806D828B3BF98D9B7236"
+    },
+    {
+      "name": "psp_stale_status_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\psp_stale_status_20261017\\RESULT.json",
+      "sha256": "A3883B822FACEC4E5F56B2091E7633928448C3DD618FE998DB640F11BD17B4D1"
+    },
+    {
+      "name": "psp_journals_stop_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\psp_journals_stop_20261017\\RESULT.json",
+      "sha256": "909D63EC5A8E6E62E7EA85A8AD1553CAC80B61FCDA7AEA1B6A83B19B45670AB6"
+    },
+    {
+      "name": "simple_error_handler_stop_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\RESULT.json",
+      "sha256": "3AA7E2E8130356339F93D0A7E30747DD539C63DCC56FA70B1B0386359274B09F"
+    },
+    {
+      "name": "normal_stop_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\normal_stop_20261017\\RESULT.json",
+      "sha256": "713FCFC90073EBB4212FF5927624A54945B8D5D076C941E67960CD87BED321BC"
+    },
+    {
+      "name": "wait_motor_stop_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\wait_motor_stop_20261017\\RESULT.json",
+      "sha256": "206FC7DF8358651FB40F1AB0F4228EE90978F1787ED16449B35E076FE0A7236D"
+    },
+    {
+      "name": "native_timeouts_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\native_timeouts_20261017\\RESULT.json",
+      "sha256": "F3427E4344F6D5E6AE5BEB76E0DAA18EE4D55878B4A61FADAD4E6963AF7D6CE4"
+    },
+    {
+      "name": "cleanup_errors_20261017",
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\cleanup_errors_20261017\\RESULT.json",
+      "sha256": "6DB3795580872D3D1F570700DB9ACBE9BCD43FA53501E557B1176BCE95B3543B"
+    }
+  ],
+  "historical_boundaries": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\orchestrator\\whole_vi_string_primitive_followup_20261011\\WHOLE_VI_STATUS.json",
+      "sha256": "21E1AFEEB81021E264CD1894C90774C85C9D7A6E59F31A457F2B7A17EDAE901D"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\orchestrator\\whole_vi_string_primitive_followup_20261011\\WORKLIST.json",
+      "sha256": "BBD934122B54BB499576ED9782335A2906D59F27A9A58AD8CC91E7FF2EDA02CA"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\orchestrator\\screen_followup_20261007\\CURRENT_GAPS.json",
+      "sha256": "9D2BFA0CC6B5D088A3AF2DD6E06552229303A505D00AAFBC9DB026A5CD4A8DD0"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\orchestrator\\machine_evidence\\VISION_SOURCES.json",
+      "sha256": "48C7D101B7F8059F9BD87CBDD4A88798FF2F75CF0B7291BDB752DFA5FF7EF321"
+    }
+  ],
+  "extractor": {
+    "path": "C:\\dev\\pyconlyse\\.tmp\\extract-sup-remote-cleanup-20261017.py",
+    "sha256": "3EAF609D8BB2E737579E6DCA674FFC565AF91DFA2B4C2824A0742BAB4BE27527"
+  },
+  "screen_used": false,
+  "hardware_io": false,
+  "local_help": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\completion_audit_20261017\\help\\For_Loop.html",
+      "sha256": "A51F0E5E759804991986851E855A9B4C14CA2D41AACFFA5EF5E0E8FE94E2E42B"
+    }
+  ]
+}

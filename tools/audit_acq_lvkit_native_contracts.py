@@ -9,13 +9,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from build_acq_saved_diagram_census import diagram_rows
+from qualify_acq_lvkit import DEFAULT_CHECKOUT as CHECKOUT
+from qualify_acq_lvkit import parser_source_fingerprint, verify_checkout
 from validate_acq_controlled_stop import validate_stop
 from validate_acq_initialization_error_gates import GATES, validate_tree
 from validate_acq_modulator_start_event_guards import require
@@ -27,7 +29,6 @@ ARCHIVE = (
 )
 ARCHIVE_SHA = "645694B964BA594F0563DAE37E67E49A03A0B57B4BA6C2A0639C916717F04A2F"
 CACHE = REPO / ".tmp/acq_original_diagram_census_20261001"
-CHECKOUT = Path("C:/dev/ELYSE-ACQ-analysis/converter/lvkit")
 MAIN = "0_ACQ_ELYSE.vi"
 FAULT_WRITES = {
     "28682": {"43027", "43040"},
@@ -45,16 +46,8 @@ def source_fingerprint():
     import lvkit
 
     package = Path(lvkit.__file__).parent
-    files = sorted(p for p in package.rglob("*") if p.suffix in (".py", ".json"))
-    digest = hashlib.sha256()
-    for path in files:
-        digest.update(path.relative_to(package).as_posix().encode() + b"\0")
-        digest.update(hashlib.sha256(path.read_bytes()).digest())
-    return {
-        "package": str(package),
-        "files": len(files),
-        "sha256": digest.hexdigest().upper(),
-    }
+    count, sha256 = parser_source_fingerprint(package)
+    return {"package": str(package), "files": count, "sha256": sha256}
 
 
 def _direct_inner(diagram):
@@ -159,14 +152,16 @@ def compare_structures(root, parsed):
     return dict(count)
 
 
-def audit(cache=CACHE):
-    sys.path.insert(0, str(CHECKOUT / "src"))
-    import lvkit
+def audit(cache=None):
+    if cache is not None or CACHE.exists():
+        return _audit(Path(cache) if cache is not None else CACHE)
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="acq-xml-", dir=CACHE.parent) as scratch:
+        return _audit(Path(scratch), materialize=True)
 
-    require(
-        Path(lvkit.__file__).resolve().is_relative_to(CHECKOUT.resolve()),
-        "lvkit import came from another installation",
-    )
+
+def _audit(cache, *, materialize=False):
+    verify_checkout(CHECKOUT)
     before = source_fingerprint()
     from lvkit.codegen.context import CodeGenContext
     from lvkit.codegen.nodes import generate
@@ -184,11 +179,16 @@ def audit(cache=CACHE):
         names = sorted({name.split("/")[0] for name in archive.namelist()})
         require(len(names) == 17, "original member count differs")
         for name in names:
-            folder = Path(cache) / Path(name).stem
+            folder = cache / Path(name).stem
+            if materialize:
+                folder.mkdir()
             for leaf in ("vi.xml", "vi_BDHb.xml", "vi_FPHb.xml"):
+                xml = folder / leaf
+                original = archive.read(f"{name}/{leaf}")
+                if materialize:
+                    xml.write_bytes(original)
                 require(
-                    _sha((folder / leaf).read_bytes())
-                    == _sha(archive.read(name + "/" + leaf)),
+                    _sha(xml.read_bytes()) == _sha(original),
                     f"cached XML differs from pinned archive: {name}/{leaf}",
                 )
             raw = ET.parse(folder / "vi_BDHb.xml").getroot()
@@ -287,7 +287,7 @@ def audit(cache=CACHE):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", type=Path, default=CACHE)
+    parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
     print(json.dumps(audit(args.cache), indent=2))
 

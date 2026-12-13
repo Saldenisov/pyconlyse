@@ -14,7 +14,7 @@ from io import BytesIO
 from DeviceServers.control.elyse_acq.vi_simulation.saved_ni6071e_data import (
     saved_source_ni6071e_snapshot,
 )
-from qualify_acq_lvkit import DEFAULT_SOURCE
+from qualify_acq_lvkit import DEFAULT_CHECKOUT, DEFAULT_SOURCE, verify_checkout
 from validate_acq_dfds_recovery import sha
 from validate_acq_helper_source_facets import ARCHIVE
 from validate_acq_modulator_start_event_guards import require, unique
@@ -244,6 +244,7 @@ def parsed_value(child, kind):
 
 
 def read_source_data(profile):
+    verify_checkout(DEFAULT_CHECKOUT)
     from lvkit._pylabview_dfds import _ExactReadStream
     from lvkit.extractor import _lv_rsrc, _make_read_po
 

@@ -1,0 +1,603 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi",
+  "sha256": "4F33F363F0E21F76074CDE926E8439D9BC93947610B55BC42304FAFC2B1EFF3F",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_motor_release_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-6a9febd21f3c5d1d\\vi_BDHb.xml",
+      "sha256": "FE8F9800565FA0B0CDC94465E7FDE7642F8662F6CB496DE9244924BD82273B00"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_motor_release_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-6a9febd21f3c5d1d\\vi_FPHb.xml",
+      "sha256": "06C8B3011EC00DE0BF1993C10E1DC8844CD88BF12B7195962B23E76659AF1128"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_motor_release_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-6a9febd21f3c5d1d\\vi.xml",
+      "sha256": "3BC277C494D5CEADF04F7B8EAB15064061C4B61382009F30BD0AE3AE7F939096"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "4461",
+      "param_idx": 12,
+      "control_uid": "9442",
+      "name": "Device Address Out"
+    },
+    {
+      "uid": "4375",
+      "param_idx": 4,
+      "control_uid": "489",
+      "name": "Relative Steps"
+    },
+    {
+      "uid": "4367",
+      "param_idx": 1,
+      "control_uid": "157",
+      "name": "DeviceKey Out"
+    },
+    {
+      "uid": "4151",
+      "param_idx": 6,
+      "control_uid": "1589",
+      "name": "Motor position"
+    },
+    {
+      "uid": "4142",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "3929",
+      "param_idx": 2,
+      "control_uid": "2153",
+      "name": "CmdLib Out"
+    },
+    {
+      "uid": "4609",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "4577",
+      "param_idx": 10,
+      "control_uid": "6127",
+      "name": "Move forward Y"
+    },
+    {
+      "uid": "4560",
+      "param_idx": 7,
+      "control_uid": "1849",
+      "name": "Move forward X"
+    },
+    {
+      "uid": "10695",
+      "param_idx": 12,
+      "control_uid": "9442",
+      "name": "Device Address Out"
+    },
+    {
+      "uid": "3702",
+      "param_idx": 4,
+      "control_uid": "489",
+      "name": "Relative Steps"
+    },
+    {
+      "uid": "627",
+      "param_idx": 1,
+      "control_uid": "157",
+      "name": "DeviceKey Out"
+    },
+    {
+      "uid": "1647",
+      "param_idx": 6,
+      "control_uid": "1589",
+      "name": "Motor position"
+    },
+    {
+      "uid": "1620",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "2442",
+      "param_idx": 2,
+      "control_uid": "2153",
+      "name": "CmdLib Out"
+    },
+    {
+      "uid": "6193",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "1309",
+      "param_idx": 10,
+      "control_uid": "6127",
+      "name": "Move forward Y"
+    },
+    {
+      "uid": "2362",
+      "param_idx": 7,
+      "control_uid": "1849",
+      "name": "Move forward X"
+    },
+    {
+      "uid": "2644",
+      "param_idx": 12,
+      "control_uid": "9442",
+      "name": "Device Address Out"
+    },
+    {
+      "uid": "2535",
+      "param_idx": 4,
+      "control_uid": "489",
+      "name": "Relative Steps"
+    },
+    {
+      "uid": "2525",
+      "param_idx": 1,
+      "control_uid": "157",
+      "name": "DeviceKey Out"
+    },
+    {
+      "uid": "2287",
+      "param_idx": 6,
+      "control_uid": "1589",
+      "name": "Motor position"
+    },
+    {
+      "uid": "2279",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "2043",
+      "param_idx": 2,
+      "control_uid": "2153",
+      "name": "CmdLib Out"
+    },
+    {
+      "uid": "2803",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "2793",
+      "param_idx": 10,
+      "control_uid": "6127",
+      "name": "Move forward Y"
+    },
+    {
+      "uid": "2781",
+      "param_idx": 7,
+      "control_uid": "1849",
+      "name": "Move forward X"
+    },
+    {
+      "uid": "3636",
+      "param_idx": 12,
+      "control_uid": "9442",
+      "name": "Device Address Out"
+    },
+    {
+      "uid": "3564",
+      "param_idx": 4,
+      "control_uid": "489",
+      "name": "Relative Steps"
+    },
+    {
+      "uid": "3556",
+      "param_idx": 1,
+      "control_uid": "157",
+      "name": "DeviceKey Out"
+    },
+    {
+      "uid": "3363",
+      "param_idx": 6,
+      "control_uid": "1589",
+      "name": "Motor position"
+    },
+    {
+      "uid": "3355",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "3053",
+      "param_idx": 2,
+      "control_uid": "2153",
+      "name": "CmdLib Out"
+    },
+    {
+      "uid": "3720",
+      "param_idx": 3,
+      "control_uid": "402",
+      "name": "stop motor"
+    },
+    {
+      "uid": "3706",
+      "param_idx": 10,
+      "control_uid": "6127",
+      "name": "Move forward Y"
+    },
+    {
+      "uid": "3696",
+      "param_idx": 7,
+      "control_uid": "1849",
+      "name": "Move forward X"
+    }
+  ],
+  "cases": [
+    {
+      "uid": "655",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "2",
+          "default": true,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "278",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "1",
+          "default": true,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "4",
+          "default": false,
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "value": "8",
+          "default": false,
+          "ranges": [
+            [
+              8,
+              8
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "4039",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2658",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "2171",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "3234",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    }
+  ],
+  "graph_locals": [
+    {
+      "uid": "4461",
+      "name": "Device Address Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::9444",
+      "write": false
+    },
+    {
+      "uid": "4375",
+      "name": "Relative Steps",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::491",
+      "write": false
+    },
+    {
+      "uid": "4367",
+      "name": "DeviceKey Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::159",
+      "write": false
+    },
+    {
+      "uid": "4151",
+      "name": "Motor position",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1599",
+      "write": true
+    },
+    {
+      "uid": "4142",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": false
+    },
+    {
+      "uid": "3929",
+      "name": "CmdLib Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::2155",
+      "write": false
+    },
+    {
+      "uid": "4609",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": true
+    },
+    {
+      "uid": "4577",
+      "name": "Move forward Y",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::6129",
+      "write": true
+    },
+    {
+      "uid": "4560",
+      "name": "Move forward X",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1851",
+      "write": true
+    },
+    {
+      "uid": "10695",
+      "name": "Device Address Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::9444",
+      "write": false
+    },
+    {
+      "uid": "3702",
+      "name": "Relative Steps",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::491",
+      "write": false
+    },
+    {
+      "uid": "627",
+      "name": "DeviceKey Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::159",
+      "write": false
+    },
+    {
+      "uid": "1647",
+      "name": "Motor position",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1599",
+      "write": true
+    },
+    {
+      "uid": "1620",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": false
+    },
+    {
+      "uid": "2442",
+      "name": "CmdLib Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::2155",
+      "write": false
+    },
+    {
+      "uid": "6193",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": true
+    },
+    {
+      "uid": "1309",
+      "name": "Move forward Y",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::6129",
+      "write": true
+    },
+    {
+      "uid": "2362",
+      "name": "Move forward X",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1851",
+      "write": true
+    },
+    {
+      "uid": "2644",
+      "name": "Device Address Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::9444",
+      "write": false
+    },
+    {
+      "uid": "2535",
+      "name": "Relative Steps",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::491",
+      "write": false
+    },
+    {
+      "uid": "2525",
+      "name": "DeviceKey Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::159",
+      "write": false
+    },
+    {
+      "uid": "2287",
+      "name": "Motor position",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1599",
+      "write": true
+    },
+    {
+      "uid": "2279",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": false
+    },
+    {
+      "uid": "2043",
+      "name": "CmdLib Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::2155",
+      "write": false
+    },
+    {
+      "uid": "2803",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": true
+    },
+    {
+      "uid": "2793",
+      "name": "Move forward Y",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::6129",
+      "write": true
+    },
+    {
+      "uid": "2781",
+      "name": "Move forward X",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1851",
+      "write": true
+    },
+    {
+      "uid": "3636",
+      "name": "Device Address Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::9444",
+      "write": false
+    },
+    {
+      "uid": "3564",
+      "name": "Relative Steps",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::491",
+      "write": false
+    },
+    {
+      "uid": "3556",
+      "name": "DeviceKey Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::159",
+      "write": false
+    },
+    {
+      "uid": "3363",
+      "name": "Motor position",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1599",
+      "write": true
+    },
+    {
+      "uid": "3355",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": false
+    },
+    {
+      "uid": "3053",
+      "name": "CmdLib Out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::2155",
+      "write": false
+    },
+    {
+      "uid": "3720",
+      "name": "stop motor",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::404",
+      "write": true
+    },
+    {
+      "uid": "3706",
+      "name": "Move forward Y",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::6129",
+      "write": true
+    },
+    {
+      "uid": "3696",
+      "name": "Move forward X",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::1851",
+      "write": true
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi::4461"
+  }
+}

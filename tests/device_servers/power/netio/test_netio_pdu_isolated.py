@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -8,6 +9,15 @@ if str(NETIO_TEST_DIR) not in sys.path:
     sys.path.insert(0, str(NETIO_TEST_DIR))
 
 from netio_test_support import netio_module
+
+
+@pytest.fixture(autouse=True)
+def forbid_unconfigured_requests(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("A NETIO test attempted an unmocked HTTP request")
+
+    monkeypatch.setattr(netio_module.requests, "get", forbidden)
+    monkeypatch.setattr(netio_module.requests, "post", forbidden)
 
 
 class DummyNetio(netio_module.DS_Netio_pdu):
@@ -32,6 +42,8 @@ class DummyNetio(netio_module.DS_Netio_pdu):
         self._device_id_internal = -1
         self._uri = ""
         self._status_check_fault = 0
+        self._netio_serial = self._netio_model = self._netio_firmware = ""
+        self._netio_read_at = 0.0
         self._names = []
         self._ids = []
         self._states = []
@@ -59,7 +71,14 @@ def _outputs_payload(*states):
 
 
 def _response(payload, status_code=200):
-    return netio_module.requests.Response(status_code=status_code, payload=payload)
+    response = netio_module.requests.Response()
+    response.status_code = status_code
+    response._content = json.dumps(payload).encode("utf-8")
+    return response
+
+
+def _snapshot(*states):
+    return {"Agent": {"SerialNumber": "SN-123"}, "Outputs": _outputs_payload(*states)}
 
 
 def test_addr_and_authentication_are_built_from_properties():
@@ -101,7 +120,7 @@ def test_find_device_keeps_missing_marker_when_request_fails():
 
 def test_get_channels_state_local_updates_outputs_on_success():
     device = DummyNetio()
-    device._get_request = lambda: _response({"Outputs": _outputs_payload(0, 1, 0, 1)})
+    device._get_request = lambda: _response(_snapshot(0, 1, 0, 1))
 
     result = device.get_channels_state_local()
 
@@ -126,7 +145,7 @@ def test_set_channels_states_local_builds_request_payload_and_updates_state():
 
     def fake_send(payload):
         sent["payload"] = payload
-        return _response({"Outputs": _outputs_payload(1, 1, 0, 0)})
+        return _response(_snapshot(1, 1, 0, 0))
 
     device._send_request = fake_send
 
@@ -147,11 +166,12 @@ def test_set_channels_states_local_builds_request_payload_and_updates_state():
 def test_set_channels_states_local_returns_fallback_message_on_send_failure():
     device = DummyNetio()
     device._ids = [1, 2]
-    device._send_request = lambda payload: False
-
-    result = device.set_channels_states_local([1, 0])
-
-    assert result == "Unknown error during setting channels"
+    attempts = []
+    device._send_request = lambda payload: attempts.append(payload) or False
+    with pytest.raises(RuntimeError, match="outcome unknown; no automatic retry"):
+        device.set_channels_states_local([1, 0])
+    assert len(attempts) == 1
+    assert device._states == []
 
 
 def test_get_request_returns_false_and_records_error_on_connection_error(monkeypatch):
@@ -263,7 +283,7 @@ def test_get_controller_status_local_resets_fault_counter_on_success():
     device = DummyNetio()
     device._status_check_fault = 3
     device.set_state(netio_module.DevState.FAULT)
-    device._get_request = lambda: _response({"Outputs": _outputs_payload(1, 1, 1, 1)})
+    device._get_request = lambda: _response(_snapshot(1, 1, 1, 1))
 
     result = device.get_controller_status_local()
 

@@ -1,0 +1,110 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Not Found Dialog.vi",
+  "sha256": "6DAA7DBDD94EC838F5AB1A8BF36B3933D40950DBB66AE78BD208090816D279C7",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-7a53851defafdfb4\\vi_BDHb.xml",
+      "sha256": "F5B20F94115B297D90B9C62091FA954ECD7FED67F29E4EA754E92C41B5EBE31E"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-7a53851defafdfb4\\vi_FPHb.xml",
+      "sha256": "0D6055FA19B00C45A29065BA6A4738DB42DF6C4CE4D64BC650A56909F1EAE3B3"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-7a53851defafdfb4\\vi.xml",
+      "sha256": "D868DCD9F162C8FECA8DF5278A6959CCD634EC90948D8CE6A9EDC359E1709D0D"
+    }
+  ],
+  "locals": [],
+  "cases": [
+    {
+      "uid": "154",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "83",
+      "type": null,
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ],
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "value": "2..3",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              3
+            ],
+            [
+              5,
+              5
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "uid": "480",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    }
+  ],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for vilib VI 'Three Button Dialog.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Not Found Dialog.vi\n  Wired terminal: direction=input, type=String\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: add/update terminal index in .lvkit/data/vilib/<category>.json (project-local) or data/vilib/<category>.json (upstream) under VI 'Three Button Dialog.vi'"
+  },
+  "warnings": "C:\\dev\\ELYSE-ACQ-analysis\\converter\\lvkit\\src\\lvkit\\codegen\\nodes\\primitive.py:149: UserWarning: Placeholder primitive 1341 (Two Button Dialog)\n  return _emit_placeholder(node, resolved, ctx)\n"
+}

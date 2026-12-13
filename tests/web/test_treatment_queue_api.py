@@ -152,11 +152,32 @@ def _ready_session(test_client, tmp_path, headers, exp_type="ABS+BASE+NOISE"):
         assert response.status_code == 200, response.get_json()
 
 
+def _select_pre_pulse_reference(test_client, headers):
+    preview = test_client.get(
+        "/api/treatment/preview", query_string={"data_type": "ABS"}, headers=headers
+    )
+    assert preview.status_code == 200, preview.get_json()
+    source = preview.get_json()["preview"]["file_info"]["file_path"]
+    config = test_client.post(
+        "/api/treatment/session/config",
+        json={"spectral_reference": {"source": source, "start": 0, "stop": 1}},
+        headers=headers,
+    )
+    assert config.status_code == 200, config.get_json()
+    return config.get_json()["session"]["spectral_reference"]
+
+
 def test_enqueue_freezes_recipe_and_autostarts_processing(
     queue_client, monkeypatch
 ):
     test_client, tmp_path, headers = queue_client
     _ready_session(test_client, tmp_path, headers)
+    rejected = test_client.post("/api/treatment/queue", headers=headers)
+    assert rejected.status_code == 400
+    assert rejected.get_json()["error"] == (
+        "Select the pre-pulse reference window on the current ABS preview"
+    )
+    reference = _select_pre_pulse_reference(test_client, headers)
     (tmp_path / "result.dat").write_text("previous output", encoding="utf-8")
     executor_calls = []
     entered = Event()
@@ -194,6 +215,7 @@ def test_enqueue_freezes_recipe_and_autostarts_processing(
 
     assert response.status_code == 200, payload
     recipe = payload["queue_job"]["recipe"]
+    assert recipe["session"]["spectral_reference"] == reference
     assert recipe["output"]["path"] == str(tmp_path / "result.dat")
     assert recipe["output"]["save_folder"] == str(tmp_path)
     assert recipe["output"]["save_file_name"] == "result.dat"
@@ -213,11 +235,13 @@ def test_enqueue_freezes_recipe_and_autostarts_processing(
         assert executor_calls[0][1] == recipe
 
         # Mutating the live session after enqueue cannot alter the frozen recipe.
-        test_client.post(
+        updated = test_client.post(
             "/api/treatment/session/config",
-            json={"save_file_name": "changed.dat"},
+            json={"save_file_name": "changed.dat", "spectral_reference": None},
             headers=headers,
         )
+        assert updated.status_code == 200, updated.get_json()
+        assert updated.get_json()["session"]["spectral_reference"] is None
         snapshot = test_client.get("/api/treatment/queue", headers=headers).get_json()
         assert snapshot["queue"]["jobs"][0]["status"] == "running"
         assert snapshot["queue"]["jobs"][0]["recipe"] == recipe
@@ -738,6 +762,7 @@ def test_standard_folder_queue_runs_folder_workflow_then_saves_dat(
             "session": {
                 "experiment_type": "ABS+BASE+NOISE",
                 "calculation_mode": "averaged",
+                "spectral_reference": None,
                 "first_map_with_electrons": True,
                 "source_folder": str(folder),
             },
@@ -808,6 +833,7 @@ def test_immediate_save_preserves_invalid_manifest(queue_client, monkeypatch):
 def test_autostart_exposes_completed_saved_receipt(queue_client, monkeypatch):
     test_client, tmp_path, headers = queue_client
     _ready_session(test_client, tmp_path, headers)
+    _select_pre_pulse_reference(test_client, headers)
     expected_path = str(tmp_path / "result.dat")
 
     def fake_execute(_job_id, recipe):
@@ -863,6 +889,7 @@ def test_immediate_save_rejects_output_reserved_by_running_job(
 ):
     test_client, tmp_path, headers = queue_client
     _ready_session(test_client, tmp_path, headers)
+    _select_pre_pulse_reference(test_client, headers)
     entered = Event()
     release = Event()
 

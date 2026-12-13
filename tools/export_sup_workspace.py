@@ -9,9 +9,9 @@ import json
 import re
 import struct
 import zlib
-from pathlib import Path
 
 from export_sup_live_display_map import OUTPUT, SOURCE_SHA, original
+from sup_static_evidence import evidence_path, read_pinned_bytes
 from validate_sup_modulator_request_gate import require
 
 WORKSPACE_OUTPUT = OUTPUT.with_name("elyseSupervisionWorkspace.json")
@@ -214,7 +214,7 @@ def embedded_synoptic(receipt, roots):
     fp = {n.get("uid"): n for n in roots["fp"].iter() if n.get("class")}
     image = fp["4865"]
     require(image.findtext("image/ImageResID") == "75", "synoptic resource changed")
-    directory = Path(receipt["xml"][0]["path"]).parent
+    directory = evidence_path(receipt["xml"][0]["path"]).parent
     data = (directory / "vi_DSIM75.bin").read_bytes()
     require(
         hashlib.sha256(data).hexdigest()
@@ -233,10 +233,10 @@ def embedded_synoptic(receipt, roots):
         if kind == b"IEND":
             break
     png = data[start:cursor]
-    require(
-        Path(receipt["source"]).read_bytes().find(png) >= 0,
-        "synoptic PNG is not present verbatim in pinned original VI",
+    vi = read_pinned_bytes(
+        evidence_path(receipt["source"]), receipt["sha256"], "original Supervision VI changed"
     )
+    require(png in vi, "synoptic PNG is not present verbatim in pinned original VI")
     require(struct.unpack_from(">II", png, 16) == (866, 596), "synoptic size changed")
     return png
 

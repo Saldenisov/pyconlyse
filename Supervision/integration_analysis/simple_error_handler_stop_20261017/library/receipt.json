@@ -1,0 +1,25 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler.vi",
+  "sha256": "50DBDF398DE7DE36AF277C30145A23BF1D613D8E6BA62AB13F41160394585073",
+  "archive": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\vi.lib\\Utility\\error.llb",
+  "archive_sha256": "69C5103103179E578E07591A86E4B10AEC8F123DEFEF27085E48CC1E3B73F909",
+  "kit": "C:\\dev\\ELYSE-ACQ-analysis\\converter\\lvkit",
+  "extractor_sha256": "45E3D33A44F24447BAACF4AB04AB5615E8C05FFEA6EFBB6ED3540AEDF918890F",
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler_BDHb.xml",
+      "sha256": "5DB81EAE7B85AB76C95D4E282A5DCCE63ABDAE4238446361A99010875A6E87DE"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler_FPHb.xml",
+      "sha256": "851B7324C39BD98E112EEB57577FA5486C2D4B2340D95653B9C31E72890FAD89"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\simple_error_handler_stop_20261017\\library\\Simple Error Handler.xml",
+      "sha256": "19A950E8789AAA8AF3BC33D17C4AAF1ADACDB6FB3EE0FC1687E5D02E38972342"
+    }
+  ],
+  "locals": [],
+  "vi_executed": false,
+  "deployed_version_equivalence": false
+}

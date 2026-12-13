@@ -1,0 +1,32 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Validate.vi",
+  "sha256": "79E7EEAB3F7125EC9B691B16F37B29686DAA109554D564E7073428684AD8A302",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "QUARANTINED_TEXT",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-d9a2fe1e039a24b0\\vi_BDHb.xml",
+      "sha256": "2CBFC1737461C11DF1E7DB161FA49F90F5ECF5EC9B87973191919D1AF4B04AC2"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-d9a2fe1e039a24b0\\vi_FPHb.xml",
+      "sha256": "560E81A3D93A8CC70CAA21890E4F507FB6F6F273DBAA6E2B6CAEAEBC20C27C37"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-d9a2fe1e039a24b0\\vi.xml",
+      "sha256": "FC77C447B9653AC4B6A49A932F3AFE8720F44F28E012D8E38DF0F1199C07A40B"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "unresolved": [],
+  "warnings": "",
+  "draft_path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\37.py.txt",
+  "draft_sha256": "6347F72476192D41805A82B453D5A6688760D1A2C8FC17ADE90C59C2047A93DF"
+}

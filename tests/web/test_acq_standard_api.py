@@ -35,5 +35,13 @@ def test_stale_python_stream_cannot_show_labview_or_fresh_synthetic_statuses(set
     for bank in content["publications"].values(): bank["age_seconds"] = 2.1
     body = app.test_client().get(URL).json
     assert body["quality"] == "STALE" and body["source"] == "python_daqmx_acquisition"
-    assert len(body["stale_banks"]) == 27
+    # Stale samples and banks that never had data are reported separately.
+    stale = set(body["stale_banks"])
+    unavailable = set(body["unavailable_banks"])
+    banks = body["snapshot"]["publications"]
+    assert len(stale) == 12 and len(unavailable) == 15
+    assert stale.isdisjoint(unavailable) and stale | unavailable == set(banks)
+    assert all(bank["stale"] for bank in banks.values())
+    assert all(banks[name]["data"] is None and banks[name]["error"]["code"] == -80001
+               for name in unavailable)
     assert body["snapshot"]["publications"]["EPS"]["data"] is None

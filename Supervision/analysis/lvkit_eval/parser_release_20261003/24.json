@@ -1,0 +1,86 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Set Position.vi",
+  "sha256": "B8BBED963EA558F34453963B8735EB7B2462FC5596ED05D1EADAAA3324A7EF58",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-0aa34800f55cb773\\vi_BDHb.xml",
+      "sha256": "8B5E95CE64C4BD403629FF08375A9A1A58D11710E9A50B8B9AF712B40C61A33B"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-0aa34800f55cb773\\vi_FPHb.xml",
+      "sha256": "2D1B02A7DB2C57183B960534140184C9B1C728472FDB60EE2D866BE7F8EC66CC"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-0aa34800f55cb773\\vi.xml",
+      "sha256": "D982AE5E51E96B5D58708D7F72A778A679DC8F5545B83B28A17B72D8BB9F9CD7"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "212",
+      "param_idx": 0,
+      "control_uid": "17",
+      "name": "vi"
+    },
+    {
+      "uid": "206",
+      "param_idx": 1,
+      "control_uid": "27",
+      "name": "vi out"
+    }
+  ],
+  "cases": [
+    {
+      "uid": "147",
+      "type": "error",
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [
+    {
+      "uid": "212",
+      "name": "vi",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Set Position.vi::111",
+      "write": false
+    },
+    {
+      "uid": "206",
+      "name": "vi out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Set Position.vi::113",
+      "write": true
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Set Position.vi::212"
+  },
+  "warnings": ""
+}

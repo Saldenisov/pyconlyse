@@ -11,7 +11,6 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from collections import deque
-from pathlib import Path
 
 from export_sup_beam_indicator_routes import (
     BASELINE,
@@ -20,6 +19,12 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, digest, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_path,
+)
 from trace_sup_beam_switches import Wires, terms
 from trace_sup_normal_stop import bool_constant
 from trace_sup_phase_status import exact_net
@@ -89,27 +94,29 @@ PICTURES = {
 
 
 def evidence():
-    require(digest(INPUTS) == INPUTS_SHA, "native input catalog changed")
-    index = json.loads(INPUTS.read_text("utf-8"))
+    index = read_pinned_json(INPUTS, INPUTS_SHA, "native input catalog changed")
     libraries = {}
     for row in index["library"]:
-        require(digest(row["path"]) == row["sha256"], "wrapper receipt changed")
-        receipt = json.loads(Path(row["path"]).read_text("utf-8"))
+        receipt = read_pinned_json(
+            evidence_path(row["path"]), row["sha256"], "wrapper receipt changed"
+        )
         require(digest(receipt["source"]) == row["source_sha256"], "wrapper VI changed")
         roots = {}
         for key, entry in zip(("bd", "fp", "meta"), receipt["xml"], strict=True):
-            require(digest(entry["path"]) == entry["sha256"], "wrapper XML changed")
-            roots[key] = ET.parse(entry["path"]).getroot()
+            data = read_pinned_bytes(
+                evidence_path(entry["path"]), entry["sha256"], "wrapper XML changed"
+            )
+            roots[key] = ET.fromstring(data)
         libraries[row["name"]] = (receipt, roots)
     other = {}
     for row in index["other"] + index["extractors"]:
-        require(
-            digest(row["path"]) == row["sha256"], "native supporting evidence changed"
+        data = read_pinned_bytes(
+            evidence_path(row["path"]), row["sha256"], "native supporting evidence changed"
         )
         if row.get("name", "").endswith(".h"):
             other["header"] = row
         elif row.get("name"):
-            other[row["name"]] = json.loads(Path(row["path"]).read_text("utf-8"))
+            other[row["name"]] = json.loads(data.decode("utf-8"))
     return index, libraries, other
 
 
@@ -153,8 +160,9 @@ def boundary(g, uid, expected):
 
 def validate_il(assembly):
     """Check every disassembled instruction against the pinned binary bytes."""
-    require(digest(assembly["source"]) == assembly["sha256"], "candidate DLL changed")
-    data = Path(assembly["source"]).read_bytes()
+    data = read_pinned_bytes(
+        evidence_path(assembly["source"]), assembly["sha256"], "candidate DLL changed"
+    )
     for method in assembly["methods"]:
         for ins in method["IL"]:
             code = bytes.fromhex(ins["bytes"])
@@ -344,10 +352,11 @@ def config_contract(iid, icd):
 def verify(sources=None, supporting=None):
     receipt, roots = original() if sources is None else sources
     index, libraries, other = evidence() if supporting is None else supporting
-    require(digest(BASELINE) == BASELINE_SHA, "frozen baseline changed")
+    read_pinned_bytes(BASELINE, BASELINE_SHA, "frozen baseline changed")
     for path, sha in PREVIOUS.items():
-        require(
-            digest(REPO / "Supervision/integration_analysis" / path) == sha,
+        read_pinned_bytes(
+            REPO / "Supervision/integration_analysis" / path,
+            sha,
             "previous cancellation proof changed",
         )
     T, _ = components()
@@ -362,14 +371,16 @@ def verify(sources=None, supporting=None):
             "Main interface name no longer img0",
         )
     configurations = []
+    configuration_bytes = {}
     for path, sha in CONFIG_PINS.items():
         full = REPO / "Supervision" / path
-        require(digest(full) == sha, "saved NI configuration changed")
-        configurations.append({"path": str(full), "sha256": sha})
-    root = REPO / "Supervision/source/PILOTAGE_ELYSE_SUP"
+        configuration_bytes[path] = read_pinned_bytes(
+            evidence_path(full), sha, "saved NI configuration changed"
+        )
+        configurations.append({"path": recorded_path(full), "sha256": sha})
     camera_config = config_contract(
-        (root / "img0.iid").read_text("utf-8"),
-        (root / "CCIR(1409).icd").read_text("utf-8"),
+        configuration_bytes["source/PILOTAGE_ELYSE_SUP/img0.iid"].decode("utf-8"),
+        configuration_bytes["source/PILOTAGE_ELYSE_SUP/CCIR(1409).icd"].decode("utf-8"),
     )
     require(
         g.nodes["15740"].findtext("label/textRec/text") == '"IMAQ Grab Acquire.vi"'
@@ -536,14 +547,14 @@ def verify(sources=None, supporting=None):
     for path, sha in PICTURES.items():
         full = REPO / "Supervision" / path
         require(digest(full) == sha, "saved native screenshot changed")
-        images.append({"path": str(full), "sha256": sha})
+        images.append({"path": recorded_path(full), "sha256": sha})
     return {
         "scope": (
             "Saved Supervision IMAQ acquisition/NewFocus IO boundaries "
             "and ordinary STOP"
         ),
         "Main_source": {"path": receipt["source"], "sha256": receipt["sha256"]},
-        "input_catalog": {"path": str(INPUTS), "sha256": INPUTS_SHA},
+        "input_catalog": {"path": recorded_path(INPUTS), "sha256": INPUTS_SHA},
         "library_wrappers_checked": len(index["library"]),
         "observations": {
             "Main_call_sites": sites,

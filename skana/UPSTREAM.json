@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/Saldenisov/SK-Ana.git",
+  "branch": "SKAna-Python",
+  "commit": "ad7bba876715f052869cd9bacc52e21ca43aa5d4",
+  "snapshot_directory": "python",
+  "license": "CeCILL-2.1",
+  "modifications": "None to upstream Python modules; integration adapter is utilities/skana/__init__.py",
+  "sha256": {
+    "skana/__init__.py": "76794eec247ceefdc7d38349d04d823b520bb01efcd5955985ea392a76d88679",
+    "skana/ambiguity.py": "a41f1cf6d79112b4091e363926b17ff04f68e678fb14512cfbcefbff6ce7e090",
+    "skana/analysis.py": "776df74450dca1d1e818c6918503104c0fe9725c1a647b5f130b0c64c50ec8ef",
+    "skana/app.py": "c9a90e46bf677975f0b68caeaf5cb4397294efe9b0666c8d508ec4a0ff7a8a33",
+    "skana/kinetics.py": "0aaaed748c678e3e43da0a5bb8034c014cc8c06a4469b58b20479c0008634662",
+    "skana/matrix.py": "daae6980719a1ac6c3326d0dbcea7ac05f445fc5d21d8d28e65eaabacb592f19",
+    "skana/plots.py": "d7136091dc03bc9b3ac8c22bbb5a2bb268d3063d5ce902a3dc6ef439b43d469a",
+    "skana/r_project.py": "dfaa445661c0978cbc518aa93bdcbc488e19995ea4bf858994c454784ce53b83",
+    "skana/report.py": "c2159294cfa7e7bae189aa345e5c643f8bdab0e8fac8e87547092a6ec32e1aae",
+    "spectrokinetic_transformers.py": "6661906a8bdc2c04c6a7331acf43cd64d7941fbf5df3540282a19586a8d8c2f9"
+  }
+}

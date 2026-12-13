@@ -1,0 +1,26 @@
+from __future__ import annotations
+from typing import Any, NamedTuple
+from lvkit.labview_error import LabVIEWError
+import time
+
+def var_1_acq_write_ni6602(largeur: float=2000.0, delais_: float=2000.0, id_out_daqmx: Any=None) -> Var1AcqWriteNi6602Result:
+    long_integer = max(-2147483648, min(2147483647, int(round(20.0 * delais_))))
+    long_integer_183 = max(-2147483648, min(2147483647, int(round(20.0 * largeur))))
+    try:
+        combined = False
+        while True:
+            time.sleep(1 / 1000)
+            id_out_daqmx_cogénimpterminée = id_out_daqmx.cogénimpterminée
+            id_out_daqmx_prop_3 = id_out_daqmx
+            id_out_daqmx_prop_4 = id_out_daqmx
+            combined = True == id_out_daqmx_prop_4 or 0 > 20
+            if combined:
+                break
+        id_out_daqmx_cogénimpterminée.stop()
+    except LabVIEWError:
+        pass
+    id_out_daqmx_cogénimpterminée_coimpulsiontopsattenteinitiale = id_out_daqmx_cogénimpterminée.coimpulsiontopsattenteinitiale
+    id_out_daqmx_cogénimpterminée.coimpulsiontopsattenteinitiale = long_integer
+    id_out_daqmx_cogénimpterminée.coimpulsiontopsbas = long_integer
+    id_out_daqmx_cogénimpterminée.coimpulsiontopshauts = long_integer_183
+    id_out_daqmx_cogénimpterminée_coimpulsiontopsattenteinitiale.start()

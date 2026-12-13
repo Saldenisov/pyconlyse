@@ -1,0 +1,32 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Convert property node font to graphics font.vi",
+  "sha256": "262B6CAC8B60CADA6C3531137EE1B500A8CFF053D4B074951DC81E1DA4B2A3FC",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "QUARANTINED_TEXT",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-b552ff88b4982f99\\vi_BDHb.xml",
+      "sha256": "643DD0C95570E3AC7B1BE6F82EA525C718847CD988D2148C504321B2C2FD32E5"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-b552ff88b4982f99\\vi_FPHb.xml",
+      "sha256": "66AC013B1FFCEB7711239EEC6EBFAF3F802165BFF1A0B274376F7BA3C26DC48C"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-b552ff88b4982f99\\vi.xml",
+      "sha256": "FB76B25AE41CF4FBF8BE6274AD3A428E3E791824FEB62835CFF406D33648C911"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "unresolved": [],
+  "warnings": "",
+  "draft_path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\13.py.txt",
+  "draft_sha256": "F2D546365B42447D3949CC1C6E47427F5D2B291BA9091982289716A18FC700B4"
+}

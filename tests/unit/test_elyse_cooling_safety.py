@@ -302,8 +302,10 @@ class PackageTests(unittest.TestCase):
 
     def test_new_candidate_contains_policy_but_never_enables_unverified_control(self):
         from tools.package_acquisition_runtime import build
+        from tests.unit.xp_acquisition_fixtures import stage_acquisition_source
         with tempfile.TemporaryDirectory() as directory:
-            result = build(os.path.join(directory, "candidate"), control_profile="extended_ht_stop")
+            root = stage_acquisition_source(Path(directory))
+            result = build(os.path.join(directory, "candidate"), root=root, control_profile="extended_ht_stop")
             with zipfile.ZipFile(result["archive"]) as archive:
                 names = archive.namelist()
                 self.assertIn("candidate/elyse_agent/cooling_safety.py", names)

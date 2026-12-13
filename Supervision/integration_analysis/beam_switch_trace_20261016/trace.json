@@ -1,0 +1,2206 @@
+{
+  "source_vi_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "source_inputs": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_BDHb.xml",
+      "sha256": "F629730C43DBF5EDA3C4E8BD1B22A89EAD90813E5770275A5C80CC28717665D7"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi_FPHb.xml",
+      "sha256": "E221D536F9D3C69D6492487C2906915E1F0F07AD00E1952370E3C5535849FF06"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-2f0f7f9c733104ff\\vi.xml",
+      "sha256": "C00E57C1E82FB2E8C00529F5B0856232622569BA688648DE9A169995284B8921"
+    }
+  ],
+  "lines": {
+    "direct": {
+      "sequence_uid": "14098",
+      "selector_uid": "8243",
+      "pass_through": [
+        {
+          "action": 1,
+          "diagram": "8515",
+          "unchanged_fields": 7,
+          "direct_wires": [
+            [
+              "8259",
+              "8396"
+            ],
+            [
+              "8269",
+              "8386"
+            ],
+            [
+              "8279",
+              "8376"
+            ],
+            [
+              "8289",
+              "8366"
+            ],
+            [
+              "8300",
+              "8352"
+            ],
+            [
+              "8312",
+              "8342"
+            ],
+            [
+              "8322",
+              "8332"
+            ]
+          ]
+        },
+        {
+          "action": 16,
+          "diagram": "8566",
+          "unchanged_fields": 7,
+          "direct_wires": [
+            [
+              "8260",
+              "8397"
+            ],
+            [
+              "8270",
+              "8387"
+            ],
+            [
+              "8280",
+              "8377"
+            ],
+            [
+              "8290",
+              "8367"
+            ],
+            [
+              "8303",
+              "8353"
+            ],
+            [
+              "8313",
+              "8343"
+            ],
+            [
+              "8323",
+              "8333"
+            ]
+          ]
+        }
+      ],
+      "x1_explicit_field": {
+        "mux_uid": "8096",
+        "terminal": "8148",
+        "raw_index": 4,
+        "label_path": [
+          "X1/X10"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          4
+        ]
+      },
+      "step_paths": [
+        {
+          "action": 128,
+          "diagram": "8754",
+          "row_indices": [
+            1
+          ],
+          "select_uid": "8818",
+          "false_step": 1.0,
+          "true_step": 10.0,
+          "false_literal": "8764",
+          "true_literal": "8782",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8281",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8281",
+              "target": "8651",
+              "kind": "wire",
+              "uid": "9056"
+            },
+            {
+              "source": "8651",
+              "target": "8655",
+              "kind": "tunnel",
+              "uid": "8651"
+            },
+            {
+              "source": "8655",
+              "target": "8832",
+              "kind": "wire",
+              "uid": "8881"
+            }
+          ]
+        },
+        {
+          "action": 128,
+          "diagram": "8884",
+          "row_indices": [
+            2
+          ],
+          "select_uid": "8914",
+          "false_step": 5.0,
+          "true_step": 50.0,
+          "false_literal": "8890",
+          "true_literal": "8902",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8281",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8281",
+              "target": "8651",
+              "kind": "wire",
+              "uid": "9056"
+            },
+            {
+              "source": "8651",
+              "target": "8656",
+              "kind": "tunnel",
+              "uid": "8651"
+            },
+            {
+              "source": "8656",
+              "target": "8922",
+              "kind": "wire",
+              "uid": "8957"
+            }
+          ]
+        },
+        {
+          "action": 128,
+          "diagram": "8960",
+          "row_indices": [
+            0,
+            7,
+            8
+          ],
+          "select_uid": "8990",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "8966",
+          "true_literal": "8978",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8281",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8281",
+              "target": "8651",
+              "kind": "wire",
+              "uid": "9056"
+            },
+            {
+              "source": "8651",
+              "target": "8657",
+              "kind": "tunnel",
+              "uid": "8651"
+            },
+            {
+              "source": "8657",
+              "target": "8998",
+              "kind": "wire",
+              "uid": "9033"
+            }
+          ]
+        },
+        {
+          "action": 128,
+          "diagram": "7672",
+          "row_indices": [
+            3,
+            4,
+            5,
+            6,
+            9,
+            10
+          ],
+          "select_uid": "7692",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "7837",
+          "true_literal": "7817",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8281",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8281",
+              "target": "8651",
+              "kind": "wire",
+              "uid": "9056"
+            },
+            {
+              "source": "8651",
+              "target": "7679",
+              "kind": "tunnel",
+              "uid": "8651"
+            },
+            {
+              "source": "7679",
+              "target": "7700",
+              "kind": "wire",
+              "uid": "7933"
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "16862",
+          "row_indices": [
+            1
+          ],
+          "select_uid": "16916",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "16868",
+          "true_literal": "16880",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "16760",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "16760",
+              "target": "16836",
+              "kind": "wire",
+              "uid": "17396"
+            },
+            {
+              "source": "16836",
+              "target": "16839",
+              "kind": "tunnel",
+              "uid": "16836"
+            },
+            {
+              "source": "16839",
+              "target": "16924",
+              "kind": "wire",
+              "uid": "16985"
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "16988",
+          "row_indices": [
+            2
+          ],
+          "select_uid": "17042",
+          "false_step": 1.0,
+          "true_step": 5.0,
+          "false_literal": "16994",
+          "true_literal": "17006",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "16760",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "16760",
+              "target": "16836",
+              "kind": "wire",
+              "uid": "17396"
+            },
+            {
+              "source": "16836",
+              "target": "16840",
+              "kind": "tunnel",
+              "uid": "16836"
+            },
+            {
+              "source": "16840",
+              "target": "17050",
+              "kind": "wire",
+              "uid": "17111"
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "17114",
+          "row_indices": [
+            0,
+            7,
+            8
+          ],
+          "select_uid": "17168",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "17120",
+          "true_literal": "17132",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "16760",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "16760",
+              "target": "16836",
+              "kind": "wire",
+              "uid": "17396"
+            },
+            {
+              "source": "16836",
+              "target": "16841",
+              "kind": "tunnel",
+              "uid": "16836"
+            },
+            {
+              "source": "16841",
+              "target": "17176",
+              "kind": "wire",
+              "uid": "17237"
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "17240",
+          "row_indices": [
+            3,
+            4,
+            5,
+            6,
+            9,
+            10
+          ],
+          "select_uid": "17294",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "17246",
+          "true_literal": "17258",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "16760",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "16760",
+              "target": "16836",
+              "kind": "wire",
+              "uid": "17396"
+            },
+            {
+              "source": "16836",
+              "target": "16842",
+              "kind": "tunnel",
+              "uid": "16836"
+            },
+            {
+              "source": "16842",
+              "target": "17302",
+              "kind": "wire",
+              "uid": "17363"
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "8550",
+          "row_indices": [
+            1
+          ],
+          "select_uid": "8653",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "8559",
+          "true_literal": "8581",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8069",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8069",
+              "target": "8504",
+              "kind": "wire",
+              "uid": "10149"
+            },
+            {
+              "source": "8504",
+              "target": "8508",
+              "kind": "tunnel",
+              "uid": "8504"
+            },
+            {
+              "source": "8508",
+              "target": "8677",
+              "kind": "wire",
+              "uid": "8738"
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "8741",
+          "row_indices": [
+            2
+          ],
+          "select_uid": "8904",
+          "false_step": 1.0,
+          "true_step": 5.0,
+          "false_literal": "8747",
+          "true_literal": "8776",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8069",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8069",
+              "target": "8504",
+              "kind": "wire",
+              "uid": "10149"
+            },
+            {
+              "source": "8504",
+              "target": "8510",
+              "kind": "tunnel",
+              "uid": "8504"
+            },
+            {
+              "source": "8510",
+              "target": "8927",
+              "kind": "wire",
+              "uid": "9054"
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "9058",
+          "row_indices": [
+            0,
+            7,
+            8
+          ],
+          "select_uid": "9199",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "9067",
+          "true_literal": "9085",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8069",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8069",
+              "target": "8504",
+              "kind": "wire",
+              "uid": "10149"
+            },
+            {
+              "source": "8504",
+              "target": "8511",
+              "kind": "tunnel",
+              "uid": "8504"
+            },
+            {
+              "source": "8511",
+              "target": "9211",
+              "kind": "wire",
+              "uid": "9370"
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "9375",
+          "row_indices": [
+            3,
+            4,
+            5,
+            6,
+            9,
+            10
+          ],
+          "select_uid": "9486",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "9384",
+          "true_literal": "9414",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "8069",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "8069",
+              "target": "8504",
+              "kind": "wire",
+              "uid": "10149"
+            },
+            {
+              "source": "8504",
+              "target": "8513",
+              "kind": "tunnel",
+              "uid": "8504"
+            },
+            {
+              "source": "8513",
+              "target": "9498",
+              "kind": "wire",
+              "uid": "9838"
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "10683",
+          "row_indices": [
+            1
+          ],
+          "select_uid": "11015",
+          "false_step": 1.0,
+          "true_step": 10.0,
+          "false_literal": "10747",
+          "true_literal": "10866",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "7684",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "7684",
+              "target": "10569",
+              "kind": "wire",
+              "uid": "11541"
+            },
+            {
+              "source": "10569",
+              "target": "10577",
+              "kind": "tunnel",
+              "uid": "10569"
+            },
+            {
+              "source": "10577",
+              "target": "11034",
+              "kind": "wire",
+              "uid": "11125"
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "11130",
+          "row_indices": [
+            2
+          ],
+          "select_uid": "11187",
+          "false_step": 5.0,
+          "true_step": 50.0,
+          "false_literal": "11137",
+          "true_literal": "11150",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "7684",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "7684",
+              "target": "10569",
+              "kind": "wire",
+              "uid": "11541"
+            },
+            {
+              "source": "10569",
+              "target": "10580",
+              "kind": "tunnel",
+              "uid": "10569"
+            },
+            {
+              "source": "10580",
+              "target": "11195",
+              "kind": "wire",
+              "uid": "11256"
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "11259",
+          "row_indices": [
+            0,
+            7,
+            8
+          ],
+          "select_uid": "11313",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "11265",
+          "true_literal": "11277",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "7684",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "7684",
+              "target": "10569",
+              "kind": "wire",
+              "uid": "11541"
+            },
+            {
+              "source": "10569",
+              "target": "10583",
+              "kind": "tunnel",
+              "uid": "10569"
+            },
+            {
+              "source": "10583",
+              "target": "11321",
+              "kind": "wire",
+              "uid": "11382"
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "11385",
+          "row_indices": [
+            3,
+            4,
+            5,
+            6,
+            9,
+            10
+          ],
+          "select_uid": "11439",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "11391",
+          "true_literal": "11403",
+          "x1_path": [
+            {
+              "source": "8148",
+              "target": "8275",
+              "kind": "wire",
+              "uid": "11087"
+            },
+            {
+              "source": "8275",
+              "target": "7684",
+              "kind": "tunnel",
+              "uid": "8275"
+            },
+            {
+              "source": "7684",
+              "target": "10569",
+              "kind": "wire",
+              "uid": "11541"
+            },
+            {
+              "source": "10569",
+              "target": "10585",
+              "kind": "tunnel",
+              "uid": "10569"
+            },
+            {
+              "source": "10585",
+              "target": "11447",
+              "kind": "wire",
+              "uid": "11508"
+            }
+          ]
+        }
+      ],
+      "transfer_mask": 1937,
+      "transfer_threshold": 128,
+      "guard_path": [
+        {
+          "source": "8436",
+          "target": "18386",
+          "kind": "wire",
+          "uid": "18440"
+        },
+        {
+          "source": "18386",
+          "target": "18518",
+          "kind": "sequence-local",
+          "uid": "18373"
+        },
+        {
+          "source": "18518",
+          "target": "13071",
+          "kind": "wire",
+          "uid": "18707"
+        }
+      ],
+      "switch_only_transfer": false,
+      "publications": [
+        {
+          "writer_uid": "13981",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C9NI6703",
+          "uri_literal": "11595",
+          "bank": "C9NI6703",
+          "local_terminal": "10701",
+          "data_terminal": "14001"
+        },
+        {
+          "writer_uid": "13838",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C8NI6703",
+          "uri_literal": "11647",
+          "bank": "C8NI6703",
+          "local_terminal": "9445",
+          "data_terminal": "13919"
+        },
+        {
+          "writer_uid": "13145",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C7NI6703",
+          "uri_literal": "11681",
+          "bank": "C7NI6703",
+          "local_terminal": "9144",
+          "data_terminal": "13269"
+        },
+        {
+          "writer_uid": "12969",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C6NI6703",
+          "uri_literal": "11727",
+          "bank": "C6NI6703",
+          "local_terminal": "8072",
+          "data_terminal": "13013"
+        }
+      ],
+      "publication_frame": "7620",
+      "publication_is_outside_transfer_guard": true,
+      "omitted_MA_named_index_remains_unqualified": true,
+      "forward_setpoint_routes": [
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "15233",
+            "raw_index": 30,
+            "label_path": [
+              "Phase HF / Laser",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              2,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "12004",
+            "terminal": "15396",
+            "raw_index": 5,
+            "label_path": [
+              "05 OUT05 b21 Cmd déphasage HF/LASER"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              5
+            ]
+          },
+          "bank": "C8NI6703",
+          "net": "7427",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "15229",
+            "raw_index": 102,
+            "label_path": [
+              "Triplet 1-2",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              8,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "7543",
+            "terminal": "14077",
+            "raw_index": 1,
+            "label_path": [
+              "01 OUT01 b05 Cmd I Triplet 1-2"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              1
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "8152",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "15225",
+            "raw_index": 90,
+            "label_path": [
+              "Triplet 1-1",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              7,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "7543",
+            "terminal": "14067",
+            "raw_index": null,
+            "label_path": null,
+            "type": null,
+            "addressing": "omitted-index-unqualified"
+          },
+          "bank": "C7NI6703",
+          "net": "7998",
+          "target_field_qualified": false
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "15222",
+            "raw_index": 18,
+            "label_path": [
+              "Focale",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              1,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "7543",
+            "terminal": "14063",
+            "raw_index": 5,
+            "label_path": [
+              "05 OUT05 b21 Cmd I Solénoïde"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              5
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "7673",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "11885",
+            "raw_index": 6,
+            "label_path": [
+              "Dipôle 1",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              0,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "7543",
+            "terminal": "14060",
+            "raw_index": 8,
+            "label_path": [
+              "08 OUT08 b33 Cmd I Dipôle 1"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              8
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "7713",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "13399",
+            "raw_index": 126,
+            "label_path": [
+              "Correcteur V3",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              10,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "8553",
+            "terminal": "14557",
+            "raw_index": 5,
+            "label_path": [
+              "05 OUT05 b21 Cmd Guidage V3"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              5
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "9271",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "13378",
+            "raw_index": 114,
+            "label_path": [
+              "Correcteur H3",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              9,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "8553",
+            "terminal": "14560",
+            "raw_index": 4,
+            "label_path": [
+              "04 OUT04 b17 Cmd Guidage H3"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              4
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "9292",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "13374",
+            "raw_index": 78,
+            "label_path": [
+              "Correcteur V2",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              6,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "8553",
+            "terminal": "14581",
+            "raw_index": 3,
+            "label_path": [
+              "03 OUT03 b13 Cmd Guidage V2"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              3
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "7505",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "13361",
+            "raw_index": 66,
+            "label_path": [
+              "Correcteur H2",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              5,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "8553",
+            "terminal": "14584",
+            "raw_index": 2,
+            "label_path": [
+              "02 OUT02 b09 Cmd Guidage H2"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              2
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "3709",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "13347",
+            "raw_index": 54,
+            "label_path": [
+              "Correcteur V1",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              4,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "8553",
+            "terminal": "14587",
+            "raw_index": 1,
+            "label_path": [
+              "01 OUT01 b05 Cmd Guidage V1"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              1
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "7404",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "8491",
+            "terminal": "13325",
+            "raw_index": 42,
+            "label_path": [
+              "Correcteur H1",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              3,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "8553",
+            "terminal": "14331",
+            "raw_index": null,
+            "label_path": null,
+            "type": null,
+            "addressing": "omitted-index-unqualified"
+          },
+          "bank": "C6NI6703",
+          "net": "8488",
+          "target_field_qualified": false
+        }
+      ],
+      "unnamed_retained_boolean_port": "8155",
+      "unnamed_retained_boolean_active_consumers": []
+    },
+    "deviated": {
+      "sequence_uid": "33504",
+      "selector_uid": "34080",
+      "pass_through": [
+        {
+          "action": 1,
+          "diagram": "34271",
+          "unchanged_fields": 7,
+          "direct_wires": [
+            [
+              "34096",
+              "34226"
+            ],
+            [
+              "34106",
+              "34216"
+            ],
+            [
+              "34116",
+              "34206"
+            ],
+            [
+              "34126",
+              "34196"
+            ],
+            [
+              "34136",
+              "34186"
+            ],
+            [
+              "34146",
+              "34176"
+            ],
+            [
+              "34156",
+              "34166"
+            ]
+          ]
+        },
+        {
+          "action": 16,
+          "diagram": "34298",
+          "unchanged_fields": 7,
+          "direct_wires": [
+            [
+              "34097",
+              "34227"
+            ],
+            [
+              "34107",
+              "34217"
+            ],
+            [
+              "34117",
+              "34207"
+            ],
+            [
+              "34127",
+              "34197"
+            ],
+            [
+              "34137",
+              "34187"
+            ],
+            [
+              "34147",
+              "34177"
+            ],
+            [
+              "34157",
+              "34167"
+            ]
+          ]
+        }
+      ],
+      "x1_explicit_field": {
+        "mux_uid": "34005",
+        "terminal": "34030",
+        "raw_index": 4,
+        "label_path": [
+          "X1/X10"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          4
+        ]
+      },
+      "step_paths": [
+        {
+          "action": 128,
+          "diagram": "34648",
+          "row_indices": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "select_uid": "34702",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "34654",
+          "true_literal": "34666",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34118",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34118",
+              "target": "34341",
+              "kind": "wire",
+              "uid": "34926"
+            },
+            {
+              "source": "34341",
+              "target": "34346",
+              "kind": "tunnel",
+              "uid": "34341"
+            },
+            {
+              "source": "34346",
+              "target": "34710",
+              "kind": "wire",
+              "uid": "34776"
+            }
+          ]
+        },
+        {
+          "action": 128,
+          "diagram": "34779",
+          "row_indices": [
+            4,
+            5,
+            7,
+            8
+          ],
+          "select_uid": "34834",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "34785",
+          "true_literal": "34797",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34118",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34118",
+              "target": "34341",
+              "kind": "wire",
+              "uid": "34926"
+            },
+            {
+              "source": "34341",
+              "target": "34347",
+              "kind": "tunnel",
+              "uid": "34341"
+            },
+            {
+              "source": "34347",
+              "target": "34842",
+              "kind": "wire",
+              "uid": "34903"
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "35240",
+          "row_indices": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "select_uid": "35294",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "35246",
+          "true_literal": "35258",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34119",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34119",
+              "target": "34960",
+              "kind": "wire",
+              "uid": "35732"
+            },
+            {
+              "source": "34960",
+              "target": "34965",
+              "kind": "tunnel",
+              "uid": "34960"
+            },
+            {
+              "source": "34965",
+              "target": "35302",
+              "kind": "wire",
+              "uid": "35363"
+            }
+          ]
+        },
+        {
+          "action": 256,
+          "diagram": "35366",
+          "row_indices": [
+            4,
+            5,
+            7,
+            8
+          ],
+          "select_uid": "35420",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "35372",
+          "true_literal": "35384",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34119",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34119",
+              "target": "34960",
+              "kind": "wire",
+              "uid": "35732"
+            },
+            {
+              "source": "34960",
+              "target": "34966",
+              "kind": "tunnel",
+              "uid": "34960"
+            },
+            {
+              "source": "34966",
+              "target": "35439",
+              "kind": "wire",
+              "uid": "35657"
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "45491",
+          "row_indices": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "select_uid": "45545",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "45497",
+          "true_literal": "45509",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34120",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34120",
+              "target": "35766",
+              "kind": "wire",
+              "uid": "45763"
+            },
+            {
+              "source": "35766",
+              "target": "35771",
+              "kind": "tunnel",
+              "uid": "35766"
+            },
+            {
+              "source": "35771",
+              "target": "45553",
+              "kind": "wire",
+              "uid": "45614"
+            }
+          ]
+        },
+        {
+          "action": 512,
+          "diagram": "45617",
+          "row_indices": [
+            4,
+            5,
+            7,
+            8
+          ],
+          "select_uid": "45671",
+          "false_step": 0.01,
+          "true_step": 0.1,
+          "false_literal": "45623",
+          "true_literal": "45635",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34120",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34120",
+              "target": "35766",
+              "kind": "wire",
+              "uid": "45763"
+            },
+            {
+              "source": "35766",
+              "target": "35772",
+              "kind": "tunnel",
+              "uid": "35766"
+            },
+            {
+              "source": "35772",
+              "target": "45679",
+              "kind": "wire",
+              "uid": "45740"
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "46076",
+          "row_indices": [
+            0,
+            1,
+            2,
+            3,
+            6
+          ],
+          "select_uid": "46130",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "46082",
+          "true_literal": "46094",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34121",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34121",
+              "target": "45797",
+              "kind": "wire",
+              "uid": "46357"
+            },
+            {
+              "source": "45797",
+              "target": "45802",
+              "kind": "tunnel",
+              "uid": "45797"
+            },
+            {
+              "source": "45802",
+              "target": "46138",
+              "kind": "wire",
+              "uid": "46199"
+            }
+          ]
+        },
+        {
+          "action": 1024,
+          "diagram": "46202",
+          "row_indices": [
+            4,
+            5,
+            7,
+            8
+          ],
+          "select_uid": "46256",
+          "false_step": 0.1,
+          "true_step": 1.0,
+          "false_literal": "46208",
+          "true_literal": "46220",
+          "x1_path": [
+            {
+              "source": "34030",
+              "target": "34112",
+              "kind": "wire",
+              "uid": "46522"
+            },
+            {
+              "source": "34112",
+              "target": "34121",
+              "kind": "tunnel",
+              "uid": "34112"
+            },
+            {
+              "source": "34121",
+              "target": "45797",
+              "kind": "wire",
+              "uid": "46357"
+            },
+            {
+              "source": "45797",
+              "target": "45803",
+              "kind": "tunnel",
+              "uid": "45797"
+            },
+            {
+              "source": "45803",
+              "target": "46264",
+              "kind": "wire",
+              "uid": "46325"
+            }
+          ]
+        }
+      ],
+      "transfer_mask": 1937,
+      "transfer_threshold": 128,
+      "guard_path": [
+        {
+          "source": "46439",
+          "target": "33653",
+          "kind": "wire",
+          "uid": "46453"
+        },
+        {
+          "source": "33653",
+          "target": "33656",
+          "kind": "sequence-local",
+          "uid": "33654"
+        },
+        {
+          "source": "33656",
+          "target": "46566",
+          "kind": "wire",
+          "uid": "46783"
+        }
+      ],
+      "switch_only_transfer": false,
+      "publications": [
+        {
+          "writer_uid": "47073",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C9NI6703",
+          "uri_literal": "46846",
+          "bank": "C9NI6703",
+          "local_terminal": "46984",
+          "data_terminal": "47087"
+        },
+        {
+          "writer_uid": "47056",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C8NI6703",
+          "uri_literal": "46828",
+          "bank": "C8NI6703",
+          "local_terminal": "46945",
+          "data_terminal": "47070"
+        },
+        {
+          "writer_uid": "47039",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C7NI6703",
+          "uri_literal": "46810",
+          "bank": "C7NI6703",
+          "local_terminal": "46906",
+          "data_terminal": "47053"
+        },
+        {
+          "writer_uid": "47022",
+          "uri": "ni.var.psp://localhost/SUPERVISION/C6NI6703",
+          "uri_literal": "46792",
+          "bank": "C6NI6703",
+          "local_terminal": "46867",
+          "data_terminal": "47036"
+        }
+      ],
+      "publication_frame": "46786",
+      "publication_is_outside_transfer_guard": true,
+      "omitted_MA_named_index_remains_unqualified": true,
+      "forward_setpoint_routes": [
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46622",
+            "raw_index": 42,
+            "label_path": [
+              "Triplet 2-2",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              3,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46679",
+            "terminal": "32226",
+            "raw_index": 4,
+            "label_path": [
+              "04 OUT04 b17 Cmd I Triplet 2-2"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              4
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "25525",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46619",
+            "raw_index": 30,
+            "label_path": [
+              "Triplet 2-1",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              2,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46679",
+            "terminal": "46694",
+            "raw_index": 3,
+            "label_path": [
+              "03 OUT03 b13 Cmd I Triplet 2-1"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              3
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "26350",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46616",
+            "raw_index": 18,
+            "label_path": [
+              "Quadrupôle 2",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              1,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46679",
+            "terminal": "46691",
+            "raw_index": 7,
+            "label_path": [
+              "07 OUT07 b29 Cmd I Quad 2"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              7
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "11690",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46613",
+            "raw_index": 6,
+            "label_path": [
+              "Quadrupôle 1",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              0,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46679",
+            "terminal": "46688",
+            "raw_index": 6,
+            "label_path": [
+              "06 OUT06 b25 Cmd I Quad 1"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              6
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "25942",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46610",
+            "raw_index": 78,
+            "label_path": [
+              "Dipôle 2",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              6,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46679",
+            "terminal": "46685",
+            "raw_index": 9,
+            "label_path": [
+              "09 OUT09 b37 Cmd I Dipôle 2"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              9
+            ]
+          },
+          "bank": "C7NI6703",
+          "net": "25936",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46607",
+            "raw_index": 90,
+            "label_path": [
+              "Correcteur H5",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              7,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46640",
+            "terminal": "27884",
+            "raw_index": 8,
+            "label_path": [
+              "08 OUT08 b33 Réserve"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              8
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "25531",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46604",
+            "raw_index": 102,
+            "label_path": [
+              "Correcteur V5",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              8,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46640",
+            "terminal": "46652",
+            "raw_index": 9,
+            "label_path": [
+              "09 OUT09 b37 Cmd Guidage V5"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              9
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "12188",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46601",
+            "raw_index": 66,
+            "label_path": [
+              "Correcteur V4",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              5,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46640",
+            "terminal": "46649",
+            "raw_index": 7,
+            "label_path": [
+              "07 OUT07 b29 Cmd Guidage V4"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              7
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "24883",
+          "target_field_qualified": true
+        },
+        {
+          "source": {
+            "mux_uid": "46593",
+            "terminal": "46598",
+            "raw_index": 54,
+            "label_path": [
+              "Correcteur H4",
+              "Consigne"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              4,
+              5
+            ]
+          },
+          "destination": {
+            "mux_uid": "46640",
+            "terminal": "46646",
+            "raw_index": 6,
+            "label_path": [
+              "06 OUT06 b25 Cmd Guidage H4"
+            ],
+            "type": "NumFloat64",
+            "addressing": "explicit-index",
+            "position_path": [
+              6
+            ]
+          },
+          "bank": "C6NI6703",
+          "net": "11672",
+          "target_field_qualified": true
+        }
+      ],
+      "unnamed_retained_boolean_port": "34033",
+      "unnamed_retained_boolean_active_consumers": []
+    }
+  },
+  "acq_archive": "C:\\dev\\pyconlyse\\legacy\\xp_acq_agent\\data\\source_exports\\0_ACQ_ELYSE_XML_sha6fe8.zip",
+  "acq_archive_sha256": "6A518B319B2D35B465DB9AAB557CCA751ACC8B58A600FBA0B8E13771B6EA1527",
+  "acq_receivers": [
+    {
+      "bank": "C6NI6703",
+      "reader_uid": "10310",
+      "uri": "ni.var.psp://10.20.30.2/SUPERVISION/C6NI6703",
+      "local_bank": 9,
+      "local_writer_uid": "10392",
+      "shape": "10 DBL; no M/A or X1/X10 Boolean field"
+    },
+    {
+      "bank": "C7NI6703",
+      "reader_uid": "10333",
+      "uri": "ni.var.psp://10.20.30.2/SUPERVISION/C7NI6703",
+      "local_bank": 10,
+      "local_writer_uid": "10398",
+      "shape": "10 DBL; no M/A or X1/X10 Boolean field"
+    },
+    {
+      "bank": "C8NI6703",
+      "reader_uid": "10369",
+      "uri": "ni.var.psp://10.20.30.2/SUPERVISION/C8NI6703",
+      "local_bank": 11,
+      "local_writer_uid": "10404",
+      "shape": "10 DBL; no M/A or X1/X10 Boolean field"
+    },
+    {
+      "bank": "C9NI6703",
+      "reader_uid": "10449",
+      "uri": "ni.var.psp://10.20.30.2/SUPERVISION/C9NI6703",
+      "local_bank": 12,
+      "local_writer_uid": "10472",
+      "shape": "10 DBL; no M/A or X1/X10 Boolean field"
+    }
+  ],
+  "acq_runtime_writer": [
+    {
+      "local_bank": 9,
+      "local_uid": "2388",
+      "cluster_to_array_uid": "7588",
+      "call_uid": "278",
+      "call_terminal": "298",
+      "raw_connector_index": null
+    },
+    {
+      "local_bank": 10,
+      "local_uid": "2448",
+      "cluster_to_array_uid": "8669",
+      "call_uid": "278",
+      "call_terminal": "466",
+      "raw_connector_index": "5"
+    },
+    {
+      "local_bank": 11,
+      "local_uid": "2486",
+      "cluster_to_array_uid": "8677",
+      "call_uid": "278",
+      "call_terminal": "472",
+      "raw_connector_index": "7"
+    },
+    {
+      "local_bank": 12,
+      "local_uid": "2494",
+      "cluster_to_array_uid": "7611",
+      "call_uid": "278",
+      "call_terminal": "478",
+      "raw_connector_index": "9"
+    }
+  ],
+  "explicit_named_MA_read_ports": [],
+  "acq_explicit_line_signaling_writers": [],
+  "whole_cluster_helpers": [
+    {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDirecte.vi",
+      "source_sha256": "5CD315417FDFC2FA5115D0C26D3450825E5EF54441A9C43FC6D0F6C0A9E45333",
+      "bd_sha256": "7D505058C50EF80E5E0BCCDE4F0524CA69A198C17119E3F3AA90FDE957D3AFE5",
+      "calls": 0,
+      "PSP_nodes": 0,
+      "qualification": "saved node-class census only; no whole-VI native/ABI promotion"
+    },
+    {
+      "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Ecart_lu_ecr_VDéviée.vi",
+      "source_sha256": "BB17412EA188A1EBC0218673E5DD694775A8A1F25034CCC5AA8740F236641C0C",
+      "bd_sha256": "CE78426A29FFC1BEB65C230CBA8804DE1C74280000538DF9CB2919F6DE494279",
+      "calls": 0,
+      "PSP_nodes": 0,
+      "qualification": "saved node-class census only; no whole-VI native/ABI promotion"
+    }
+  ],
+  "select_semantics_reference": "https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/select.html",
+  "lvkit_select_metadata_sha256": "60f30921bd335fe1e736acc16022674e7462740d31e8b7b289d8eacfe5bd42db",
+  "findings": [
+    "M/A-only and X1/X10-only changes preserve seven retained cell fields and do not transfer new analog setpoints.",
+    "For a single arrow event the retained M/A Boolean is not an enable condition for the adjustment or frame-1 transfer guard.",
+    "Both events still republish C6-C9; this is real write intent, not a no-traffic assertion.",
+    "X1/X10 explicitly drives Select: False chooses the smaller literal, True the larger; 24 source paths checked.",
+    "No separate M/A start/stop or X1/X10 mode field is sent to Acquisition by these events.",
+    "Acquisition receives the analog banks into locals9-12 and separately reads those locals into runtime NI6703 call278."
+  ],
+  "limits": [
+    "This closes the selected saved event/receiver/caller trace, not deployed-source equality or native execution.",
+    "M/A omitted named-field indices are not normalized to zero. All seven fields pass unchanged regardless of that unresolved label binding.",
+    "No assertion that M/A can start a supply: an independent start/stop command path was not found in these event handlers.",
+    "Whole-cluster helpers have no calls/transport nodes; their native ABI/local-value semantics are not promoted by this census.",
+    "External VI Server clients, races, property failures, coalesced multi-control changes and cross-loop read epochs remain outside this trace.",
+    "Two forward Bundle target indices are omitted; their banks and wires are known, but no zero-index default or native equivalence is invented for them.",
+    "The root has no explicit named M/A scalar read index; omitted-index Boolean cell ports and whole-cluster consumers are not classified by that census. Absence is not proof about external clients.",
+    "Acquisition runtime is a different loop; last accepted command is not a physical acknowledgement."
+  ],
+  "hardware_io": false,
+  "network_io": false,
+  "vi_run_or_save": false,
+  "deployment": false,
+  "complete_controller_equivalence": false
+}

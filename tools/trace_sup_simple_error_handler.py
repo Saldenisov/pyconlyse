@@ -21,6 +21,12 @@ from export_sup_beam_indicator_routes import (
     components,
 )
 from export_sup_live_display_map import REPO, digest, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_relative_path,
+)
 from trace_sup_beam_switches import Wires, terms
 from trace_sup_phase_status import exact_net
 from validate_sup_modulator_request_gate import require
@@ -87,16 +93,17 @@ IMAGE_PINS = {
 def load_sources():
     result = {"main": original()}
     for name, (path, receipt_sha, source_sha) in PINS.items():
-        require(digest(path) == receipt_sha, f"{name} receipt changed")
-        receipt = json.loads(path.read_text("utf-8"))
+        receipt = read_pinned_json(path, receipt_sha, f"{name} receipt changed")
         require(
             receipt["sha256"] == source_sha and digest(receipt["source"]) == source_sha,
             f"{name} VI changed",
         )
         roots = {}
         for key, row in zip(("bd", "fp", "meta"), receipt["xml"], strict=True):
-            require(digest(row["path"]) == row["sha256"], f"{name} XML changed")
-            roots[key] = ET.parse(row["path"]).getroot()
+            data = read_pinned_bytes(
+                evidence_path(row["path"]), row["sha256"], f"{name} XML changed"
+            )
+            roots[key] = ET.fromstring(data)
         result[name] = receipt, roots
     return result
 
@@ -193,7 +200,7 @@ def choice_projection(mode, choice, route):
 
 def verify(sources=None):
     sources = load_sources() if sources is None else sources
-    require(digest(BASELINE) == BASELINE_SHA, "frozen baseline changed")
+    read_pinned_bytes(BASELINE, BASELINE_SHA, "frozen baseline changed")
     T, _ = components()
     graphs = {name: SourceGraph(r, x, T(x["meta"])) for name, (r, x) in sources.items()}
     s, wrapper, core, nf, details, main = (
@@ -443,12 +450,11 @@ def verify(sources=None):
     journal_report = (
         REPO / "Supervision/integration_analysis/psp_journals_stop_20261017/RESULT.json"
     )
-    require(
-        digest(journal_report)
-        == "909D63EC5A8E6E62E7EA85A8AD1553CAC80B61FCDA7AEA1B6A83B19B45670AB6",
+    journal = read_pinned_json(
+        journal_report,
+        "909D63EC5A8E6E62E7EA85A8AD1553CAC80B61FCDA7AEA1B6A83B19B45670AB6",
         "previous error-sink qualification changed",
     )
-    journal = json.loads(journal_report.read_text("utf-8"))
     psp_calls = [
         row["sink"]["call"]
         for row in journal["observations"]["runtime_PSP_write_error_sinks"]
@@ -462,7 +468,7 @@ def verify(sources=None):
     for path, sha in IMAGE_PINS.items():
         p = REPO / "Supervision" / path
         require(digest(p) == sha, "saved screenshot changed")
-        pictures.append({"path": str(p.relative_to(REPO)), "sha256": sha})
+        pictures.append({"path": recorded_relative_path(p), "sha256": sha})
     return {
         "scope": (
             "Static control-flow proof, not a device controller "

@@ -11,11 +11,10 @@ import hashlib
 import json
 import struct
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
+from sup_static_evidence import REPO, evidence_path, read_pinned_bytes, read_pinned_json
 from validate_sup_modulator_request_gate import cluster_fields, require
 
-REPO = Path(__file__).resolve().parents[1]
 RECEIPT = REPO / "Supervision/analysis/lvkit_eval/parser_release_20261003/00.json"
 RECEIPT_SHA = "FE605F15D9A481749C945AF7F406315C73BA78E572C8225A6658EC4396042FD5"
 OUTPUT = REPO / "web/frontend/src/elyseLiveDisplayMap.json"
@@ -93,20 +92,19 @@ LABELS = {
 
 
 def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest().upper()
+    return hashlib.sha256(evidence_path(path).read_bytes()).hexdigest().upper()
 
 
 def original():
-    require(digest(RECEIPT) == RECEIPT_SHA, "original source receipt changed")
-    receipt = json.loads(RECEIPT.read_text("utf-8"))
+    receipt = read_pinned_json(RECEIPT, RECEIPT_SHA, "original source receipt changed")
     require(
         receipt["sha256"] == SOURCE_SHA and digest(receipt["source"]) == SOURCE_SHA,
         "original Supervision VI changed",
     )
     roots = {}
     for entry in receipt["xml"]:
-        require(
-            digest(entry["path"]) == entry["sha256"], "original XML identity changed"
+        data = read_pinned_bytes(
+            evidence_path(entry["path"]), entry["sha256"], "original XML identity changed"
         )
         suffix = (
             "bd"
@@ -115,7 +113,7 @@ def original():
             if entry["path"].endswith("_FPHb.xml")
             else "meta"
         )
-        roots[suffix] = ET.parse(entry["path"]).getroot()
+        roots[suffix] = ET.fromstring(data)
     return receipt, roots
 
 

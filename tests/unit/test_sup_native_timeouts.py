@@ -231,8 +231,8 @@ def test_rejects_claimed_native_execution(supporting):
 def test_saved_camera_configuration_is_not_a_live_session_read():
     root = trace.REPO / "Supervision/source/PILOTAGE_ELYSE_SUP"
     result = trace.config_contract(
-        (root / "img0.iid").read_text("utf-8"),
-        (root / "CCIR(1409).icd").read_text("utf-8"),
+        trace.evidence_path(root / "img0.iid").read_text("utf-8"),
+        trace.evidence_path(root / "CCIR(1409).icd").read_text("utf-8"),
     )
     assert result["saved_frame_timeout_ms"] == 1000
     assert result["currently_loaded_file_identity_proven"] is False
@@ -241,8 +241,8 @@ def test_saved_camera_configuration_is_not_a_live_session_read():
 @pytest.mark.parametrize("change", ["timeout", "channel", "interface"])
 def test_rejects_changed_saved_camera_configuration(change):
     root = trace.REPO / "Supervision/source/PILOTAGE_ELYSE_SUP"
-    iid = (root / "img0.iid").read_text("utf-8")
-    icd = (root / "CCIR(1409).icd").read_text("utf-8")
+    iid = trace.evidence_path(root / "img0.iid").read_text("utf-8")
+    icd = trace.evidence_path(root / "CCIR(1409).icd").read_text("utf-8")
     if change == "timeout":
         icd = icd.replace("FrameTimeout (1000)", "FrameTimeout (2000)")
     elif change == "channel":

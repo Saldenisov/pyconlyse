@@ -1,0 +1,33 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Three Button Dialog.vi",
+  "sha256": "D4535F1559A2E46BB93AACF7294C2D1329751E0566DEE5072A6F7868857C5E08",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-101087432920ddf6\\vi_BDHb.xml",
+      "sha256": "22AE5DC2108F2DFC5F8733EB8F5605FC3676AAFD3C7D951EFB2B58AE59536815"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-101087432920ddf6\\vi_FPHb.xml",
+      "sha256": "03D53320FAA752BF72D9F7B12625172861B008B91A0EAD3C16C2BA21D71814F5"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-101087432920ddf6\\vi.xml",
+      "sha256": "09688204179BF2A37BEC685861A9818EB255E7F8719A5C3B47FF271FD5783CC4"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'Three Button Dialog CORE.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Three Button Dialog.vi\n  Wired terminal: direction=input, type=Boolean\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'Three Button Dialog CORE.vi' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": ""
+}

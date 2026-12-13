@@ -1,0 +1,33 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Init_Open_Close.vi",
+  "sha256": "F05170AD849B3AE679397BC18CA3A42E4BEEF8F1714394B690B1CB8AFD29304E",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-bbbd01893dc97dde\\vi_BDHb.xml",
+      "sha256": "0AF230D5AC1F40DC6A19025E60C471587DF75F2B2865032BD669D1267C6964AE"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-bbbd01893dc97dde\\vi_FPHb.xml",
+      "sha256": "4F7D6EE061AAA1F7995D4A4D15417AFB759746AF73F82508FFBF8FFC8644B34F"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-bbbd01893dc97dde\\vi.xml",
+      "sha256": "6E2DE1DA8391D64262B9C4E84DD5CC1B9F3CAF30391E2E88DC39915D02A25763"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "error": {
+    "type": "TerminalResolutionNeeded",
+    "message": "Terminal resolution needed for project VI 'Directory to Tree.vi'.\n  In VI: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\Init_Open_Close.vi\n  Wired terminal: direction=input, type=String\n  Available resolver terminals (same direction, unassigned):\n    (none available)\n\n  Fix: ensure 'Directory to Tree.vi' is reachable via --search-path and its terminal names are present in the VI's front panel"
+  },
+  "warnings": ""
+}

@@ -3,7 +3,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier, Lock
+from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 
 import numpy as np
@@ -1177,7 +1177,8 @@ def test_folder_set_without_clean_calculates_all_maps_and_preserves_h5_masks(cli
             selection.create_dataset("included", data=[True, False])
 
     config = test_client.post(
-        "/api/treatment/session/config", json={"exp_type": "ABS+BASE+NOISE"}
+        "/api/treatment/session/config",
+        json={"exp_type": "ABS+BASE+NOISE", "calc_mode": "averaged"},
     )
     assert config.status_code == 200, config.get_json()
     response = test_client.post(
@@ -1565,12 +1566,34 @@ def test_folder_set_start_reports_job_progress(client, monkeypatch):
     )
     assert config_response.status_code == 200
 
+    download_published = Event()
+    release_conversion = Event()
+    job_finished = Event()
+    update_job = treatment_api_module._update_folder_set_job
+    run_job = treatment_api_module._run_folder_set_job
+
+    def observe_job_update(job_id, **updates):
+        update_job(job_id, **updates)
+        abs_status = updates.get("files", {}).get("ABS", {})
+        if abs_status.get("phase") == "download":
+            download_published.set()
+
+    def run_and_signal_finish(*args):
+        try:
+            run_job(*args)
+        finally:
+            job_finished.set()
+
+    monkeypatch.setattr(treatment_api_module, "_update_folder_set_job", observe_job_update)
+    monkeypatch.setattr(treatment_api_module, "_run_folder_set_job", run_and_signal_finish)
+
     def fake_convert(source_path, progress_callback=None):
         source = Path(source_path)
         output = source.with_suffix(".h5")
         if progress_callback:
             progress_callback("download", 1, 3, "Reading source file")
-        time.sleep(0.1)
+        if source == abs_his:
+            assert release_conversion.wait(timeout=20), "ABS conversion was never released"
         if progress_callback:
             progress_callback("convert", 1, 2, "Compressing map 1/2")
         output.write_bytes(f"h5 {source.stem}".encode("ascii"))
@@ -1596,30 +1619,30 @@ def test_folder_set_start_reports_job_progress(client, monkeypatch):
     )
     payload = response.get_json()
 
-    assert response.status_code == 200
-    job_id = payload["folder_set_job"]["job_id"]
-    assert payload["folder_set_job"]["status"] == "running"
+    try:
+        assert response.status_code == 200, payload
+        job_id = payload["folder_set_job"]["job_id"]
+        assert payload["folder_set_job"]["status"] == "running"
+        status_url = f"/api/treatment/session/folder-set/status/{job_id}"
+        assert download_published.wait(timeout=15), test_client.get(status_url).get_json()
 
-    status_payload = None
-    observed_progress = False
-    observed_inner_phase = False
-    for _attempt in range(20):
-        status_response = test_client.get(f"/api/treatment/session/folder-set/status/{job_id}")
-        status_payload = status_response.get_json()
-        job = status_payload["folder_set_job"]
-        observed_progress = observed_progress or bool(job.get("files"))
-        observed_inner_phase = observed_inner_phase or any(
-            item.get("phase") in {"download", "convert", "upload"}
-            and item.get("total", 0) > 0
-            for item in job.get("files", {}).values()
-        )
-        if job["status"] == "complete":
-            break
-        time.sleep(0.05)
+        status_response = test_client.get(status_url)
+        assert status_response.status_code == 200
+        job = status_response.get_json()["folder_set_job"]
+        assert job["status"] == "running"
+        assert job["phase"] == "converting"
+        progress = job["files"]["ABS"]
+        assert progress["phase"] == "download"
+        assert progress["current"] == 1
+        assert progress["total"] == 3
+    finally:
+        release_conversion.set()
+        if response.status_code == 200:
+            assert job_finished.wait(timeout=10), "Folder job did not finish after releasing ABS"
 
-    job = status_payload["folder_set_job"]
-    assert observed_progress is True
-    assert observed_inner_phase is True
+    final_response = test_client.get(status_url)
+    assert final_response.status_code == 200
+    job = final_response.get_json()["folder_set_job"]
     assert job["status"] == "complete"
     assert job["payload"]["folder_set"]["conversions"]["ABS"]["deleted_source"] is True
     assert job["payload"]["session"]["path_sources"]["ABS"] == str(folder / "ABS001.h5")
@@ -1872,7 +1895,7 @@ def test_folder_set_auto_calculates_od_when_inputs_ready(client):
 
     config_response = test_client.post(
         "/api/treatment/session/config",
-        json={"exp_type": "ABS+BASE+NOISE"},
+        json={"exp_type": "ABS+BASE+NOISE", "calc_mode": "averaged"},
     )
     assert config_response.status_code == 200
 
@@ -1950,7 +1973,7 @@ def test_rejects_paths_outside_allowed_root(client, tmp_path):
 def test_preview_and_calc_abs_work_with_server_local_files(client):
     test_client, tmp_path = client
     abs_data = np.array([[3.0, 4.0], [5.0, 6.0]])
-    base_data = np.array([[5.0, 7.0], [9.0, 11.0]])
+    base_data = np.array([[5.0, 10.0], [9.0, 6.0]])
     noise_data = np.array([[1.0, 1.0], [1.0, 1.0]])
 
     abs_path = tmp_path / "abs.dat"
@@ -1984,9 +2007,24 @@ def test_preview_and_calc_abs_work_with_server_local_files(client):
 
     config_response = test_client.post(
         "/api/treatment/session/config",
-        json={"exp_type": "ABS+BASE+NOISE", "save_file_name": "od_result.dat"},
+        json={
+            "exp_type": "ABS+BASE+NOISE",
+            "calc_mode": treatment_api_module.SPECTRAL_SUM,
+            "save_file_name": "od_result.dat",
+        },
     )
     assert config_response.status_code == 200
+
+    missing_reference = test_client.post("/api/treatment/calc-abs")
+    assert missing_reference.status_code == 400
+    assert missing_reference.get_json()["error"] == (
+        "Select the pre-pulse reference window on the current ABS preview"
+    )
+    reference_response = test_client.post(
+        "/api/treatment/session/config",
+        json={"spectral_reference": {"source": str(abs_path), "start": 0, "stop": 1}},
+    )
+    assert reference_response.status_code == 200, reference_response.get_json()
 
     noise_response = test_client.post("/api/treatment/average-noise")
     noise_payload = noise_response.get_json()
@@ -1998,7 +2036,9 @@ def test_preview_and_calc_abs_work_with_server_local_files(client):
     calc_response = test_client.post("/api/treatment/calc-abs")
     calc_payload = calc_response.get_json()
 
-    expected = np.log10((base_data - noise_data) / (abs_data - noise_data))
+    # After noise subtraction, BASE is twice as bright as ABS at every
+    # wavelength in the selected pre-pulse row.
+    expected = np.log10(0.5 * (base_data - noise_data) / (abs_data - noise_data))
 
     assert calc_response.status_code == 200
     assert calc_payload["session"]["result_ready"] is True
@@ -2007,7 +2047,7 @@ def test_preview_and_calc_abs_work_with_server_local_files(client):
 
     rename_response = test_client.post(
         "/api/treatment/session/config",
-        json={"save_file_name": "od_result_b.dat", "calc_mode": "averaged"},
+        json={"save_file_name": "od_result_b.dat", "calc_mode": treatment_api_module.SPECTRAL_SUM},
     )
     rename_payload = rename_response.get_json()
 
@@ -2024,6 +2064,9 @@ def test_preview_and_calc_abs_work_with_server_local_files(client):
     assert save_path.is_file()
     saved = np.loadtxt(save_path)
     assert saved.shape == (3, 3)
+    assert saved[0, 1:].tolist() == [1.0, 2.0]
+    assert saved[1:, 0].tolist() == [500.0, 600.0]
+    np.testing.assert_allclose(saved[1:, 1:], expected, atol=5e-5)
 
 
 def test_selection_view_uses_active_file_and_cursor_ranges(client):

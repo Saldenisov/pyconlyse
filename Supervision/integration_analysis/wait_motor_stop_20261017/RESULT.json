@@ -1,0 +1,1687 @@
+{
+  "scope": "Wait and motor cancellation in pinned Main and Moteurs SdC GoTo",
+  "Main_source": {
+    "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\0_SUP_ELYSE.vi",
+    "sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B"
+  },
+  "motor_source": {
+    "path": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\PILOTAGE_ELYSE_SUP_moteurs\\Moteurs SdC GoTo.vi",
+    "sha256": "4F33F363F0E21F76074CDE926E8439D9BC93947610B55BC42304FAFC2B1EFF3F",
+    "xml": [
+      {
+        "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_motor_release_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-6a9febd21f3c5d1d\\vi_BDHb.xml",
+        "sha256": "FE8F9800565FA0B0CDC94465E7FDE7642F8662F6CB496DE9244924BD82273B00"
+      },
+      {
+        "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_motor_release_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-6a9febd21f3c5d1d\\vi_FPHb.xml",
+        "sha256": "06C8B3011EC00DE0BF1993C10E1DC8844CD88BF12B7195962B23E76659AF1128"
+      },
+      {
+        "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_motor_release_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-6a9febd21f3c5d1d\\vi.xml",
+        "sha256": "3BC277C494D5CEADF04F7B8EAB15064061C4B61382009F30BD0AE3AE7F939096"
+      }
+    ]
+  },
+  "previous_normal_stop_proof": {
+    "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\normal_stop_20261017\\RESULT.json",
+    "sha256": "713FCFC90073EBB4212FF5927624A54945B8D5D076C941E67960CD87BED321BC"
+  },
+  "observations": {
+    "controls": [
+      {
+        "control": "14605",
+        "ddo": "14553",
+        "bank": 103,
+        "name": "Wait",
+        "unwired_terminal": "14607",
+        "bound_property_refs": []
+      },
+      {
+        "control": "59251",
+        "ddo": "59169",
+        "bank": 243,
+        "name": "stop motor",
+        "unwired_terminal": "59283",
+        "bound_property_refs": []
+      },
+      {
+        "control": "58392",
+        "ddo": "58304",
+        "bank": 234,
+        "name": "stop vi moteurs ",
+        "unwired_terminal": "58400",
+        "bound_property_refs": []
+      }
+    ],
+    "Wait_writers": [
+      {
+        "writer": "57122",
+        "literal": "57172",
+        "value": false,
+        "ancestry": [
+          "23159",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "57172",
+            "target": "57142",
+            "kind": "wire",
+            "uid": "12145"
+          }
+        ]
+      },
+      {
+        "writer": "14709",
+        "literal": "14803",
+        "value": false,
+        "ancestry": [
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "14803",
+            "target": "42210",
+            "kind": "wire",
+            "uid": "49678"
+          },
+          {
+            "source": "42210",
+            "target": "49675",
+            "kind": "tunnel",
+            "uid": "49675"
+          },
+          {
+            "source": "49675",
+            "target": "14734",
+            "kind": "wire",
+            "uid": "32115"
+          }
+        ]
+      },
+      {
+        "writer": "16708",
+        "literal": "18376",
+        "value": true,
+        "ancestry": [
+          "14246",
+          "14238",
+          "14231",
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "18376",
+            "target": "20074",
+            "kind": "wire",
+            "uid": "18385"
+          }
+        ]
+      },
+      {
+        "writer": "92224",
+        "literal": "92202",
+        "value": true,
+        "ancestry": [
+          "92143",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "92202",
+            "target": "92227",
+            "kind": "wire",
+            "uid": "93912"
+          }
+        ]
+      },
+      {
+        "writer": "58781",
+        "literal": "61608",
+        "value": false,
+        "ancestry": [
+          "92728",
+          "92709",
+          "92143",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "61608",
+            "target": "60026",
+            "kind": "wire",
+            "uid": "61761"
+          }
+        ]
+      },
+      {
+        "writer": "14418",
+        "literal": "12976",
+        "value": true,
+        "ancestry": [
+          "12495",
+          "12112",
+          "11854",
+          "129019",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "12976",
+            "target": "14714",
+            "kind": "wire",
+            "uid": "15130"
+          }
+        ]
+      },
+      {
+        "writer": "95369",
+        "literal": "95359",
+        "value": false,
+        "ancestry": [
+          "95353",
+          "95344",
+          "113663",
+          "51619",
+          "11854",
+          "129019",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "95359",
+            "target": "95372",
+            "kind": "wire",
+            "uid": "95375"
+          }
+        ]
+      },
+      {
+        "writer": "72350",
+        "literal": "72358",
+        "value": true,
+        "ancestry": [
+          "87837",
+          "87833",
+          "35260",
+          "92600",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "72358",
+            "target": "72353",
+            "kind": "wire",
+            "uid": "91797"
+          }
+        ]
+      },
+      {
+        "writer": "72251",
+        "literal": "72125",
+        "value": false,
+        "ancestry": [
+          "72044",
+          "72028",
+          "133243",
+          "79366",
+          "35260",
+          "92600",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ],
+        "route": [
+          {
+            "source": "72125",
+            "target": "72256",
+            "kind": "wire",
+            "uid": "72264"
+          }
+        ]
+      }
+    ],
+    "Main_motor_False_writers": [
+      {
+        "writer": "683300",
+        "literal": "683214",
+        "value": false,
+        "frame": "5807",
+        "role": "initialization",
+        "route": [
+          {
+            "source": "683214",
+            "target": "683303",
+            "kind": "wire",
+            "uid": "683483"
+          }
+        ]
+      },
+      {
+        "writer": "96347",
+        "literal": "96325",
+        "value": false,
+        "frame": "96319",
+        "role": "after forward-motion loop",
+        "route": [
+          {
+            "source": "96325",
+            "target": "96350",
+            "kind": "wire",
+            "uid": "96354"
+          }
+        ]
+      },
+      {
+        "writer": "266868",
+        "literal": "266818",
+        "value": false,
+        "frame": "266812",
+        "role": "after reverse-motion loop",
+        "route": [
+          {
+            "source": "266818",
+            "target": "266871",
+            "kind": "wire",
+            "uid": "267207"
+          }
+        ]
+      },
+      {
+        "writer": "125466",
+        "literal": "92793",
+        "value": false,
+        "frame": "92784",
+        "role": "after entire autotune loop",
+        "route": [
+          {
+            "source": "92793",
+            "target": "125473",
+            "kind": "wire",
+            "uid": "93087"
+          }
+        ]
+      }
+    ],
+    "Main_motor_True_program_writers": [],
+    "events": [
+      {
+        "ordinal": 24,
+        "source_labels": [
+          "\" Seuil BLANC (V)\"",
+          "\"Seuil NOIR (V)\""
+        ],
+        "registrations": [
+          {
+            "diagramIdx": "24",
+            "source": "3",
+            "regFlags": "1",
+            "eSource": "0",
+            "type": "1073741832",
+            "eFlags": "4",
+            "ddoUID": "16626",
+            "menuTag": null,
+            "dynIndex": "0"
+          },
+          {
+            "diagramIdx": "24",
+            "source": "3",
+            "regFlags": "1",
+            "eSource": "0",
+            "type": "1073741832",
+            "eFlags": "4",
+            "ddoUID": "27586",
+            "menuTag": null,
+            "dynIndex": "0"
+          }
+        ]
+      },
+      {
+        "ordinal": 25,
+        "source_labels": [
+          "\"Voies NI1409\""
+        ],
+        "registrations": [
+          {
+            "diagramIdx": "25",
+            "source": "3",
+            "regFlags": "1",
+            "eSource": "0",
+            "type": "1073741826",
+            "eFlags": "4",
+            "ddoUID": "19489",
+            "menuTag": null,
+            "dynIndex": "0"
+          }
+        ]
+      },
+      {
+        "ordinal": 28,
+        "source_labels": [
+          "\"Move forward X\"",
+          "\"Move forward Y\""
+        ],
+        "registrations": [
+          {
+            "diagramIdx": "28",
+            "source": "3",
+            "regFlags": "1",
+            "eSource": "0",
+            "type": "1073741826",
+            "eFlags": "4",
+            "ddoUID": "58907",
+            "menuTag": null,
+            "dynIndex": "0"
+          },
+          {
+            "diagramIdx": "28",
+            "source": "3",
+            "regFlags": "0",
+            "eSource": "0",
+            "type": "1073741826",
+            "eFlags": "4",
+            "ddoUID": "58706",
+            "menuTag": null,
+            "dynIndex": "0"
+          }
+        ]
+      },
+      {
+        "ordinal": 29,
+        "source_labels": [
+          "\"Move reverse X\"",
+          "\"Move reverse Y\""
+        ],
+        "registrations": [
+          {
+            "diagramIdx": "29",
+            "source": "3",
+            "regFlags": "1",
+            "eSource": "0",
+            "type": "1073741826",
+            "eFlags": "4",
+            "ddoUID": "58787",
+            "menuTag": null,
+            "dynIndex": "0"
+          },
+          {
+            "diagramIdx": "29",
+            "source": "3",
+            "regFlags": "1",
+            "eSource": "0",
+            "type": "1073741826",
+            "eFlags": "4",
+            "ddoUID": "58628",
+            "menuTag": null,
+            "dynIndex": "0"
+          }
+        ]
+      },
+      {
+        "ordinal": 30,
+        "source_labels": [
+          "\"autotune\""
+        ],
+        "registrations": [
+          {
+            "diagramIdx": "30",
+            "source": "3",
+            "regFlags": "-2147483648",
+            "eSource": "0",
+            "type": "1073741826",
+            "eFlags": "4",
+            "ddoUID": "58091",
+            "menuTag": null,
+            "dynIndex": "0"
+          }
+        ]
+      }
+    ],
+    "camera_flat_sequences": [
+      {
+        "sequence": "14231",
+        "frames": [
+          "14238",
+          "14015",
+          "16569",
+          "14295"
+        ]
+      },
+      {
+        "sequence": "92850",
+        "frames": [
+          "92192",
+          "92246",
+          "72813",
+          "92365",
+          "92623"
+        ]
+      },
+      {
+        "sequence": "11854",
+        "frames": [
+          "12112",
+          "15494",
+          "19514",
+          "28873",
+          "33640",
+          "93699",
+          "51619",
+          "89915"
+        ]
+      },
+      {
+        "sequence": "35260",
+        "frames": [
+          "87833",
+          "36918",
+          "71311",
+          "71492",
+          "71727",
+          "71958",
+          "79366",
+          "82635"
+        ]
+      }
+    ],
+    "conditional_Wait_clears": [
+      {
+        "case": "92709",
+        "selector": "92711",
+        "source": "92444",
+        "source_call": "92441",
+        "source_type": "error cluster",
+        "No_Error": {
+          "frame": "92728",
+          "Wait_False_writer": "58781"
+        },
+        "Error": {
+          "frame": "92791",
+          "TER_writer": "92829",
+          "Wait_written": false
+        },
+        "route": [
+          {
+            "source": "92444",
+            "target": "92378",
+            "kind": "wire",
+            "uid": "92599"
+          },
+          {
+            "source": "92378",
+            "target": "92375",
+            "kind": "tunnel",
+            "uid": "92375"
+          },
+          {
+            "source": "92375",
+            "target": "92382",
+            "kind": "wire",
+            "uid": "92864"
+          },
+          {
+            "source": "92382",
+            "target": "92381",
+            "kind": "tunnel",
+            "uid": "92382"
+          },
+          {
+            "source": "92381",
+            "target": "92632",
+            "kind": "wire",
+            "uid": "92691"
+          },
+          {
+            "source": "92632",
+            "target": "92629",
+            "kind": "tunnel",
+            "uid": "92629"
+          },
+          {
+            "source": "92629",
+            "target": "92711",
+            "kind": "wire",
+            "uid": "72997"
+          }
+        ]
+      },
+      {
+        "case": "95344",
+        "selector": "95346",
+        "source": "38588",
+        "source_call": "38132",
+        "source_type": "error cluster",
+        "No_Error": {
+          "frame": "95353",
+          "Wait_False_writer": "95369"
+        },
+        "Error": {
+          "frame": "95378",
+          "TER_writer": "95417",
+          "Wait_written": false
+        },
+        "route": [
+          {
+            "source": "38588",
+            "target": "34766",
+            "kind": "wire",
+            "uid": "70900"
+          },
+          {
+            "source": "34766",
+            "target": "34517",
+            "kind": "tunnel",
+            "uid": "34517"
+          },
+          {
+            "source": "34517",
+            "target": "34778",
+            "kind": "wire",
+            "uid": "95337"
+          },
+          {
+            "source": "34778",
+            "target": "34775",
+            "kind": "tunnel",
+            "uid": "34778"
+          },
+          {
+            "source": "34775",
+            "target": "113686",
+            "kind": "wire",
+            "uid": "95322"
+          },
+          {
+            "source": "113686",
+            "target": "113687",
+            "kind": "tunnel",
+            "uid": "113687"
+          },
+          {
+            "source": "113687",
+            "target": "113691",
+            "kind": "wire",
+            "uid": "113692"
+          },
+          {
+            "source": "113691",
+            "target": "113690",
+            "kind": "tunnel",
+            "uid": "113691"
+          },
+          {
+            "source": "113690",
+            "target": "95346",
+            "kind": "wire",
+            "uid": "35558"
+          }
+        ]
+      },
+      {
+        "case": "72028",
+        "selector": "72033",
+        "source": "71788",
+        "source_call": "71781",
+        "source_type": "error cluster",
+        "No_Error": {
+          "frame": "72044",
+          "Wait_False_writer": "72251"
+        },
+        "Error": {
+          "frame": "72290",
+          "TER_writer": "72329",
+          "Wait_written": false
+        },
+        "route": [
+          {
+            "source": "71788",
+            "target": "71746",
+            "kind": "wire",
+            "uid": "71944"
+          },
+          {
+            "source": "71746",
+            "target": "71742",
+            "kind": "tunnel",
+            "uid": "71742"
+          },
+          {
+            "source": "71742",
+            "target": "71752",
+            "kind": "wire",
+            "uid": "72010"
+          },
+          {
+            "source": "71752",
+            "target": "71751",
+            "kind": "tunnel",
+            "uid": "71752"
+          },
+          {
+            "source": "71751",
+            "target": "133266",
+            "kind": "wire",
+            "uid": "71986"
+          },
+          {
+            "source": "133266",
+            "target": "133267",
+            "kind": "tunnel",
+            "uid": "133267"
+          },
+          {
+            "source": "133267",
+            "target": "133271",
+            "kind": "wire",
+            "uid": "133273"
+          },
+          {
+            "source": "133271",
+            "target": "133270",
+            "kind": "tunnel",
+            "uid": "133271"
+          },
+          {
+            "source": "133270",
+            "target": "72033",
+            "kind": "wire",
+            "uid": "48797"
+          }
+        ]
+      }
+    ],
+    "threshold_Wait_clear": "unconditional False after flat sequence frame3",
+    "event25_set_order": "True write and reconfiguration flat sequence are independent nodes",
+    "autotune_Wait_sets": [
+      "14418",
+      "72350"
+    ],
+    "autotune_finale_Wait_reset": false,
+    "camera_wait": {
+      "gate": "14095",
+      "True_arm": "16554",
+      "loop": "6584",
+      "continue_when": "Wait",
+      "poll_ms": 50,
+      "reads_Main_stop": false
+    },
+    "Main_motor_loops": [
+      {
+        "loop": "95809",
+        "reader": "96014",
+        "port": "96017",
+        "conditional_terminal": "95850",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "96147",
+            "from": "96017",
+            "to": "95905"
+          },
+          {
+            "kind": "OR",
+            "uid": "95900",
+            "from": "95905",
+            "to": "95902"
+          },
+          {
+            "kind": "wire",
+            "uid": "96165",
+            "from": "95902",
+            "to": "95850"
+          }
+        ]
+      },
+      {
+        "loop": "266207",
+        "reader": "266408",
+        "port": "266411",
+        "conditional_terminal": "266244",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "266542",
+            "from": "266411",
+            "to": "266299"
+          },
+          {
+            "kind": "OR",
+            "uid": "266294",
+            "from": "266299",
+            "to": "266296"
+          },
+          {
+            "kind": "wire",
+            "uid": "266560",
+            "from": "266296",
+            "to": "266244"
+          }
+        ]
+      },
+      {
+        "loop": "89716",
+        "reader": "92738",
+        "port": "92746",
+        "conditional_terminal": "89729",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "92755",
+            "from": "92746",
+            "to": "92726"
+          },
+          {
+            "kind": "OR",
+            "uid": "92721",
+            "from": "92726",
+            "to": "92723"
+          },
+          {
+            "kind": "wire",
+            "uid": "92764",
+            "from": "92723",
+            "to": "89729"
+          }
+        ]
+      },
+      {
+        "loop": "89775",
+        "reader": "89837",
+        "port": "89849",
+        "conditional_terminal": "89805",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "91091",
+            "from": "89849",
+            "to": "89834"
+          },
+          {
+            "kind": "OR",
+            "uid": "89817",
+            "from": "89834",
+            "to": "89819"
+          },
+          {
+            "kind": "wire",
+            "uid": "195077",
+            "from": "89819",
+            "to": "91051"
+          },
+          {
+            "kind": "OR",
+            "uid": "91046",
+            "from": "91051",
+            "to": "91048"
+          },
+          {
+            "kind": "wire",
+            "uid": "91060",
+            "from": "91048",
+            "to": "89805"
+          }
+        ]
+      },
+      {
+        "loop": "91149",
+        "reader": "91192",
+        "port": "91195",
+        "conditional_terminal": "91178",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "92561",
+            "from": "91195",
+            "to": "91189"
+          },
+          {
+            "kind": "OR",
+            "uid": "91181",
+            "from": "91189",
+            "to": "91183"
+          },
+          {
+            "kind": "wire",
+            "uid": "92564",
+            "from": "91183",
+            "to": "92531"
+          },
+          {
+            "kind": "OR",
+            "uid": "92526",
+            "from": "92531",
+            "to": "92528"
+          },
+          {
+            "kind": "wire",
+            "uid": "92540",
+            "from": "92528",
+            "to": "91178"
+          }
+        ]
+      },
+      {
+        "loop": "82586",
+        "reader": "83448",
+        "port": "83451",
+        "conditional_terminal": "187540",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "36643",
+            "from": "83451",
+            "to": "202242"
+          },
+          {
+            "kind": "OR",
+            "uid": "37014",
+            "from": "202242",
+            "to": "202236"
+          },
+          {
+            "kind": "wire",
+            "uid": "84481",
+            "from": "202236",
+            "to": "83439"
+          },
+          {
+            "kind": "OR",
+            "uid": "35883",
+            "from": "83439",
+            "to": "83436"
+          },
+          {
+            "kind": "wire",
+            "uid": "35784",
+            "from": "83436",
+            "to": "187540"
+          }
+        ]
+      },
+      {
+        "loop": "40191",
+        "reader": "114357",
+        "port": "114364",
+        "conditional_terminal": "101992",
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "114372",
+            "from": "114364",
+            "to": "122959"
+          },
+          {
+            "kind": "OR",
+            "uid": "122947",
+            "from": "122959",
+            "to": "122953"
+          },
+          {
+            "kind": "wire",
+            "uid": "214726",
+            "from": "122953",
+            "to": "37102"
+          },
+          {
+            "kind": "OR",
+            "uid": "36986",
+            "from": "37102",
+            "to": "37094"
+          },
+          {
+            "kind": "wire",
+            "uid": "36348",
+            "from": "37094",
+            "to": "101992"
+          }
+        ]
+      }
+    ],
+    "Main_manual_motion_aborts": [
+      {
+        "case": "95911",
+        "selector": "95913",
+        "True_arm_call": "95968",
+        "call": "AbortMotion.vi"
+      },
+      {
+        "case": "266305",
+        "selector": "266307",
+        "True_arm_call": "266362",
+        "call": "AbortMotion.vi"
+      }
+    ],
+    "Main_to_motor_subVI": [
+      {
+        "call": "102481",
+        "Main_sample": "89849",
+        "input": "102578",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "89849",
+            "target": "100485",
+            "kind": "wire",
+            "uid": "91091"
+          },
+          {
+            "source": "100485",
+            "target": "100482",
+            "kind": "tunnel",
+            "uid": "100485"
+          },
+          {
+            "source": "100482",
+            "target": "100471",
+            "kind": "wire",
+            "uid": "100474"
+          },
+          {
+            "source": "100471",
+            "target": "100464",
+            "kind": "tunnel",
+            "uid": "100471"
+          },
+          {
+            "source": "100464",
+            "target": "103240",
+            "kind": "wire",
+            "uid": "103243"
+          },
+          {
+            "source": "103240",
+            "target": "103237",
+            "kind": "tunnel",
+            "uid": "103240"
+          },
+          {
+            "source": "103237",
+            "target": "102578",
+            "kind": "wire",
+            "uid": "103220"
+          }
+        ]
+      },
+      {
+        "call": "35769",
+        "Main_sample": "89849",
+        "input": "105915",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "89849",
+            "target": "100485",
+            "kind": "wire",
+            "uid": "91091"
+          },
+          {
+            "source": "100485",
+            "target": "100482",
+            "kind": "tunnel",
+            "uid": "100485"
+          },
+          {
+            "source": "100482",
+            "target": "100471",
+            "kind": "wire",
+            "uid": "100474"
+          },
+          {
+            "source": "100471",
+            "target": "100468",
+            "kind": "tunnel",
+            "uid": "100471"
+          },
+          {
+            "source": "100468",
+            "target": "105915",
+            "kind": "wire",
+            "uid": "100451"
+          }
+        ]
+      },
+      {
+        "call": "36633",
+        "Main_sample": "91195",
+        "input": "114222",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "91195",
+            "target": "106558",
+            "kind": "wire",
+            "uid": "92561"
+          },
+          {
+            "source": "106558",
+            "target": "106555",
+            "kind": "tunnel",
+            "uid": "106558"
+          },
+          {
+            "source": "106555",
+            "target": "106544",
+            "kind": "wire",
+            "uid": "106547"
+          },
+          {
+            "source": "106544",
+            "target": "106537",
+            "kind": "tunnel",
+            "uid": "106544"
+          },
+          {
+            "source": "106537",
+            "target": "109326",
+            "kind": "wire",
+            "uid": "109329"
+          },
+          {
+            "source": "109326",
+            "target": "109323",
+            "kind": "tunnel",
+            "uid": "109326"
+          },
+          {
+            "source": "109323",
+            "target": "114222",
+            "kind": "wire",
+            "uid": "109306"
+          }
+        ]
+      },
+      {
+        "call": "116973",
+        "Main_sample": "91195",
+        "input": "117000",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "91195",
+            "target": "106558",
+            "kind": "wire",
+            "uid": "92561"
+          },
+          {
+            "source": "106558",
+            "target": "106555",
+            "kind": "tunnel",
+            "uid": "106558"
+          },
+          {
+            "source": "106555",
+            "target": "106544",
+            "kind": "wire",
+            "uid": "106547"
+          },
+          {
+            "source": "106544",
+            "target": "106541",
+            "kind": "tunnel",
+            "uid": "106544"
+          },
+          {
+            "source": "106541",
+            "target": "117000",
+            "kind": "wire",
+            "uid": "106524"
+          }
+        ]
+      },
+      {
+        "call": "99649",
+        "Main_sample": "83451",
+        "input": "99676",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "83451",
+            "target": "94127",
+            "kind": "wire",
+            "uid": "36643"
+          },
+          {
+            "source": "94127",
+            "target": "94124",
+            "kind": "tunnel",
+            "uid": "94127"
+          },
+          {
+            "source": "94124",
+            "target": "94113",
+            "kind": "wire",
+            "uid": "94116"
+          },
+          {
+            "source": "94113",
+            "target": "94106",
+            "kind": "tunnel",
+            "uid": "94113"
+          },
+          {
+            "source": "94106",
+            "target": "97646",
+            "kind": "wire",
+            "uid": "97655"
+          },
+          {
+            "source": "97646",
+            "target": "97637",
+            "kind": "tunnel",
+            "uid": "97646"
+          },
+          {
+            "source": "97637",
+            "target": "99676",
+            "kind": "wire",
+            "uid": "97582"
+          }
+        ]
+      },
+      {
+        "call": "71114",
+        "Main_sample": "83451",
+        "input": "71145",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "83451",
+            "target": "94127",
+            "kind": "wire",
+            "uid": "36643"
+          },
+          {
+            "source": "94127",
+            "target": "94124",
+            "kind": "tunnel",
+            "uid": "94127"
+          },
+          {
+            "source": "94124",
+            "target": "94113",
+            "kind": "wire",
+            "uid": "94116"
+          },
+          {
+            "source": "94113",
+            "target": "94110",
+            "kind": "tunnel",
+            "uid": "94113"
+          },
+          {
+            "source": "94110",
+            "target": "71145",
+            "kind": "wire",
+            "uid": "94093"
+          }
+        ]
+      },
+      {
+        "call": "36234",
+        "Main_sample": "114364",
+        "input": "111463",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "114364",
+            "target": "112096",
+            "kind": "wire",
+            "uid": "114372"
+          },
+          {
+            "source": "112096",
+            "target": "112093",
+            "kind": "tunnel",
+            "uid": "112096"
+          },
+          {
+            "source": "112093",
+            "target": "112082",
+            "kind": "wire",
+            "uid": "112085"
+          },
+          {
+            "source": "112082",
+            "target": "112075",
+            "kind": "tunnel",
+            "uid": "112082"
+          },
+          {
+            "source": "112075",
+            "target": "114873",
+            "kind": "wire",
+            "uid": "114876"
+          },
+          {
+            "source": "114873",
+            "target": "114870",
+            "kind": "tunnel",
+            "uid": "114873"
+          },
+          {
+            "source": "114870",
+            "target": "111463",
+            "kind": "wire",
+            "uid": "114834"
+          }
+        ]
+      },
+      {
+        "call": "108635",
+        "Main_sample": "114364",
+        "input": "108662",
+        "connector_index": 6,
+        "type": "Boolean value, not reference",
+        "route": [
+          {
+            "source": "114364",
+            "target": "112096",
+            "kind": "wire",
+            "uid": "114372"
+          },
+          {
+            "source": "112096",
+            "target": "112093",
+            "kind": "tunnel",
+            "uid": "112096"
+          },
+          {
+            "source": "112093",
+            "target": "112082",
+            "kind": "wire",
+            "uid": "112085"
+          },
+          {
+            "source": "112082",
+            "target": "112079",
+            "kind": "tunnel",
+            "uid": "112082"
+          },
+          {
+            "source": "112079",
+            "target": "108662",
+            "kind": "wire",
+            "uid": "112062"
+          }
+        ]
+      }
+    ],
+    "motor_subVI_local_control": {
+      "control": "402",
+      "bank": 3,
+      "connector": 6,
+      "same_as_Main_bank243": false
+    },
+    "motor_subVI_loops": [
+      {
+        "loop": "3937",
+        "local_reader": "4142",
+        "local_bank": 3,
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "4304",
+            "from": "4145",
+            "to": "4033"
+          },
+          {
+            "kind": "OR",
+            "uid": "4028",
+            "from": "4033",
+            "to": "4030"
+          },
+          {
+            "kind": "wire",
+            "uid": "4322",
+            "from": "4030",
+            "to": "3978"
+          }
+        ],
+        "exit_predicate": {
+          "OR_only_leaves": [
+            "4024",
+            "4145",
+            "4213"
+          ],
+          "stop_motor": "4145",
+          "error_status": "4024",
+          "motion_done": "4213",
+          "formula": "callee stop motor OR error.status OR motion done"
+        }
+      },
+      {
+        "loop": "493",
+        "local_reader": "1620",
+        "local_bank": 3,
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "2768",
+            "from": "1628",
+            "to": "2652"
+          },
+          {
+            "kind": "OR",
+            "uid": "2647",
+            "from": "2652",
+            "to": "2649"
+          },
+          {
+            "kind": "wire",
+            "uid": "2771",
+            "from": "2649",
+            "to": "2543"
+          }
+        ],
+        "exit_predicate": {
+          "OR_only_leaves": [
+            "1628",
+            "2589",
+            "7875"
+          ],
+          "stop_motor": "1628",
+          "error_status": "2589",
+          "motion_done": "7875",
+          "formula": "callee stop motor OR error.status OR motion done"
+        }
+      },
+      {
+        "loop": "2051",
+        "local_reader": "2279",
+        "local_bank": 3,
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "2458",
+            "from": "2282",
+            "to": "2165"
+          },
+          {
+            "kind": "OR",
+            "uid": "2160",
+            "from": "2165",
+            "to": "2162"
+          },
+          {
+            "kind": "wire",
+            "uid": "2478",
+            "from": "2162",
+            "to": "2092"
+          }
+        ],
+        "exit_predicate": {
+          "OR_only_leaves": [
+            "2152",
+            "2282",
+            "2329"
+          ],
+          "stop_motor": "2282",
+          "error_status": "2152",
+          "motion_done": "2329",
+          "formula": "callee stop motor OR error.status OR motion done"
+        }
+      },
+      {
+        "loop": "3061",
+        "local_reader": "3355",
+        "local_bank": 3,
+        "route": [
+          {
+            "kind": "wire",
+            "uid": "3496",
+            "from": "3358",
+            "to": "3225"
+          },
+          {
+            "kind": "OR",
+            "uid": "3218",
+            "from": "3225",
+            "to": "3221"
+          },
+          {
+            "kind": "wire",
+            "uid": "3514",
+            "from": "3221",
+            "to": "3103"
+          }
+        ],
+        "exit_predicate": {
+          "OR_only_leaves": [
+            "3212",
+            "3358",
+            "3404"
+          ],
+          "stop_motor": "3358",
+          "error_status": "3212",
+          "motion_done": "3404",
+          "formula": "callee stop motor OR error.status OR motion done"
+        }
+      }
+    ],
+    "motor_subVI_resets": [
+      {
+        "writer": "4609",
+        "value": false,
+        "route": [
+          {
+            "source": "4534",
+            "target": "4618",
+            "kind": "wire",
+            "uid": "4621"
+          }
+        ],
+        "after_loop": "3937"
+      },
+      {
+        "writer": "6193",
+        "value": false,
+        "route": [
+          {
+            "source": "2427",
+            "target": "6201",
+            "kind": "wire",
+            "uid": "2432"
+          }
+        ],
+        "after_loop": "493"
+      },
+      {
+        "writer": "2803",
+        "value": false,
+        "route": [
+          {
+            "source": "2766",
+            "target": "2808",
+            "kind": "wire",
+            "uid": "2812"
+          }
+        ],
+        "after_loop": "2051"
+      },
+      {
+        "writer": "3720",
+        "value": false,
+        "route": [
+          {
+            "source": "3684",
+            "target": "3723",
+            "kind": "wire",
+            "uid": "3726"
+          }
+        ],
+        "after_loop": "3061"
+      }
+    ],
+    "stop_vi_moteurs": "Main bank234: initialization False only; no Main reader/event/FP wire"
+  },
+  "inferences": [
+    "Wait=True is written by threshold Mouse Up, camera-channel change and two autotune reconfiguration sequences. Initialization and the threshold sequence clear it; channel/autotune clears are conditional on No Error.",
+    "If Grab Setup returns an error and the True write executes, the corresponding Error arm reports TER but leaves Wait=True. Later successful camera reconfiguration or the unconditional threshold clear can recover it if the event loop is still dispatching. A later autotune channel switch can overwrite an earlier failure; recovery is not automatic or guaranteed.",
+    "Camera loop6584 can remain active with Main stop=True while Wait stays True. It contains no Main-stop reader; runtime frame2 therefore need not finish and frame3 cleanup need not start. This is a source-supported supplied-state counterexample, not an observed machine hang.",
+    "Event25 has no explicit dependency ordering its True writer before its successful False clear. Delays make the intended ordering plausible but do not prove it. No live race is asserted.",
+    "Main stop motor has no program True writer or statically bound property writer; STOP MOTOR is an operator control. All four Main code writers reset it False. External/dynamic VI Server actors and native UI behavior are not exhaustively excluded.",
+    "stop motor=True is an exit request, not a blocking state, for seven Main motor loops. Holding it False while done/error remain False can keep motion polling active despite Main STOP. Manual forward/reverse True arms call AbortMotion, but only when execution reaches them and native calls return.",
+    "All eight autotune calls pass a Boolean sample to a separate callee control, not a shared mutable reference. Changing Main STOP MOTOR during a running call does not update that call's already-passed value. A callee motion loop that never reaches done/error can hold its caller before Main can sample a new stop request.",
+    "Normal motion/autotune resets occur after the corresponding loops, so they cannot be relied on to release those loops. Main stop, Main stop motor and callee stop motor are three different scopes. No automatic Main STOP-to-motor cancellation bridge was found.",
+    "All Wait/motion-producing event cases share one Event Structure and execute serially in this Main event loop. No race between simultaneously executing Main event cases is claimed; the camera loop is independent."
+  ],
+  "remaining_unknowns": [
+    "Actual deployed VI/library identity, UI lock/mechanical behavior and reaction latency; raw EventSpec regFlags are retained without a new native decoding claim.",
+    "Completion/timeouts of native IMAQ/NewFocus calls; a Boolean cannot preempt a call that does not return. No hardware safe-state claim follows from these diagrams.",
+    "No new native screenshot of camera sequence frame9/Wait gate is available: earlier named frame08/frame09 captures show frame0. That gate is qualified from pinned XML, not falsely attributed to those pictures.",
+    "Saved Print images corroborate visible branches but lack capture-time VI byte hashes; the pinned source files are not a proof of current deployed bytes.",
+    "No live deadlock, shutdown test or scheduler interleaving was executed; counterexamples are conditional on explicitly supplied Wait/done/error/call states."
+  ],
+  "saved_Print_images": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd400.png",
+      "sha256": "FA676462658061CC31E681E831154B1E174C797234A73136DD6ADBD56A1C5811"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd403.png",
+      "sha256": "6D9FA82FBECF601AE50DA188EA0321724FFD0B3D0693FE328D8AAA3B39A14DA0"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd404.png",
+      "sha256": "207DF28578F7A307305CBE384DC4A8C5D7D57173BF70C98F56DCBAFF76E6ED03"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd405.png",
+      "sha256": "D9F8823EC050FAE305B45EDD8B62DF9C9F044690CA741EA8B2C2605CA6678477"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd418.png",
+      "sha256": "BC50744B13B808C3B587C2D0A393D957FD28E1DD3ED139BB0E931B38F8A55CE1"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd420.png",
+      "sha256": "9E54CE955B025E963C49439E654772F9F589F8F40423BF518DB90281F845D80D"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd421.png",
+      "sha256": "05E6526EFE564AC7F92FC4575E30023E734587FF11D669E2637FCC86C9E7F93C"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd427.png",
+      "sha256": "83416EADDBED4853F05FABCC9270FA05E23E4D302CBE6B9D8859909F691B141A"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd430.png",
+      "sha256": "962429969DD9ED3C890DB716998C5020BC1C9316C79390CE0AA26F11F5406238"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd438.png",
+      "sha256": "45BB2334E1C9DD3F646E421EF3F5B0AA4E41D3760549996A60E937789F6ED40D"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd439.png",
+      "sha256": "EA2ACA17BCE80492CC5409B4ADDE2F247B7C1F4C062EA42EBEEB447D87B2434D"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd451.png",
+      "sha256": "8B045372C5B9D3B2AF59B9B8173176D6D117E88A30A99A092AC530CA47AFD592"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd464.png",
+      "sha256": "78CCDBBA891D8FA3AC716E2E689A558B0E7192B550660EEC82765EF82CD3C811"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\Moteurs_SdC_GoTod.png",
+      "sha256": "A5BBDE8A27FB04469E16E148E88801958EEA5122F68CAB8BD5355615BF6AF02F"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\Moteurs_SdC_GoTod16.png",
+      "sha256": "CF451ED7FEBA316211A76AAA5E56D68A17BAE96D805602DAEBCC5CBC74D7A97A"
+    }
+  ],
+  "screen_used": false,
+  "VI_run_or_save": false,
+  "network_io": false,
+  "hardware_io": false,
+  "production_changes": false,
+  "full_Supervision_coverage": false,
+  "guaranteed_normal_shutdown": false
+}

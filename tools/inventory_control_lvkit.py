@@ -29,6 +29,7 @@ from qualify_acq_lvkit import (
     digest,
     verify_checkout,
 )
+from sup_static_evidence import evidence_path
 
 SUP_MANIFEST = (
     REPO / "Supervision/analysis/lvkit_eval/batch_0_8_4_minimal_vilib/manifest.json"
@@ -36,10 +37,16 @@ SUP_MANIFEST = (
 TRANCON_LEDGER = (
     REPO / "docs/data-treatment/TRANCON_CLIENT_SOURCE_LEDGER_2026-10-02.csv"
 )
-WIRE_LEDGERS = [
-    REPO / f"docs/data-treatment/TRANCON_CLIENT_{name}_2026-10-02.csv"
-    for name in ("WIRE_EVIDENCE", "CONTINUATION_WIRES")
-]
+SUP_MANIFEST_SHA256 = "520471601C87FA4C7142E424A971AF90F0C13CABF710811E426A9943016E60D6"
+TRANCON_LEDGER_SHA256 = (
+    "E796C49662EFACF2D7B32C9F1486DCDD53F0C825888097EAFC048A1759B1C744"
+)
+WIRE_LEDGERS = {
+    "WIRE_EVIDENCE": "E97A8DFA89FD5CFD22E5C25BC4D9A3BFF7D39CA845ACC2368C8AF10A6177E590",
+    "CONTINUATION_WIRES": (
+        "211429B52E4902F7ECA778B66892F673E67A3E99C0BC6B58B918CA83F72CF349"
+    ),
+}
 ACQ_MANIFEST = DEFAULT_SOURCE.parent.parent / "member_manifest.json"
 ACQ_MANIFEST_SHA256 = "1DCE49EAD711CBDD7AB75578D5655AACEFA6A47C6B445D8FED2C4D402A0A37E0"
 
@@ -71,13 +78,25 @@ def acquisition_inventory():
     return records
 
 
+def pinned_evidence(path, expected):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest().upper() != expected:
+        raise RuntimeError(f"Evidence identity changed: {path}")
+    return data
+
+
 def inventory():
     reviewed = set()
-    for path in WIRE_LEDGERS:
-        with path.open(encoding="utf-8-sig", newline="") as stream:
-            reviewed.update(row["source_relative"] for row in csv.DictReader(stream))
+    for name, sha256 in WIRE_LEDGERS.items():
+        path = TRANCON_LEDGER.with_name(f"TRANCON_CLIENT_{name}_2026-10-02.csv")
+        data = pinned_evidence(path, sha256)
+        rows = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+        reviewed.update(row["source_relative"] for row in rows)
     records = []
-    for row in json.loads(SUP_MANIFEST.read_text(encoding="utf-8"))["items"]:
+    manifest = json.loads(
+        pinned_evidence(evidence_path(SUP_MANIFEST), SUP_MANIFEST_SHA256)
+    )
+    for row in manifest["items"]:
         records.append(
             {
                 "corpus": "supervision",
@@ -89,21 +108,21 @@ def inventory():
                 ),
             }
         )
-    with TRANCON_LEDGER.open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
-            records.append(
-                {
-                    "corpus": "trancon",
-                    "source": row["source_absolute"],
-                    "parse_source": row["parse_copy_absolute"]
-                    or row["source_absolute"],
-                    "prior_sha256": row["source_sha256"].upper(),
-                    "manual_evidence": "STATIC_WIRE_RECORDS"
-                    if row["source_relative"] in reviewed
-                    else "NO_WIRE_RECORD_IN_CLIENT_AUDIT",
-                    "prior_report": row["report_absolute"],
-                }
-            )
+    data = pinned_evidence(TRANCON_LEDGER, TRANCON_LEDGER_SHA256)
+    rows = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+    for row in rows:
+        records.append(
+            {
+                "corpus": "trancon",
+                "source": row["source_absolute"],
+                "parse_source": row["parse_copy_absolute"] or row["source_absolute"],
+                "prior_sha256": row["source_sha256"].upper(),
+                "manual_evidence": "STATIC_WIRE_RECORDS"
+                if row["source_relative"] in reviewed
+                else "NO_WIRE_RECORD_IN_CLIENT_AUDIT",
+                "prior_report": row["report_absolute"],
+            }
+        )
     return records
 
 
@@ -218,7 +237,13 @@ def batch(records, timeout=30, load_mode="none"):
     results, sources = [], {}
     environment = dict(os.environ, PYTHONIOENCODING="utf-8")
     for row in records:
-        original = Path(row["source"])
+        recorded_source = Path(row["source"])
+        recorded_copy = Path(row.get("parse_source", recorded_source))
+        original = recorded_source
+        copy_path = recorded_copy
+        if row["corpus"] == "supervision":
+            original = evidence_path(recorded_source)
+            copy_path = evidence_path(recorded_copy)
         if not original.exists():
             results.append(
                 dict(
@@ -229,7 +254,6 @@ def batch(records, timeout=30, load_mode="none"):
             )
             continue
         before = digest(original)
-        copy_path = Path(row.get("parse_source", original))
         base = dict(
             row,
             current_sha256=before,
@@ -266,7 +290,7 @@ def batch(records, timeout=30, load_mode="none"):
                     artifact = (
                         row["corpus"]
                         + "_"
-                        + hashlib.sha256(str(original).encode()).hexdigest()[:16]
+                        + hashlib.sha256(str(recorded_source).encode()).hexdigest()[:16]
                         + ".py.txt"
                     )
                     sources[artifact] = source

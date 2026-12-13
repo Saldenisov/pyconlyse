@@ -199,6 +199,10 @@ def install_dcam_routes(api):
         path = request.path.removeprefix(routes.url_prefix)
         if path.startswith(("/dcam/", "/workspace/")) or path in {"/lifecycle", "/lifecycle/log", "/protocol/state"}:
             return None
+        # Alignment snapshots use the settings database and read iTest currents.
+        # Neither operation depends on the camera or its lifecycle.
+        if request.endpoint == f"{routes.name}.alignment_snapshots":
+            return None
         if owner() is None:
             return None
         if path == "/deinitialize" and request.method == "POST":

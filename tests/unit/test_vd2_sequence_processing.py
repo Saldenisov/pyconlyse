@@ -74,12 +74,14 @@ def test_preflight_refuses_existing_phase_files(tmp_path, extension):
 
 def test_existing_h5_is_never_replaced(tmp_path):
     request = request_file(tmp_path)
-    output = Path(request.his_path).with_suffix(".h5")
+    source = Path(request.his_path)
+    original_his = source.read_bytes()
+    output = source.with_suffix(".h5")
     output.write_bytes(b"existing data")
-    with pytest.raises(Vd2ProtocolError, match="already exists"):
+    with pytest.raises(Vd2ProtocolError, match="Existing H5 does not match this HIS; both files retained"):
         process_saved_sequence(request)
     assert output.read_bytes() == b"existing data"
-    assert Path(request.his_path).exists()
+    assert source.read_bytes() == original_his
 
 
 def test_publication_copies_verified_bytes_without_replacing_existing_output(tmp_path):
@@ -98,10 +100,12 @@ def test_publication_copies_verified_bytes_without_replacing_existing_output(tmp
 def test_wrong_frame_count_preserves_his_without_publishing_h5(tmp_path):
     original = request_file(tmp_path)
     request = PhaseRequest("BRUIT", 4, original.output_root, "test", original.his_path)
+    source = Path(request.his_path)
+    original_his = source.read_bytes()
     with pytest.raises(Vd2ProtocolError, match="contains 3 frames; expected 4"):
         process_saved_sequence(request)
-    assert Path(request.his_path).exists()
-    assert not Path(request.his_path).with_suffix(".h5").exists()
+    assert source.read_bytes() == original_his
+    assert not source.with_suffix(".h5").exists()
 
 
 def test_corrupt_conversion_is_not_published_and_his_survives(tmp_path, monkeypatch):

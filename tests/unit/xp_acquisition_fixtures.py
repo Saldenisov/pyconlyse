@@ -8,6 +8,10 @@ import pytest
 
 @pytest.fixture(name="acquisition_package_source")
 def _acquisition_package_source(tmp_path):
+    return stage_acquisition_source(tmp_path)
+
+
+def stage_acquisition_source(tmp_path):
     """Stage allowlisted inputs and the loopback example for cold packaging."""
     from tools.package_acquisition_runtime import DATA, MODULES
 

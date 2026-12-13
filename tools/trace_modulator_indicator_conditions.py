@@ -14,6 +14,7 @@ from build_acq_modulator_catalog import build as build_catalog
 from export_sup_beam_indicator_routes import SourceGraph, components
 from export_sup_live_display_map import REPO, SOURCE_SHA, build_map, digest, original
 from export_sup_modulator_panel import build_panel
+from sup_static_evidence import recorded_path
 from trace_acq_modulator_stage_safety import ACQ, inspect_c4_consumers, inspect_ui
 from trace_acq_water_chroma_power import MEMBERS, bank_labels
 from validate_acq_dio96_exchange import checked_roots, validate_callers, validate_exchange
@@ -303,7 +304,7 @@ def build():
             "Which physical interlock inhibits each cabinet contactor; a complete electrical schematic is required",
             "External VI Server/dynamic access, different deployed VI versions and stale/error readback validity are not qualified by this static main-VI trace",
         ],
-        evidence_images={str(path): digest(path) for path in IMAGES},
+        evidence_images={recorded_path(path): digest(path) for path in IMAGES},
         image_limit="Saved native prints support the two AND frames; source hashes pin XML separately, not original screenshot session provenance",
         screen_used=False, hardware_commands_sent=False, vi_run_or_saved=False,
         runtime_changed=False, safe_to_start_without_cooling=False,

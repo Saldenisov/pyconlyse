@@ -12,6 +12,7 @@ import json
 
 from export_sup_beam_indicator_routes import SourceGraph, components
 from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
+from sup_static_evidence import read_pinned_json, recorded_relative_path
 from trace_sup_beam_switches import Wires, terms, url_literal
 from validate_sup_modulator_request_gate import require
 
@@ -106,8 +107,7 @@ def verify(receipt=None, roots=None):
     type_table, _ = components()
     graph = SourceGraph(receipt, roots, type_table(roots["meta"]))
     wires = Wires(graph)
-    require(digest(PREVIOUS) == PREVIOUS_SHA, "previous trace changed")
-    previous = json.loads(PREVIOUS.read_text("utf-8"))
+    previous = read_pinned_json(PREVIOUS, PREVIOUS_SHA, "previous trace changed")
     # Independent consistency census, not a universal omitted-index rule.
     explicit = []
     for owner in graph.nodes.values():
@@ -224,7 +224,7 @@ def verify(receipt=None, roots=None):
     for name, expected in IMAGES.items():
         path = REPO / "Supervision/analysis/labview_print_hidden_frames" / name
         require(digest(path) == expected, "corroborating screenshot changed")
-        images.append({"path": str(path.relative_to(REPO)), "sha256": expected})
+        images.append({"path": recorded_relative_path(path), "sha256": expected})
     return {
         "source_vi_sha256": SOURCE_SHA,
         "scope": (
@@ -238,7 +238,7 @@ def verify(receipt=None, roots=None):
         "explicit_NumFloat64_terminal_labels_checked": len(explicit),
         "explicit_label_conflicts": 0,
         "previous_trace": {
-            "path": str(PREVIOUS.relative_to(REPO)),
+            "path": recorded_relative_path(PREVIOUS),
             "sha256": PREVIOUS_SHA,
         },
         "saved_images": images,

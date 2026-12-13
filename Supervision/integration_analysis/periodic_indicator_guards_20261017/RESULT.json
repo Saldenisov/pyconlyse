@@ -1,0 +1,940 @@
+{
+  "source_vi_sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B",
+  "scope": "Periodic direct/deviated line indicators, selected original-source branches",
+  "observations": {
+    "owner_path": "main frame2 / while5846 / sequence9424 frame6 / sequence32847",
+    "frame_order": [
+      "32886",
+      "61384",
+      "37609",
+      "12639",
+      "47435",
+      "25807",
+      "47563",
+      "84525"
+    ],
+    "orange_gate": {
+      "case_uid": "6792",
+      "frame": 2,
+      "source_container": "37626",
+      "source_terminal": "24051",
+      "selector_terminal": "6823",
+      "wire": "38988",
+      "raw_const_value": "01",
+      "saved_type": "Boolean",
+      "value": true,
+      "False_arm_uid": "6802",
+      "True_arm_uid": "6809",
+      "False_arm_has_effects": false,
+      "calls_in_True_arm": [
+        {
+          "uid": "26357",
+          "callee": "2_SUP_Ecart_lu_ecr_VDéviée.vi"
+        },
+        {
+          "uid": "18812",
+          "callee": "2_SUP_Ecart_lu_ecr_VDirecte.vi"
+        }
+      ],
+      "calls_enabled_when_sequence_is_entered": [
+        {
+          "uid": "26357",
+          "callee": "2_SUP_Ecart_lu_ecr_VDéviée.vi"
+        },
+        {
+          "uid": "18812",
+          "callee": "2_SUP_Ecart_lu_ecr_VDirecte.vi"
+        }
+      ],
+      "source_is_shift_register_or_sequence_local": false
+    },
+    "computed_fault_gate": {
+      "case_uid": "13076",
+      "frame": 3,
+      "source_container": "27183",
+      "source_terminal": "50022",
+      "selector_terminal": "13136",
+      "wire": "50037",
+      "raw_const_value": "0000",
+      "saved_type": "Boolean",
+      "value": false,
+      "False_arm_uid": "13105",
+      "True_arm_uid": "13112",
+      "False_arm_has_effects": false,
+      "calls_in_True_arm": [
+        {
+          "uid": "55320",
+          "callee": "3_SUP_en_défaut_alims.vi"
+        }
+      ],
+      "calls_enabled_when_sequence_is_entered": [],
+      "source_is_shift_register_or_sequence_local": false
+    },
+    "raw_fault_routes": [
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "40408",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61471",
+            "raw_index": 32,
+            "label_path": [
+              "32 BPB0 b32 Dipôle 1 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              32
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61414",
+          "raw_index": 4,
+          "label_path": [
+            "Dipôle 1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "40390",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61474",
+            "raw_index": 29,
+            "label_path": [
+              "29 BPA5 b38 Focale injection en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              29
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61417",
+          "raw_index": 16,
+          "label_path": [
+            "Focale",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "6694",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61477",
+            "raw_index": 36,
+            "label_path": [
+              "36 BPB4 b24 Guidage H 1 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              36
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61422",
+          "raw_index": 40,
+          "label_path": [
+            "Correcteur H1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "9723",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61489",
+            "raw_index": 38,
+            "label_path": [
+              "38 BPB6 b20 Guidage V 1 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              38
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61427",
+          "raw_index": 52,
+          "label_path": [
+            "Correcteur V1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "57876",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61494",
+            "raw_index": 40,
+            "label_path": [
+              "40 BPC0 b16 Guidage H 2 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              40
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61432",
+          "raw_index": 64,
+          "label_path": [
+            "Correcteur H2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "9709",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61506",
+            "raw_index": 42,
+            "label_path": [
+              "42 BPC2 b12 Guidage V 2 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              42
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61435",
+          "raw_index": 76,
+          "label_path": [
+            "Correcteur V2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "59262",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61513",
+            "raw_index": 13,
+            "label_path": [
+              "13 APB5 b21 Triplet 1-1 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              13
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61438",
+          "raw_index": 88,
+          "label_path": [
+            "Triplet 1-1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "60211",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61523",
+            "raw_index": 15,
+            "label_path": [
+              "15 APB7 b17 Triplet 1-2 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              15
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61441",
+          "raw_index": 100,
+          "label_path": [
+            "Triplet 1-2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "60791",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61526",
+            "raw_index": 44,
+            "label_path": [
+              "44 BPC4 b08 Guidage H 3 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              44
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61444",
+          "raw_index": 112,
+          "label_path": [
+            "Correcteur H3",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            9,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie directe",
+        "frame": 1,
+        "net": "61374",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61466",
+            "terminal": "61530",
+            "raw_index": 46,
+            "label_path": [
+              "46 BPC6 b04 Guidage V 3 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              46
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61408",
+          "terminal": "61447",
+          "raw_index": 124,
+          "label_path": [
+            "Correcteur V3",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            10,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "9756",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61600",
+            "raw_index": 25,
+            "label_path": [
+              "25 BPA1 b46 Quadripôple 1 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              25
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61550",
+          "raw_index": 4,
+          "label_path": [
+            "Quadrupôle 1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            0,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "9768",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61603",
+            "raw_index": 27,
+            "label_path": [
+              "27 BPA3 b42 Quadripôple 2 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              27
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61553",
+          "raw_index": 16,
+          "label_path": [
+            "Quadrupôle 2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            1,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "13188",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61606",
+            "raw_index": 21,
+            "label_path": [
+              "21 APC5 b05 Triplet 2-2 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              21
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61556",
+          "raw_index": 40,
+          "label_path": [
+            "Triplet 2-2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            3,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "13168",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61609",
+            "raw_index": 48,
+            "label_path": [
+              "48 CPA0 b97 Guidage H 4 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              48
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61559",
+          "raw_index": 52,
+          "label_path": [
+            "Correcteur H4",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            4,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "27780",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61612",
+            "raw_index": 50,
+            "label_path": [
+              "50 CPA2 b93 Guidage V 4 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              50
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61562",
+          "raw_index": 64,
+          "label_path": [
+            "Correcteur V4",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            5,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "28208",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61615",
+            "raw_index": 34,
+            "label_path": [
+              "34 BPB2 b28 Dipôle 2 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              34
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61565",
+          "raw_index": 76,
+          "label_path": [
+            "Dipôle 2",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            6,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "49854",
+        "source": {
+          "kind": "literal",
+          "terminal": "49833",
+          "value": false
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61568",
+          "raw_index": 88,
+          "label_path": [
+            "Correcteur H5",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            7,
+            3
+          ]
+        },
+        "operation": "constant-False"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "67434",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61622",
+            "raw_index": 54,
+            "label_path": [
+              "54 CPA6 b85 Guidage V 5 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              54
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61571",
+          "raw_index": 100,
+          "label_path": [
+            "Correcteur V5",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            8,
+            3
+          ]
+        },
+        "operation": "identity"
+      },
+      {
+        "line": "Voie déviée",
+        "frame": 1,
+        "net": "68003",
+        "source": {
+          "kind": "C3_IN_DIO96",
+          "field": {
+            "mux_uid": "61591",
+            "terminal": "61625",
+            "raw_index": 19,
+            "label_path": [
+              "19 APC3 b09 Triplet 2-1 en défaut"
+            ],
+            "type": "Boolean",
+            "addressing": "explicit-index",
+            "position_path": [
+              19
+            ]
+          }
+        },
+        "destination": {
+          "mux_uid": "61544",
+          "terminal": "61574",
+          "raw_index": 28,
+          "label_path": [
+            "Triplet 2-1",
+            "en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            2,
+            3
+          ]
+        },
+        "operation": "identity"
+      }
+    ],
+    "unconnected_H5_reserve": {
+      "mux_uid": "61591",
+      "terminal": "61618",
+      "raw_index": 52,
+      "label_path": [
+        "52 CPA4 b89 Réserve"
+      ],
+      "type": "Boolean",
+      "addressing": "explicit-index",
+      "position_path": [
+        52
+      ]
+    },
+    "only_main_fault_helper_call_uid": "55320",
+    "H2_running_prior_route": {
+      "local": "Voie directe",
+      "frame": 0,
+      "source_bank": "C3_IN_DIO96",
+      "source": {
+        "mux_uid": "15792",
+        "terminal": "16092",
+        "raw_index": 39,
+        "label_path": [
+          "39 BPB7 b18 Guidage H 2 en marche"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          39
+        ]
+      },
+      "primitive_uid": "29427",
+      "primitive_res_id": "1064",
+      "input_net": "6467",
+      "output_net": "14682",
+      "destination": {
+        "mux_uid": "10168",
+        "terminal": "17506",
+        "raw_index": 62,
+        "label_path": [
+          "Correcteur H2",
+          "en marche"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          5,
+          1
+        ]
+      },
+      "inference": "destination = not source, conditional on current LVKit 1064 mapping"
+    },
+    "H2_raw_fault_route": {
+      "line": "Voie directe",
+      "frame": 1,
+      "net": "57876",
+      "source": {
+        "kind": "C3_IN_DIO96",
+        "field": {
+          "mux_uid": "61466",
+          "terminal": "61494",
+          "raw_index": 40,
+          "label_path": [
+            "40 BPC0 b16 Guidage H 2 en défaut"
+          ],
+          "type": "Boolean",
+          "addressing": "explicit-index",
+          "position_path": [
+            40
+          ]
+        }
+      },
+      "destination": {
+        "mux_uid": "61408",
+        "terminal": "61432",
+        "raw_index": 64,
+        "label_path": [
+          "Correcteur H2",
+          "en défaut"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          5,
+          3
+        ]
+      },
+      "operation": "identity"
+    },
+    "H5_raw_fault_route": {
+      "line": "Voie déviée",
+      "frame": 1,
+      "net": "49854",
+      "source": {
+        "kind": "literal",
+        "terminal": "49833",
+        "value": false
+      },
+      "destination": {
+        "mux_uid": "61544",
+        "terminal": "61568",
+        "raw_index": 88,
+        "label_path": [
+          "Correcteur H5",
+          "en défaut"
+        ],
+        "type": "Boolean",
+        "addressing": "explicit-index",
+        "position_path": [
+          7,
+          3
+        ]
+      },
+      "operation": "constant-False"
+    }
+  },
+  "inferences": [
+    "Conditional on reaching this sequence, both comparison helpers run in frame2.",
+    "The frame3 computed-fault True arm is unreachable with the saved False literal.",
+    "The previously found helper-H2-to-running miswire remains a dormant source anomaly, not an active frame3 overwrite in this pinned original.",
+    "In frames0/1 H2 running is NOT C3[39], while H2 fault is C3[40].",
+    "H5 fault is forced False in frame1; it is not a health acknowledgement.",
+    "These two selectors are literals, not changeable shift-register values."
+  ],
+  "saved_native_images": [
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd113.png",
+      "sha256": "B2037BD96CE733B3514FF25AAA926EE116909975F2A35303DB5AB2E150B274FC"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd115.png",
+      "sha256": "F78CE936D5EB50866357751EF41D273B9C057613F1495902D10C16A8D4A3D7C9"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd116.png",
+      "sha256": "F026808117B66EC897872EE657A4978A058154340FED37FBA2821ADA15386173"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd119.png",
+      "sha256": "D4843C3D05D599732A866DD09FD96FCAD60F7EB7A95855D32A741D07863B3270"
+    },
+    {
+      "path": "Supervision\\analysis\\labview_print_hidden_frames\\0__SUP__ELYSEd120.png",
+      "sha256": "D7EC98B962883BB530087802AC8DD480CC042D70BA19121EF5733157AC5FAE1C"
+    }
+  ],
+  "native_observations": [
+    "d113: nineteen running flags are fed through NOT nodes.",
+    "d115: direct fault copies and deviated H5 False constant are visible.",
+    "d116: T feeds the comparison selector; the True arm contains both helpers.",
+    "d119: F feeds the fault-helper selector even though its displayed arm is True.",
+    "d120: the fault-selector False arm is empty."
+  ],
+  "unknown_or_requires_LabVIEW": [
+    "Capture-time VI identity of the historical images is unknown. Reinspect the pinned original to close native source-version correspondence.",
+    "No identity comparison with a running/deployed Supervision version was made.",
+    "Startup defaults, all whole-cluster writers, property clients and races may affect retained fields; no complete per-iteration UI state is asserted.",
+    "Actual cadence and blocking/failure paths of preceding frames are not established.",
+    "Phase HF/Laser running/fault producer paths remain outside this selected proof.",
+    "H5 physical assignment, bit polarity and real equipment faults are unqualified.",
+    "No palette/color, interlock, safety permission or hardware response follows from the Boolean projection alone."
+  ],
+  "prior_receipt": {
+    "path": "Supervision\\integration_analysis\\beam_indicator_join_20261016\\routes.json",
+    "sha256": "5B06ED186CF36CF9D39812B75F56D9670806F196A4808516BE471A816EAD1352"
+  },
+  "complete_business_logic_coverage": false,
+  "fresh_native_source_qualification": false,
+  "screen_used": false,
+  "vi_run_or_save": false,
+  "hardware_io": false,
+  "network_io": false,
+  "runtime_or_web_changes": false
+}

@@ -244,6 +244,22 @@ def test_changed_or_unavailable_source_blocks_dispatch(setup_api, change):
     assert writes(setup_api) == []
 
 
+@pytest.mark.parametrize("change", ["missing", "extra", "wrong_source"])
+def test_native_command_contract_mismatch_fails_closed(setup_api, change):
+    runtime = setup_api[3]["runtime"]
+    capabilities = runtime["control"]["capabilities"]
+    if change == "missing":
+        del capabilities["cooling.stop"]
+    elif change == "extra":
+        capabilities["counter_timing.set"] = dict(enabled=True, reason="")
+    else:
+        runtime["telemetry_delivery"]["source_mode"] = "LABVIEW_BRIDGE"
+    response = post(setup_api)
+    assert response.status_code == 409
+    assert response.json["receipt"]["dispatch_attempted"] is False
+    assert writes(setup_api) == []
+
+
 def test_unknown_dispatch_is_not_retried_and_survives_new_browser(setup_api):
     setup_api[5].fail = True
     assert post(setup_api).json["receipt"]["outcome"] == "INDETERMINATE"

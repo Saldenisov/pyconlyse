@@ -14,6 +14,12 @@ from collections import Counter
 
 from export_sup_beam_indicator_routes import SourceGraph, components
 from export_sup_live_display_map import REPO, SOURCE_SHA, digest, original
+from sup_static_evidence import (
+    evidence_path,
+    read_pinned_bytes,
+    read_pinned_json,
+    recorded_relative_path,
+)
 from trace_sup_beam_switches import Wires, terms
 from trace_sup_phase_status import exact_net
 from validate_sup_modulator_request_gate import require
@@ -54,16 +60,19 @@ IMAGES = {
 
 
 def journal_sources():
-    require(digest(JOURNAL_RECEIPT) == JOURNAL_RECEIPT_SHA, "journal receipt changed")
-    receipt = json.loads(JOURNAL_RECEIPT.read_text("utf-8"))
+    receipt = read_pinned_json(
+        JOURNAL_RECEIPT, JOURNAL_RECEIPT_SHA, "journal receipt changed"
+    )
     require(
         receipt["sha256"] == JOURNAL_SHA and digest(receipt["source"]) == JOURNAL_SHA,
         "journal VI changed",
     )
     roots = {}
     for key, entry in zip(("bd", "fp", "meta"), receipt["xml"], strict=True):
-        require(digest(entry["path"]) == entry["sha256"], "journal XML changed")
-        roots[key] = ET.parse(entry["path"]).getroot()
+        data = read_pinned_bytes(
+            evidence_path(entry["path"]), entry["sha256"], "journal XML changed"
+        )
+        roots[key] = ET.fromstring(data)
     return receipt, roots
 
 
@@ -657,7 +666,7 @@ def finish_proof(g, w, T, helper, writes, counts, read_sinks):
     for name, sha in IMAGES.items():
         path = REPO / "Supervision/analysis/labview_print_hidden_frames" / name
         require(digest(path) == sha, "saved journal screenshot changed")
-        images.append({"path": str(path.relative_to(REPO)), "sha256": sha})
+        images.append({"path": recorded_relative_path(path), "sha256": sha})
     return {
         "source_vi_sha256": SOURCE_SHA,
         "journal_vi_sha256": JOURNAL_SHA,

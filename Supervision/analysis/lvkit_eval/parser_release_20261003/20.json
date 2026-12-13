@@ -1,0 +1,34 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Error Message.vi",
+  "sha256": "0B6C1E7C0F7E5761456FC38CC69E1845258686EF079052DC9A0C0865AFBB3331",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "QUARANTINED_TEXT",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-38de888e013efb64\\vi_BDHb.xml",
+      "sha256": "CC94B2F7EF2D2942BEEC703C2859B088D617A0F68A8387EF4760C607D40D517E"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-38de888e013efb64\\vi_FPHb.xml",
+      "sha256": "F55DF1A397DF3111DCFD8C22AFB174E7B16F87FAEE7D0DDFBD827547EC4649AE"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-38de888e013efb64\\vi.xml",
+      "sha256": "018B965982B473868474FA1C62D2C7E1694B855858200B9A28E706021A5E66DC"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "unresolved": [
+    "Primitive resolution needed for 0 (extFunc).\n  In VI: FW102x Error Message.vi\n  Full connector pane (every terminal the heap serialized — wired\n  AND unwired — with its declared type; identify by this whole\n  signature, not just the wired ones):\n    - index=0 direction=input type=Path UNWIRED\n    - index=1 direction=output type=Path UNWIRED\n    - index=2 direction=input type=Cluster UNWIRED\n    - index=3 direction=output type=Cluster UNWIRED\n    - index=4 direction=input type=NumInt32 UNWIRED\n    - index=5 direction=output type=NumInt32 wired\n    - index=6 direction=input type=NumUInt32 wired\n    - index=7 direction=input type=NumUInt32 UNWIRED\n    - index=8 direction=input type=NumInt32 wired\n    - index=9 direction=input type=NumInt32 UNWIRED\n    - index=10 direction=input type=String wired\n    - index=11 direction=output type=String wired\n\n  Fix: add primitive 0 to .lvkit/primitives.json (project-local) or data/primitives.json (cleanroom upstream)"
+  ],
+  "warnings": "",
+  "draft_path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\20.py.txt",
+  "draft_sha256": "3F66A1EC0EF527C4FD73B539300298734E5C1BA6FC27856B75F1003C86BAD523"
+}

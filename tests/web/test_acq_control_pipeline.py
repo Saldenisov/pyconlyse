@@ -13,6 +13,7 @@ from flask_jwt_extended import JWTManager, create_access_token
 from legacy.xp_acq_control.elyse_agent.acquisition_control_runtime import AcquisitionControlRuntime, control_identity
 from legacy.xp_acq_control.elyse_agent.acquisition_remote import ControlHTTPServer
 from legacy.xp_acq_control.elyse_agent.acquisition_recovery import OwnershipMarker
+from legacy.xp_acq_control.elyse_agent.dual_mode_telemetry import DualModeTelemetryPublisher
 from DeviceServers.control.elyse_acq.control_client import ControlClient, ControlBridge
 from DeviceServers.control.elyse_acq.control_runtime_health import INPUT_BANKS
 
@@ -55,6 +56,9 @@ def test_web_tango_http_owner_general_water_next_stage_and_stop(tmp_path, monkey
     guard = OwnershipMarker(str(tmp_path / "fake.ownership"), identity["session_id"], identity["build_id"])
     runtime = AcquisitionControlRuntime(FakeCards, remote_enabled=True, cooling_polarity_verified=True,
                                         identity=identity, recovery_guard=guard, period=.02)
+    # Publish to the in-memory outbox only. Never start the relay or VI listener.
+    publisher = DualModeTelemetryPublisher(runtime, ("127.0.0.1", 1), b"t" * 32)
+    runtime.telemetry_publisher = publisher
     server = ControlHTTPServer(("127.0.0.1", 0), runtime, b"r" * 32, b"w" * 32)
     worker = threading.Thread(target=lambda: server.serve_forever(poll_interval=.02), daemon=True)
     bridge = ControlBridge(ControlClient(b"r" * 32, b"w" * 32, enabled=True,
@@ -68,8 +72,15 @@ def test_web_tango_http_owner_general_water_next_stage_and_stop(tmp_path, monkey
             assert name == "ExecuteCommand"
             return json.dumps(bridge.client.submit(json.loads(encoded)))
     monkeypatch.setattr(api.tango_gateway, "create_device_proxy", lambda device: FakeTango() if device == api.DEVICE else None)
+    approvals = {}
+    def authorize(intent, nonce, *, required):
+        assert required is True
+        assert approvals.pop(nonce) == intent
+        return True
+    monkeypatch.setattr(api, "authorize_runtime_operation", authorize)
     app = Flask(__name__)
     app.config.update(TESTING=True, JWT_SECRET_KEY="test-only-pipeline-secret-000000000000000",
+                      ELYSE_COMMAND_BACKEND="PYTHON_NATIVE",
                       ELYSE_CONTROL_STATE_DB=str(tmp_path / "web.sqlite3"), ELYSE_ACQUISITION_SOURCE="xp_control")
     JWTManager(app); app.register_blueprint(api.api)
     with app.app_context(): token = create_access_token(identity="test-operator")
@@ -82,14 +93,28 @@ def test_web_tango_http_owner_general_water_next_stage_and_stop(tmp_path, monkey
         raise AssertionError("fake owner did not reach expected state: " + str(runtime.snapshot()))
     def submit(operation):
         state = client.get(ROOT).json
-        return client.post(ROOT + "/commands", json=dict(command_id=uuid4().hex, session_id=state["session_id"],
-            expected_revision=state["revision"], operation=operation, operator_confirmed=True, value=None), headers=headers)
+        assert state.get("session_id") == identity["session_id"], state
+        command = dict(command_id=uuid4().hex, session_id=state["session_id"],
+                       expected_revision=state["revision"], operation=operation, operator_confirmed=True, value=None)
+        nonce = uuid4().hex
+        approvals[nonce] = api.Operation(
+            method="POST", route_id="acquisition.command." + operation, action="execute",
+            targets=({"device": api.DEVICE, "command": "ExecuteCommand"},),
+            args=dict(operation=operation, value=None, session_id=identity["session_id"],
+                      expected_revision=state["revision"]),
+        )
+        response = client.post(ROOT + "/commands", json=command,
+                               headers={**headers, "X-PYCONLYSE-HARDWARE-APPROVAL": nonce})
+        assert not approvals, response.json
+        return response
     runtime.start(); worker.start()
     try:
         assert client.get(ROOT).json["execution_allowed"] is False
         assert effects == []  # HTTP availability does not initialize cards.
         runtime.initialize(startup_confirmed=True)
         until(lambda: runtime.snapshot()["state"] == "RUNNING" and not runtime.snapshot()["stale"])
+        assert publisher.publish_once()
+        assert publisher.status()["source_mode"] == "PYTHON_NATIVE"
         started = submit("modulator.general.start")
         assert started.json["receipt"]["outcome"] == "QUEUED", started.json
         until(lambda: runtime.snapshot()["general_cooling_ready"] is True and runtime.snapshot()["state"] == "RUNNING")
@@ -111,4 +136,5 @@ def test_web_tango_http_owner_general_water_next_stage_and_stop(tmp_path, monkey
     finally:
         runtime.request_shutdown(electrical_off_confirmed=True)
         runtime.join(3)
+        publisher.close()
         server.shutdown(); server.server_close(); worker.join(2)

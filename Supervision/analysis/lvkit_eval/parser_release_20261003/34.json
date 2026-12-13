@@ -1,0 +1,35 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\sous vi LigneCentroide2.vi",
+  "sha256": "61D1CA1FFEA73A48F0150CA4EA8FE083072FD80D69ED001FF4B51C1D366B7660",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "QUARANTINED_TEXT",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-34b95b0302da152d\\vi_BDHb.xml",
+      "sha256": "E0DCE9F421964FE0296AF70BCA5CD82A4FC6818B119AD14D85D5AFB0D6FC7D55"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-34b95b0302da152d\\vi_FPHb.xml",
+      "sha256": "E4D463B5BA24D19DBB830FAFDB72AB57BCD3EF07E5DD174F056F4B55A6F159B2"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-34b95b0302da152d\\vi.xml",
+      "sha256": "96D169D7F6BFA8418A37E65237354B6F6D9EEBB4FD59778CA57326CB62D2C976"
+    }
+  ],
+  "locals": [],
+  "cases": [],
+  "graph_locals": [],
+  "unresolved": [
+    "Primitive resolution needed for 1169 (Cluster To Array).\n  In VI: sous vi LigneCentroide2.vi\n  Full connector pane (every terminal the heap serialized — wired\n  AND unwired — with its declared type; identify by this whole\n  signature, not just the wired ones):\n    - index=0 direction=output type=SubArray wired\n    - index=1 direction=input type=Cluster wired\n\n  Fix: add primitive 1169 to .lvkit/primitives.json (project-local) or data/primitives.json (cleanroom upstream)",
+    "Primitive resolution needed for 1169 (Cluster To Array).\n  In VI: sous vi LigneCentroide2.vi\n  Full connector pane (every terminal the heap serialized — wired\n  AND unwired — with its declared type; identify by this whole\n  signature, not just the wired ones):\n    - index=0 direction=output type=SubArray wired\n    - index=1 direction=input type=Cluster wired\n\n  Fix: add primitive 1169 to .lvkit/primitives.json (project-local) or data/primitives.json (cleanroom upstream)"
+  ],
+  "warnings": "",
+  "draft_path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_release_20261003\\34.py.txt",
+  "draft_sha256": "6E6C93B43A5100E97459413BC91F129B91630197E96EB1B48897ED9AFE67C4FC"
+}

@@ -1,0 +1,1951 @@
+{
+  "scope": "Saved Supervision IMAQ acquisition/NewFocus IO boundaries and ordinary STOP",
+  "Main_source": {
+    "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\0_SUP_ELYSE.vi",
+    "sha256": "B7B79636E77D7756A5896EDD132F7E3B24301394A04893D9A73938073C210A7B"
+  },
+  "input_catalog": {
+    "path": "C:\\dev\\pyconlyse\\Supervision\\integration_analysis\\native_timeouts_20261017\\INPUTS.json",
+    "sha256": "7E077B286A88C116629D312BFC96FD341C31471DFA444EFB27A29E03DF65E344"
+  },
+  "library_wrappers_checked": 22,
+  "observations": {
+    "Main_call_sites": [
+      {
+        "uid": "3232",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "25628",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18249",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "19298",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18781",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "16209",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "19051",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "19016",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18992",
+        "name": "IMAQ Create",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18953",
+        "name": "IMAQ Init.vi",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18912",
+        "name": "IMAQ Grab Setup.vi",
+        "phase": "init",
+        "ancestry": [
+          "12058",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "70317",
+        "name": "InitSingleDevice.vi",
+        "phase": "init",
+        "ancestry": [
+          "683486",
+          "683198",
+          "70509",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "74103",
+        "name": "GetIdentification.vi",
+        "phase": "init",
+        "ancestry": [
+          "62087",
+          "61925",
+          "683486",
+          "683198",
+          "70509",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "77355",
+        "name": "SetZeroPosition.vi",
+        "phase": "init",
+        "ancestry": [
+          "62300",
+          "62157",
+          "62087",
+          "61925",
+          "683486",
+          "683198",
+          "70509",
+          "12886",
+          "5807",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "17684",
+        "name": "IMAQ Stop.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "14020",
+          "14015",
+          "14231",
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "17967",
+        "name": "IMAQ Close.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "14020",
+          "14015",
+          "14231",
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "36610",
+        "name": "IMAQ Create",
+        "phase": "runtime",
+        "ancestry": [
+          "16577",
+          "16569",
+          "14231",
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "36570",
+        "name": "IMAQ Init.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "16577",
+          "16569",
+          "14231",
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "36531",
+        "name": "IMAQ Grab Setup.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "16577",
+          "16569",
+          "14231",
+          "14047",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "71816",
+        "name": "IMAQ Stop.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "92280",
+          "92246",
+          "92850",
+          "92143",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "92287",
+        "name": "IMAQ Close.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "92280",
+          "92246",
+          "92850",
+          "92143",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "92484",
+        "name": "IMAQ Init.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "92401",
+          "92365",
+          "92850",
+          "92143",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "92441",
+        "name": "IMAQ Grab Setup.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "92401",
+          "92365",
+          "92850",
+          "92143",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "274396",
+        "name": "InitSingleDevice.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "266154",
+          "250659",
+          "248031",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "274317",
+        "name": "GetIdentification.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "274182",
+          "274119",
+          "266154",
+          "250659",
+          "248031",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "274246",
+        "name": "SetZeroPosition.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "274229",
+          "274199",
+          "274182",
+          "274119",
+          "266154",
+          "250659",
+          "248031",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "96219",
+        "name": "RelativeMove.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "95797",
+          "95783",
+          "65478",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "96077",
+        "name": "GetPosition.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "95841",
+          "95809",
+          "95797",
+          "95783",
+          "65478",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "96026",
+        "name": "GetMotionDone.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "95841",
+          "95809",
+          "95797",
+          "95783",
+          "65478",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "95968",
+        "name": "AbortMotion.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "95962",
+          "95911",
+          "95841",
+          "95809",
+          "95797",
+          "95783",
+          "65478",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "95853",
+        "name": "GetErrorMsg.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "95841",
+          "95809",
+          "95797",
+          "95783",
+          "65478",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "266618",
+        "name": "RelativeMove.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "266179",
+          "266170",
+          "265920",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "266475",
+        "name": "GetPosition.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "266235",
+          "266207",
+          "266179",
+          "266170",
+          "265920",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "266424",
+        "name": "GetMotionDone.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "266235",
+          "266207",
+          "266179",
+          "266170",
+          "265920",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "266362",
+        "name": "AbortMotion.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "266356",
+          "266305",
+          "266235",
+          "266207",
+          "266179",
+          "266170",
+          "265920",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "266247",
+        "name": "GetErrorMsg.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "266235",
+          "266207",
+          "266179",
+          "266170",
+          "265920",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "26031",
+        "name": "IMAQ Stop.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "20695",
+          "19514",
+          "11854",
+          "129019",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "20961",
+        "name": "IMAQ Close.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "20695",
+          "19514",
+          "11854",
+          "129019",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "57265",
+        "name": "IMAQ Init.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "35649",
+          "33640",
+          "11854",
+          "129019",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "38132",
+        "name": "IMAQ Grab Setup.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "35649",
+          "33640",
+          "11854",
+          "129019",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "71379",
+        "name": "IMAQ Stop.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "71323",
+          "71311",
+          "35260",
+          "92600",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "71329",
+        "name": "IMAQ Close.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "71323",
+          "71311",
+          "35260",
+          "92600",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "71884",
+        "name": "IMAQ Init.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "71755",
+          "71727",
+          "35260",
+          "92600",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "71781",
+        "name": "IMAQ Grab Setup.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "71755",
+          "71727",
+          "35260",
+          "92600",
+          "89732",
+          "89720",
+          "89716",
+          "89710",
+          "89514",
+          "86296",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "83086",
+        "name": "IMAQ Write TIFF File",
+        "phase": "runtime",
+        "ancestry": [
+          "173154",
+          "173100",
+          "81740",
+          "81710",
+          "221244",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "56663",
+        "name": "IMAQ GetPalette",
+        "phase": "runtime",
+        "ancestry": [
+          "173154",
+          "173100",
+          "81740",
+          "81710",
+          "221244",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "82316",
+        "name": "IMAQ Extract",
+        "phase": "runtime",
+        "ancestry": [
+          "81740",
+          "81710",
+          "221244",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "82401",
+        "name": "IMAQ WindDraw",
+        "phase": "runtime",
+        "ancestry": [
+          "81740",
+          "81710",
+          "221244",
+          "5909",
+          "6068",
+          "6017",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "16032",
+        "name": "IMAQ Copy",
+        "phase": "runtime",
+        "ancestry": [
+          "20537",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "24790",
+        "name": "IMAQ BCGLookup",
+        "phase": "runtime",
+        "ancestry": [
+          "20537",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "15740",
+        "name": "IMAQ Grab Acquire.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "20537",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "14726",
+        "name": "IMAQ Rotate",
+        "phase": "runtime",
+        "ancestry": [
+          "20537",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "22111",
+        "name": "IMAQ Interlace",
+        "phase": "runtime",
+        "ancestry": [
+          "26370",
+          "16397",
+          "24518",
+          "24504",
+          "6838",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "16519",
+        "name": "IMAQ Copy",
+        "phase": "runtime",
+        "ancestry": [
+          "21761",
+          "16397",
+          "24518",
+          "24504",
+          "6838",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "22280",
+        "name": "IMAQ Copy",
+        "phase": "runtime",
+        "ancestry": [
+          "21761",
+          "16397",
+          "24518",
+          "24504",
+          "6838",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18625",
+        "name": "IMAQ Copy",
+        "phase": "runtime",
+        "ancestry": [
+          "18619",
+          "18580",
+          "6873",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "18508",
+        "name": "IMAQ GetPixelValue",
+        "phase": "runtime",
+        "ancestry": [
+          "6873",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "19783",
+        "name": "IMAQ Copy",
+        "phase": "runtime",
+        "ancestry": [
+          "19768",
+          "19740",
+          "6873",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "19529",
+        "name": "IMAQ Interlace",
+        "phase": "runtime",
+        "ancestry": [
+          "6873",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "16643",
+        "name": "IMAQ GetPixelValue",
+        "phase": "runtime",
+        "ancestry": [
+          "6873",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "16498",
+        "name": "IMAQ Interlace",
+        "phase": "runtime",
+        "ancestry": [
+          "6873",
+          "6803",
+          "6175",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104415",
+        "name": "IMAQ RemoveParticle",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104454",
+        "name": "IMAQ Particle Filter",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104548",
+        "name": "IMAQ Draw",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104587",
+        "name": "IMAQ Draw",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104298",
+        "name": "IMAQ Extract",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104376",
+        "name": "IMAQ EdgeDetection",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104487",
+        "name": "IMAQ Centroid",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "104337",
+        "name": "IMAQ Threshold",
+        "phase": "runtime",
+        "ancestry": [
+          "19192",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "24055",
+        "name": "IMAQ 3DView",
+        "phase": "runtime",
+        "ancestry": [
+          "36652",
+          "36624",
+          "35900",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "21387",
+        "name": "IMAQ Grab Setup.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "21965",
+          "21949",
+          "23555",
+          "22243",
+          "24389",
+          "24376",
+          "23726",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "22472",
+        "name": "IMAQ Init.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "21965",
+          "21949",
+          "23555",
+          "22243",
+          "24389",
+          "24376",
+          "23726",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "6951",
+        "name": "IMAQ Close.vi",
+        "phase": "runtime",
+        "ancestry": [
+          "21965",
+          "21949",
+          "23555",
+          "22243",
+          "24389",
+          "24376",
+          "23726",
+          "18881",
+          "6027",
+          "5841",
+          "5902",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "192398",
+        "name": "Shutdown.vi",
+        "phase": "cleanup",
+        "ancestry": [
+          "14127",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "177515",
+        "name": "AbortMotion.vi",
+        "phase": "cleanup",
+        "ancestry": [
+          "14127",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "22899",
+        "name": "IMAQ Dispose",
+        "phase": "cleanup",
+        "ancestry": [
+          "25617",
+          "21424",
+          "14127",
+          "988",
+          "3",
+          "2"
+        ]
+      },
+      {
+        "uid": "22923",
+        "name": "IMAQ Close.vi",
+        "phase": "cleanup",
+        "ancestry": [
+          "14127",
+          "988",
+          "3",
+          "2"
+        ]
+      }
+    ],
+    "acquire": {
+      "call": "15740",
+      "Immediate": false,
+      "literal": "13352",
+      "wired_input": "15787",
+      "own_total_deadline": null
+    },
+    "discovery": [
+      {
+        "call": "70317",
+        "input": "70344",
+        "value_ms": 5000,
+        "role": "msecDelayForDiscovery, not a command deadline"
+      },
+      {
+        "call": "274396",
+        "input": "274417",
+        "value_ms": 5000,
+        "role": "msecDelayForDiscovery, not a command deadline"
+      }
+    ],
+    "NewFocus_wrappers": [
+      {
+        "VI": "InitSingleDevice.vi",
+        "node": "43",
+        "method": "CmdLib8742",
+        "typed_port_labels": [
+          "reference",
+          "new reference",
+          "error in (no error)",
+          "error out",
+          "CmdLib8742",
+          "CmdLib8742",
+          "logging",
+          "logging",
+          "msecDelayForDiscovery",
+          "msecDelayForDiscovery",
+          "deviceKey",
+          "deviceKey"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "GetIdentification.vi",
+        "node": "340",
+        "method": "GetIdentification",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "GetIdentification",
+          "GetIdentification",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress",
+          "identification",
+          "identification"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "SetZeroPosition.vi",
+        "node": "340",
+        "method": "SetZeroPosition",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "SetZeroPosition",
+          "SetZeroPosition",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress",
+          "motor",
+          "motor"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "RelativeMove.vi",
+        "node": "340",
+        "method": "RelativeMove",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "RelativeMove",
+          "RelativeMove",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress",
+          "motor",
+          "motor",
+          "relativeSteps",
+          "relativeSteps"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "GetErrorMsg.vi",
+        "node": "340",
+        "method": "GetErrorMsg",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "GetErrorMsg",
+          "GetErrorMsg",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress",
+          "errMsg",
+          "errMsg"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "GetMotionDone.vi",
+        "node": "340",
+        "method": "GetMotionDone",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "GetMotionDone",
+          "GetMotionDone",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress",
+          "motor",
+          "motor",
+          "isMotionDone",
+          "isMotionDone"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "GetPosition.vi",
+        "node": "340",
+        "method": "GetPosition",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "GetPosition",
+          "GetPosition",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress",
+          "motor",
+          "motor",
+          "position",
+          "position"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "AbortMotion.vi",
+        "node": "340",
+        "method": "AbortMotion",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "AbortMotion",
+          "AbortMotion",
+          "deviceKey",
+          "deviceKey",
+          "deviceAddress",
+          "deviceAddress"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      },
+      {
+        "VI": "Shutdown.vi",
+        "node": "340",
+        "method": "Shutdown",
+        "typed_port_labels": [
+          "CmdLib In",
+          "CmdLib In",
+          "error in (no error)",
+          "error out",
+          "Shutdown",
+          "Shutdown"
+        ],
+        "explicit_timeout_or_cancel_input": false
+      }
+    ],
+    "NI_candidate_boundaries": {
+      "IMAQ_Grab_Acquire": {
+        "uid": "405",
+        "symbol": "imgGrabAcquire_LV",
+        "library_path_bytes": "505448300000000B0001000106696D61712E2A",
+        "arguments": [
+          {
+            "port": "407",
+            "type": "NumInt32",
+            "label": null,
+            "input": false
+          },
+          {
+            "port": "212",
+            "type": "NumUInt32",
+            "label": "sessionId",
+            "input": true
+          },
+          {
+            "port": "411",
+            "type": "NumUInt32",
+            "label": "immediate",
+            "input": true
+          },
+          {
+            "port": "416",
+            "type": "Void",
+            "label": null,
+            "input": true
+          },
+          {
+            "port": "420",
+            "type": "NumUInt32",
+            "label": "acquiredBufferNum",
+            "input": false
+          }
+        ],
+        "abort_callback": null,
+        "driver_internal_deadline_known": false
+      },
+      "imgGrabArea": {
+        "uid": "302",
+        "symbol": "imgGrabArea",
+        "library_path_bytes": "505448300000000D0001000108696D61712E646C6C",
+        "arguments": [
+          {
+            "port": "303",
+            "type": "NumInt32",
+            "label": null,
+            "input": false
+          },
+          {
+            "port": "307",
+            "type": "NumUInt32",
+            "label": "sessionID",
+            "input": true
+          },
+          {
+            "port": "311",
+            "type": "NumUInt32",
+            "label": "pixelPtr",
+            "input": true
+          },
+          {
+            "port": "315",
+            "type": "NumUInt32",
+            "label": "waitForNext",
+            "input": true
+          },
+          {
+            "port": "319",
+            "type": "NumUInt32",
+            "label": "top",
+            "input": true
+          },
+          {
+            "port": "323",
+            "type": "NumUInt32",
+            "label": "left",
+            "input": true
+          },
+          {
+            "port": "327",
+            "type": "NumUInt32",
+            "label": "height",
+            "input": true
+          },
+          {
+            "port": "331",
+            "type": "NumUInt32",
+            "label": "width",
+            "input": true
+          },
+          {
+            "port": "335",
+            "type": "NumUInt32",
+            "label": "rowPixels",
+            "input": true
+          }
+        ],
+        "abort_callback": null,
+        "driver_internal_deadline_known": false
+      },
+      "imgGrabSetup": {
+        "uid": "184",
+        "symbol": "imgGrabSetup",
+        "library_path_bytes": "505448300000000D0001000108696D61712E646C6C",
+        "arguments": [
+          {
+            "port": "188",
+            "type": "NumInt32",
+            "label": null,
+            "input": false
+          },
+          {
+            "port": "193",
+            "type": "NumUInt32",
+            "label": "session",
+            "input": true
+          },
+          {
+            "port": "201",
+            "type": "NumUInt32",
+            "label": "startImmediately",
+            "input": true
+          }
+        ],
+        "abort_callback": null,
+        "driver_internal_deadline_known": false
+      },
+      "imgSessionStopAcquisition": {
+        "uid": "102",
+        "symbol": "imgSessionStopAcquisition",
+        "library_path_bytes": "505448300000000D0001000108696D61712E646C6C",
+        "arguments": [
+          {
+            "port": "103",
+            "type": "NumInt32",
+            "label": null,
+            "input": false
+          },
+          {
+            "port": "107",
+            "type": "NumUInt32",
+            "label": "sessionID",
+            "input": true
+          }
+        ],
+        "abort_callback": null,
+        "driver_internal_deadline_known": false
+      },
+      "imgClose": {
+        "uid": "131",
+        "symbol": "imgClose_LV",
+        "library_path_bytes": "505448300000000D0001000108696D61712E646C6C",
+        "arguments": [
+          {
+            "port": "133",
+            "type": "NumInt32",
+            "label": null,
+            "input": false
+          },
+          {
+            "port": "137",
+            "type": "NumUInt32",
+            "label": "ifd",
+            "input": true
+          },
+          {
+            "port": "141",
+            "type": "NumUInt32",
+            "label": "Cleanflag",
+            "input": true
+          }
+        ],
+        "abort_callback": null,
+        "driver_internal_deadline_known": false
+      }
+    },
+    "Main_IMAQ_properties": [
+      {
+        "uid": "15292",
+        "typed_labels": [
+          "IMAQ Session Out",
+          "IMAQ Session Out",
+          "entrée d'erreur (pas d'erreur)",
+          "sortie d'erreur",
+          "White Reference",
+          "Black Reference",
+          "Acquisition Window Height",
+          "Acquisition Window Width"
+        ]
+      },
+      {
+        "uid": "15786",
+        "typed_labels": [
+          "IMAQ Session Out",
+          "IMAQ Session Out",
+          "entrée d'erreur (pas d'erreur)",
+          "sortie d'erreur",
+          "White Reference",
+          "Image Type",
+          "Black Reference"
+        ]
+      },
+      {
+        "uid": "21773",
+        "typed_labels": [
+          "IMAQ Session Out",
+          "IMAQ Session Out",
+          "entrée d'erreur (pas d'erreur)",
+          "sortie d'erreur",
+          "Frame Count"
+        ]
+      }
+    ],
+    "NI_frame_timeout": {
+      "available_attribute": "Frame timeout (ms)",
+      "ring_ordinal": 42,
+      "setup_selected_ordinal": 37,
+      "setup_selected_label": "Current buffer list ID",
+      "actual_session_value_ms": null,
+      "saved_configuration": {
+        "interface": "img0",
+        "interface_file": "img0.iid",
+        "channel_0_to_3_camera_file": "CCIR(1409).icd",
+        "saved_frame_timeout_ms": 1000,
+        "currently_loaded_file_identity_proven": false
+      },
+      "config_files": [
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\img0.iid",
+          "sha256": "743753A9B614FCFD2C863F920A0908DE842F56BF0567BD2A9CC1D5EC69DE2498"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\source\\PILOTAGE_ELYSE_SUP\\CCIR(1409).icd",
+          "sha256": "260BED2236BBA8DE205959C020E55EF902E4D6BF8B97FE049741E114DAFC87C1"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\extracted\\PILOTAGE_ELYSE_SUP\\img0.iid",
+          "sha256": "743753A9B614FCFD2C863F920A0908DE842F56BF0567BD2A9CC1D5EC69DE2498"
+        },
+        {
+          "path": "C:\\dev\\pyconlyse\\Supervision\\extracted\\PILOTAGE_ELYSE_SUP\\CCIR(1409).icd",
+          "sha256": "260BED2236BBA8DE205959C020E55EF902E4D6BF8B97FE049741E114DAFC87C1"
+        }
+      ],
+      "configuration_or_driver_default_not_recovered": false
+    },
+    "candidate_ethernet": {
+      "assembly": "NpEthernet",
+      "version": "1.0.4.0",
+      "sha256": "BB53BD823CBA41EDC08898FEC42B64A9CE13C0FD2931C30D42681F2FF32871B3",
+      "Open_method": "0x0600002A",
+      "Read_method": "0x0600002D",
+      "Query_method": "0x06000032",
+      "availability_wait": {
+        "Sleep_ms": 10,
+        "iteration_limit": 30
+      },
+      "Poll_arguments": [
+        500000,
+        500000,
+        500000
+      ],
+      "Poll_argument_units": "microseconds in System.Net.Sockets.Socket.Poll",
+      "whole_operation_deadline_proven": false,
+      "synchronous_native_boundaries": [
+        "Monitor.Enter",
+        "Socket.Connect",
+        "Socket.Send",
+        "Socket.Receive"
+      ],
+      "receive_loop": "continues while Available>0; no total-time counter",
+      "socket_ReceiveTimeout_or_SendTimeout_setters_found": [],
+      "meaning": "Local waits/Poll durations do not cap lock, Connect, Send, Receive or reconnect"
+    },
+    "candidate_CmdLib": {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\extracted\\PILOTAGE_ELYSE_SUP\\SUPERVISION_VIs\\CmdLib.dll",
+      "sha256": "3FE63B230FD667641BEA2B5C48395D4C024C0B94C05B5FA4BA52FA813A5D5CA0",
+      "assembly": {
+        "name": "CmdLib",
+        "version": "2.0.1.0",
+        "culture": "neutral",
+        "public_key": "",
+        "public_key_token": "null",
+        "flags_raw": 0,
+        "metadata_row_file_offset": "0x0000681C"
+      }
+    },
+    "candidate_GetMotionDone_to_Ethernet_Query": [
+      {
+        "token": "0x060000D6",
+        "owner": "NewFocus.Picomotor.CmdLib8742",
+        "name": "GetMotionDone"
+      },
+      {
+        "token": "0x06000067",
+        "owner": "e",
+        "name": "a"
+      },
+      {
+        "token": "0x06000035",
+        "owner": "ah",
+        "name": "a"
+      },
+      {
+        "token": "0x0600002F",
+        "owner": "ah",
+        "name": "a"
+      },
+      {
+        "token": "0x0A00002B",
+        "kind": "MemberRef",
+        "metadata_row_file_offset": "0x000064E2",
+        "name": "Query",
+        "signature_blob": "2003020E0E1255",
+        "owner": "Newport.Ethernet.Ethernet",
+        "owner_table": "TypeRef",
+        "owner_scope": {
+          "kind": "AssemblyRef",
+          "row_index": 3,
+          "name": "NpEthernet",
+          "version": "1.0.4.0"
+        }
+      }
+    ],
+    "candidate_USB": {
+      "Read": "0x06000035",
+      "native_boundary": "newp_usb_get_ascii",
+      "native_timeout_value_established": false
+    },
+    "cleanup": {
+      "frame": "14127",
+      "after_runtime_frame": "5902",
+      "motion_order": [
+        "177515 AbortMotion.vi",
+        "192398 Shutdown.vi"
+      ],
+      "image_close": "22923 IMAQ Close.vi",
+      "native_deadlines_proven": false,
+      "independent_PSP_image_motion_chains": true
+    }
+  },
+  "inferences": [
+    "Ordinary Main STOP is a cooperative Boolean, not an IMAQ/.NET cancellation token or native watchdog. It cannot preempt the current call. Polling Main stop in camera setup retry only helps after Init/Grab Setup return.",
+    "Main Grab Acquire is non-immediate (False) and has no caller-specified deadline. Installed NI wrappers reach imgGrabAcquire_LV or old-style imgGrabArea. The saved img0.iid maps all four channels to CCIR(1409).icd, which specifies FrameTimeout(1000ms). Current loaded file/session identity was not verified. Absence of a timeout pin does NOT prove an infinite driver timeout; no finite shutdown bound is established either.",
+    "NewFocus discovery 5000ms, event Timeout 80ms and autotune sleeps are not total IO or motion deadlines. The nine copied NewFocus wrappers invoke synchronous constructor/method nodes without deadline/cancel inputs.",
+    "The local candidate Ethernet DLL contains a 30x10ms availability wait and three Poll(500000 microseconds) sites, but also untimed Monitor.Enter, Connect/Send/Receive/reconnect paths and an Available-driven receive loop. Those small waits cannot be advertised as a whole-command deadline. USB read reaches an opaque native USB function without a qualified deadline.",
+    "If acquisition or a motion query never returns, its containing runtime body cannot complete and frame3 cleanup cannot start, despite STOP=True. Main STOP also cannot release an initialization call stuck before runtime.",
+    "Manual AbortMotion is downstream in the same motion-loop iteration. It does not run while preceding GetErrorMsg/GetMotionDone/GetPosition is pending. A late STOP MOTOR is also only a new Boolean sample, not a change to an already-passed motor-subVI input.",
+    "After a call returns with an error/timeout, cleanup still requires all runtime loops to finish: Wait and motor cancellation gaps remain. A returned error is not an automatic finally or resource-close acknowledgement.",
+    "Cleanup itself can wait in IMAQ Close, AbortMotion or Shutdown. Abort must return before the wired Shutdown call can proceed. Independent PSP/image/motion cleanup chains can make partial progress; frame3 completion and full resource release are not guaranteed by entering it."
+  ],
+  "unknowns": [
+    "Installed NI2020 VIs and copied NewFocus2.0.1/NpEthernet1.0.4/USB1.0.6 are local candidates. Identity with the deployed 2012 library, exact runtime overload/transport and driver/firmware behavior are not proven.",
+    "Actual NI session Frame timeout(ms) and loaded .icd/MAX configuration: the saved file says1000ms, not proof of the active session. Also driver watchdogs, OS connect/send/receive bounds and native USB read bounds.",
+    "Automatic error short-circuit of .NET Shutdown after an incoming AbortMotion error is not newly qualified; only its data dependency is proven.",
+    "Binary extraction emitted VITS/CONP/CPC2 and legacy IMAQ image-type warnings/corrupt-stub image types. No semantic claim relies on decoding those opaque image buffers, variant payloads or unsupported connector blocks.",
+    "NI wrapper native branches are checked from hashed local XML, not new LabVIEW screen captures. Vision image-processing native bodies are not individually timed or declared fully covered by this IO-focused audit.",
+    "No live hang, timeout duration, native abort or successful shutdown was tested. Native error handlers and auto resource reclamation can change runtime outcomes; no physical safety claim is made."
+  ],
+  "saved_screenshots": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\InitSingleDeviced.png",
+      "sha256": "19CB24CB62D6C8AC2E0E1F752D8156F397B22B9B406AC0605223C745406C35E5"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\GetMotionDoned.png",
+      "sha256": "9DCBCE8D43DA18175DDD9B62A8A1CB873A84AABF13DF2A12CFF78EC687B17D5E"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\Shutdownd.png",
+      "sha256": "9A7A41270AEEE6C4ED575EEB62ACE6CBC97FDACE5AFBF0CE70A005229DF62F92"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\labview_print_hidden_frames\\RelativeMoved.png",
+      "sha256": "0E7BE2DE92A4094575DC8ECE10255C71F1B9E64C9ABFFBC2F58EAB0C65AA4225"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\screenshots\\0_SUP_ELYSE_outer_frame_3_full.png",
+      "sha256": "86A2D09FF76648DAB97A62EE7C55BFF61E15DEA4F0BE0E51B6F6E639367DC726"
+    }
+  ],
+  "screen_used": false,
+  "VI_run_or_save": false,
+  "DLL_loaded_or_executed": false,
+  "network_io": false,
+  "hardware_io": false,
+  "production_changes": false,
+  "guaranteed_shutdown_deadline_seconds": null,
+  "guaranteed_resource_release": false,
+  "full_Supervision_coverage": false
+}

@@ -1,0 +1,160 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Graph _Radioprot.vi",
+  "sha256": "25D72D2432462638F26E71F8E02614A02CA5174D7008E7E8116B8102C205718D",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-3fc728d313c95b7b\\vi_BDHb.xml",
+      "sha256": "8A12157A95B80BFEEB715181F87E5F431E3152F2667A94516955AA2031A5F856"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-3fc728d313c95b7b\\vi_FPHb.xml",
+      "sha256": "4516B74E26009A7013B5812381DD4CC2273177743BBCE7C053553AE1E03E7B8A"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-3fc728d313c95b7b\\vi.xml",
+      "sha256": "EF1A1F36D41B13FA9F1D483ACDE6403DB1192197715024EC4E62D2658734537A"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "382",
+      "param_idx": 3,
+      "control_uid": "200",
+      "name": "Somme Radioprotection"
+    },
+    {
+      "uid": "46",
+      "param_idx": 4,
+      "control_uid": "2585",
+      "name": "Cluster du Graph"
+    },
+    {
+      "uid": "520",
+      "param_idx": 1,
+      "control_uid": "516",
+      "name": "BTIM"
+    }
+  ],
+  "cases": [
+    {
+      "uid": "561",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "868",
+      "type": "boolean",
+      "frames": [
+        {
+          "value": "False",
+          "default": false,
+          "ranges": []
+        },
+        {
+          "value": "True",
+          "default": false,
+          "ranges": []
+        }
+      ]
+    },
+    {
+      "uid": "609",
+      "type": "integer",
+      "frames": [
+        {
+          "value": "0",
+          "default": true,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "value": "2",
+          "default": false,
+          "ranges": [
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "value": "4",
+          "default": false,
+          "ranges": [
+            [
+              4,
+              4
+            ]
+          ]
+        },
+        {
+          "value": "8",
+          "default": false,
+          "ranges": [
+            [
+              8,
+              8
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [
+    {
+      "uid": "382",
+      "name": "Somme Radioprotection",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Graph _Radioprot.vi::2097",
+      "write": false
+    },
+    {
+      "uid": "46",
+      "name": "Cluster du Graph",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Graph _Radioprot.vi::2587",
+      "write": true
+    },
+    {
+      "uid": "520",
+      "name": "BTIM",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Graph _Radioprot.vi::518",
+      "write": false
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\2_SUP_Graph _Radioprot.vi::382"
+  },
+  "warnings": ""
+}

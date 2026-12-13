@@ -1,0 +1,74 @@
+{
+  "source": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Initialize.vi",
+  "sha256": "69E72CFB5DF707C969A959C07BA5821C1CDD433F1D405E5393CD61C8B3FFD486",
+  "fingerprint": "7C33FBFE65696D162E7826588EA6692F833C0920ADF556061A3520AB43C80533",
+  "parse": "OK",
+  "graph": "OK",
+  "generation": "REFUSED",
+  "generated_execution": false,
+  "behavioral_qualification": false,
+  "deployable": false,
+  "xml": [
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-c4800083199b27c2\\vi_BDHb.xml",
+      "sha256": "A970597A898D0161DE41161628FFCDA8AE4C86BE3AADCEC17911F103B4EBD907"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-c4800083199b27c2\\vi_FPHb.xml",
+      "sha256": "D2B6C84BF4BD2DFA8599E7091DF66A006342B969CFD38E026DA46FB4016FA8D9"
+    },
+    {
+      "path": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\projects\\pyconlyse-3e6bdc7c\\extract\\40d1a520\\vi-c4800083199b27c2\\vi.xml",
+      "sha256": "DDFCCEF6635D246BB1308768B5A787ED77995456FC48D4BF8EC620BE2429A220"
+    }
+  ],
+  "locals": [
+    {
+      "uid": "494",
+      "param_idx": 4,
+      "control_uid": "54",
+      "name": "instrument handle out"
+    }
+  ],
+  "cases": [
+    {
+      "uid": "242",
+      "type": "error",
+      "frames": [
+        {
+          "value": "0",
+          "default": false,
+          "ranges": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "value": "1",
+          "default": false,
+          "ranges": [
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "graph_locals": [
+    {
+      "uid": "494",
+      "name": "instrument handle out",
+      "control_terminal": "C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Initialize.vi::158",
+      "write": false
+    }
+  ],
+  "error": {
+    "type": "UnknownNodeError",
+    "message": "unreviewed local control binding: C:\\dev\\pyconlyse\\Supervision\\analysis\\lvkit_eval\\parser_original_final_20261003\\cache\\llb\\SUPERVISION.llb-b28f7faf\\FW102x Initialize.vi::494"
+  },
+  "warnings": ""
+}

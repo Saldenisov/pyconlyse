@@ -41,10 +41,12 @@ def client(monkeypatch, tmp_path):
 
 def test_list_is_database_only_and_saved_currents_survive_next_request(client, monkeypatch):
     monkeypatch.setattr(vd2, "DeviceProxy", lambda *args: pytest.fail("listing must not reach hardware"))
-    assert client.get("/api/pump-probe-vd2/alignment/snapshots").json["recommended"] is None
-    saved = client.post("/api/pump-probe-vd2/alignment/snapshots", json=payload())
+    endpoint = "/api/pump-probe-vd2/alignment/snapshots"
+    assert client.get(endpoint).json["recommended"] is None
+    assert client.head(endpoint).status_code == 200
+    saved = client.post(endpoint, json=payload())
     assert saved.status_code == 201
-    data = client.get("/api/pump-probe-vd2/alignment/snapshots").json
+    data = client.get(endpoint).json
     assert data["best"] == saved.json["snapshot"]
     assert data["best"]["channels"][1]["id"] == 3
 
