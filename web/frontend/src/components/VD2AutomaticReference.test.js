@@ -36,7 +36,9 @@ test.each([[true, 0, true], [false, 4.5, true], [true, 0, false], [false, 4.5, f
 
   fireEvent.click(screen.getByRole('button', { name: 'Find reference automatically' }));
   expect(fetchVd2).not.toHaveBeenCalled();
-  expect(screen.queryAllByRole('dialog', { name: 'Water position' })).toHaveLength(atZero && startCapture ? 0 : 1);
+  const positionDialogs = screen.queryAllByRole('dialog', { name: 'Water position' });
+  expect(positionDialogs).toHaveLength(atZero && startCapture ? 0 : 1);
+  positionDialogs.forEach(dialog => expect(dialog).toBeVisible());
   if (!atZero) {
     fireEvent.change(screen.getByLabelText('Water position (mm)'), { target: { value: '4.5' } });
   }

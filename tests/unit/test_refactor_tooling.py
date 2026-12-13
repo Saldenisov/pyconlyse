@@ -1,4 +1,5 @@
 import base64
+import json
 import subprocess
 import sys
 import tempfile
@@ -235,7 +236,7 @@ class TestRefactorTooling(unittest.TestCase):
         npm = verify_refactor.npm_executable()
         self.assertIn((npm, "ci", "--legacy-peer-deps"), argv)
         self.assertIn(
-            "--collectCoverageFrom=src/api/csrfRequest.js",
+            "--collectCoverageFrom=src/**/*.{js,jsx}",
             verify_refactor.FRONTEND_COVERAGE_ARGS,
         )
         self.assertIn(
@@ -249,6 +250,26 @@ class TestRefactorTooling(unittest.TestCase):
             argv,
         )
         self.assertIn((npm, "run", "build"), argv)
+
+    def test_frontend_gate_keeps_the_three_original_modules_independent(self):
+        args = verify_refactor.FRONTEND_COVERAGE_ARGS
+        pattern_args = [arg.split("=", 1)[1] for arg in args if arg.startswith("--collectCoverageFrom=")]
+        self.assertEqual(pattern_args, [
+            "src/**/*.{js,jsx}", "!src/**/__tests__/**", "!src/**/__mocks__/**",
+            "!src/**/*.{test,spec}.{js,jsx}", "!src/setupTests.js",
+        ])
+        (threshold,) = (arg.split("=", 1)[1] for arg in args if arg.startswith("--coverageThreshold="))
+        groups = json.loads(threshold)
+        self.assertEqual(groups.pop("global"), {
+            "branches": 70, "functions": 70, "lines": 75, "statements": 75,
+        })
+        self.assertEqual({name: row["branches"] for name, row in groups.items()}, {
+            "src/api/csrfRequest.js": -1, "src/api/treatmentClient.js": -2,
+            "src/utils/deviceFamily.js": 100,
+        })
+        for row in groups.values():
+            for metric in ("functions", "lines", "statements"):
+                self.assertEqual(row[metric], 100)
 
     def test_frontend_commands_use_platform_specific_npm_executable(self):
         with patch.object(verify_refactor.sys, "platform", "win32"):

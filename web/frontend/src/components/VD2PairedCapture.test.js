@@ -122,8 +122,11 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   expect(JSON.parse(options.body)).not.toHaveProperty('trigger_source');
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: initial }} />);
   const lightBlockPrompts = requiresLightBlock ? 1 : 0;
-  expect(screen.queryAllByRole('dialog', { name: 'Block light for Bruit' })).toHaveLength(lightBlockPrompts);
-  expect(screen.queryAllByRole('progressbar', { name: 'Waiting for the light to be blocked' })).toHaveLength(lightBlockPrompts);
+  const blockDialogs = screen.queryAllByRole('dialog', { name: 'Block light for Bruit' });
+  const waiting = screen.queryAllByRole('progressbar', { name: 'Waiting for the light to be blocked' });
+  expect(blockDialogs).toHaveLength(lightBlockPrompts);
+  expect(waiting).toHaveLength(lightBlockPrompts);
+  [...blockDialogs, ...waiting].forEach(element => expect(element).toBeVisible());
   const requestsBeforeBruit = fetchVd2.mock.calls.length;
   if (requiresLightBlock) fireEvent.click(screen.getByRole('button', { name: 'Light blocked · Record Bruit' }));
   await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1 + lightBlockPrompts));
@@ -134,7 +137,9 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: { ...initial, status: 'awaiting_faraday' } }} />);
   const faradayDialog = screen.getByRole('dialog', { name: 'Open Faraday' });
   expect(faradayDialog).toBeVisible();
-  expect(within(faradayDialog).queryAllByText(/Remove the physical light block/)).toHaveLength(lightBlockPrompts);
+  const reminders = within(faradayDialog).queryAllByText(/Remove the physical light block/);
+  expect(reminders).toHaveLength(lightBlockPrompts);
+  reminders.forEach(reminder => expect(reminder).toBeVisible());
   fireEvent.click(screen.getByRole('button', {
     name: requiresLightBlock ? 'Light restored · Faraday is open' : 'Faraday is open',
   }));

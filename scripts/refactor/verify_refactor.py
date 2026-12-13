@@ -9,6 +9,7 @@ be unit tested without a laboratory network.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -54,12 +55,28 @@ SOFTWARE_TEST_COMMAND = (
 )
 COVERAGE_CONFIG = ".coveragerc"
 COVERAGE_JSON = ".coverage-refactor.json"
+# Jest evaluates explicit paths separately from the remaining application.
+# Negative branch thresholds cap the number of unhit alternatives per client.
+FRONTEND_COVERAGE_THRESHOLDS = {
+    "global": {"branches": 70, "functions": 70, "lines": 75, "statements": 75},
+    "src/api/csrfRequest.js": {
+        "branches": -1, "functions": 100, "lines": 100, "statements": 100,
+    },
+    "src/api/treatmentClient.js": {
+        "branches": -2, "functions": 100, "lines": 100, "statements": 100,
+    },
+    "src/utils/deviceFamily.js": {
+        "branches": 100, "functions": 100, "lines": 100, "statements": 100,
+    },
+}
 FRONTEND_COVERAGE_ARGS = (
     "--coverage",
-    "--collectCoverageFrom=src/api/treatmentClient.js",
-    "--collectCoverageFrom=src/api/csrfRequest.js",
-    "--collectCoverageFrom=src/utils/deviceFamily.js",
-    '--coverageThreshold={"global":{"branches":75,"functions":90,"lines":90,"statements":90}}',
+    "--collectCoverageFrom=src/**/*.{js,jsx}",
+    "--collectCoverageFrom=!src/**/__tests__/**",
+    "--collectCoverageFrom=!src/**/__mocks__/**",
+    "--collectCoverageFrom=!src/**/*.{test,spec}.{js,jsx}",
+    "--collectCoverageFrom=!src/setupTests.js",
+    "--coverageThreshold=" + json.dumps(FRONTEND_COVERAGE_THRESHOLDS, separators=(",", ":")),
 )
 
 _BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")

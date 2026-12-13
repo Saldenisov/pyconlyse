@@ -149,7 +149,7 @@ describe('LaserPointing optical point presentation', () => {
     const chart = screen.getByRole('img', { name: 'Intensity symmetry convergence in percent' });
     expect(chart).toBeInTheDocument();
     expect(screen.getByText('Intensity deviation (%)')).toBeInTheDocument();
-    expect(queryHelpers.queryByAttribute('class', chart, 'laser-chart-tolerance')).not.toBeInTheDocument();
+    expect(queryHelpers.queryByAttribute('class', chart, /(?:^|\s)laser-chart-tolerance(?:\s|$)/)).not.toBeInTheDocument();
     expect(screen.getByText(/5.00% intensity deviation/)).toBeInTheDocument();
   });
   test('Gaussian principal axes cross at the fitted centre, follow rotation and span four sigma', () => {

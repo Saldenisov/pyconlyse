@@ -369,10 +369,15 @@ lifecycle and backend modules:
 | `web/start_production.py` | 50.0% |
 | Combined focused modules | 90% |
 
-Frontend Jest coverage is restricted to `src/api/csrfRequest.js`,
-`src/api/treatmentClient.js`, and `src/utils/deviceFamily.js`. The full gate
-requires 90% statements, 75% branches, 90% functions, and 90% lines across
-those named modules.
+Jest measures every JavaScript and JSX application file in `web/frontend/src`,
+including files that no test imports. Tests, mocks and Jest setup are excluded
+from coverage and remain subject to ESLint. The three original modules each
+require 100% of statements, functions and lines. Jest limits unhit branches
+to one in `src/api/csrfRequest.js`, two in `src/api/treatmentClient.js` and
+zero in `src/utils/deviceFamily.js`. Across the remaining application files,
+the minimum is 75% of statements and lines and 70% of branches and functions.
+The [verification wrapper](../../scripts/refactor/verify_refactor.py) applies
+these checks in both the frontend and full software runs.
 
 ## Package B runtime and reproducibility
 

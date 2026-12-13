@@ -107,6 +107,7 @@ test('DAT download uses applied recipe and source fingerprint, preserving CSRF t
   fetchWithCsrfToken.mockResolvedValue({ ok: true, blob: async () => blob });
   const originalCreate = URL.createObjectURL;
   const originalRevoke = URL.revokeObjectURL;
+  jest.useFakeTimers();
   URL.createObjectURL = jest.fn(() => 'blob:test');
   URL.revokeObjectURL = jest.fn();
   const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -122,11 +123,15 @@ test('DAT download uses applied recipe and source fingerprint, preserving CSRF t
     });
     expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
     expect(screen.getByRole('button', { name: 'Download DAT' })).toBeEnabled();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1000);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
   } finally {
+    jest.useRealTimers();
     click.mockRestore();
     URL.createObjectURL = originalCreate;
-    // Pending URL cleanup must retain a callable revoke function.
-    URL.revokeObjectURL = originalRevoke || jest.fn();
+    URL.revokeObjectURL = originalRevoke;
   }
 });
 

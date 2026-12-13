@@ -198,6 +198,8 @@ test('crossing from a flash sweep asks before blocking and before moving the mir
     expect(actions).toEqual([{ value: '10 us', deactivate_flash: true }]);
     fireEvent.click(second.getByRole('button', { name: 'Move mirror' }));
     await waitFor(() => expect(actions).toEqual([{ value: '10 us', deactivate_flash: true }, 'Move mirror']));
+    expect(await screen.findByRole('region', { name: 'VD2 delay lines' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Delay Lines' })).toHaveAttribute('aria-selected', 'true');
   } finally {
     view.unmount();
     global.fetch = originalFetch;
@@ -1858,7 +1860,9 @@ test.each(['Live', 'Alignment', 'Acquisition'])('%s toggles OD on the image and 
     expect(stage.getByText('', { selector: 'canvas' })).toBeInTheDocument();
     fireEvent.click(display);
     expect(display).toHaveAttribute('aria-pressed', 'true');
-    expect(preview.queryAllByRole('heading', { name: /Live OD map/ })).toHaveLength(tab === 'Live' ? 0 : 1);
+    const mapHeadings = preview.queryAllByRole('heading', { name: /Live OD map/ });
+    expect(mapHeadings).toHaveLength(tab === 'Live' ? 0 : 1);
+    mapHeadings.forEach(heading => expect(heading).toBeVisible());
     const enabled = preview.getByRole('checkbox', { name: 'Rolling average' });
     const average = preview.getByRole('spinbutton', { name: 'Rolling average window' });
     expect(enabled).not.toBeChecked();
@@ -2050,6 +2054,35 @@ test('draws a Live rectangle and shows calibrated kinetics and spectrum undernea
   } finally {
     view.unmount();
     canvas.mockRestore();
+    global.fetch = originalFetch;
+  }
+});
+
+test('active recording blocks spectral reference setup even through the OD context menu', async () => {
+  global.fetch = jest.fn(async url => {
+    let payload = { success: true };
+    if (url.endsWith('/protocol/state')) {
+      payload = { ...payload, status: 'acquiring', phase: 'BRUIT', paired_available: true, acquisition_active: true };
+    } else if (url.endsWith('/pump-probe-vd2/state')) {
+      payload = { ...payload, connected: true, application_running: true, acquisition_status: 'busy',
+        readout_backend: 'tango', live_display_protocol: 3, spectral_reference_protocol: 3,
+        coordinator: { state: 'RUNNING', prepared: true, live_display: { available: true } },
+        values: { wavelength_nm: 525, grating_index: 1, time_range: '1 us', trigger_rate_hz: 5 } };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const view = render(<PumpProbeVD2 />);
+  try {
+    const toggle = await screen.findByRole('button', { name: 'Show OD map' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Acquire' })).toBeDisabled());
+    fireEvent.contextMenu(toggle);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Spectral correction ABS/BASE' }));
+    const prompt = within(screen.getByRole('dialog', { name: 'Spectral reference on water' }));
+    expect(prompt.getByText('Reference setup is available after the acquisition finishes.')).toBeVisible();
+    expect(prompt.getByRole('button', { name: 'Find automatically on water' })).toBeDisabled();
+    expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  } finally {
+    view.unmount();
     global.fetch = originalFetch;
   }
 });

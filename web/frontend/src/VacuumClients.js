@@ -178,9 +178,10 @@ const VacuumClients = () => {
     return () => clearInterval(timer);
   }, [loadedDeviceName, autoRefresh, refreshSec, windowMinutes, loadVacuumHistory]);
 
+  const plotVisible = Boolean(loadedDeviceName);
   useEffect(() => {
     const node = plotRef.current;
-    if (!node) {
+    if (!plotVisible || !node) {
       return;
     }
 
@@ -261,11 +262,12 @@ const VacuumClients = () => {
         modeBarButtonsToRemove: ['lasso2d', 'select2d'],
       }
     );
-  }, [series, shownChannels, windowMinutes, sessionStartMs]);
+  }, [plotVisible, series, shownChannels, windowMinutes, sessionStartMs]);
 
+  // The plot mounts only after Load Vacuum. Keep one listener across data refreshes.
   useEffect(() => {
     const node = plotRef.current;
-    if (!node) {
+    if (!plotVisible || !node) {
       return undefined;
     }
 
@@ -286,13 +288,13 @@ const VacuumClients = () => {
       }
     };
 
-    node.on('plotly_relayout', handleRelayout);
+    node.on?.('plotly_relayout', handleRelayout);
 
     return () => {
       node.removeListener?.('plotly_relayout', handleRelayout);
       Plotly.purge(node);
     };
-  }, []);
+  }, [plotVisible]);
 
   return (
     <div className="device-clients-page vacuum-clients-page">
@@ -334,7 +336,7 @@ const VacuumClients = () => {
         <p>No `DS_PSP` devices found. Start `manip/general/PSP` first.</p>
       )}
 
-      {loadedDeviceName && (
+      {plotVisible && (
         <>
           <div className="vacuum-meta">
             <span><strong>Loaded:</strong> {loadedDeviceName}</span>
