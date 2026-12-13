@@ -1,5 +1,6 @@
 import sys
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event, Thread
 from types import SimpleNamespace
@@ -900,29 +901,41 @@ def test_motor_failed_stop_does_not_suppress_blocking_move_readback():
     assert "backend stop failed" in device.last_error()
 
 
-def test_motor_waits_for_stop_that_starts_during_post_move_readback():
-    device = BlockingDummyMonoMotor()
+def _assert_stop_during_readback(monkeypatch, device, target, stop, *stop_args):
+    waiting = Event()
+
+    class ObservedStopEvent(Event):
+        def wait(self, timeout=1.0):
+            waiting.set()
+            completed = super().wait(timeout)
+            assert completed, "Stop did not release the move after readback"
+            return completed
+
+    monkeypatch.setattr(motor_module, "Event", ObservedStopEvent)
     device.block_read = True
     device.block_stop = True
     device.release_move.set()
-    move_thread = Thread(target=device.move_axis, args=(7.5,))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        moving = pool.submit(device.move_axis, target)
+        try:
+            assert device.read_entered.wait(timeout=1.0)
+            stopping = pool.submit(stop, *stop_args)
+            assert device.stop_entered.wait(timeout=1.0)
+            device.release_read.set()
+            # A live worker alone does not prove that it reached the stop barrier.
+            assert waiting.wait(timeout=1.0)
+            assert not moving.done()
+        finally:
+            device.release_read.set()
+            device.release_stop.set()
+        stopping.result(timeout=1.0)
+        return moving.result(timeout=1.0)
 
-    move_thread.start()
-    assert device.read_entered.wait(timeout=1.0)
 
-    stop_thread = Thread(target=device.stop_movement)
-    stop_thread.start()
-    assert device.stop_entered.wait(timeout=1.0)
-
-    device.release_read.set()
-    assert move_thread.is_alive()
-
-    device.release_stop.set()
-    stop_thread.join(timeout=1.0)
-    move_thread.join(timeout=1.0)
-
-    assert not stop_thread.is_alive()
-    assert not move_thread.is_alive()
+def test_motor_waits_for_stop_that_starts_during_post_move_readback(monkeypatch):
+    device = BlockingDummyMonoMotor()
+    result = _assert_stop_during_readback(monkeypatch, device, 7.5, device.stop_movement)
+    assert result == "Moving to 7.5 was stopped."
 
 
 def test_multi_motor_accessors_render_axis_snapshots():
@@ -1069,29 +1082,10 @@ def test_multi_motor_failed_stop_does_not_suppress_post_move_readback():
     assert "backend stop failed" in device.last_error()
 
 
-def test_multi_motor_waits_for_stop_that_starts_during_readback():
+def test_multi_motor_waits_for_stop_that_starts_during_readback(monkeypatch):
     device = BlockingDummyMultiMotor()
-    device.block_read = True
-    device.block_stop = True
-    device.release_move.set()
-    move_thread = Thread(target=device.move_axis, args=([1, 4.25],))
-
-    move_thread.start()
-    assert device.read_entered.wait(timeout=1.0)
-
-    stop_thread = Thread(target=device.stop_axis, args=(1,))
-    stop_thread.start()
-    assert device.stop_entered.wait(timeout=1.0)
-
-    device.release_read.set()
-    assert move_thread.is_alive()
-
-    device.release_stop.set()
-    stop_thread.join(timeout=1.0)
-    move_thread.join(timeout=1.0)
-
-    assert not stop_thread.is_alive()
-    assert not move_thread.is_alive()
+    result = _assert_stop_during_readback(monkeypatch, device, [1, 4.25], device.stop_axis, 1)
+    assert result == "0"
 
 
 def test_camera_register_order_and_give_order_use_uint16_arrays():
