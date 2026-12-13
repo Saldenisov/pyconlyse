@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import PressureReadout, { pressureParts } from './PressureReadout';
 
 test.each([
@@ -35,7 +35,9 @@ test('negative calibration result is explicit and never clamped, inverted or pre
   render(<PressureReadout value={-4e-9} label="CANON" detail="VAM-A[13] : conversion héritée" />);
   const output = screen.getByLabelText('CANON');
   expect(output).toHaveTextContent('-4,0 × 10−9');
-  expect(output.parentElement).toHaveClass('elyse-pressure__reading--negative');
+  const reading = screen.getByText((_, element) => within(element).queryByLabelText('CANON') === output,
+    { selector: '.elyse-pressure__reading' });
+  expect(reading).toHaveClass('elyse-pressure__reading--negative');
   expect(output).toHaveAttribute('title', expect.stringContaining('vérifier zéro / étalonnage'));
   expect(output).toHaveAttribute('title', expect.stringContaining('VAM-A[13]'));
 });

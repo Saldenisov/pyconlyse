@@ -103,7 +103,7 @@ test('all alarm details stay in journal tab and both views share one cooling pol
     const view = render(<Elyse client={client} videoClient={videoClient} />);
     await act(async () => { await Promise.resolve(); });
     expect(screen.getByRole('status', { name: 'Watchdog Acquisition' })).toHaveTextContent('CANON');
-    expect(view.container.querySelector('.cooling-alarm')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Alarme circulation refroidissement')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ouvrir le journal des alarmes' }));
     await act(async () => { await Promise.resolve(); });
     const panel = screen.getByRole('tabpanel', { name: 'Journal des alarmes' });
@@ -111,7 +111,7 @@ test('all alarm details stay in journal tab and both views share one cooling pol
     expect(within(panel).getByRole('region', { name: 'Problèmes observés actuellement' })).toHaveTextContent('220V');
     expect(client.coolingSafety).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('tab', { name: 'Modulateur', exact: true }));
-    expect(view.container.querySelector('.cooling-alarm')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Alarme circulation refroidissement')).not.toBeInTheDocument();
     expect(client.coolingSafety).toHaveBeenCalledTimes(1);
     expect(client.replay).not.toHaveBeenCalled();
     view.unmount();

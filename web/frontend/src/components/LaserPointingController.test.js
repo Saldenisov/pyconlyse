@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, queryHelpers, render, screen, waitFor, within } from '@testing-library/react';
 import LaserPointingController, {
   CameraPreview,
   ApertureCaptureTrace,
@@ -142,13 +142,14 @@ describe('LaserPointing optical point presentation', () => {
   test('symmetry convergence uses its own measured percentage without inventing an acceptance line', () => {
     expect(symmetryError({ roundness_error_pct: 2, symmetry_error_pct: null })).toBeNull();
     expect(symmetryError({ symmetry_error_pct: 0 })).toBe(0);
-    const view = render(<ConvergenceChart objective="symmetry" history={[
+    render(<ConvergenceChart objective="symmetry" history={[
       { elapsed_s: 1, symmetry_error_pct: 5, centering_error_px: 2, actuator_group: 1 },
       { elapsed_s: 2, symmetry_error_pct: 4, centering_error_px: 3, actuator_group: 2 },
     ]} />);
-    expect(screen.getByRole('img', { name: 'Intensity symmetry convergence in percent' })).toBeInTheDocument();
+    const chart = screen.getByRole('img', { name: 'Intensity symmetry convergence in percent' });
+    expect(chart).toBeInTheDocument();
     expect(screen.getByText('Intensity deviation (%)')).toBeInTheDocument();
-    expect(view.container.querySelector('.laser-chart-tolerance')).toBeNull();
+    expect(queryHelpers.queryByAttribute('class', chart, 'laser-chart-tolerance')).not.toBeInTheDocument();
     expect(screen.getByText(/5.00% intensity deviation/)).toBeInTheDocument();
   });
   test('Gaussian principal axes cross at the fitted centre, follow rotation and span four sigma', () => {
@@ -551,7 +552,9 @@ describe('LaserPointing optical point presentation', () => {
     const offsetX = await screen.findByLabelText('Offset X');
     expect(threshold).toHaveValue(120);
     expect(offsetX).toHaveValue(16);
-    expect(within(screen.getByText('Camera controls').closest('details')).getAllByRole('spinbutton')).toHaveLength(7);
+    const preview = screen.getByRole('region', { name: 'Camera preview' });
+    const controls = queryHelpers.queryByAttribute('class', preview, 'laser-camera-controls');
+    expect(within(controls).getAllByRole('spinbutton')).toHaveLength(7);
     expect(screen.queryByLabelText('Trigger mode')).not.toBeInTheDocument();
     const gain = screen.getByLabelText('Gain');
     fireEvent.change(gain, { target: { value: '10' } });
@@ -701,7 +704,7 @@ describe('LaserPointing optical point presentation', () => {
         body: JSON.stringify({ action: 'stop' }),
       })
     ));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start camera' })).toBeInTheDocument());
+    expect(await screen.findByRole('button', { name: 'Start camera' })).toBeInTheDocument();
 
     view.unmount();
     global.fetch = originalFetch;
@@ -900,17 +903,19 @@ describe('LaserPointing optical point presentation', () => {
         }[name]),
       } });
     });
-    const view = render(<CameraPreview camera="manip/V0/Cam1_V0" enabled state="ON" />);
+    const view = render(<CameraPreview camera="manip/V0/Cam1_V0" enabled state="ON" progress={{}} />);
     try {
       await waitFor(() => expect(decoders).toHaveLength(2));
-      await new Promise(resolve => setTimeout(resolve, 130));
+      await act(() => new Promise(resolve => setTimeout(resolve, 130)));
       expect(imageRequests).toBe(2);
-      decoders[1](newer);
+      await act(async () => { decoders[1](newer); });
       await waitFor(() => expect(drawImage).toHaveBeenCalledWith(newer, 0, 0));
-      decoders[0](older);
+      await act(async () => { decoders[0](older); });
       await waitFor(() => expect(older.close).toHaveBeenCalledTimes(1));
       expect(drawImage).not.toHaveBeenCalledWith(older, 0, 0);
-      expect(view.container.querySelector('canvas').dataset.previewFrameId).toBe('frame-2');
+      const preview = screen.getByRole('region', { name: 'Camera preview' });
+      const canvas = within(preview).getByText('', { selector: 'canvas' });
+      expect(canvas).toHaveAttribute('data-preview-frame-id', 'frame-2');
     } finally {
       view.unmount();
       global.fetch = originalFetch;
@@ -926,7 +931,7 @@ describe('LaserPointing optical point presentation', () => {
     });
     global.fetch = fetchMock;
     render(<LaserPointingController deviceName={snapshot.device} />);
-    return fetchMock;
+    return { fetchMock };
   }
 
   async function renderOpticalControls() {
@@ -1064,13 +1069,13 @@ describe('LaserPointing optical point presentation', () => {
         },
       ],
     };
-    const fetchMock = renderLaserPointingSnapshot(snapshot);
+    const { fetchMock } = renderLaserPointingSnapshot(snapshot);
     await screen.findByRole('tab', { name: 'Automatic' });
-    return fetchMock;
+    return { fetchMock };
   }
 
   test('separates automatic visualization from manual Standa and OWIS controls', async () => {
-    const fetchMock = await renderOpticalControls();
+    const { fetchMock } = await renderOpticalControls();
     expect(screen.getByRole('tab', { name: 'Automatic' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Convergence over time')).toBeInTheDocument();
     expect(screen.getByLabelText('Roundness error (%)')).toHaveValue(7);
@@ -1120,7 +1125,7 @@ describe('LaserPointing optical point presentation', () => {
   });
 
   test('applies a point and moves and stops the OWIS delay line', async () => {
-    const fetchMock = await renderOpticalControls();
+    const { fetchMock } = await renderOpticalControls();
     const pointPreset = screen.getByRole('button', { name: 'Point 3 preset' });
     expect(pointPreset).toBeEnabled();
     fireEvent.click(pointPreset);
@@ -1153,7 +1158,7 @@ describe('LaserPointing optical point presentation', () => {
   });
 
   test('moves a Standa actuator from the manual panel', async () => {
-    const fetchMock = await renderOpticalControls();
+    const { fetchMock } = await renderOpticalControls();
     fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
     expect(screen.getByText('Standa alignment mounts')).toBeInTheDocument();
     expect(screen.getAllByText('TranslationStage1').length).toBeGreaterThanOrEqual(1);
@@ -1183,7 +1188,7 @@ describe('LaserPointing optical point presentation', () => {
   });
 
   test('controls each flipper and the selected diaphragm from the Other panel', async () => {
-    const fetchMock = await renderOpticalControls();
+    const { fetchMock } = await renderOpticalControls();
     const pointPreset = screen.getByRole('button', { name: 'Point 3 preset' });
     expect(pointPreset).toBeEnabled();
     fireEvent.click(pointPreset);
@@ -1196,7 +1201,8 @@ describe('LaserPointing optical point presentation', () => {
     ));
 
     fireEvent.click(screen.getByRole('tab', { name: 'Other' }));
-    expect(screen.getByRole('tabpanel', { name: 'Other optical controls' })).toBeInTheDocument();
+    const otherControls = screen.getByRole('tabpanel', { name: 'Other optical controls' });
+    expect(otherControls).toBeInTheDocument();
     expect(screen.getByText('Layout')).toBeInTheDocument();
     expect(screen.getByLabelText('point3 optical state')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Camera preview' })).toBeInTheDocument();
@@ -1206,7 +1212,8 @@ describe('LaserPointing optical point presentation', () => {
     expect(screen.getByText('Camera flipper · Shutter1')).toBeInTheDocument();
     expect(screen.getByText('Camera flipper · Shutter2')).toBeInTheDocument();
     expect(screen.getAllByText('Last completed command')).toHaveLength(2);
-    const firstFlipper = screen.getByText('Camera flipper · Shutter1').closest('section');
+    const cards = queryHelpers.queryAllByAttribute('class', otherControls, /\blaser-diaphragm-card\b/);
+    const firstFlipper = cards.find(card => within(card).queryByText('Camera flipper · Shutter1'));
     const firstFlipperButton = within(firstFlipper).getByRole('button', { name: '+1 · Lower / clear' });
     await waitFor(() => expect(firstFlipperButton).toBeEnabled());
     fireEvent.click(firstFlipperButton);
@@ -1217,7 +1224,7 @@ describe('LaserPointing optical point presentation', () => {
         body: JSON.stringify({ args: 1 }),
       })
     ));
-    const secondFlipper = screen.getByText('Camera flipper · Shutter2').closest('section');
+    const secondFlipper = cards.find(card => within(card).queryByText('Camera flipper · Shutter2'));
     const secondFlipperButton = within(secondFlipper).getByRole('button', { name: '+1 · Lower / clear' });
     await waitFor(() => expect(secondFlipperButton).toBeEnabled());
     fireEvent.click(secondFlipperButton);
@@ -1288,7 +1295,7 @@ describe('LaserPointing optical point presentation', () => {
       other_devices: [],
       manual_devices: [],
     };
-    const fetchMock = renderLaserPointingSnapshot(snapshot);
+    const { fetchMock } = renderLaserPointingSnapshot(snapshot);
     expect(await screen.findByRole('button', { name: 'Accept as next-day reference' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Keep current alignment' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Discard and restore' })).toBeEnabled();

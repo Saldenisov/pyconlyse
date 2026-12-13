@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import ExperimentStageProgress, { lifecycleProgress } from './ExperimentStageProgress';
 
 test.each(['V0', 'VD2'])('shows persisted completed, current and pending stages for %s', experiment => {
@@ -11,7 +11,9 @@ test.each(['V0', 'VD2'])('shows persisted completed, current and pending stages 
   expect(screen.getByText('Stages completed: 1 / 3')).toBeInTheDocument();
   expect(screen.getByText('Checks: 12 passed · 12 checked')).toBeInTheDocument();
   expect(screen.getByLabelText('completed')).toHaveTextContent('✓');
-  expect(screen.getByLabelText('running').closest('li')).toHaveAttribute('aria-current', 'step');
+  const currentStage = screen.getByRole('listitem', { current: 'step' });
+  expect(currentStage).toContainElement(screen.getByLabelText('running'));
+  expect(within(currentStage).getByText('Controllers')).toBeInTheDocument();
   expect(screen.getByLabelText('pending')).toHaveTextContent('○');
 });
 

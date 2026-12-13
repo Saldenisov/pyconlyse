@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
-import { fireEvent } from '@testing-library/react';
+import { Script } from 'vm';
+import { fireEvent, screen, within } from '@testing-library/react';
 
 const transportPath = path.resolve(process.cwd(), 'public/hardwareApprovalTransport.js');
-const transportSource = fs.readFileSync(transportPath, 'utf8');
+const transportScript = new Script(fs.readFileSync(transportPath, 'utf8'), { filename: transportPath });
 const standalonePages = [
   'basler_camera.html',
   'test_camera_api.html',
@@ -14,8 +15,8 @@ const standalonePages = [
 ];
 
 function armNonce(value) {
-  const control = document.querySelector('[aria-label="Hardware approval"]');
-  fireEvent.change(control.querySelector('input'), { target: { value } });
+  const control = screen.getByRole('form', { name: 'Hardware approval' });
+  fireEvent.change(within(control).getByRole('textbox', { name: 'Hardware approval nonce' }), { target: { value } });
   fireEvent.submit(control);
 }
 
@@ -29,13 +30,13 @@ describe('standalone hardware approval transport', () => {
     document.cookie = 'csrf_access_token=; Max-Age=0; path=/';
     window.Headers = Headers;
     window.fetch = jest.fn().mockResolvedValue({ ok: true });
-    window.eval(transportSource);
+    transportScript.runInNewContext({ window, document, Headers: window.Headers, URL: window.URL, Promise: window.Promise });
   });
 
   test('accepts only exact lowercase nonce values without generating a replacement', () => {
     armNonce('A'.repeat(64));
 
-    expect(document.querySelector('output').textContent).toMatch(/exactly 64 lowercase hexadecimal/);
+    expect(screen.getByRole('status')).toHaveTextContent(/exactly 64 lowercase hexadecimal/);
     window.hardwareApprovalFetch('/api/device/test/command/start', {
       method: 'POST',
       headers: { 'X-PYCONLYSE-HARDWARE-APPROVAL': 'forged' },
@@ -59,7 +60,7 @@ describe('standalone hardware approval transport', () => {
     const headers = lastRequestHeaders();
     expect(headers.get('X-CSRF-TOKEN')).toBe('csrf token');
     expect(headers.get('X-PYCONLYSE-HARDWARE-APPROVAL')).toBe(nonce);
-    expect(document.querySelector('output').textContent).toBe('Hardware approval consumed by a mutation attempt.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Hardware approval consumed by a mutation attempt\.$/);
   });
 
   test.each([
@@ -75,7 +76,7 @@ describe('standalone hardware approval transport', () => {
       // Consumption happens before both rejected and synchronous fetch failures.
     }
 
-    expect(document.querySelector('output').textContent).toBe('Hardware approval consumed by a mutation attempt.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Hardware approval consumed by a mutation attempt\.$/);
     window.fetch.mockResolvedValue({ ok: true });
     window.hardwareApprovalFetch('/api/device/test/command/start', { method: 'POST' });
     expect(lastRequestHeaders()).toBeUndefined();

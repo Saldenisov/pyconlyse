@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, queryHelpers, render, screen, waitFor, within } from '@testing-library/react';
 import PairedCapturePanel from './VD2PairedCapture';
 import { fetchVd2 } from '../PumpProbeVD2.API_BASE';
 import { DEFAULT_PAIRED_CORRECTION, pairedSpectralRegion } from '../vd2RoiMath';
@@ -105,7 +105,10 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   const guided = { ...props, directTango: true, cameraIdle: false, live: true, onUpdate };
   const view = render(<VD2PairedCapture {...guided} />);
   const start = screen.getByRole('button', { name: 'Do Measurement' });
-  expect(start.closest('.vd2-paired-live')).toContainElement(screen.getByRole('button', { name: 'Live' }));
+  const capture = screen.getByRole('region', { name: 'Paired ABS/BASE acquisition' });
+  const liveControls = queryHelpers.queryByAttribute('class', capture, 'vd2-paired-live');
+  expect(liveControls).toContainElement(start);
+  expect(liveControls).toContainElement(screen.getByRole('button', { name: 'Live' }));
   expect(screen.getByLabelText('Measure Bruit')).toBeChecked();
   expect(screen.queryByLabelText('5 Hz sync')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('OD method')).not.toBeInTheDocument();
@@ -118,21 +121,20 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
     band, reference_calibration_key: props.referenceCalibrationKey });
   expect(JSON.parse(options.body)).not.toHaveProperty('trigger_source');
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: initial }} />);
-  if (requiresLightBlock) {
-    expect(screen.getByRole('dialog', { name: 'Block light for Bruit' })).toBeVisible();
-    expect(screen.getByRole('progressbar', { name: 'Waiting for the light to be blocked' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Light blocked · Record Bruit' }));
-    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2));
-    [url, options] = fetchVd2.mock.calls.at(-1);
-    expect(url).toMatch(/measurement\/bruit$/);
-    expect(JSON.parse(options.body)).toEqual({ job_id: 'workflow', light_blocked: true });
-  } else {
-    expect(screen.queryByRole('dialog', { name: 'Block light for Bruit' })).not.toBeInTheDocument();
-  }
+  const lightBlockPrompts = requiresLightBlock ? 1 : 0;
+  expect(screen.queryAllByRole('dialog', { name: 'Block light for Bruit' })).toHaveLength(lightBlockPrompts);
+  expect(screen.queryAllByRole('progressbar', { name: 'Waiting for the light to be blocked' })).toHaveLength(lightBlockPrompts);
+  const requestsBeforeBruit = fetchVd2.mock.calls.length;
+  if (requiresLightBlock) fireEvent.click(screen.getByRole('button', { name: 'Light blocked · Record Bruit' }));
+  await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1 + lightBlockPrompts));
+  const bruitRequests = fetchVd2.mock.calls.slice(requestsBeforeBruit).map(([path, request]) => [path, JSON.parse(request.body)]);
+  expect(bruitRequests).toEqual(requiresLightBlock
+    ? [[expect.stringMatching(/measurement\/bruit$/), { job_id: 'workflow', light_blocked: true }]]
+    : []);
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: { ...initial, status: 'awaiting_faraday' } }} />);
-  expect(screen.getByRole('dialog', { name: 'Open Faraday' })).toBeVisible();
-  if (requiresLightBlock) expect(screen.getByText(/Remove the physical light block/)).toBeVisible();
-  else expect(screen.queryByText(/Remove the physical light block/)).not.toBeInTheDocument();
+  const faradayDialog = screen.getByRole('dialog', { name: 'Open Faraday' });
+  expect(faradayDialog).toBeVisible();
+  expect(within(faradayDialog).queryAllByText(/Remove the physical light block/)).toHaveLength(lightBlockPrompts);
   fireEvent.click(screen.getByRole('button', {
     name: requiresLightBlock ? 'Light restored · Faraday is open' : 'Faraday is open',
   }));
@@ -184,7 +186,10 @@ test('the bulb beside Live can toggle the lamp during Live and locks during pair
   try {
     const bulb = screen.getByRole('button', { name: 'Flash Lamp' });
     const liveButton = screen.getByRole('button', { name: 'Live' });
-    expect(liveButton.closest('.vd2-paired-live')).toContainElement(bulb);
+    const capture = screen.getByRole('region', { name: 'Paired ABS/BASE acquisition' });
+    const liveControls = queryHelpers.queryByAttribute('class', capture, 'vd2-paired-live');
+    expect(liveControls).toContainElement(liveButton);
+    expect(liveControls).toContainElement(bulb);
     await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'false'));
     expect(bulb).toBeDisabled();
     view.rerender(<VD2PairedCapture {...liveProps} cameraIdle={false} live />);
@@ -232,8 +237,10 @@ test('Do Measurement fills one progress bar from water positioning through savin
   view.rerender(<VD2PairedCapture {...guided} protocol={{
     paired_measurement: measurement, job_id: 'dark', status: 'acquiring', frames_recorded: 50,
   }} />);
-  const action = screen.getByRole('button', { name: 'Do Measurement' }).parentElement;
+  const capture = screen.getByRole('region', { name: 'Paired ABS/BASE acquisition' });
+  const action = queryHelpers.queryByAttribute('class', capture, 'vd2-measure-action');
   const dark = screen.getByRole('progressbar', { name: 'Recording Bruit' });
+  expect(action).toContainElement(screen.getByRole('button', { name: 'Do Measurement' }));
   expect(action).toContainElement(dark);
   expect(dark).toHaveAttribute('value', '35');
   view.rerender(<VD2PairedCapture {...guided} protocol={{

@@ -140,10 +140,10 @@ test('disabled reads and late settlements after unmount cannot start new request
   let settle;
   const client = { telemetry: jest.fn(() => new Promise(resolve => { settle = resolve; })),
     coolingSafety: jest.fn() };
-  const disabled = renderHook(() => useLatestRead(client, 'coolingSafety', false));
+  const { unmount: unmountDisabled } = renderHook(() => useLatestRead(client, 'coolingSafety', false));
   await advance(1000);
   expect(client.coolingSafety).not.toHaveBeenCalled();
-  disabled.unmount();
+  unmountDisabled();
   const view = renderHook(() => useAcquisitionTelemetry(client));
   const signal = client.telemetry.mock.calls[0][0];
   view.unmount();

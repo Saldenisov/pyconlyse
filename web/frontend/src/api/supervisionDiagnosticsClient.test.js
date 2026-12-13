@@ -37,8 +37,7 @@ test('deadline aborts stalled request, so no request can silently outlive five s
   jest.useFakeTimers();
   fetch.mockImplementation(() => new Promise(() => {}));
   const pending = supervisionDiagnosticsClient.snapshot();
-  const expected = expect(pending).rejects.toThrow('5 s');
   jest.advanceTimersByTime(DIAGNOSTICS_READ_DEADLINE_MS);
-  await expected;
+  await expect(pending).rejects.toThrow('5 s');
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
 });

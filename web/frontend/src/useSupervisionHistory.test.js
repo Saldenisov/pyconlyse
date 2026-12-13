@@ -35,14 +35,14 @@ test('remount restores server SQLite samples, not a new empty browser curve', as
   const client = { history: jest.fn().mockResolvedValue({ storage: 'server_ram', samples: [
     { time: now - 1000, session: 'a', receipt: '2', canon: 20.5, section: 21.1 }], error: '' }) };
   const telemetry = { payload: null, elapsed: 0, failure: '' };
-  const first = renderHook(() => useSupervisionHistory(client, telemetry, true));
-  await waitFor(() => expect(first.result.current.samples).toHaveLength(1));
-  first.unmount();
-  const restored = renderHook(() => useSupervisionHistory(client, telemetry, true));
-  await waitFor(() => expect(restored.result.current.storage).toBe('server_ram'));
-  expect(restored.result.current.samples[0].canon).toBe(20.5);
+  const { result, unmount } = renderHook(() => useSupervisionHistory(client, telemetry, true));
+  await waitFor(() => expect(result.current.samples).toHaveLength(1));
+  unmount();
+  const { result: restored, unmount: unmountRestored } = renderHook(() => useSupervisionHistory(client, telemetry, true));
+  await waitFor(() => expect(restored.current.storage).toBe('server_ram'));
+  expect(restored.current.samples[0].canon).toBe(20.5);
   expect(client.history).toHaveBeenCalledTimes(2);
-  restored.unmount();
+  unmountRestored();
 });
 
 test('history-window preference survives remount and requests the selected server window', async () => {
@@ -54,8 +54,8 @@ test('history-window preference survives remount and requests the selected serve
   act(() => view.result.current.changeMinutes(120));
   await waitFor(() => expect(client.history).toHaveBeenLastCalledWith(120, expect.any(AbortSignal)));
   view.unmount();
-  const restored = renderHook(() => useSupervisionHistory(client, telemetry, true));
-  expect(restored.result.current.minutes).toBe(120);
+  const { result: restored, unmount: unmountRestored } = renderHook(() => useSupervisionHistory(client, telemetry, true));
+  expect(restored.current.minutes).toBe(120);
   await waitFor(() => expect(client.history).toHaveBeenLastCalledWith(120, expect.any(AbortSignal)));
-  restored.unmount();
+  unmountRestored();
 });

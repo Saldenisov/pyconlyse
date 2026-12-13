@@ -62,7 +62,7 @@ Use the [local tool setup](../README.md#code-quality) for the staged checks.
 
 Run `pre-commit run` from the repository root to check staged whitespace,
 Python software files with Ruff Pyflakes rules, and frontend application
-JavaScript with CRA ESLint. The checks preserve staged contents and restore any
+and test JavaScript with CRA ESLint. The checks preserve staged contents and restore any
 unstaged edits. Use the commands above for formatting or WARP maintenance.
 
 ## 🛠️ Tools Configured

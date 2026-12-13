@@ -193,8 +193,7 @@ test('runtime revision changing while dialog is open requires fresh confirmation
   jest.useFakeTimers();
   try {
     const { client } = setup();
-    await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Marche GENERAL' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Marche GENERAL' }));
     client.controlState.mockResolvedValue(state({ revision: 8 }));
     await act(async () => { jest.advanceTimersByTime(1000); });
     fireEvent.click(screen.getByRole('button', { name: 'Confirmer' }));

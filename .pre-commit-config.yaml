@@ -17,9 +17,8 @@ repos:
         exclude: '^tests/(manual|integration|legacy|main_app|utilities)/'
 
       - id: frontend-eslint
-        name: ESLint (frontend application)
+        name: ESLint (frontend application and tests)
         # ESLint loads the CRA configuration from web/frontend/package.json.
         entry: node web/frontend/node_modules/eslint/bin/eslint.js --max-warnings=0 --
         language: system
         files: '^web/frontend/src/.*\.jsx?$'
-        exclude: '/__tests__/|(?:\.(?:test|spec)|/setupTests)\.jsx?$'

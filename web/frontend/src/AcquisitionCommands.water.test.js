@@ -95,7 +95,7 @@ test('lost confirmation reply never triggers an automatic retry', async () => {
     const client = setup(); client.command.mockRejectedValue(new Error('reply lost'));
     const dialog = await open();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Oui, l’eau circule physiquement maintenant' }));
-    await act(async () => {});
+    await screen.findByText(/Aucun renvoi automatique/);
     await act(async () => { jest.advanceTimersByTime(5000); });
     expect(client.command).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status')).toHaveTextContent('Aucun renvoi automatique');

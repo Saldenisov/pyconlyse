@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, queryHelpers, render, screen, within, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import LaserOpticalDiagram from './LaserOpticalDiagram';
 
@@ -28,9 +28,11 @@ test.each([1,2])('Working on LP%s uses its registered complete preset and follow
  const settings={MainLaserDiaphragm1:100,HalfWavePlate1:20.5,Shutter1:1,...(camera===2?{Shutter2:1,TranslationStage1:[3,0]}:{})};
  props.snapshot.rules={working:settings};props.snapshot.active_point='working';
  const view=render(<LaserOpticalDiagram {...props}/>);
- const button=screen.getByRole('button',{name:'Working point preset'});
+ const layout=screen.getByRole('group',{name:'Layout, top view'});
+ const drawing=queryHelpers.queryByAttribute('class',layout,'laser-table-drawing');
+ const button=within(drawing).getByRole('button',{name:'Working point preset'});
  expect(button).toHaveTextContent('Working');expect(button).toHaveAttribute('aria-pressed','true');
- expect(button.closest('.laser-table-drawing')).toContainElement(screen.getByText('Laser',{exact:true}));
+ expect(within(drawing).getByText('Laser',{exact:true})).toBeInTheDocument();
  fireEvent.click(button);
  expect(props.onApplyPoint).toHaveBeenCalledWith({name:'working',settings,number:'working'});
  expect(props.onMoveAxis).not.toHaveBeenCalled();expect(props.onMoveOptic).not.toHaveBeenCalled();
@@ -84,8 +86,11 @@ test('live opening edits move only selected optic; preset right click never move
  fireEvent.contextMenu(screen.getByRole('button',{name:'Point 4 preset'}));
  expect(props.onEdit).toHaveBeenCalledWith(expect.anything(),props.points[3]);
  expect(props.onApplyPoint).not.toHaveBeenCalled();
- expect(screen.getByRole('button',{name:'Point 1 preset'}).closest('.laser-table-aperture')).toHaveAttribute('data-optic-role','CrimpingDiaphragm2');
- expect(screen.getByRole('button',{name:'Point 4 preset'}).closest('.laser-table-aperture')).toHaveAttribute('data-optic-role','CrimpingDiaphragm2');
+ const layout=screen.getByRole('group',{name:'Layout, top view'});
+ const aperture=queryHelpers.queryByAttribute('data-optic-role',layout,'CrimpingDiaphragm2');
+ expect(aperture).toHaveClass('laser-table-aperture');
+ expect(aperture).toContainElement(screen.getByRole('button',{name:'Point 1 preset'}));
+ expect(aperture).toContainElement(screen.getByRole('button',{name:'Point 4 preset'}));
 });
 
 test('delay target edits are passive, preserve drafts across polling and address only the configured axis',async()=>{

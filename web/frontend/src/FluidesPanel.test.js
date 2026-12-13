@@ -46,7 +46,8 @@ test('reads transmitted C8 setpoints separately from measured C1 temperatures', 
   expect(screen.getByLabelText('Consigne SECTION')).toHaveTextContent('28,1');
   expect(screen.getByLabelText('Température CANON · lecture')).toHaveTextContent('20,5');
   expect(screen.getByLabelText('Température SECTION · lecture')).toHaveTextContent('20,9');
-  expect(screen.getByLabelText('Consigne CANON').parentElement).toHaveAttribute('title', expect.stringContaining('C8NI6703[1] · FRESH'));
+  const setpoint = screen.getByTitle(/C8NI6703\[1\] · FRESH/);
+  expect(setpoint).toContainElement(screen.getByLabelText('Consigne CANON'));
   screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
 });
 
@@ -130,11 +131,14 @@ test('continuous samples are thin connected lines, with small markers only for i
   expect(screen.getByTestId('temperature-canon').getAttribute('d')).toContain('L');
   expect(screen.getByTestId('temperature-canon')).toHaveAttribute('stroke-width', '1.6');
   expect(screen.getByTestId('temperature-canon')).toHaveAttribute('vector-effect', 'non-scaling-stroke');
-  expect(view.container.querySelectorAll('circle')).toHaveLength(0);
+  const graph = screen.getByRole('img', { name: /CANON et SECTION/ });
+  const markers = () => within(graph).queryAllByText('', { selector: 'circle' });
+  expect(markers()).toHaveLength(0);
   view.rerender(<FluidesTemperatureChart trend={{ samples: [samples[0], { time: 101000, canon: null, section: null }, samples[2]], paused: false }} />);
   expect(screen.getByTestId('temperature-canon').getAttribute('d')).not.toContain('L');
-  expect(view.container.querySelectorAll('circle')).toHaveLength(4);
-  view.container.querySelectorAll('circle').forEach((circle) => expect(circle).toHaveAttribute('r', '1.5'));
+  const isolated = markers();
+  expect(isolated).toHaveLength(4);
+  isolated.forEach((marker) => expect(marker).toHaveAttribute('r', '1.5'));
 });
 
 test('keeps history window control and failure states without adding display clutter', () => {

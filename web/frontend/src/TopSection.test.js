@@ -19,9 +19,10 @@ test('drawing on ABS emits the original time row bounds', () => {
   const rect = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
     .mockReturnValue({ left: 0, top: 0, width: 300, height: 262 });
   try {
-    const { container } = render(<SelectionHeatmap fillPanel drawingReference onReference={onReference}
+    render(<SelectionHeatmap fillPanel drawingReference onReference={onReference}
       selection={{ file_info: { wavelengths_length: 2, timedelays_length: 101 } }} />);
-    fireEvent.pointerDown(container.querySelector('.spectral-reference-draw'), { button: 0, clientY: 196 });
+    const drawingSurface = screen.getByText('', { selector: '.spectral-reference-draw' });
+    fireEvent.pointerDown(drawingSurface, { button: 0, clientY: 196 });
     fireEvent.pointerUp(window, { clientY: 155 });
     expect(onReference).toHaveBeenCalledWith({ start: 10, stop: 30 });
   } finally {

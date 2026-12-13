@@ -60,9 +60,8 @@ test('an accepted command with a mismatched position shows the measured position
     fireEvent.change(await screen.findByRole('spinbutton', { name: 'IrisElyse_1 target' }), {
       target: { value: '9' },
     });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Move IrisElyse_1 to target' }));
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Move IrisElyse_1 to target' }));
+    await waitFor(() => expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/attribute/position'))).toHaveLength(2));
     jest.setSystemTime(Date.now() + 20500);
     await act(async () => { jest.advanceTimersByTime(500); });
     expect(screen.getByText(/Requested 9 %, read back 99.929 %/)).toBeInTheDocument();
@@ -79,9 +78,7 @@ test('TOPAS embeds the two V0 input optics using their STANDA devices', async ()
   const optics = within(screen.getByRole('region', { name: 'Input optics' }));
   expect(await optics.findByRole('spinbutton', { name: 'λ/2 wave plate target' })).toBeEnabled();
   expect(optics.getByRole('spinbutton', { name: 'D2 diaphragm target' })).toBeEnabled();
-  await waitFor(() => {
-    expect(global.fetch).toHaveBeenCalledWith('/api/device/manip/V0/L-2_1/attribute/position', expect.anything());
-    expect(global.fetch).toHaveBeenCalledWith('/api/device/manip/V0/dv02/attribute/position', expect.anything());
-  });
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/device/manip/V0/L-2_1/attribute/position', expect.anything()));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith('/api/device/manip/V0/dv02/attribute/position', expect.anything()));
   expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
 });

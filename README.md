@@ -318,8 +318,8 @@ With the intended changes staged, run `pre-commit run`. The checks use local
 tools and require no Git hook installation. Git checks whitespace across the
 staged diff. Ruff checks Pyflakes rules on staged Python files in the software
 verification scope. ESLint uses the frontend CRA configuration on staged
-`.js` and `.jsx` files under `web/frontend/src/`. It skips Jest test
-directories, `.test` and `.spec` files, and `setupTests` files.
+`.js` and `.jsx` files under `web/frontend/src/`, including Jest tests
+and test setup. Any ESLint warning or error blocks the commit.
 The checks preserve staged contents and restore any unstaged edits.
 
 ### Testing

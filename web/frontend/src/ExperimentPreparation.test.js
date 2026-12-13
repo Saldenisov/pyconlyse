@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ExperimentPreparation, { prepareV0, prepareVD2, shutdownVD2 } from './ExperimentPreparation';
 
@@ -188,10 +188,11 @@ test.each(['failed', 'interrupted'])('%s snapshot shows date and details without
   show('V0', '&autostart=1');
   const summary = await screen.findByRole('alert');
   expect(summary).toHaveTextContent('Previous V0 Unprepare ' + status);
-  expect(summary.querySelector('time')).toHaveAttribute('dateTime', date);
+  const timestamp = new Date(date).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  expect(within(summary).getByText(timestamp, { selector: 'time' })).toHaveAttribute('dateTime', date);
   const details = screen.getByText(error);
   expect(details).not.toBeVisible();
-  fireEvent.click(summary.closest('summary'));
+  fireEvent.click(summary);
   expect(details).toBeVisible();
   expect(screen.getByRole('button', { name: 'Unprepare V0' })).toBeEnabled();
   expect(global.fetch).toHaveBeenCalledTimes(1);

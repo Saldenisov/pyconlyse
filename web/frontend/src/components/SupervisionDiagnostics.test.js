@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, queryHelpers, render, screen, within } from '@testing-library/react';
 import SupervisionDiagnostics from './SupervisionDiagnostics';
 
 const SOURCE = 'a'.repeat(32);
@@ -22,8 +22,8 @@ const advance = async (ms) => { await act(async () => { jest.advanceTimersByTime
 function mount(row = camera()) {
   const client = { snapshot: jest.fn().mockResolvedValue(envelope(row)), saveReference: jest.fn(), setMode: jest.fn() };
   const videoClient = { video: jest.fn(), subscribe: jest.fn() };
-  const result = render(<SupervisionDiagnostics client={client} videoClient={videoClient} />);
-  return { client, videoClient, ...result };
+  const view = render(<SupervisionDiagnostics client={client} videoClient={videoClient} />);
+  return { client, videoClient, ...view };
 }
 
 test('native hierarchy preserves three independent Diag subtab groups without actuator dispatch', async () => {
@@ -63,16 +63,16 @@ test.each([
     fireEvent.click(within(group).getByRole('tab', { name: `Translateur${station}` }));
     const control = within(group).getByRole('combobox', { name: `Position diagnostique T${station}` });
     expect(control).toBeDisabled();
-    expect(control.closest('[data-native-id]')).toHaveAttribute('data-native-id', String(position));
+    expect(queryHelpers.queryByAttribute('data-native-id', group, String(position))).toContainElement(control);
     expect(within(control).getAllByRole('option').map((option) => option.textContent))
       .toEqual(['Non lu', 'Position FAISCEAU', 'Position ECRAN', 'Position CERENKOV']);
     const setpoint = within(group).getByRole('spinbutton', { name: `Cmd pos T${station}` });
     expect(setpoint).toBeDisabled();
     expect(setpoint).toHaveValue(null);
-    expect(setpoint.closest('[data-native-id]')).toHaveAttribute('data-native-id', String(command));
+    expect(queryHelpers.queryByAttribute('data-native-id', group, String(command))).toContainElement(setpoint);
     const reading = within(group).getByLabelText(`Lec. pos T${station}`);
     expect(reading).toHaveTextContent('—');
-    expect(reading.closest('[data-native-id]')).toHaveAttribute('data-native-id', String(readback));
+    expect(queryHelpers.queryByAttribute('data-native-id', group, String(readback))).toContainElement(reading);
     expect(within(group).getByLabelText(`Etat T${station}`)).toHaveTextContent('Inconnu');
     expect(client.setMode).not.toHaveBeenCalled();
     expect(client.saveReference).not.toHaveBeenCalled();
@@ -151,12 +151,12 @@ test('an expired centroid disables saving and keeps the stored reference visible
 });
 
 test('NI1409 diagnostics display no duplicate image and open no camera stream', async () => {
-  const { container, videoClient, unmount } = mount();
+  const { videoClient, unmount } = mount();
   await flush();
   fireEvent.change(screen.getByRole('combobox', { name: 'Canal analysé' }), { target: { value: '1' } });
   await flush();
   expect(screen.getByRole('heading', { name: 'Centrage · Canal brut 1' })).toBeInTheDocument();
-  expect(container.querySelector('canvas')).toBeNull();
+  expect(screen.queryAllByText(/.*/, { selector: 'canvas' })).toHaveLength(0);
   expect(screen.queryByRole('combobox', { name: 'Cadence d’affichage' })).not.toBeInTheDocument();
   expect(videoClient.subscribe).not.toHaveBeenCalled();
   expect(videoClient.video).not.toHaveBeenCalled();

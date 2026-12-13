@@ -46,22 +46,18 @@ test('keeps a file’s curves in both previews after opening another file and ca
     fireEvent.click(await screen.findByRole('button', { name: 'Add curves' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open second file' }));
 
-    await waitFor(() => {
-      const plot = (name) => Plotly.react.mock.calls.filter(([node]) => node.classList.contains(name)).pop()?.[1];
-      for (const [name, expectedX] of [['kinetics-plot', 0.002], ['spectrum-plot', 620]]) {
-        const traces = plot(name);
-        expect(traces).toHaveLength(2);
-        expect(traces[1].name).toContain('first.dat');
-        expect(traces[1].x[0]).toBeCloseTo(expectedX, 8);
-        expect(traces[1].y).toEqual([0.2]);
-      }
-    });
+    await screen.findByText('E:\\test\\second.dat');
+    const plot = (name) => Plotly.react.mock.calls.filter(([node]) => node.classList.contains(name)).pop()?.[1];
+    for (const [name, expectedX] of [['kinetics-plot', 0.002], ['spectrum-plot', 620]]) {
+      const traces = plot(name);
+      expect(traces).toHaveLength(2);
+      expect(traces[1].name).toContain('first.dat');
+      expect(traces[1].x[0]).toBeCloseTo(expectedX, 8);
+      expect(traces[1].y).toEqual([0.2]);
+    }
     fireEvent.click(screen.getByRole('button', { name: /Remove first.dat/ }));
-    await waitFor(() => {
-      const [, traces] = Plotly.react.mock.calls.filter(([node]) => node.classList.contains('kinetics-plot')).pop();
-      expect(traces).toHaveLength(1);
-      expect(traces[0].name).toContain('second.dat');
-    });
+    await waitFor(() => expect(plot('kinetics-plot')).toHaveLength(1));
+    expect(plot('kinetics-plot')[0].name).toContain('second.dat');
   } finally {
     global.ResizeObserver = originalResizeObserver;
   }

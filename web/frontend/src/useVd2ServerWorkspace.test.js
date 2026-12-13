@@ -37,7 +37,7 @@ test('autosave coalesces rapid edits and serializes updates behind a slow reques
     .mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}))
     .mockResolvedValueOnce(ok({workspace:{revision:7}}));
   const view=render(<Harness/>);
-  await act(async()=>{});
+  await waitFor(()=>expect(screen.getByLabelText('Sample')).toBeEnabled());
   fireEvent.change(screen.getByLabelText('Sample'),{target:{value:'first'}});
   await act(async()=>{jest.advanceTimersByTime(500);});
   fireEvent.change(screen.getByLabelText('Sample'),{target:{value:'latest'}});
@@ -56,7 +56,8 @@ test('navigation flushes the last draft behind an in-flight save without sending
   global.fetch.mockResolvedValueOnce(ok({workspace:{revision:1,settings:saved}}))
     .mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}))
     .mockResolvedValueOnce(ok({workspace:{revision:3}}));
-  const view=render(<Harness/>);await act(async()=>{});
+  const view=render(<Harness/>);
+  await waitFor(()=>expect(screen.getByLabelText('Sample')).toBeEnabled());
   fireEvent.change(screen.getByLabelText('Sample'),{target:{value:'first'}});
   await act(async()=>{jest.advanceTimersByTime(500);});
   fireEvent.change(screen.getByLabelText('Sample'),{target:{value:'last draft'}});
@@ -94,8 +95,9 @@ test('folder button is inside the path control and selects a server directory wi
   const change=jest.fn();
   global.fetch.mockImplementation(async url=>ok({folder:url.includes('folder=child')?'child':'E:\\DATA_VD2',parent:null,folders:[{name:'2026',path:'child'}]}));
   const view=render(<VD2FolderPicker value="E:\\DATA_VD2" onChange={change}/>);
-  expect(screen.getByLabelText('Browse Everest folder').parentElement).toBe(screen.getByRole('textbox',{name:'Everest folder'}).parentElement);
-  fireEvent.click(screen.getByLabelText('Browse Everest folder'));
+  const pathControl=within(screen.getByText('',{selector:'.vd2-folder-input'}));
+  expect(pathControl.getByRole('textbox',{name:'Everest folder'})).toBeInTheDocument();
+  fireEvent.click(pathControl.getByRole('button',{name:'Browse Everest folder'}));
   const dialog=await screen.findByRole('dialog',{name:'Choose Everest folder'});
   fireEvent.click(await within(dialog).findByRole('button',{name:/2026/}));
   await waitFor(()=>expect(within(dialog).getByRole('textbox')).toHaveValue('child'));

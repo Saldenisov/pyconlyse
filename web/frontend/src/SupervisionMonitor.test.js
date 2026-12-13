@@ -22,9 +22,9 @@ test('log vacuum plot excludes nonpositive values and limits ticks across extrem
   const graph = screen.getByRole('img', { name: 'Historique pression · échelle logarithmique mbar' });
   expect(within(graph).getAllByTestId('vacuum-log-tick').length).toBeLessThanOrEqual(6);
   expect(within(graph).getByTestId('vacuum-plot')).toHaveAttribute('height', '220');
-  const paths = [...graph.querySelectorAll('path')].map((path) => path.getAttribute('d')).join(' ');
+  const paths = within(graph).getAllByText('', { selector: 'path' }).map((path) => path.getAttribute('d')).join(' ');
   expect(paths).not.toMatch(/NaN|Infinity|L/);
-  expect(graph.querySelectorAll('circle')).toHaveLength(2);
+  expect(within(graph).getAllByText('', { selector: 'circle' })).toHaveLength(2);
 });
 
 test('signed current pressures stay visible and flagged; only positive history is plotted', () => {
@@ -42,7 +42,7 @@ test('signed current pressures stay visible and flagged; only positive history i
   expect(screen.getByLabelText('Vide permanent · CANON')).toHaveTextContent('-4,3');
   expect(screen.getByLabelText('Vide permanent · CANON')).toHaveAttribute('title', expect.stringContaining('VAM-A[13]'));
   const graph = screen.getByRole('img', { name: 'Historique pression · échelle logarithmique mbar' });
-  const paths = [...graph.querySelectorAll('path')].map((path) => path.getAttribute('d'));
+  const paths = within(graph).getAllByText('', { selector: 'path' }).map((path) => path.getAttribute('d'));
   expect(paths.filter(Boolean)).toHaveLength(1);
   expect(paths.find(Boolean)).toContain('L');
   expect(screen.getByLabelText('Courbes de pression')).toHaveTextContent('TPG300 SECTION');

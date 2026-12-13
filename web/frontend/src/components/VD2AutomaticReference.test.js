@@ -36,7 +36,7 @@ test.each([[true, 0, true], [false, 4.5, true], [true, 0, false], [false, 4.5, f
 
   fireEvent.click(screen.getByRole('button', { name: 'Find reference automatically' }));
   expect(fetchVd2).not.toHaveBeenCalled();
-  if (!atZero || !startCapture) expect(screen.getByRole('dialog', { name: 'Water position' })).toBeVisible();
+  expect(screen.queryAllByRole('dialog', { name: 'Water position' })).toHaveLength(atZero && startCapture ? 0 : 1);
   if (!atZero) {
     fireEvent.change(screen.getByLabelText('Water position (mm)'), { target: { value: '4.5' } });
   }
@@ -53,15 +53,13 @@ test.each([[true, 0, true], [false, 4.5, true], [true, 0, false], [false, 4.5, f
   fireEvent.click(finish);
   await waitFor(() => expect(onReference).toHaveBeenCalledWith(result));
   await screen.findByRole('button', { name: 'Find reference automatically' });
-  if (startCapture) expect(onMeasurement).toHaveBeenCalledWith(undefined, { job_id: 'pair' });
-  else expect(onMeasurement).not.toHaveBeenCalled();
+  expect(onMeasurement.mock.calls).toEqual(startCapture ? [[undefined, { job_id: 'pair' }]] : []);
   const calls = fetchVd2.mock.calls.slice(1).map(([url, request]) => [url, JSON.parse(request.body)]);
   expect(calls[0]).toEqual(['/vd2/spectral-reference/sample-position', { target_mm: water, expected_mm: 13, faraday_closed: true }]);
   expect(calls.slice(1, 4).map(([, request]) => [request.action, request.water_mm])).toEqual(
     [['dark', water], ['beam', water], ['finish', water]],
   );
   expect(calls[4]).toEqual(['/vd2/spectral-reference/sample-position', { target_mm: 13, expected_mm: water, faraday_closed: true }]);
-  if (startCapture) expect(calls[5]).toEqual(['/vd2/paired/measurement/start', { sample_name: 'sample',
-    band: { ...expectedBand, precision_axis: 'kinetics' }, reference_calibration_key: 'calibrated' }]);
-  else expect(calls).toHaveLength(5);
+  expect(calls.slice(5)).toEqual(startCapture ? [['/vd2/paired/measurement/start', { sample_name: 'sample',
+    band: { ...expectedBand, precision_axis: 'kinetics' }, reference_calibration_key: 'calibrated' }]] : []);
 });

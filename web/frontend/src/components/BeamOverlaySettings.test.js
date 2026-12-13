@@ -43,69 +43,69 @@ test.each([
 
 test('defaults are restored without initial storage writes', () => {
   const write = jest.spyOn(Storage.prototype, 'setItem');
-  const hook = renderHook(() => useBeamOverlaySettings('Camera A'));
-  expect(hook.result.current[0]).toEqual(DEFAULT_BEAM_OVERLAY_SETTINGS);
+  const view = renderHook(() => useBeamOverlaySettings('Camera A'));
+  expect(view.result.current[0]).toEqual(DEFAULT_BEAM_OVERLAY_SETTINGS);
   expect(write).not.toHaveBeenCalled();
 });
 
 test('display preferences persist per camera and restore on remount', () => {
-  const hook = renderHook(() => useBeamOverlaySettings('Camera A'));
-  act(() => hook.result.current[1]({ axes: false, count: 7, opacity: 0.4 }));
+  const view = renderHook(() => useBeamOverlaySettings('Camera A'));
+  act(() => view.result.current[1]({ axes: false, count: 7, opacity: 0.4 }));
   expect(JSON.parse(localStorage.getItem(storageKey('Camera A')))).toEqual({
     ...DEFAULT_BEAM_OVERLAY_SETTINGS, axes: false, count: 7, opacity: 0.4,
   });
-  hook.unmount();
-  const restored = renderHook(() => useBeamOverlaySettings('Camera A'));
-  expect(restored.result.current[0].axes).toBe(false);
-  expect(restored.result.current[0].count).toBe(7);
-  expect(restored.result.current[0].opacity).toBe(0.4);
+  view.unmount();
+  const { result } = renderHook(() => useBeamOverlaySettings('Camera A'));
+  expect(result.current[0].axes).toBe(false);
+  expect(result.current[0].count).toBe(7);
+  expect(result.current[0].opacity).toBe(0.4);
 });
 
 test('camera changes hydrate correct preferences without writing previous camera values', () => {
   const savedB = { ...DEFAULT_BEAM_OVERLAY_SETTINGS, enabled: false, opacity: 0.8, count: 8 };
   localStorage.setItem(storageKey('Camera B'), JSON.stringify(savedB));
   const write = jest.spyOn(Storage.prototype, 'setItem');
-  const hook = renderHook(({ camera }) => useBeamOverlaySettings(camera), {
+  const view = renderHook(({ camera }) => useBeamOverlaySettings(camera), {
     initialProps: { camera: 'Camera A' }, wrapper: StrictMode,
   });
-  act(() => hook.result.current[1]({ count: 2, opacity: 0.2 }));
+  act(() => view.result.current[1]({ count: 2, opacity: 0.2 }));
   write.mockClear();
-  hook.rerender({ camera: 'Camera B' });
-  expect(hook.result.current[0]).toEqual(savedB);
+  view.rerender({ camera: 'Camera B' });
+  expect(view.result.current[0]).toEqual(savedB);
   expect(write).not.toHaveBeenCalled();
-  act(() => hook.result.current[1]((previous) => ({ ...previous, axes: false })));
+  act(() => view.result.current[1]((previous) => ({ ...previous, axes: false })));
   expect(JSON.parse(localStorage.getItem(storageKey('Camera B')))).toEqual({ ...savedB, axes: false });
-  hook.rerender({ camera: 'Camera A' });
-  expect(hook.result.current[0].count).toBe(2);
-  expect(hook.result.current[0].opacity).toBe(0.2);
-  expect(hook.result.current[0].axes).toBe(true);
+  view.rerender({ camera: 'Camera A' });
+  expect(view.result.current[0].count).toBe(2);
+  expect(view.result.current[0].opacity).toBe(0.2);
+  expect(view.result.current[0].axes).toBe(true);
 });
 
 test('invalid persisted data uses defaults and numeric limits stay bounded', () => {
   localStorage.setItem(storageKey('broken'), '{not-json');
-  const hook = renderHook(({ camera }) => useBeamOverlaySettings(camera), {
+  const view = renderHook(({ camera }) => useBeamOverlaySettings(camera), {
     initialProps: { camera: 'broken' },
   });
-  expect(hook.result.current[0]).toEqual(DEFAULT_BEAM_OVERLAY_SETTINGS);
+  expect(view.result.current[0]).toEqual(DEFAULT_BEAM_OVERLAY_SETTINGS);
   localStorage.setItem(storageKey('invalid'), JSON.stringify({ enabled: 'false', axes: null, count: 50, opacity: -1 }));
-  hook.rerender({ camera: 'invalid' });
-  expect(hook.result.current[0]).toEqual({ ...DEFAULT_BEAM_OVERLAY_SETTINGS, count: 9, opacity: 0 });
-  act(() => hook.result.current[1]({ count: -3, opacity: 4 }));
-  expect(hook.result.current[0].count).toBe(1);
-  expect(hook.result.current[0].opacity).toBe(1);
-  act(() => hook.result.current[1]({ count: Infinity, opacity: NaN }));
-  expect(hook.result.current[0].count).toBe(3);
-  expect(hook.result.current[0].opacity).toBe(0.12);
+  view.rerender({ camera: 'invalid' });
+  expect(view.result.current[0]).toEqual({ ...DEFAULT_BEAM_OVERLAY_SETTINGS, count: 9, opacity: 0 });
+  act(() => view.result.current[1]({ count: -3, opacity: 4 }));
+  expect(view.result.current[0].count).toBe(1);
+  expect(view.result.current[0].opacity).toBe(1);
+  act(() => view.result.current[1]({ count: Infinity, opacity: NaN }));
+  expect(view.result.current[0].count).toBe(3);
+  expect(view.result.current[0].opacity).toBe(0.12);
 });
 
 test('storage denial does not disable controls', () => {
   jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
   jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
-  const hook = renderHook(() => useBeamOverlaySettings('Camera A'));
-  expect(hook.result.current[0]).toEqual(DEFAULT_BEAM_OVERLAY_SETTINGS);
-  act(() => hook.result.current[1]({ count: 5, opacity: 0.3 }));
-  expect(hook.result.current[0].count).toBe(5);
-  expect(hook.result.current[0].opacity).toBe(0.3);
+  const view = renderHook(() => useBeamOverlaySettings('Camera A'));
+  expect(view.result.current[0]).toEqual(DEFAULT_BEAM_OVERLAY_SETTINGS);
+  act(() => view.result.current[1]({ count: 5, opacity: 0.3 }));
+  expect(view.result.current[0].count).toBe(5);
+  expect(view.result.current[0].opacity).toBe(0.3);
 });
 
 test('collapsible controls update independent preferences and opacity affects only ellipses', () => {
@@ -114,7 +114,7 @@ test('collapsible controls update independent preferences and opacity affects on
     return <BeamOverlaySettings settings={settings} setSettings={setSettings} />;
   };
   render(<Harness />);
-  expect(screen.getByText('Beam overlay').closest('details')).not.toHaveAttribute('open');
+  expect(screen.getByRole('group')).not.toHaveAttribute('open');
   fireEvent.click(screen.getByText('Beam overlay'));
   expect(screen.getByRole('checkbox', { name: 'Show overlays' })).toBeChecked();
   expect(screen.getByLabelText('Ellipse count')).toHaveValue(3);

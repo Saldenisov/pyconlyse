@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import TreatmentPanel, { validateTreatmentOperation, validateTreatmentRecipe } from './TreatmentPanel';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import TreatmentPanel from './TreatmentPanel';
 import { pumpProbeRequest } from './shared';
 import { fetchWithCsrfToken } from '../api/csrfRequest';
 
@@ -86,10 +86,10 @@ test('closing/unmounting aborts request and ignores late results', async () => {
   let finish;
   pumpProbeRequest.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
   const onPreview = jest.fn();
-  const rendered = render(<Harness onPreview={onPreview} onApply={jest.fn()} />);
+  const { unmount } = render(<Harness onPreview={onPreview} onApply={jest.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
   const signal = pumpProbeRequest.mock.calls[0][1].signal;
-  rendered.unmount();
+  unmount();
   expect(signal.aborted).toBe(true);
   await act(async () => finish({ ...source, heatmap: [[99]] }));
   expect(onPreview).toHaveBeenCalledTimes(1); // clearing old preview only
@@ -114,14 +114,13 @@ test('DAT download uses applied recipe and source fingerprint, preserving CSRF t
     render(<TreatmentPanel source={source} applied={applied}
       onPreview={jest.fn()} onApply={jest.fn()} onClose={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Download DAT' }));
-    await act(async () => {});
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(fetchWithCsrfToken.mock.calls[0][0]).toBe('/api/pump-probe-v0/data/treat');
     expect(JSON.parse(fetchWithCsrfToken.mock.calls[0][1].body)).toEqual({
       path: source.path, source_sha256: source.source_sha256,
       operations: applied.operations, format: 'dat',
     });
     expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
-    expect(click).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Download DAT' })).toBeEnabled();
   } finally {
     click.mockRestore();

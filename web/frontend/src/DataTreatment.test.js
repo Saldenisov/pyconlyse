@@ -89,10 +89,10 @@ test('opening a manifest selects its project folder in this window and persists 
     :{success:true,queue:{running:false,pending_count:0,jobs:[]}}}));
   window.history.replaceState({},'',`/datatreatment?${new URLSearchParams({manifest:`"${manifest}"`})}`);
   try{
-    const first=render(<DataTreatment/>);
+    const { unmount } = render(<DataTreatment />);
     await waitFor(()=>expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-folder',folder));
     expect(screen.getByTestId('treatment-window').getAttribute('data-workspace')).toMatch(/^manifest-/);
-    first.unmount();window.history.replaceState({},'','/datatreatment');
+    unmount();window.history.replaceState({},'','/datatreatment');
     render(<DataTreatment/>);
     expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-folder',folder);
     expect(screen.queryByRole('textbox',{name:'Manifest JSON path'})).not.toBeInTheDocument();

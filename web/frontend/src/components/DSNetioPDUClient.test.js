@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, queryHelpers, render, screen, waitFor, within } from '@testing-library/react';
 import io from 'socket.io-client';
 import '@testing-library/jest-dom';
 import DSNetioPDUClient from './DSNetioPDUClient';
@@ -34,10 +34,15 @@ beforeEach(() => {
 });
 afterEach(() => { global.fetch = originalFetch; });
 
+function outlet(name) {
+  const controls = queryHelpers.queryAllByAttribute('class', document.body, 'output-control');
+  return controls.find(control => within(control).queryByText(name));
+}
+
 async function switchOutput() {
   render(<DSNetioPDUClient deviceNames={[deviceName]} />);
-  const output = (await screen.findByText('2. DG645')).closest('.output-control');
-  const toggle = within(output).getByRole('checkbox');
+  await screen.findByText('2. DG645');
+  const toggle = within(outlet('2. DG645')).getByRole('checkbox');
   fireEvent.click(toggle);
   return toggle;
 }
@@ -82,7 +87,7 @@ test('updates the switch only after successful command and matching readback', a
     .mockResolvedValueOnce(response(200, readings()))
     .mockResolvedValueOnce(response(200, readings(1)));
   await switchOutput();
-  await waitFor(() => expect(within(screen.getByText('2. DG645').closest('.output-control')).getByRole('checkbox')).toBeChecked());
+  await waitFor(() => expect(within(outlet('2. DG645')).getByRole('checkbox')).toBeChecked());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(fetchWithHardwareApproval).toHaveBeenCalledTimes(1);
 });
@@ -134,8 +139,10 @@ test('shows transport errors and supports reconnecting', async () => {
   await act(async () => { await handler('connect_error')(new Error('websocket error')); });
   expect(screen.getByRole('alert')).toHaveTextContent('websocket error');
   expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
-  expect(screen.getByRole('button', { name: 'Reconnect' }).closest('.connection-status')).not.toBeNull();
+  const reconnect = screen.getByRole('button', { name: 'Reconnect' });
+  fireEvent.click(reconnect);
+  const connectionStatus = queryHelpers.queryByAttribute('class', document.body, 'connection-status');
+  expect(connectionStatus).toContainElement(reconnect);
   expect(socket.connect).toHaveBeenCalledTimes(1);
   act(() => { handler('connect')(); });
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -187,7 +194,7 @@ test('updates an already open PDU client when another page changes an outlet', a
   const { socket, handler } = await realtimeClient();
   act(() => { handler('connect')(); });
   expect(socket.emit).toHaveBeenCalledWith('subscribe_device', { device: deviceName });
-  const output = screen.getByText('3. Power_control').closest('.output-control');
+  const output = outlet('3. Power_control');
   expect(within(output).getByRole('checkbox')).not.toBeChecked();
   act(() => {
     handler('device_update')({ device: deviceName, state: 'ON', outputs: readings().outputs.map(
@@ -211,7 +218,7 @@ test('reads current outlets before a toggle and preserves changes from another p
     }));
   await switchOutput();
   await waitFor(() => expect(fetchWithHardwareApproval).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(within(screen.getByText('2. DG645').closest('.output-control')).getByRole('checkbox')).toBeChecked());
+  await waitFor(() => expect(within(outlet('2. DG645')).getByRole('checkbox')).toBeChecked());
   expect(JSON.parse(fetchWithHardwareApproval.mock.calls[0][1].body).args).toEqual([0, 1, 1, 0]);
 });
 
@@ -223,7 +230,8 @@ test('refreshes an outdated OFF switch without sending a redundant command', asy
   global.fetch.mockResolvedValueOnce(response(200, readings()))
     .mockResolvedValueOnce(response(200, latest));
   render(<DSNetioPDUClient deviceNames={[deviceName]} />);
-  const output = (await screen.findByText('3. Power_control')).closest('.output-control');
+  await screen.findByText('3. Power_control');
+  const output = outlet('3. Power_control');
   fireEvent.click(within(output).getByRole('checkbox'));
   expect(await within(output).findByText('ON')).toBeInTheDocument();
   expect(fetchWithHardwareApproval).not.toHaveBeenCalled();

@@ -247,7 +247,10 @@ test('late parameter response cannot replace a newer preview or its applied reci
   expect(onApply).toHaveBeenLastCalledWith(latest);
 });
 
-test.each(['close', 'reset'])('%s during pending request cannot resurrect its preview', async (action) => {
+test.each([
+  ['close', 'Close corrections', [], 1],
+  ['reset', 'Reset to source', [[source]], 0],
+])('%s during pending request cannot resurrect its preview', async (_action, button, applyCalls, closeCount) => {
   let finish;
   const result = { ...source, operations: [{ kind: 'scale', factor: 2 }] };
   pumpProbeRequest.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
@@ -255,13 +258,13 @@ test.each(['close', 'reset'])('%s during pending request cannot resurrect its pr
   render(<Harness onPreview={onPreview} onApply={onApply} onClose={onClose} />);
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
   const signal = pumpProbeRequest.mock.calls[0][1].signal;
-  fireEvent.click(screen.getByRole('button', { name: action === 'close' ? 'Close corrections' : 'Reset to source' }));
+  fireEvent.click(screen.getByRole('button', { name: button }));
   expect(signal.aborted).toBe(true);
   await act(async () => finish(result));
   expect(onPreview).not.toHaveBeenCalledWith(result);
   expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
-  if (action === 'reset') expect(onApply).toHaveBeenCalledWith(source);
-  else { expect(onApply).not.toHaveBeenCalled(); expect(onClose).toHaveBeenCalledTimes(1); }
+  expect(onApply.mock.calls).toEqual(applyCalls);
+  expect(onClose).toHaveBeenCalledTimes(closeCount);
 });
 
 test('reset while reading imported recipe ignores the late file without sending treatment', async () => {

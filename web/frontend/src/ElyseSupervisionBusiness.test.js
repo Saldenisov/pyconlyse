@@ -34,8 +34,9 @@ test('general stop requires explicit confirmation and cancellation sends nothing
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(client.submitIntent).not.toHaveBeenCalled();
   fireEvent.click(button);
-  expect(screen.getByRole('button', { name: 'Confirmer l’arrêt simulé' })).toHaveFocus();
-  fireEvent.submit(screen.getByRole('button', { name: 'Confirmer l’arrêt simulé' }).closest('form'));
+  const confirm = screen.getByRole('button', { name: 'Confirmer l’arrêt simulé' });
+  expect(confirm).toHaveFocus();
+  fireEvent.click(confirm);
   await waitFor(() => expect(client.submitIntent).toHaveBeenCalledTimes(1));
   expect(client.submitIntent).toHaveBeenCalledWith('stop', '31', expect.any(AbortSignal));
 });
@@ -181,7 +182,8 @@ test('disconnect removes a previously fresh submission permission', async () => 
   try {
     const { client } = fixture({ submission_allowed: true });
     const view = render(<ElyseSupervisionBusiness client={client} />);
-    await act(async () => {});
+    const submit = await screen.findByRole('button', { name: 'Soumettre à ACQ simulée' });
+    await waitFor(() => expect(submit).toBeEnabled());
     client.business.mockRejectedValue(new Error('Disconnected'));
     await act(async () => { jest.advanceTimersByTime(2000); });
     expect(screen.getByRole('alert')).toHaveTextContent('Disconnected');

@@ -208,8 +208,7 @@ test('Start waits for the latest ACK across serialized in-flight config edits', 
   await loadFile();
   setPointCount(7);
   clickV0RunAction('Start');
-  await act(async () => {});
-  expect(configurations).toHaveLength(1);
+  await waitFor(() => expect(configurations).toHaveLength(1));
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
   await act(async () => { configurations[0].resolve(live); });
   await waitFor(() => expect(configurations).toHaveLength(2));
@@ -239,7 +238,7 @@ test('configuration failure prevents Start and retains file preview; retry can r
   setPointCount(7);
   await screen.findByText('Configuration rejected');
   clickV0RunAction('Start');
-  await act(async () => {});
+  await waitFor(() => expect(v0ScanSettings().getByRole('button', { name: 'Start' })).toBeEnabled());
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
   expect(plot()).toEqual(preview);
   expect(screen.getByRole('button', { name: 'File OD' })).toHaveAttribute('aria-pressed', 'true');
@@ -317,14 +316,14 @@ test('pre-ACK state replies cannot undo a mutation; later state polls can report
     return serverState;
   });
   try {
-    await act(async () => { render(<PumpProbeV0 />); });
+    render(<PumpProbeV0 />);
+    await waitFor(() => expect(v0ScanSettings().getByRole('button', { name: 'Start' })).toBeEnabled());
     await loadFile();
     holdNextState = true;
     await act(async () => { jest.advanceTimersByTime(250); });
     expect(finishOldState).toEqual(expect.any(Function));
     clickV0RunAction('Start');
-    await act(async () => {});
-    expect(v0ScanSettings().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(await v0ScanSettings().findByRole('button', { name: 'Stop' })).toBeInTheDocument();
     await act(async () => { finishOldState(live); });
     expect(v0ScanSettings().getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     expect(plot()).toEqual(livePlot);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AcquisitionWatchdog, acquisitionProblems } from './SupervisionHeader';
+import { AcquisitionWatchdog } from './SupervisionHeader';
 import { CoolingAlarmDisplay } from './CoolingAlarm';
 import AcquisitionCommands, { AcquisitionCommand, COMMAND_INTENTS_KEY } from './AcquisitionCommands';
 import { HISTORY_SEEN_KEY, historicalCommandKey, journalNotice } from './historicalNotices';

@@ -96,22 +96,22 @@ test('journal tab opens database history without replay or equipment commands', 
 test.each(['Vide', 'Fluides', 'Modulateur', 'HT / HF / Alim / RP'])('restores last %s page after leaving and reopening Elyse', async (name) => {
   localStorage.clear();
   const client = clientFixture();
-  const first = render(<Elyse client={client} persistUi />);
+  const { unmount } = render(<Elyse client={client} persistUi />);
   await screen.findByText('MODÈLES PYTHON · REJEU UNIQUEMENT · AUCUNE COMMANDE TRANSMISE');
   fireEvent.click(screen.getByRole('tab', { name, exact: true }));
-  first.unmount();
-  const reopened = render(<Elyse client={client} persistUi />);
+  unmount();
+  const view = render(<Elyse client={client} persistUi />);
   try {
     await screen.findByText('MODÈLES PYTHON · REJEU UNIQUEMENT · AUCUNE COMMANDE TRANSMISE');
     expect(screen.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
     expect(client.replay).not.toHaveBeenCalled();
-  } finally { reopened.unmount(); localStorage.clear(); }
+  } finally { view.unmount(); localStorage.clear(); }
 });
 
 test('restores three navigation levels but never restores command drafts or scenario DPS', async () => {
   localStorage.clear();
   const client = clientFixture();
-  const first = render(<Elyse client={client} persistUi />);
+  const { unmount } = render(<Elyse client={client} persistUi />);
   await screen.findByText('MODÈLES PYTHON · REJEU UNIQUEMENT · AUCUNE COMMANDE TRANSMISE');
   fireEvent.click(screen.getByRole('tab', { name: 'Contrôle / Diagnostics / FISO' }));
   fireEvent.click(screen.getByRole('tab', { name: 'Diag', exact: true }));
@@ -124,8 +124,8 @@ test('restores three navigation levels but never restores command drafts or scen
   fireEvent.click(screen.getByRole('tab', { name: 'Contrôle / Diagnostics / FISO' }));
   expect(screen.getByRole('tab', { name: 'Diag', exact: true })).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('tab', { name: 'T1–T3', exact: true })).toHaveAttribute('aria-selected', 'true');
-  first.unmount();
-  const reopened = render(<Elyse client={client} persistUi />);
+  unmount();
+  const view = render(<Elyse client={client} persistUi />);
   try {
     await screen.findByText('MODÈLES PYTHON · REJEU UNIQUEMENT · AUCUNE COMMANDE TRANSMISE');
     expect(screen.getByRole('tab', { name: 'Contrôle / Diagnostics / FISO' })).toHaveAttribute('aria-selected', 'true');
@@ -134,7 +134,7 @@ test('restores three navigation levels but never restores command drafts or scen
     expect(screen.getByLabelText('Station diagnostique')).toHaveValue('');
     expect(screen.getByRole('checkbox', { name: 'Marche refroidissement X' })).not.toBeChecked();
     expect(client.replay).not.toHaveBeenCalled();
-  } finally { reopened.unmount(); localStorage.clear(); }
+  } finally { view.unmount(); localStorage.clear(); }
 });
 
 test('remembers independent diagnostic subpages without mixing Faraday station defaults', async () => {
@@ -569,7 +569,9 @@ test('centroid RESET previews flag sequence without changing unknown coordinates
   fireEvent.click(screen.getByRole('button', { name: 'Prévisualiser RESET moy CxCy' }));
   await waitFor(() => expect(client.replay).toHaveBeenCalledWith('centroid_reset', {}, expect.any(AbortSignal)));
   expect(await screen.findByText('Frame 1 : Wait 200 ms (intention)')).toBeInTheDocument();
-  expect(screen.getByText('Centroïde X', { exact: true }).parentElement).toHaveTextContent('—');
+  const readout = screen.getByText((_, element) => within(element).queryByText('Centroïde X') !== null,
+    { selector: '.elyse-readout' });
+  expect(within(readout).getByRole('status')).toHaveTextContent('—');
   expect(screen.queryByRole('button', { name: 'STOP', exact: true })).not.toBeInTheDocument();
 });
 
