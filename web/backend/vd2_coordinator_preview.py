@@ -12,7 +12,7 @@ from DeviceServers.cameras.hamamatsu_streak.live_display import LIVE_DISPLAY_HEA
 from web.backend.vd2_coordinator_contract import camera_backend, camera_device
 from web.backend.vd2_live_od import DisplayBruit, calculate_display_od, display_od_profiles, unpack_display
 from web.backend.vd2_od_background import install_od_background
-from web.backend.vd2_preview_wire import make_preview_response, scale_detector
+from web.backend.vd2_preview_wire import make_preview_response, scale_detector, scale_od
 from web.backend.vd2_spectral_reference import install_spectral_reference_route
 
 
@@ -27,6 +27,13 @@ class DisplayFrame:
     od: np.ndarray | None = None
     background: np.ndarray | None = None
     profiles: dict = field(default_factory=dict)
+
+    def pixels(self):
+        # A counts view needs only the physical OD profiles. Render the map
+        # once if a viewer also requests its pixels, under the preview lock.
+        if self.display is None and self.od is not None:
+            self.display = scale_od(self.od, self.payload["od_span_mod"])
+        return self.display
 
     def profiles_for(self, bounds):
         # Bound each immutable OD frame to two viewer regions. Profiles depend on
@@ -64,7 +71,7 @@ def install_preview(api, proxy, status, clock):
     od_background_status = install_od_background(api, proxy, cache.invalidate_od)
 
     def frame_response(frame, roi, profiles=None):
-        payload, display = frame.payload, frame.display
+        payload, display = frame.payload, frame.pixels()
         if display is None:
             return jsonify(payload)
         if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
@@ -241,17 +248,15 @@ def install_preview(api, proxy, status, clock):
         if detector_frame and detector_frame.get("calibration"):
             payload["alignment_frame_id"] = detector_frame["received_at"]
         if view == "od":
-            valid = np.isfinite(image)
-            display = np.zeros(image.shape, dtype=np.uint8)
-            display[valid] = np.rint(128 + 127 * np.clip(image[valid] / span, -1, 1)).astype(np.uint8)
             payload.update(minimum=1, maximum=255, od_span_mod=span)
-            if not valid.any():
+            if not np.isfinite(image).any():
                 payload["display_message"] = "OD unavailable. Both phases need positive detector counts."
+            frame = DisplayFrame(identity, payload, None, image)
         else:
             low, high = float(image.min()), float(image.max())
             display = ((image - low) * (255.0 / (high - low))).astype(np.uint8) if high > low else np.zeros(image.shape, dtype=np.uint8)
             payload.update(minimum=0, maximum=255 if high > low else 0, peak_counts=round(high))
-        frame = DisplayFrame(identity, payload, display.tobytes(), image if view == "od" else None)
+            frame = DisplayFrame(identity, payload, display.tobytes())
         cache.live = frame
         return frame_response(frame, roi, profiles)
 
@@ -322,9 +327,6 @@ def install_preview(api, proxy, status, clock):
             image = calculate_display_od(means, background, calibration.get("calibration", {}), reference)
         except ValueError as exc:
             return waiting(str(exc))
-        valid = np.isfinite(image)
-        display = np.zeros(image.shape, dtype=np.uint8)
-        display[valid] = np.rint(128 + 127 * np.clip(image[valid] / span, -1, 1)).astype(np.uint8)
         payload = {
             "success": True, "frame_available": True, "stream_state": "acquiring",
             "width": width, "height": height, "display_mode": "od", "average_samples": window,
@@ -334,9 +336,9 @@ def install_preview(api, proxy, status, clock):
         }
         if detector_frame and detector_frame.get("calibration"):
             payload["alignment_frame_id"] = detector_frame["received_at"]
-        if not valid.any():
+        if not np.isfinite(image).any():
             payload["display_message"] = "OD needs positive ABS and BASE counts after background subtraction."
-        frame = DisplayFrame(identity, payload, display.tobytes(), image, background)
+        frame = DisplayFrame(identity, payload, None, image, background)
         cache.optical_density = frame
         return frame
 

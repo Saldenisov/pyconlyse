@@ -22,6 +22,20 @@ def scale_detector(image, low, high):
     return lut[image].tobytes()
 
 
+def scale_od(image, span):
+    """Reserve zero for missing pixels. Keep physical mOD intact for profiles."""
+    invalid = ~np.isfinite(image)
+    scaled = image.copy()
+    scaled[invalid] = 0
+    scaled /= span
+    np.clip(scaled, -1, 1, out=scaled)
+    scaled *= 127
+    scaled += 128
+    np.rint(scaled, out=scaled)
+    scaled[invalid] = 0
+    return scaled.astype(np.uint8).tobytes()
+
+
 def _prefer_identity(media_type):
     # For local binary displays compression delays each new frame. Remote
     # clients retain compression and explicit identity exclusions win.
