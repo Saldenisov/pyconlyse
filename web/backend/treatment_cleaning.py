@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+from treatment_cleaning_math import kinetics_traces, map_surface, sam_angles_and_surface
 from treatment_h5_conversion import h5py
 from treatment_network_path import copy_local_file_to_smb_atomic, is_smb_path, smb_join, smb_parent
 from utilities.dataio import H5Opener
@@ -131,11 +132,9 @@ class TreatmentCleaning:
         if not measurements:
             raise ValueError("No measurements were found in the selected file")
 
-        maps = np.asarray([measurement.data for measurement in measurements], dtype=float)
-        if maps.ndim != 3:
-            raise ValueError("Cleaning preview requires map-based treatment data")
-
-        kinetics = np.mean(maps, axis=1)
+        kinetics = kinetics_traces(
+            [measurement.data for measurement in measurements], context="Cleaning preview"
+        )
         average = np.mean(kinetics, axis=0)
         indices = self._sample_indices(kinetics.shape[0], max(1, int(trace_limit)))
         positive_values = kinetics[np.isfinite(kinetics)]
@@ -565,29 +564,10 @@ class TreatmentCleaning:
             source_indices = list(range(len(measurements)))
         previous_removed_records = list(previous_removed_records or [])
 
-        maps = np.asarray([measurement.data for measurement in measurements], dtype=float)
-        if maps.ndim != 3:
-            raise ValueError("SAM cleaning requires map-based treatment data")
-
-        measurements_formed = np.mean(maps, axis=1)
-        ref_array = np.mean(measurements_formed, axis=0)
-        reference_norm = np.linalg.norm(ref_array)
-        if reference_norm == 0:
-            raise ValueError("Cannot compute SAM on zero-intensity reference data")
-        ref_vector = ref_array / reference_norm
-
-        spectral_angles = []
-        for trace in measurements_formed:
-            trace_norm = np.linalg.norm(trace)
-            if trace_norm == 0:
-                spectral_angles.append(float("inf"))
-                continue
-            dot_product = float(np.dot(trace / trace_norm, ref_vector))
-            spectral_angles.append(float(np.degrees(np.arccos(np.clip(dot_product, -1.0, 1.0)))))
-
-        average_surface = float(np.sum(np.mean(measurements_formed, axis=0)))
-        if average_surface == 0:
-            raise ValueError("Cannot apply surface filtering on zero-intensity data")
+        traces = kinetics_traces(
+            [measurement.data for measurement in measurements], context="SAM cleaning"
+        )
+        spectral_angles, average_surface = sam_angles_and_surface(traces)
 
         kept_measurements = []
         kept_indices = []
@@ -610,7 +590,7 @@ class TreatmentCleaning:
                 })
                 continue
 
-            surface = float(np.sum(np.mean(np.asarray(measurement.data, dtype=float), axis=0)))
+            surface = map_surface(measurement.data, traces[index])
             diff = abs((average_surface - surface) / average_surface * 100.0)
             if diff >= surface_threshold:
                 removed_by_surface += 1
