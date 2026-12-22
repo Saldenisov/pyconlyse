@@ -153,6 +153,26 @@ def _ready_session(test_client, tmp_path, headers, exp_type="ABS+BASE+NOISE"):
         assert response.status_code == 200, response.get_json()
 
 
+def test_spectral_queue_requires_a_reference_before_reserving_the_output(queue_client):
+    client, tmp_path, headers = queue_client
+    _ready_session(client, tmp_path, headers)
+    response = client.post(
+        "/api/treatment/session/config",
+        json={"calc_mode": treatment_api_module.SPECTRAL_SUM},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    rejected = client.post("/api/treatment/queue", json={}, headers=headers)
+    assert rejected.status_code == 400
+    assert "pre-pulse reference window" in rejected.get_json()["error"]
+    queue = treatment_api_module.treatment_queue_store
+    assert queue.snapshot("queue-contract")["jobs"] == []
+    path = str(tmp_path / "result.dat")
+    owner = queue.reserve_immediate_output(path)
+    assert owner
+    queue.release_immediate_output(path, owner)
+
+
 def test_enqueue_freezes_recipe_and_autostarts_processing(
     queue_client, monkeypatch
 ):
