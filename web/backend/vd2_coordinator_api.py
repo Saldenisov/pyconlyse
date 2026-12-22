@@ -119,6 +119,7 @@ def install_vd2_coordinator_routes(api):
     preview_response = make_preview_response()
     preview_status = None
     preview_axes = None
+    preview_devices = {}
 
     def status(coordinator):
         state = json.loads(coordinator.command_inout("GetState"))
@@ -157,7 +158,7 @@ def install_vd2_coordinator_routes(api):
         device.set_timeout_millis(timeout)
         return device
 
-    from vd2_reconnect import install_reconnect
+    from web.backend.vd2_reconnect import install_reconnect
     install_reconnect(api, proxy, status)
 
     def operation_in_progress():
@@ -486,7 +487,14 @@ def install_vd2_coordinator_routes(api):
         cached_live_display = (identity, payload, display.tobytes(), image)
         return live_display_response(cached_live_display, roi)
 
-    def preview(coordinator):
+    def preview_device(name):
+        # Only accessed under _preview_lock. Never share a preview timeout or
+        # a failed connection with an instrument command or a state refresh.
+        if name not in preview_devices:
+            preview_devices[name] = proxy(name, 5000)
+        return preview_devices[name]
+
+    def preview():
         nonlocal preview_status
         try:
             display_settings = live_display_settings()
@@ -508,9 +516,13 @@ def install_vd2_coordinator_routes(api):
                 return preview_response(cached[1], cached[2])
             return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
         try:
+            if preview_status is None or now - preview_status[0] > 1:
+                preview_devices.clear()
             if preview_status is None or now - preview_status[0] >= .3:
-                preview_status = (now, status(coordinator)["coordinator"])
+                preview_status = (now, status(preview_device(api.VD2_COORDINATOR_DEVICE))["coordinator"])
             state = preview_status[1]
+            if state["state"] != "RUNNING":
+                preview_devices.clear()
             if state["state"] == "FAULT":
                 return jsonify(success=False, error=state["error"]), 503
             if state["state"] != "RUNNING":
@@ -519,11 +531,15 @@ def install_vd2_coordinator_routes(api):
             if state.get("preview_configuration_pending"):
                 api._alignment_readout.unavailable()
                 return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
-            ccd = proxy(api.VD2_COORDINATOR_CCD, 5000)
+            ccd = preview_device(api.VD2_COORDINATOR_CCD)
             if display_settings:
                 return displayed_frame(ccd, state, display_settings, now, roi)
             payload, display = detector_preview(ccd, state, now)
             return jsonify(payload) if display is None else preview_response(payload, display)
+        except Exception:
+            preview_devices.clear()
+            preview_status = None
+            raise
         finally:
             api._preview_lock.release()
 
@@ -820,13 +836,13 @@ def install_vd2_coordinator_routes(api):
             }:
                 if operation_in_progress():
                     return deferred(path)
-                coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 5000)
                 try:
+                    if path == "/preview":
+                        return preview()
+                    coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 5000)
                     if path == "/runtime/state":
                         return jsonify(success=True, readout_backend="tango", hpdta_running=False,
                                        remoteex_running=False, device=status(coordinator))
-                    if path == "/preview":
-                        return preview(coordinator)
                     if path == "/refresh":
                         coordinator.command_inout("RefreshInstrumentValues")
                     return jsonify(status(coordinator))
