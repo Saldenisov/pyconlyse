@@ -124,7 +124,7 @@ def _check_sync(source, n, config):
             json.loads(group["profile_json"][()])
 
 
-def _replay(source, n, config, background):
+def _replay(source, n, config, background, *, target=None):
     roi = config.get("roi") if not config.get("band") else None
     if roi:
         roi = DetectorROI.from_payload(roi)
@@ -132,6 +132,12 @@ def _replay(source, n, config, background):
             raise ValueError("ROI and RAW geometry differ")
     analysis = PairedAnalysis(background, roi)
     raw = source["raw_data"]
+    if target is not None:
+        # Use the same verified bytes for the saved RAW and analysis. The
+        # destination remains a private temporary file until every pair passes.
+        copied = target.create_dataset("raw_data", shape=(n, *raw.shape[1:]),
+                                       dtype=raw.dtype, chunks=(1, *raw.shape[1:]))
+        copied.attrs.update(raw.attrs)
     hashes = source["raw_sha256"][:n] if "raw_sha256" in source else None
     for start in range(0, n, 2):
         pair = raw[start:start + 2]
@@ -140,6 +146,8 @@ def _replay(source, n, config, background):
                 raise ValueError(f"Camera RAW digest mismatch at frame {index}")
             if not np.isfinite(frame).all():
                 raise ValueError(f"Invalid camera RAW at frame {index}")
+        if target is not None:
+            copied[start:start + 2] = pair
         analysis.add(*(pair if config["first_map_with_electrons"] else pair[::-1]))
     return analysis
 
@@ -160,7 +168,8 @@ def _write_copy(source, target, rows, analysis, summary):
         source.copy(key, target)
     target["bruit"] = source.get("bruit", getlink=True)
     for key in rows:
-        _copy_rows(source, target, key, n)
+        if key != "raw_data":
+            _copy_rows(source, target, key, n)
     if "oscilloscope" in source:
         group = source["oscilloscope"]
         out = target.create_group("oscilloscope")
@@ -196,12 +205,14 @@ def recover_paired(source_path, output=None, *, legacy=False):
         config = _check_metadata(source, shape)
         _check_sync(source, n, config)
         background = _check_dark(source, path.parent, shape)
-        analysis = _replay(source, n, config, background)
         summary = dict(source_file=path.name, source_status=source["metadata"].attrs["status"],
                        frames_recorded=n, pairs_recorded=n // 2, discarded_frames=len(source["raw_data"]) - n,
                        legacy="committed_pairs" not in source["metadata"], waveforms="oscilloscope" in source,
                        status="stopped", stop_reason="recovered", active=False)
-        if output is not None:
+        if output is None:
+            _replay(source, n, config, background)
+        else:
             with new_artifact(output) as staged, h5py.File(staged, "w") as target:
+                analysis = _replay(source, n, config, background, target=target)
                 _write_copy(source, target, rows, analysis, summary)
         return summary

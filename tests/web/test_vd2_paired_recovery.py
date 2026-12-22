@@ -139,3 +139,36 @@ def test_pre_checkpoint_recording_requires_explicit_legacy_mode(tmp_path):
     report = recover_paired(path, path.with_name("copy.h5"), legacy=True)
     assert report["legacy"] and report["pairs_recorded"] == 1
     assert report["discarded_frames"] == 1 and not report["waveforms"]
+
+
+@pytest.mark.parametrize("damage_last", [False, True])
+def test_each_confirmed_raw_pair_is_read_once_and_only_published_after_validation(tmp_path, monkeypatch, damage_last):
+    path = capture(tmp_path, tail=2, scope=False)
+    output = path.with_name("copy.h5")
+    with h5py.File(path, "r+") as h:
+        h["metadata/committed_pairs"][()] = 2
+        h["raw_data"].attrs["test_setting"] = "preserved"
+        if damage_last:
+            h["raw_data"][3, 0, 0] += 1
+        expected = h["raw_data"][...]
+    read = h5py.Dataset.__getitem__
+    ranges = []
+
+    def observe(data, key, *args, **kwargs):
+        if data.name == "/raw_data" and Path(data.file.filename) == path:
+            ranges.append(key)
+        return read(data, key, *args, **kwargs)
+
+    monkeypatch.setattr(h5py.Dataset, "__getitem__", observe)
+    if damage_last:
+        with pytest.raises(ValueError, match="digest mismatch at frame 3"):
+            recover_paired(path, output)
+        assert not output.exists()
+        assert not list(path.parent.glob(".vd2-publish-*.tmp"))
+    else:
+        recover_paired(path, output)
+        with h5py.File(output, "r") as saved:
+            np.testing.assert_array_equal(saved["raw_data"][...], expected)
+            assert saved["raw_data"].attrs["test_setting"] == "preserved"
+            np.testing.assert_allclose(saved["paired_od"], np.log10(100 / 80))
+    assert ranges == [slice(0, 2), slice(2, 4)]
