@@ -18,7 +18,7 @@ from pump_probe_v0_processing import (
     float32_detector_counts, trancon_shot_od, v0_shot_od,
 )
 from pump_probe_v0_scanplan import ScanPlan, build_scan_plan
-from pump_probe_v0_run_manifest import build_run_settings, write_run_settings
+from pump_probe_v0_run_manifest import build_run_settings, finish_run_settings, write_run_settings
 
 RAW_GROUPS = V0_RAW_GROUPS
 
@@ -133,7 +133,7 @@ class V0EmulatorRunWriter:
         return status
 
     @classmethod
-    def _check_checkpoint_plan(cls, source, expected_plan):
+    def _stored_plan(cls, source):
         try:
             saved = json.loads(cls._text(source["metadata/scan_plan_json"][()]))
             original = ScanPlan(
@@ -143,23 +143,31 @@ class V0EmulatorRunWriter:
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Stored scan plan is invalid") from exc
-        current = expected_plan.to_dict()
-        limit_fields = {"stage_min_mm", "stage_max_mm", "fingerprint"}
         if (saved != original.to_dict()
-                or cls._text(source["metadata/scan_plan_fingerprint"][()]) != original.fingerprint
-                or any(saved[key] != value for key, value in current.items() if key not in limit_fields)
+                or cls._text(source["metadata/scan_plan_fingerprint"][()]) != original.fingerprint):
+            raise ValueError("Continue requires the same scan plan and calibration within the active travel limits")
+        return original
+
+    @classmethod
+    def _check_checkpoint_plan(cls, source, expected_plan):
+        original = cls._stored_plan(source)
+        current, saved = expected_plan.to_dict(), original.to_dict()
+        limit_fields = {"stage_min_mm", "stage_max_mm", "fingerprint"}
+        if (any(saved[key] != value for key, value in current.items() if key not in limit_fields)
                 or expected_plan.stage_min_mm < original.stage_min_mm
                 or expected_plan.stage_max_mm > original.stage_max_mm):
             raise ValueError("Continue requires the same scan plan and calibration within the active travel limits")
 
     @staticmethod
-    def _checkpoint_position(counts, plan):
+    def _checkpoint_position(counts, plan, *, allow_full=False):
         if (counts.shape != (len(plan.delays),) or counts.dtype.kind not in "iuf"
                 or not np.isfinite(counts).all() or (counts < 0).any()
                 or (counts > plan.shots_per_point).any() or (counts != np.floor(counts)).any()):
             raise ValueError("Invalid H5 frame counts")
         incomplete = np.flatnonzero(counts < plan.shots_per_point)
         if not incomplete.size:
+            if allow_full:
+                return None, None
             raise ValueError("This run has no remaining shots")
         point = int(incomplete[0])
         if counts[point + 1:].any():
@@ -292,7 +300,8 @@ class V0EmulatorRunWriter:
 
         self._h5["mean_spectra"][...] = means
         self._h5["od"][...] = od
-        self._h5.create_dataset("metadata/run_finished_iso", data=_utc_now(), dtype=h5py.string_dtype("utf-8"))
+        self._finished_utc = _utc_now()
+        self._h5.create_dataset("metadata/run_finished_iso", data=self._finished_utc, dtype=h5py.string_dtype("utf-8"))
         self._h5.create_dataset("metadata/run_status", data=str(status), dtype=h5py.string_dtype("utf-8"))
         self._h5.create_dataset("metadata/run_error", data=str(error), dtype=h5py.string_dtype("utf-8"))
         self._event("run_finished", status=status, error=str(error))
@@ -424,13 +433,9 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
         if self._closed:
             return self.artifacts()
         result = super().finalize(status, error)
-        checkpoint = self.h5_path.name if status in {"stopped", "fault"} and result["next_point_index"] is not None else None
-        self._settings_manifest["run"].update(
-            status=status, finished_utc=_utc_now(), error=str(error),
-            h5=self.h5_path.name, frame_counts=result["frame_counts"], parent_run_id=self.parent_run_id,
-            next_point_index=result["next_point_index"], next_shot_index=result["next_shot_index"],
-            checkpoint=checkpoint,
-        )
+        finish_run_settings(self._settings_manifest, self.h5_path, status, self._finished_utc, error,
+                            result["frame_counts"], self.parent_run_id,
+                            result["next_point_index"], result["next_shot_index"])
         write_run_settings(self.settings_manifest_path, self._settings_manifest)
         return result
 

@@ -38,6 +38,17 @@ def build_run_settings(config, plan, run_id, checkpoint, started):
     }
 
 
+def finish_run_settings(manifest, h5_path, status, finished, error, counts, parent, next_point, next_shot):
+    """Use the same terminal evidence in the live settings writer and offline repair."""
+    filename = Path(h5_path).name
+    manifest["run"].update(
+        status=status, finished_utc=finished, error=str(error),
+        h5=filename, frame_counts=counts, parent_run_id=parent,
+        next_point_index=next_point, next_shot_index=next_shot,
+        checkpoint=filename if status in {"stopped", "fault"} and next_point is not None else None,
+    )
+
+
 def write_run_settings(path, manifest):
     """Keep the previous complete document if publishing a replacement fails."""
     temporary = None

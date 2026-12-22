@@ -100,7 +100,7 @@ def _check_metadata(source, shape):
     return config
 
 
-def _check_sync(source, n, config):
+def _check_sync(source, n, config, *, allow_unpaired_tail=False):
     sequence = source["camera_sequence"][:n]
     times = source["camera_timestamp_ms"][:n]
     roles = source["beam_on"][:n]
@@ -111,7 +111,7 @@ def _check_sync(source, n, config):
         raise ValueError("Discontinuous camera sequence, timestamp or beam phase")
     mode = config.get("photodiode_mode", source["metadata"].attrs.get("photodiode_mode", "off"))
     if mode != "off" or "oscilloscope" in source:
-        validate_waveform_timing(source, prefix=n)
+        validate_waveform_timing(source, prefix=n, allow_unpaired_tail=allow_unpaired_tail)
         group = source["oscilloscope"]
         for key in SCOPE_ROWS:
             dataset = group[key]
@@ -122,6 +122,13 @@ def _check_sync(source, n, config):
                 raise ValueError(f"Invalid WaveSurfer field {key}")
         if mode == "correct" or "profile_json" in group:
             json.loads(group["profile_json"][()])
+
+
+def _check_frame(frame, index, hashes):
+    if hashes is not None and hashlib.sha256(frame).hexdigest().encode("ascii") != hashes[index]:
+        raise ValueError(f"Camera RAW digest mismatch at frame {index}")
+    if not np.isfinite(frame).all():
+        raise ValueError(f"Invalid camera RAW at frame {index}")
 
 
 def _replay(source, n, config, background, *, target=None):
@@ -142,10 +149,7 @@ def _replay(source, n, config, background, *, target=None):
     for start in range(0, n, 2):
         pair = raw[start:start + 2]
         for index, frame in enumerate(pair, start):
-            if hashes is not None and hashlib.sha256(frame).hexdigest().encode("ascii") != hashes[index]:
-                raise ValueError(f"Camera RAW digest mismatch at frame {index}")
-            if not np.isfinite(frame).all():
-                raise ValueError(f"Invalid camera RAW at frame {index}")
+            _check_frame(frame, index, hashes)
         if target is not None:
             copied[start:start + 2] = pair
         analysis.add(*(pair if config["first_map_with_electrons"] else pair[::-1]))

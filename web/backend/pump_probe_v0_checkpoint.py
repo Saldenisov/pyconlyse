@@ -16,8 +16,8 @@ class Checkpoint:
     delays: np.ndarray
     positions: np.ndarray
     counts: np.ndarray
-    next_point: int
-    next_shot: int
+    next_point: int | None
+    next_shot: int | None
     parent: str
     status: str
 
@@ -32,6 +32,21 @@ def read_checkpoint(cls, source, config, expected_plan, expected_wavelengths=Non
         raise ValueError("Stopped run lacks resumable scan-plan metadata")
     status = cls._checkpoint_status(source)
     cls._check_checkpoint_plan(source, expected_plan)
+    return _validate_slots(cls, source, config, expected_plan, status, expected_wavelengths, allow_full=False)
+
+
+def read_terminal_slots(cls, source, config, plan):
+    """Check a finished writer without making its completed shots resumable."""
+    status = cls._text(source["metadata/run_status"][()])
+    if status not in {"completed", "stopped", "fault"}:
+        raise ValueError("Expected a finalized V0 recording")
+    saved = _validate_slots(cls, source, config, plan, status, None, allow_full=True)
+    if status == "completed" and saved.next_point is not None:
+        raise ValueError("Completed run has missing shots")
+    return saved
+
+
+def _validate_slots(cls, source, config, expected_plan, status, expected_wavelengths, *, allow_full):
     groups = tuple(cls._text(v) for v in source["raw_group_names"])
     if (groups != tuple(cls.raw_groups) or cls._text(source["metadata/raw_layout"][()]) != cls.raw_layout
             or cls._text(source["metadata/od_algorithm"][()]) != OD_ALGORITHM):
@@ -50,9 +65,12 @@ def read_checkpoint(cls, source, config, expected_plan, expected_wavelengths=Non
         raise ValueError("Stopped run axes, RAW dimensions or frame counts are invalid")
     if expected_wavelengths is not None and not cls._same_axis(waves, expected_wavelengths):
         raise ValueError("Stopped run wavelength axis differs from the active spectrometer")
-    next_point, next_shot = cls._checkpoint_position(counts, expected_plan)
+    next_point, next_shot = cls._checkpoint_position(counts, expected_plan, allow_full=allow_full)
     counts = counts.astype(np.int32)
-    cls._validate_resume_extra(source, config, counts)
+    if allow_full:
+        validate_tango_transport(cls, source, config, counts, verify_derived=True)
+    else:
+        cls._validate_resume_extra(source, config, counts)
     parent = cls._text(source["metadata/run_id"][()])
     if not parent:
         raise ValueError("Stopped run has no parent run identity")
@@ -63,7 +81,7 @@ def raw_digest(frames):
     return hashlib.sha256(np.asarray(frames, dtype="<f4").tobytes()).hexdigest()
 
 
-def validate_tango_transport(cls, source, config, counts):
+def validate_tango_transport(cls, source, config, counts, *, verify_derived=False):
     expected = cls.profile_fingerprint(config)
     if ("metadata/tango_profile_fingerprint" not in source
             or cls._text(source["metadata/tango_profile_fingerprint"][()]) != expected
@@ -86,6 +104,12 @@ def validate_tango_transport(cls, source, config, counts):
     raw = source["raw_data"]
     positions = source["position_mm"][...]
     delays = source["delay_ps"][...]
+    if verify_derived:
+        means, od = source["mean_spectra"], source["od"]
+        if means.shape != (len(counts), len(cls.raw_groups), raw.shape[-1]):
+            raise ValueError("Invalid mean spectra shape")
+        spectra_sum = np.zeros(means.shape[1:], dtype=np.float64)
+        od_sum = np.zeros(raw.shape[-1], dtype=np.float64)
     for index in range(committed):
         name = f"{index:08d}"
         if name not in accepted:
@@ -104,6 +128,21 @@ def validate_tango_transport(cls, source, config, counts):
         frames = float32_detector_counts(raw[point, :, shot, :])
         if (index >= start or "raw_sha256" in envelope) and envelope.get("raw_sha256") != raw_digest(frames):
             raise ValueError("Stored detector RAW hash mismatch")
+        if verify_derived:
+            # Reuse the rows just verified, in the same order as the live writer.
+            spectra_sum += frames
+            with np.errstate(invalid="ignore", over="ignore"):
+                od_sum += cls._shot_od(frames)
+            if shot + 1 == counts[point]:
+                if (not np.array_equal((spectra_sum / (shot + 1)).astype(np.float32), means[point], equal_nan=True)
+                        or not np.array_equal(od_sum / (shot + 1), od[:, point], equal_nan=True)):
+                    raise ValueError(f"V0 final spectra or OD disagree with RAW at point {point}")
+                spectra_sum.fill(0)
+                od_sum.fill(0)
+    if verify_derived:
+        for point in np.flatnonzero(counts == 0):
+            if not np.isnan(means[point]).all() or not np.isnan(od[:, point]).all():
+                raise ValueError(f"V0 empty point {point} contains final data")
     for record in source["transport/rejected"].values():
         _verified_envelope(cls, record, checked_packets)
 

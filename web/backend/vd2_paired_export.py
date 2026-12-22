@@ -6,10 +6,10 @@ from pathlib import Path
 from vd2_publication import new_artifact
 
 
-def write_paired_metadata(h5_path, result, machine):
+def paired_metadata(h5_path, result, machine):
     path = Path(h5_path)
     first_has_electrons = result["first_map_with_electrons"]
-    metadata = {
+    return {
         "schema_version": 1, "measurement": "paired_absorption_base",
         "capture_rate_hz": 10, "lamp_rate_hz": 10, "electron_rate_hz": 5,
         "first_frame_with_electrons": first_has_electrons, "beam_phase_source": "operator_selection",
@@ -31,7 +31,11 @@ def write_paired_metadata(h5_path, result, machine):
         "precision_first_met_pair": result.get("precision_first_met_pair"),
         "completed_at": result["completed_at"],
     }
-    sidecar = path.with_suffix(".json")
+
+
+def write_paired_metadata(h5_path, result, machine):
+    metadata = paired_metadata(h5_path, result, machine)
+    sidecar = Path(h5_path).with_suffix(".json")
     with new_artifact(sidecar) as temporary:
         temporary.write_text(json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return {"metadata_path": str(sidecar)}

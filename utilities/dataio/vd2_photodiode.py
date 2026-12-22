@@ -89,8 +89,8 @@ TRACE_DATASETS = ("timestamp_s", "pc_request_time_s", "pc_response_time_s", "C2/
 )
 
 
-def validate_waveform_timing(h, *, prefix=None):
-    """Match the exact capture for treatment, or a committed prefix during recovery."""
+def validate_waveform_timing(h, *, prefix=None, allow_unpaired_tail=False):
+    """Treatment needs full pairs. A stopped-run metadata check can verify one extra trace."""
     if "oscilloscope" not in h:
         raise ValueError("This paired H5 has no per-flash WaveSurfer records")
     g = h["oscilloscope"]
@@ -102,7 +102,8 @@ def validate_waveform_timing(h, *, prefix=None):
     t = h["camera_timestamp_ms"][rows] / 1000
     start, end = g["pc_request_time_s"][rows] - t, g["pc_response_time_s"][rows] - t
     seq = h["camera_sequence"][rows]
-    if (not n or n % 2 or len(t) != n or len(seq) != n or len(np.unique(g["timestamp_s"][rows])) != n
+    incomplete = n % 2 and not (allow_unpaired_tail and prefix is not None and n >= 3)
+    if (not n or incomplete or len(t) != n or len(seq) != n or len(np.unique(g["timestamp_s"][rows])) != n
             or not np.all((start >= -.04) & (start < .055) & (end >= start) & (end < .075) & (end > -.025))
             or not np.all(np.diff(seq) > 0) or not np.all(np.diff(seq)[::2] == 1)
             or not np.all(np.abs(np.diff(t) - .1 * np.diff(seq)) < .003)

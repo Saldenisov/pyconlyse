@@ -124,7 +124,8 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     tmp_path, monkeypatch, measured_columns, half_width, extrapolated, time_range, warmup_frames
 ):
     import vd2_direct_recording
-    import vd2_paired_export
+    from recording_metadata_recovery import reconcile_metadata
+    from vd2_project_manifest import fingerprint
     from vd2_project_manifest import MANIFEST_NAME, SCHEMA, load_manifest, record_paired_project_run
     from DeviceServers.cameras.hamamatsu_streak import spectral_calibration
 
@@ -150,7 +151,7 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     optics = {"grating": 3, "wavelength_nm": 500.0, "active_input_slit_um": None}
     camera = {"mcp_gain": 25, "streak_head_arm_readbacks": {"MCP": "MCP 0"}}
     monkeypatch.setattr(vd2_direct_recording, "_machine", lambda *_: {
-        "streak_control": {"values": {"mcp_gain": 25, "time_range": time_range}},
+        "readout_backend": "tango", "streak_control": {"values": {"mcp_gain": 25, "time_range": time_range}},
         "direct_tango": {"kymera_device": "mock-kymera", "optics": optics, "camera": camera},
     })
     monkeypatch.setattr(vd2_direct_recording, "_sequence_frames", lambda *_: (
@@ -158,9 +159,11 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
         for index in range(104)
     ))
     monkeypatch.setattr(spectral_calibration, "load_spectral_calibration", lambda: {"id": "mock"})
-    monkeypatch.setattr(vd2_paired_export, "write_paired_metadata", lambda *_: {})
-
-    dark = DarkReference("dark", {"h5": {"path": "BRUIT.h5"}}, np.zeros((len(wave), len(delays))),
+    dark_path = tmp_path / "BRUIT.h5"
+    with h5py.File(dark_path, "x") as h5:
+        h5["raw_data"] = np.zeros((2, len(wave), len(delays)), dtype=np.uint16)
+    dark = DarkReference("dark", {"h5": {"path": dark_path.name, **fingerprint(dark_path)}},
+                         np.zeros((len(wave), len(delays))),
                          (), wave, delays, "us", "")
     manifest_path = tmp_path / MANIFEST_NAME
     manifest_path.write_text(json.dumps({"schema": SCHEMA, "version": 1, "project_id": "project",
@@ -179,6 +182,7 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     assert result["warmup_frames_recorded"] == warmup_frames
     assert lamp_actions == (["BLOCK", "ARM"] if warmup_frames else [])
     assert result["h5_path"].endswith("sample.h5")
+    assert reconcile_metadata(result["h5_path"])["state"] == "current"
     assert result["manifest_path"] == str(manifest_path)
     record = load_manifest(manifest_path)["samples"]["sample"]["paired_runs"][0]
     with h5py.File(result["h5_path"]) as file:
