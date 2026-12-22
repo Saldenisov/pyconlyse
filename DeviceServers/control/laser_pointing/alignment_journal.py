@@ -4,6 +4,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
+import hashlib
 import json
 import sqlite3
 
@@ -37,6 +38,50 @@ def json_evidence(value):
     if isinstance(value, float) and not isfinite(value):
         return None
     return value
+
+
+def session_event(event_type, *, session_id, status, timestamp, details):
+    event = {"event_type": str(event_type), "source": "automatic", "session_id": session_id,
+             "status": status, "recorded_at_utc": timestamp, **details}
+    return json.dumps(event, separators=(",", ":"), sort_keys=True)
+
+
+def accepted_reference(candidate, details, *, timestamp, revision):
+    return {**candidate, "source": "manual" if candidate.get("manual_reference") else "automatic",
+            "accepted_at_utc": timestamp, "acceptance": dict(details or {}), "revision": revision}
+
+
+def journal_entry(event_type, *, timestamp, session_id, controller, camera, details):
+    source = {"manual_step": "manual", "controller_started": "system"}.get(event_type, "automatic")
+    return dict(event_type=event_type, recorded_at_utc=timestamp, session_id=session_id,
+                controller=controller, camera=camera, source=source, **details)
+
+
+def response_context_id(response_context, layout, group, roles, camera, trigger):
+    context = {"response_context": response_context, "optics": layout, "group": group,
+               "roles": roles, "camera": camera, "trigger": trigger}
+    encoded = json.dumps(json_evidence(context), sort_keys=True, allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def manual_image_evidence(readings, excluded_frames):
+    """Analyse already collected attributes. No device or acquisition operations."""
+    profile = {reading.name.lower(): reading.value for reading in readings}
+    image = np.asarray(profile.pop('image'))
+    frame_id = hashlib.blake2b(image.tobytes(), digest_size=16).hexdigest()
+    if frame_id in excluded_frames:
+        return {'valid': False, 'reason': 'camera_frame_unchanged', 'frame_id': frame_id}
+    from DeviceServers.control.laser_pointing.beam_gaussian import gaussian_beam_overlay
+    from DeviceServers.control.laser_pointing.beam_elliptical_symmetry import elliptical_intensity_symmetry
+    width, height = int(profile['width']), int(profile['height'])
+    threshold = float(profile['center_gravity_threshold'])
+    fit = gaussian_beam_overlay(image, threshold, width=width, height=height)
+    shape = elliptical_intensity_symmetry(image, fit, threshold, width, height)
+    return dict(frame_id=frame_id, profile=profile, valid=bool(fit.get('valid')),
+        reason=fit.get('reason'), centre_px=fit.get('centre'),
+        symmetry_error_pct=shape['symmetry_error_pct'],
+        opposite_asymmetry_pct=shape['opposite_asymmetry_pct'],
+        dim_side_xy_pct=shape['dim_side_xy_pct'], symmetry_reason=shape['reason'])
 
 
 @dataclass(frozen=True)

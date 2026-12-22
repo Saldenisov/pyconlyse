@@ -21,10 +21,11 @@ from taurus import Device
 app_folder = Path(__file__).resolve().parents[3]
 sys.path.append(str(app_folder))
 
-from DeviceServers.control.laser_pointing import adaptive_probes
+from DeviceServers.control.laser_pointing import adaptive_probes, alignment_journal
+from DeviceServers.control.laser_pointing.alignment_results import AlignmentStage, ContourMeasurement, retain_best
 from DeviceServers.control.laser_pointing.beam_radial import RADIAL_CENTRE_VERSION
 from DeviceServers.control.laser_pointing.alignment_journal import (
-    AlignmentJournal, json_evidence, shadow_prediction,
+    AlignmentJournal, shadow_prediction,
 )
 
 try:
@@ -43,7 +44,7 @@ try:
         camera_contour_profile,
     )
     from DeviceServers.control.laser_pointing.alignment_quality import (
-        centering_verification, finite_nonnegative, median_aperture_delta,
+        centering_verification, finite_nonnegative,
     )
     from DeviceServers.control.laser_pointing.confirmed_search import (
         confirmed_centering_search, CenteringSearchCancelled,
@@ -64,7 +65,7 @@ except ModuleNotFoundError:
         optical_point_group,
     )
     from beam_metrics import beam_contour_symmetry, camera_contour_profile
-    from DeviceServers.control.laser_pointing.alignment_quality import centering_verification, finite_nonnegative, median_aperture_delta
+    from DeviceServers.control.laser_pointing.alignment_quality import centering_verification, finite_nonnegative
     from DeviceServers.control.laser_pointing.confirmed_search import confirmed_centering_search, CenteringSearchCancelled
     from DeviceServers.control.laser_pointing.aperture_capture import find_capture_window
     from DeviceServers.control.laser_pointing.aperture_geometry import aperture_image_residual, ApertureGeometryUnavailable
@@ -521,14 +522,9 @@ class DS_LaserPointing(DS_ControlPosition):
     def _persist_alignment_reference(self, candidate: Dict, details=None):
         """Append one already-captured alignment to durable reference history."""
 
-        details = dict(details or {})
-        reference = {
-            **candidate,
-            "source": "manual" if candidate.get("manual_reference") else "automatic",
-            "accepted_at_utc": self._utc_now(),
-            "acceptance": details,
-            "revision": len(self._alignment_reference_history) + 1,
-        }
+        reference = alignment_journal.accepted_reference(
+            candidate, details, timestamp=self._utc_now(), revision=len(self._alignment_reference_history) + 1,
+        )
         encoded = json.dumps(reference, separators=(",", ":"), sort_keys=True)
         history = [*self._alignment_reference_history, encoded]
         self._persist_alignment_properties({
@@ -992,15 +988,10 @@ class DS_LaserPointing(DS_ControlPosition):
         Database().put_device_property(get_name(), properties)
 
     def _record_alignment_event(self, event_type: str, **details):
-        event = {
-            "event_type": str(event_type),
-            "source": "automatic",
-            "session_id": getattr(self, "_search_session_id", ""),
-            "status": getattr(self, "_search_status", "idle"),
-            "recorded_at_utc": self._utc_now(),
-            **details,
-        }
-        encoded = json.dumps(event, separators=(",", ":"), sort_keys=True)
+        encoded = alignment_journal.session_event(
+            event_type, session_id=getattr(self, "_search_session_id", ""),
+            status=getattr(self, "_search_status", "idle"), timestamp=self._utc_now(), details=details,
+        )
         lock = getattr(self, "_alignment_event_lock", None)
         if lock is None:
             lock = Lock()
@@ -1028,12 +1019,10 @@ class DS_LaserPointing(DS_ControlPosition):
         if journal is None:
             return
         try:
-            journal.append(dict(event_type=event_type, recorded_at_utc=self._utc_now(),
-                session_id=session_id or self._search_session_id, controller=self.get_name(),
-                camera=self.ds_dict['Camera'], source=(
-                    'manual' if event_type == 'manual_step' else
-                    'system' if event_type == 'controller_started' else 'automatic'
-                ), **details))
+            journal.append(alignment_journal.journal_entry(
+                event_type, timestamp=self._utc_now(), session_id=session_id or self._search_session_id,
+                controller=self.get_name(), camera=self.ds_dict["Camera"], details=details,
+            ))
         except Exception as error:
             message = str(error)
             if message != self._alignment_journal_error:
@@ -1049,22 +1038,7 @@ class DS_LaserPointing(DS_ControlPosition):
                 return {'valid': False, 'reason': 'camera_stopped'}
             readings = camera.read_attributes(['image', 'width', 'height', 'offsetX', 'offsetY',
                 'exposure_time', 'gain', 'center_gravity_threshold', 'trigger_mode', 'trigger_delay'])
-            profile = {reading.name.lower(): reading.value for reading in readings}
-            image = np.asarray(profile.pop('image'))
-            frame_id = hashlib.blake2b(image.tobytes(), digest_size=16).hexdigest()
-            if frame_id in excluded_frames:
-                return {'valid': False, 'reason': 'camera_frame_unchanged', 'frame_id': frame_id}
-            from DeviceServers.control.laser_pointing.beam_gaussian import gaussian_beam_overlay
-            from DeviceServers.control.laser_pointing.beam_elliptical_symmetry import elliptical_intensity_symmetry
-            width, height = int(profile['width']), int(profile['height'])
-            threshold = float(profile['center_gravity_threshold'])
-            fit = gaussian_beam_overlay(image, threshold, width=width, height=height)
-            shape = elliptical_intensity_symmetry(image, fit, threshold, width, height)
-            return dict(frame_id=frame_id, profile=profile, valid=bool(fit.get('valid')),
-                reason=fit.get('reason'), centre_px=fit.get('centre'),
-                symmetry_error_pct=shape['symmetry_error_pct'],
-                opposite_asymmetry_pct=shape['opposite_asymmetry_pct'],
-                dim_side_xy_pct=shape['dim_side_xy_pct'], symmetry_reason=shape['reason'])
+            return alignment_journal.manual_image_evidence(readings, excluded_frames)
         except Exception as error:
             return {'valid': False, 'reason': str(error)}
 
@@ -2222,6 +2196,7 @@ class DS_LaserPointing(DS_ControlPosition):
         bounds = self._search_bounds(devices, origin, config["radius"])
         target_point = point_pair[-1]
         step = self._adaptive_step_limit(group_name, target_point, float(motor_step), config)
+        stage = AlignmentStage(group_name, point_pair, stage_name, cycle, step)
         retained = start
         source_fast = self._coupled_fast_alignment(config)
         coupled_rechecks = []
@@ -2285,41 +2260,11 @@ class DS_LaserPointing(DS_ControlPosition):
             if record["confirmed"]:
                 retained = tuple(record["position"])
             shapes = record["measurements"]
-            observation = {
-                "index": len(self._search_history) + 1,
-                "elapsed_s": monotonic() - self._search_started_at if self._search_started_at else 0.0,
-                "group": group_name, "actuator_group": list(self.pid_groups).index(group_name) + 1,
-                "stage": stage_name, "cycle": cycle, "motor_step": step,
-                "points": list(point_pair), "measured_point": target_point,
-                "actuator_position": list(record["position"]),
-                "centering_error_px": record["quality"]["median"],
-                "ellipticity_error_pct": float(np.median([s["ellipticity_error_pct"] for s in shapes])),
-                "roundness_error_pct": float(np.median([s["roundness_error_pct"] for s in shapes])),
-                "score_metric": "centering_error_px", "confirmed": record["confirmed"],
-                "fast_alignment": config.get('fast_alignment', False),
-                "confirmation": {k: v for k, v in record.items() if k not in ("measurements", "position")},
-            }
-            if learned_mode:
-                observation.update(strategy="learned_response", proposal_kind=record.get("proposal_kind"),
-                                   residual_px=list(shapes[-1]['residual_px']),
-                                   delta_px=list(shapes[-1]['residual_px']),
-                                   achieved_displacement=record.get("achieved_displacement"),
-                                   prediction=record.get("prediction"),
-                                   message=("Learning the local mirror response" if record.get("proposal_kind") == "calibration_probe"
-                                            else "Checking a learned correction against fresh open/closed images"))
-            else:
-                delta = median_aperture_delta(shapes)
-                if delta is not None:
-                    observation["delta_px"] = delta
-            if config.get('shape_metric') == 'elliptical_intensity':
-                last = shapes[-1]
-                observation.update(symmetry_error_pct=last.get('symmetry_error_pct'),
-                    opposite_asymmetry_pct=last.get('opposite_asymmetry_pct'),
-                    dim_side_xy_pct=(last.get('intensity_symmetry') or {}).get('dim_side_xy_pct'),
-                    gaussian_open_centre_px=last.get('gaussian_open_centre_px'),
-                    gaussian_closed_centre_px=last.get('gaussian_closed_centre_px'),
-                    symmetry_decision_reason=record.get('decision_reason'),
-                    objective_metric=record.get('objective_metric','centering_error_px'))
+            observation = stage.centering_observation(
+                record, config, index=len(self._search_history) + 1,
+                elapsed_s=monotonic() - self._search_started_at if self._search_started_at else 0.0,
+                group_index=list(self.pid_groups).index(group_name) + 1, learned_mode=learned_mode,
+            )
             self._search_history.append(observation)
             self._search_progress = {**observation, "phase": "centering_confirmed" if record["confirmed"]
                                      else "centering_probe_rejected", "beam_shape": shapes[-1]}
@@ -2339,10 +2284,9 @@ class DS_LaserPointing(DS_ControlPosition):
                               for role, optic in optics.items()}
                     trigger = self._fresh_camera_values(self.devices[self.ds_dict['Camera']],
                         'trigger_mode', 'trigger_delay')
-                    journal_context = hashlib.sha256(json.dumps(json_evidence({
-                        'response_context': last['response_context'], 'optics': layout,
-                        'group': group_name, 'roles': roles, 'camera': self.ds_dict['Camera'], 'trigger': trigger,
-                    }), sort_keys=True, allow_nan=False).encode()).hexdigest()
+                    journal_context = alignment_journal.response_context_id(
+                        last["response_context"], layout, group_name, roles, self.ds_dict["Camera"], trigger,
+                    )
                     journal_layout = {'optics': optics, 'trigger': trigger}
                     prior_response_samples = journal.prior_samples(journal_context, self._search_session_id)
                 except Exception as error:
@@ -2531,28 +2475,10 @@ class DS_LaserPointing(DS_ControlPosition):
                 raise
             move(retained)
             raise
-        quality = centering_verification(evidence["measurements"], config["centering_tolerance_px"],
-                                         config["ellipticity_tolerance_pct"],
-                                         minimum_repetitions=1 if config.get("fast_alignment") else 3)
-        if config.get("fast_alignment"):
-            quality['centering_repeatability']['scatter'] = None
-            quality['verification_mode'] = 'single_open_closed_pair'
-        result_record = {"group": group_name, "stage": stage_name, "cycle": cycle,
-                "points": list(point_pair), "start_position": list(start),
-                "best_position": list(result.best_position), "search_origin": list(origin),
-                "best_centering_error_px": result.best_score, "score_metric": "centering_error_px",
-                "evaluations": result.evaluations, "reason": result.reason,
-                "measurement_count": evidence["measurement_count"], "quality": quality}
-        if learned_mode:
-            result_record.update(strategy="learned_response", response_model=evidence["response_model"],
-                                 local_recalibrations=evidence["local_recalibrations"])
-        if coupled_rechecks:
-            result_record['coupled_rechecks'] = coupled_rechecks
-        if shape_main:
-            result_record.update(score_metric='symmetry_error_pct',best_symmetry_error_pct=result.best_score,
-                best_centering_error_px=evidence['measurements'][-1]['centering_error_px'],
-                symmetry_status=evidence['symmetry_status'],tested_step_native=evidence['tested_step_native'])
-        return result_record
+        return stage.centering_result(
+            result, evidence, config, start=start, origin=origin, learned_mode=learned_mode,
+            shape_main=shape_main, coupled_rechecks=coupled_rechecks,
+        )
 
     def _optimise_group(
         self,
@@ -2600,6 +2526,7 @@ class DS_LaserPointing(DS_ControlPosition):
                 "group_plateau_min_improvement_pct", 5.0
             )),
         )
+        stage = AlignmentStage(group_name, point_pair, stage_name, cycle, motor_step)
         last_optical_signature = ()
         best_visible_position = start
         best_visible_score = float("inf")
@@ -2724,14 +2651,8 @@ class DS_LaserPointing(DS_ControlPosition):
                 baseline_centre = test
                 baseline_shape = test_shape
             reference = baseline_centre
-            reference_shape = baseline_shape
-            delta_x = reference[0] - test[0]
-            delta_y = reference[1] - test[1]
-            # Each threshold's border is fitted independently. A good beam
-            # has circular borders with coincident centres at all heights.
-            # Absolute camera position and baseline displacement are only
-            # diagnostics, never part of the actuator objective.
-            score = test_shape["roundness_error_pct"]
+            measurement = ContourMeasurement(reference, test, baseline_shape, test_shape)
+            score = measurement.score
             self._learn_from_probe(
                 group_name,
                 target_point,
@@ -2748,67 +2669,24 @@ class DS_LaserPointing(DS_ControlPosition):
             )
             self.previos_pos = {"X": reference[0], "Y": reference[1]}
             self.current_pos = {"X": test[0], "Y": test[1]}
-            self.deltas = [delta_x, delta_y]
-            last_optical_signature = (
-                test[0],
-                test[1],
-                test_shape["roundness_pct"],
-                test_shape.get("contour_centre_drift_px", 0.0),
-            )
-            improved = (
-                score < best_visible_score - config["minimum_improvement_px"]
-            )
+            self.deltas = measurement.delta
+            last_optical_signature = measurement.signature
+            improved = measurement.improved(best_visible_score, config["minimum_improvement_px"])
             if improved:
                 best_visible_score = score
                 best_visible_position = tuple(position)
                 best_visible_shape = test_shape
-            self._search_progress = {
-                "phase": "measuring",
-                "cycle": cycle,
-                "stage": stage_name,
-                "group": group_name,
-                "motor_step": motor_step,
-                "requested_motor_step": requested_motor_step,
-                "points": list(point_pair),
-                "measured_point": target_point,
-                "actuator_position": list(position),
-                "reference_centroid": list(reference),
-                "test_centroid": list(test),
-                "delta_px": [delta_x, delta_y],
-                "reference_roundness_pct": reference_shape["roundness_pct"],
-                "test_roundness_pct": test_shape["roundness_pct"],
-                "roundness_error_pct": score,
-                "beam_shape": test_shape,
-                "score_metric": "contour_symmetry_error_pct",
-                # Compatibility for older clients; this value is a percent,
-                # not a centroid distance.
-                "error_px": score,
-            }
+            self._search_progress = measurement.progress(stage, requested_motor_step, position)
             group_index = list(self.pid_groups).index(group_name) + 1
             elapsed_s = (
                 monotonic() - self._search_started_at
                 if self._search_started_at is not None
                 else 0.0
             )
-            observation = {
-                "index": len(self._search_history) + 1,
-                "elapsed_s": elapsed_s,
-                "diaphragm": group_index,
-                "actuator_group": group_index,
-                "group": group_name,
-                "stage": stage_name,
-                "motor_step": motor_step,
-                "requested_motor_step": requested_motor_step,
-                "points": list(point_pair),
-                "measured_point": target_point,
-                "actuator_position": list(position),
-                "delta_px": [delta_x, delta_y],
-                "reference_roundness_pct": reference_shape["roundness_pct"],
-                "test_roundness_pct": test_shape["roundness_pct"],
-                "roundness_error_pct": score,
-                "score_metric": "contour_symmetry_error_pct",
-                "error_px": score,
-            }
+            observation = measurement.observation(
+                stage, requested_motor_step, position, index=len(self._search_history) + 1,
+                elapsed_s=elapsed_s, group_index=group_index,
+            )
             self._search_history.append(observation)
             self._write_alignment_journal('search_step', observation={**observation, 'confirmed': bool(improved)},
                 aperture_trace=test_shape.get('aperture_trace'))
@@ -2853,37 +2731,18 @@ class DS_LaserPointing(DS_ControlPosition):
         if result.reason == "cancelled":
             raise SearchCancelled()
 
-        retained_position = tuple(result.best_position)
-        retained_score = float(result.best_score)
         stage_bests = getattr(self, "_search_stage_bests", None)
-        if stage_bests is not None:
-            best_key = (stage_name, group_name)
-            previous_best = stage_bests.get(best_key)
-            if previous_best is None or retained_score < previous_best["score"]:
-                stage_bests[best_key] = {
-                    "position": retained_position,
-                    "score": retained_score,
-                }
-            else:
-                retained_position = tuple(previous_best["position"])
-                retained_score = float(previous_best["score"])
+        best_key = (stage_name, group_name)
+        previous = stage_bests.get(best_key) if stage_bests is not None else None
+        best = retain_best(result, previous)
+        if stage_bests is not None and best is not previous:
+            stage_bests[best_key] = best
+        retained_position = tuple(best["position"])
         self._move_pair(actuator_devices, retained_position, config)
-
-        return {
-            "cycle": cycle,
-            "stage": stage_name,
-            "group": group_name,
-            "motor_step": motor_step,
-            "requested_motor_step": requested_motor_step,
-            "points": list(point_pair),
-            "start_position": list(start),
-            "search_origin": list(origin),
-            "best_position": list(retained_position),
-            "best_roundness_error_pct": retained_score,
-            "best_error_px": retained_score,
-            "evaluations": result.evaluations,
-            "reason": result.reason,
-        }
+        return stage.contour_result(
+            result, start=start, origin=origin, position=retained_position, score=float(best["score"]),
+            requested_step=requested_motor_step,
+        )
 
     def _actuator_roles_for_group(self, group_name: str) -> Tuple[str, str]:
         group_names = list(self.pid_groups)
