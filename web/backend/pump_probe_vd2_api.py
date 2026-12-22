@@ -48,6 +48,7 @@ from vd2_dcam_api import install_dcam_routes
 from vd2_coordinator_api import adjustment_conflict, camera_device, install_vd2_coordinator_routes
 from vd2_direct_recording import record_direct_phase
 from vd2_flash_lamp import FlashLamp, install_flash_lamp_routes
+from vd2_live_average import apply_average, average_plan, read_average, valid_average
 from vd2_live_acquisition import SEQUENCE_TIMEOUT_S, SEQUENCE_WAIT_QUERY, camera_serialization_timeout, wait_for_sequence
 from vd2_alignment import read_alignment_axes, image_alignment_settings, image_intensity_settings, alignment_calibration_key, alignment_measurement_key
 from vd2_alignment_readout import AlignmentReadout, READOUT_VERSION, parse_selection
@@ -681,12 +682,7 @@ del _pump_probe_vd2_api_parts_write_parameter
 
 def _live_average_state(proxy):
     global _live_average_readback
-    # HPD-TA labels the software filter RecurFilter2; RecurFilter is camera hardware.
-    enabled = _remoteex_readback(proxy, "CamParamGet(Live,RecurFilter2)")
-    frames = _remoteex_readback(proxy, "CamParamGet(Live,RecurNumber2)")
-    if enabled not in {"0", "1"} or not frames.isdigit() or not 2 <= int(frames) <= 255:
-        raise RuntimeError("HPD-TA Live rolling-average readback is invalid")
-    _live_average_readback = {"enabled": enabled == "1", "frames": int(frames)}
+    _live_average_readback = read_average(proxy, _remoteex_readback)
     return dict(_live_average_readback)
 
 
@@ -751,10 +747,10 @@ def live_rolling_average():
     payload, rejected = _mutation_payload({"enabled", "frames"})
     if rejected is not None:
         return rejected
-    if type(payload.get("enabled")) is not bool or type(payload.get("frames")) is not int or not 2 <= payload["frames"] <= 255:
+    if not valid_average(payload.get("enabled"), payload.get("frames")):
         return jsonify({"success": False, "error": "Choose enabled true/false and an integer frame count from 2 to 255"}), 400
-    commands = [f"CamParamSet(Live,RecurNumber2,{payload['frames']})",
-                f"CamParamSet(Live,RecurFilter2,{int(payload['enabled'])})"]
+    plan = average_plan(payload)
+    commands = [parameter.command for parameter in plan]
     blocked = _approval_or_response(
         "live.rolling-average", [_target(STREAK_DEVICE, "ExecuteRaw")],
         {"enabled": payload["enabled"], "frames": payload["frames"], "commands": commands},
@@ -769,13 +765,7 @@ def live_rolling_average():
         status = _remoteex_readback(proxy, "AcqStatus()").lower()
         if status not in {"idle", "busy,live"}:
             raise RuntimeError(f"Live settings cannot change during this acquisition: {status}")
-        for command, parameter, expected in zip(commands, ("RecurNumber2", "RecurFilter2"),
-                                                (str(payload["frames"]), str(int(payload["enabled"])))):
-            reply = str(proxy.command_inout("ExecuteRaw", command)).strip().split(",", 2)
-            if len(reply) < 2 or reply[:2] != ["0", "CamParamSet"]:
-                raise RuntimeError(f"HPD-TA rejected {parameter}: {','.join(reply)}")
-            if _remoteex_readback(proxy, f"CamParamGet(Live,{parameter})") != expected:
-                raise RuntimeError(f"Cannot verify Live {parameter}; inspect current settings")
+        apply_average(proxy, _remoteex_readback, plan)
         return jsonify({"success": True, **_live_average_state(proxy)})
     except Exception as exc:
         return jsonify({"success": False, "error": _control_error(exc)}), 503

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from vd2_live_average import apply_average, average_plan
+
 
 def _bind_pump_probe_vd2_api_parts_preview(api):
     """Bind implementation to the owning module and its runtime state."""
@@ -551,14 +555,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
                 steps.append({"step": f"Restore {name}", "status": f"verified: {value}"})
             average = settings.get("rolling_average")
             if average is not None:
-                for parameter, value in (("RecurNumber2", str(average["frames"])), ("RecurFilter2", str(int(average["enabled"])))):
-                    query = f"CamParamGet(Live,{parameter})"
-                    if api._remoteex_readback(proxy, query) != value:
-                        reply = str(proxy.command_inout("ExecuteRaw", f"CamParamSet(Live,{parameter},{value})")).strip().split(",")
-                        if reply[:2] != ["0", "CamParamSet"]:
-                            raise RuntimeError(f"Cannot restore {parameter}: {','.join(reply)}")
-                        if api._remoteex_readback(proxy, query) != value:
-                            raise RuntimeError(f"Cannot verify restored {parameter}")
+                apply_average(proxy, api._remoteex_readback, average_plan(average), restore=True)
                 api._live_average_state(proxy)
             dg645 = api.DeviceProxy(api.DG645_DEVICE)
             dg645.set_timeout_millis(5000)

@@ -106,3 +106,73 @@ def test_his_recording_is_not_modified(client, monkeypatch, phase):
     monkeypatch.setattr(vd2, "_proxy", lambda: pytest.fail("must not modify active HIS acquisition"))
     monkeypatch.setattr(vd2, "_approval_or_response", lambda *args: None)
     assert client.post("/api/pump-probe-vd2/live/rolling-average", json={"enabled": True, "frames": 10}).status_code == 503
+
+
+@pytest.fixture
+def restore(monkeypatch):
+    proxy = Proxy()
+    events = []
+    original = proxy.command_inout
+
+    def trace(command, query):
+        events.append(query)
+        return original(command, query)
+
+    proxy.command_inout = trace
+    proxy.set_timeout_millis = lambda ms: None
+    monkeypatch.setattr(vd2, "_live_average_readback", None)
+    monkeypatch.setattr(vd2, "_alignment_axes", None)
+    monkeypatch.setattr(vd2, "_initialize_experiment", lambda steps: {})
+    monkeypatch.setattr(vd2, "_proxy", lambda: proxy)
+    monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda camera: None)
+    monkeypatch.setattr(vd2, "_progress", lambda *args, **kwargs: None)
+    monkeypatch.setattr(vd2, "_restore_readback", lambda camera, name: settings[name])
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda name: SimpleNamespace(set_timeout_millis=lambda ms: None))
+    monkeypatch.setattr(vd2, "verify_timing", lambda dg, profile: events.append("verify_timing"))
+    monkeypatch.setattr(vd2, "_verify_vd2_timing_ready", lambda camera: None)
+    monkeypatch.setattr(vd2, "_snapshot", lambda camera: {})
+    settings = {"time_range": "1 us", "streak_mode": "Operate"}
+
+    def initialize(average):
+        settings["rolling_average"] = average
+        return vd2._initialize_with_restore("previous", {"settings": settings})
+
+    return proxy, events, initialize
+
+
+@pytest.mark.parametrize("enabled, frames", [(False, 2), (True, 2), (False, 255), (True, 255)])
+def test_restore_skips_matching_values_and_verifies_before_next_write(restore, enabled, frames):
+    proxy, events, initialize = restore
+    requested = {"enabled": enabled, "frames": frames}
+    initialize(requested)
+    expected = []
+    for key, current, target in [("RecurNumber2", 2, frames), ("RecurFilter2", 0, int(enabled))]:
+        read = f"CamParamGet(Live,{key})"
+        expected.append(read)
+        if current != target:
+            expected.extend([f"CamParamSet(Live,{key},{target})", read])
+    assert events == expected + [
+        "CamParamGet(Live,RecurFilter2)", "CamParamGet(Live,RecurNumber2)", "verify_timing"
+    ]
+    assert vd2._live_average_readback == requested
+
+
+def test_restore_readback_mismatch_stops_before_filter_and_dg645(restore):
+    proxy, events, initialize = restore
+    proxy.mismatch = True
+    with pytest.raises(vd2.PreparationFailure, match="Cannot verify restored RecurNumber2"):
+        initialize({"enabled": True, "frames": 10})
+    assert proxy.writes == ["CamParamSet(Live,RecurNumber2,10)"]
+    assert "verify_timing" not in events
+    assert vd2._live_average_readback is None
+
+
+@pytest.mark.parametrize("value", [{"enabled": 1, "frames": 10}, {"enabled": True, "frames": 2.0},
+                                  {"enabled": False, "frames": 256}, {"enabled": False, "frames": 1}])
+def test_bad_live_average_rejected_for_manual_requests_and_saved_settings(client, monkeypatch, value):
+    from vd2_recovery import validate_settings
+
+    monkeypatch.setattr(vd2, "_proxy", lambda: pytest.fail("invalid value reached hardware"))
+    assert client.post("/api/pump-probe-vd2/live/rolling-average", json=value).status_code == 400
+    with pytest.raises(ValueError, match="Invalid saved rolling average"):
+        validate_settings({"time_range": "1 us", "streak_mode": "Operate", "rolling_average": value})

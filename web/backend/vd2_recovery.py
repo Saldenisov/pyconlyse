@@ -9,6 +9,7 @@ import sqlite3
 from uuid import uuid4
 
 from vd2_dg645_timing import timing_for_range
+from vd2_live_average import valid_average
 
 # Deliberately excludes shutters, power, raw delays, magnets and motor positions.
 PARAMETERS = {
@@ -33,8 +34,7 @@ def validate_settings(values):
     for name, value in values.items():
         if name == "rolling_average":
             if (not isinstance(value, dict) or set(value) != {"enabled", "frames"}
-                    or type(value["enabled"]) is not bool or type(value["frames"]) is not int
-                    or not 2 <= value["frames"] <= 255):
+                    or not valid_average(value["enabled"], value["frames"])):
                 raise ValueError("Invalid saved rolling average")
             result[name] = dict(value)
             continue
