@@ -17,6 +17,7 @@ Example:
 """
 import socket
 import time
+from math import isfinite
 from typing import Optional, Tuple, Union
 
 
@@ -201,9 +202,14 @@ class OwisPS90TCP:
         except:
             return -1
     
-    def get_position(self, axis: int) -> float:
-        """Get current position in increments."""
+    def get_position(self, axis: int, *, strict: bool = False) -> float:
+        """Get increments. Strict readback distinguishes lost telemetry from zero."""
         resp = self.query(f"?CNT{axis}")
+        if strict:
+            value = float(resp)
+            if not isfinite(value):
+                raise ValueError(f"Nonfinite count for axis {axis}")
+            return value
         try:
             return float(resp)
         except:

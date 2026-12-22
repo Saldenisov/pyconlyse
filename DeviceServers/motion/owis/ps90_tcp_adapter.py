@@ -29,6 +29,7 @@ class _PS90TcpAdapter:
         self._controller.command_delay = max(0.0, float(command_delay))
         self._last_error = 0
         self._target_modes = {}
+        self._axis_ready = {}
         self._stage_attrs = {}
         self._limits = {}
         self._microsteps = {}
@@ -266,6 +267,10 @@ class _PS90TcpAdapter:
                 pass
             return self._fail(-1)
 
+    def axis_ready_for_follow(self, axis: int) -> bool:
+        """The DLL-compatible power state 3 also represents moving axes."""
+        return self._axis_ready.get(axis, False)
+
     def PS90_GetAxisState(self, _control_unit, axis):
         try:
             self._ensure_connected()
@@ -273,6 +278,7 @@ class _PS90TcpAdapter:
             # On some PS90 TCP firmware, ?AXISx reports 1 even while the axis moves.
             # Use ASTAT first as the effective runtime indicator.
             ch = self._astat_axis_char(axis_i)
+            self._axis_ready[axis_i] = ch == "R"
             if ch in ("R", "T", "M"):
                 self._ok()
                 return 3
@@ -292,7 +298,7 @@ class _PS90TcpAdapter:
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
-            counts = self._controller.get_position(axis_i)
+            counts = self._controller.get_position(axis_i, strict=True)
             mm = self._counts_to_mm(axis_i, counts)
             pitch, _inc_rev, _ratio = self._axis_params(axis_i)
             value = int(round((mm * 10000.0) / pitch))

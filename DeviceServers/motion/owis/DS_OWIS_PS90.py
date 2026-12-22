@@ -13,7 +13,7 @@ app_folder = Path(p).resolve().parents[0]
 app_folder1 = Path(p).resolve().parents[3]
 sys.path.append(str(app_folder1))
 
-from threading import Thread
+from threading import Thread, current_thread
 from time import sleep
 from typing import Tuple, Union
 
@@ -25,6 +25,7 @@ from DeviceServers.motion.owis.ps90_connection import (
     discover_controller,
     recover_controller_connection,
 )
+from DeviceServers.motion.owis.ps90_follow import Follow, retire_followers, track_axis_update
 from DeviceServers.motion.owis.ps90_tcp_adapter import _PS90TcpAdapter
 from DeviceServers.motion.owis.ps90_vendor import PS90VendorCalls
 
@@ -37,6 +38,14 @@ try:
 except ModuleNotFoundError:
     from base.motor import DS_MOTORIZED_MULTI_AXES
     from base.hardware_lifecycle import HardwareConnectionState, InitializationState
+
+
+def _transport(device):
+    lib = getattr(device, "lib", None)
+    # The TCP adapter can reopen its socket without replacing the adapter.
+    if isinstance(lib, _PS90TcpAdapter):
+        return lib._controller._socket
+    return lib
 
 
 class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
@@ -171,14 +180,18 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return self._delay_lines_parameters[axis]["position"]
 
     def init_device(self):
+        retire_followers(self)
         super().init_device()
         self._next_recovery_attempt_ts = 0.0
         self._last_recovery_wait_log_ts = 0.0
         self._controller_connection_status = "initialising"
-        self.follow = {}
         # A server start must never initialise axes or energise motors.  Probe
         # transport only; an explicit turn_on/ensure_on performs axis setup.
         self.find_device()
+
+    def delete_device(self):
+        retire_followers(self)
+        super().delete_device()
 
     def _read_power_dependency_state(self) -> tuple[Union[bool, None], str]:
         """Read configured Netio output without changing it.
@@ -197,6 +210,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         self._set_off_for_unpowered_controller(detail)
 
     def _handle_power_dependency_unavailable(self, detail: str) -> None:
+        retire_followers(self)
         self._controller_connection_status = f"Power dependency is unavailable: {detail}"
         super()._handle_power_dependency_unavailable(detail)
 
@@ -208,6 +222,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return 0
 
     def _set_off_for_unpowered_controller(self, detail: str) -> str:
+        retire_followers(self)
         message = f"OWIS controller power is OFF ({detail}); connection is intentionally skipped."
         self._controller_connection_status = message
         return self._mark_hardware_power_off(message)
@@ -233,6 +248,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         self.archive_state.update(archive_items)
 
     def find_device(self):
+        retire_followers(self)
         discover_controller(self)
 
     def turn_on_local(self) -> Union[int, str]:
@@ -282,6 +298,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return 0
 
     def turn_off_local(self) -> Union[int, str]:
+        retire_followers(self)
         self._device_id_internal = -1
         res, comments = self._disconnect_ps90(self.control_unit_id)
         if res:
@@ -291,6 +308,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return comments
 
     def _attempt_recover_connection(self) -> bool:
+        retire_followers(self)
         return recover_controller_connection(self)
 
     def is_ensure_on_allowed(self):
@@ -310,8 +328,14 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                 self.info(f"{self.device_name} already ON; ensure_on is a no-op.", True)
 
     def get_controller_status_local(self) -> Union[int, str]:
-        result, read_axes = check_controller_connection(self)
-        if read_axes:
+        try:
+            result, read_axes = check_controller_connection(self)
+        except Exception:
+            retire_followers(self)
+            raise
+        if not read_axes:
+            retire_followers(self)
+        else:
             for axis in self._delay_lines_parameters.keys():
                 self.get_status_axis_local(axis)
                 self.read_position_axis_local(axis)
@@ -329,7 +353,10 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return bool(param.get("keep_on", False))
 
     def init_axis_local(self, axis: int) -> Union[int, str]:
-        res, comments = self._motor_init_ps90(self.control_unit_id, axis)
+        with track_axis_update(self, axis) as update:
+            res, comments = self._motor_init_ps90(self.control_unit_id, axis)
+            if update is not None:
+                update.superseded = bool(res)
         if not res:
             result = f"ERROR: Device {self.device_name} motor_init for axis {axis} func did NOT work: {comments}."
             self.error(result)
@@ -354,28 +381,39 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return result
 
     def get_status_axis_local(self, axis: int) -> Union[int, str]:
-        res, comments = self._get_axis_state_ps90(self.control_unit_id, axis)
-        # PS90 returns False alongside its read error. It must not be
-        # confused with the valid integer 0 (inactive axis).
-        if comments or isinstance(res, bool) or res not in (0, 1, 2, 3):
-            error = f"Could not read OWIS axis {axis} state: {comments or repr(res)}"
-            self._delay_lines_parameters[axis]["state"] = DevState.FAULT
-            self.error(error)
-            return error
-        self._delay_lines_parameters[axis]["state"] = (
-            DevState.OFF, DevState.STANDBY, DevState.INIT, DevState.ON
-        )[int(res)]
-        return 0
+        with track_axis_update(self, axis) as sample:
+            res, comments = self._get_axis_state_ps90(self.control_unit_id, axis)
+            # PS90 returns False alongside its read error. It must not be
+            # confused with the valid integer 0 (inactive axis).
+            if comments or isinstance(res, bool) or res not in (0, 1, 2, 3):
+                error = f"Could not read OWIS axis {axis} state: {comments or repr(res)}"
+                self._delay_lines_parameters[axis]["state"] = DevState.FAULT
+                self.error(error)
+                return error
+            self._delay_lines_parameters[axis]["state"] = (
+                DevState.OFF, DevState.STANDBY, DevState.INIT, DevState.ON
+            )[int(res)]
+            if sample is not None:
+                sample.valid = res == 3 and (
+                    not self._is_tcp_backend_active() or self.lib.axis_ready_for_follow(axis)
+                )
+            return 0
 
     def read_position_axis_local(self, axis: int) -> Union[int, str]:
-        res, com = self._get_pos_ex_ps90(self.control_unit_id, axis)
-        if com or isinstance(res, bool) or not isinstance(res, Real) or not isfinite(res):
-            error = f"Could not read OWIS axis {axis} position: {com or repr(res)}"
-            self.error(error)
-            return error
-        self._delay_lines_parameters[axis]["position"] = res
-        self.info(f"Reading position localy for axis {axis}: {res}", False)
-        return 0
+        with track_axis_update(self, axis) as sample:
+            res, com = self._get_pos_ex_ps90(self.control_unit_id, axis)
+            if com or isinstance(res, bool) or not isinstance(res, Real) or not isfinite(res):
+                error = f"Could not read OWIS axis {axis} position: {com or repr(res)}"
+                self.error(error)
+                return error
+            self._delay_lines_parameters[axis]["position"] = res
+            self.info(f"Reading position localy for axis {axis}: {res}", False)
+            if sample is not None:
+                sample.valid = self._delay_lines_parameters[axis]["state"] == DevState.ON and (
+                    not self._is_tcp_backend_active() or self.lib.axis_ready_for_follow(axis)
+                )
+                sample.position = float(res)
+            return 0
 
     def set_param_axis_local(self, axis: int) -> Union[int, str]:
         param = self._delay_lines_parameters[axis]
@@ -563,7 +601,10 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return 0
 
     def turn_on_axis_local(self, axis: int) -> Union[int, str]:
-        res, comments = self._motor_on_ps90(self.control_unit_id, axis)
+        with track_axis_update(self, axis) as update:
+            res, comments = self._motor_on_ps90(self.control_unit_id, axis)
+            if update is not None:
+                update.superseded = bool(res)
         if not res:
             result = f"ERROR: Device {self.device_name} turn_on_axis for axis {axis} func did NOT work {comments}."
             self.error(result)
@@ -581,7 +622,12 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return result
 
     def turn_off_axis_local(self, axis: int) -> Union[int, str]:
-        res, comments = self._motor_off_ps90(self.control_unit_id, axis)
+        with track_axis_update(self, axis) as update:
+            res, comments = self._motor_off_ps90(self.control_unit_id, axis)
+            if update is not None:
+                update.superseded = bool(res) or (
+                    isinstance(comments, str) and "wrong state" in comments.lower()
+                )
         if not res:
             # OWIS may report "axis is in wrong state" when it's already effectively off.
             if isinstance(comments, str) and "wrong state" in comments.lower():
@@ -598,6 +644,11 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
     def move_axis_local(self, args) -> Union[int, str]:
         axis = int(args[0])
         pos: float = args[1]
+
+        with self._get_lifecycle_lock():
+            session = self.follow
+            session.pop(axis, None)
+            operation_id = getattr(self, "_axis_motion_operation_ids", {}).get(axis)
 
         ready_res = self._ensure_axis_ready_for_motion(axis)
         if ready_res != 0:
@@ -638,11 +689,20 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                 f"Device {self.device_name} axis {axis} started moving to {pos}.",
                 True,
             )
-            if axis not in self.follow:
-                self.follow[axis] = Thread(
-                    target=self.follow_after_moving, args=(axis,), daemon=True
-                )
-                self.follow[axis].start()
+            with self._get_lifecycle_lock():
+                if session is self.follow and not self._keep_motor_powered(axis):
+                    try:
+                        worker = Thread(target=self.follow_after_moving, args=(axis,), daemon=True)
+                        session[axis] = Follow(
+                            worker, operation_id, self._delay_lines_parameters[axis], _transport(self)
+                        )
+                        worker.start()
+                    except Exception as error:
+                        session.pop(axis, None)
+                        self.error(
+                            f"Axis {axis} move accepted but follow timer could not start: "
+                            f"{error}. Motor state unchanged."
+                        )
             result = 0
         else:
             if not self._keep_motor_powered(axis):
@@ -652,35 +712,53 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return result
 
     def follow_after_moving(self, axis, wait=1.0, stable_needed=5, eps=1e-4, max_wait_s=180.0):
-        stable = 0
-        checks = 0
-        max_checks = max(1, int(max_wait_s / wait))
+        with self._get_lifecycle_lock():
+            owner = self.follow.get(axis)
+            if owner is None or owner.worker is not current_thread():
+                return
         try:
-            while checks < max_checks:
-                if axis not in self._delay_lines_parameters:
-                    break
-                pos_prev = float(self._delay_lines_parameters[axis]["position"])
+            for _ in range(max(1, int(max_wait_s / wait))):
                 sleep(wait)
-                pos_now = float(self._delay_lines_parameters[axis]["position"])
-                if abs(pos_now - pos_prev) <= eps:
-                    stable += 1
-                    if stable >= stable_needed:
+                with self._get_lifecycle_lock():
+                    # move_axis claims the next operation under this same lock
+                    # before releasing it for the first hardware call.
+                    if (
+                        self.follow.get(axis) is not owner
+                        or getattr(self, "_axis_motion_operation_ids", {}).get(axis) != owner.operation_id
+                        or self._delay_lines_parameters.get(axis) is not owner.parameters
+                        or _transport(self) is not owner.transport
+                        or self._device_id_internal == -1
+                    ):
+                        return
+                    ready = owner.ready
+                    owner.ready = False
+                    if (
+                        owner.pending
+                        or (self._is_tcp_backend_active() and not ready)
+                        or self.get_state() != DevState.ON
+                        or owner.parameters["state"] != DevState.ON
+                        or axis in getattr(self, "_axis_stop_in_progress", {})
+                    ):
+                        owner.window.reset()
+                    elif owner.window.advance(eps) >= stable_needed:
                         if not self._keep_motor_powered(axis):
                             self.turn_off_axis(axis)
-                        break
-                else:
-                    stable = 0
-                checks += 1
-            if checks >= max_checks:
-                self.info(
-                    f"follow_after_moving timeout for axis {axis}, leaving motor state unchanged.",
-                    True,
-                )
+                        return
+            with self._get_lifecycle_lock():
+                if self.follow.get(axis) is owner:
+                    self.info(
+                        f"follow_after_moving timeout for axis {axis}, leaving motor state unchanged.",
+                        True,
+                    )
         finally:
-            self.follow.pop(axis, None)
+            with self._get_lifecycle_lock():
+                if self.follow.get(axis) is owner:
+                    self.follow.pop(axis)
 
     def stop_axis_local(self, axis: int) -> Union[int, str]:
-        res, comments = self._stop_axis_ps90(self.control_unit_id, axis)
+        # No pre-stop sample can confirm the result of this request.
+        with track_axis_update(self, axis):
+            res, comments = self._stop_axis_ps90(self.control_unit_id, axis)
         if not res:
             result = (
                 f"ERROR: Device {self.device_name} stop_axis axis {axis} "
@@ -694,7 +772,8 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
     def define_position_axis_local(self, args) -> Union[int, str]:
         axis = int(args[0])
         pos = float(args[1])
-        res, comments = self._set_position_ex_ps90(self.control_unit_id, axis, pos)
+        with track_axis_update(self, axis):
+            res, comments = self._set_position_ex_ps90(self.control_unit_id, axis, pos)
         if not res:
             result = (
                 f"ERROR: Device {self.device_name} define_pos axis {axis} "

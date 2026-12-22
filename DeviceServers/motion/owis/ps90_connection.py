@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 from time import sleep
+from typing import Union
 
 from tango import DevState
 
@@ -301,7 +302,7 @@ def recover_controller_connection(controller) -> bool:
     return False
 
 
-def check_controller_connection(controller) -> tuple[int | str, bool]:
+def check_controller_connection(controller) -> tuple[Union[int, str], bool]:
     """Return the public status result and whether to read back the axes."""
     power_is_on, power_detail = controller._read_power_dependency_state()
     if power_is_on is False:
