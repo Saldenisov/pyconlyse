@@ -76,3 +76,52 @@ def test_repeated_passive_frame_is_rejected_before_profile_fitting():
     digest = blake2b(image.tobytes(), digest_size=16).hexdigest()
     result = alignment_journal.manual_image_evidence([SimpleNamespace(name="Image", value=image)], [digest])
     assert result == {"valid": False, "reason": "camera_frame_unchanged", "frame_id": digest}
+
+
+def test_aperture_combines_contour_and_relative_rms_but_keeps_signed_pixel_offset():
+    from DeviceServers.control.laser_pointing.aperture_results import aperture_shape
+
+    records = [
+        {"phase": "open", "cycle": 1, "aperture_position": 100., "centroid": [0., 0.],
+         "shape": {"roundness_error_pct": 4., "sigma_major_px": 10., "centering_error_px": .5}},
+        {"phase": "closed", "cycle": 1, "aperture_position": 10., "centroid": [4., -3.],
+         "shape": {"roundness_error_pct": 6., "sigma_major_px": 10., "centering_error_px": 1.}},
+    ]
+    shape = aperture_shape(records, "iris", 10., 100., {}, centering_mode=True, learned_mode=False)
+    assert shape["aperture_centre_drift_px"] == 2.5
+    assert shape["roundness_error_pct"] == 5. + .5 * 25.
+    assert shape["centering_error_px"] == 5.
+    assert shape["delta_px"] == [4., -3.]
+    assert "aperture_trace" not in records[-1]["shape"]
+
+
+@pytest.mark.parametrize("pulses,expected", [([1., 2., 4.], 1.4826), ([1., 2.], None), ([1., 2., -1., 4.], None)])
+def test_symmetry_requires_every_pulse_valid_and_at_least_three(monkeypatch, pulses, expected):
+    from DeviceServers.control.laser_pointing import beam_elliptical_symmetry
+    from DeviceServers.control.laser_pointing.aperture_results import intensity_symmetry
+
+    seed = {"centre": [5., 7.]}
+
+    def metric(image, *, gaussian_fit, **kwargs):
+        assert gaussian_fit is seed
+        return {"valid": image.item() > 0, "symmetry_error_pct": image.item()}
+
+    monkeypatch.setattr(beam_elliptical_symmetry, "elliptical_intensity_symmetry", metric)
+    geometry = {"gaussian_fits": {"closed": seed, "open": {"centre": [3., 5.]}}}
+    records = [{"image": np.array([4.]), "raw_frames": [np.array([value]) for value in pulses]}]
+    result = intensity_symmetry(records, geometry, {})
+    assert result["symmetry_pulse_scatter_pct"] == expected
+    assert result["intensity_symmetry"]["valid"] is (expected is not None)
+
+
+def test_fast_verification_does_not_report_zero_repeatability():
+    from DeviceServers.control.laser_pointing.aperture_results import verification_quality
+
+    config = dict(fast_alignment=True, centering_tolerance_px=1., ellipticity_tolerance_pct=7.,
+                  centering_strategy="learned_response", response_measurement_noise_px=.1)
+    measurement = dict(residual_px=[.4, .3], centering_error_px=.5, ellipticity_error_pct=5., roundness_error_pct=3.)
+    quality = verification_quality([measurement], config)
+    assert quality["centering_passed"] and quality["residual_noise_px"] is None
+    assert quality["centering_repeatability"]["scatter"] is None
+    with pytest.raises(ValueError, match="at least 3"):
+        verification_quality([measurement], dict(config, fast_alignment=False))
