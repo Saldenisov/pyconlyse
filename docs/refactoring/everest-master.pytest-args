@@ -34,3 +34,15 @@ tests/web/test_vd2_dg645_timing.py
 tests/device_servers/instruments/test_dg645_recovery.py
 tests/unit/test_treatment_atomic_save.py
 tests/device_servers/instruments/test_lecroy_ws10.py
+tests/web/test_trancon_tango_storage.py
+tests/web/test_trancon_tango_api.py
+tests/web/test_trancon_scanplan.py
+tests/web/test_trancon_axis_precision.py
+tests/web/test_trancon_v0_processing.py
+tests/web/test_trancon_web_migration.py
+tests/web/test_v0_recording_summary.py
+tests/unit/test_vd2_sample_notes.py
+tests/web/test_vd2_paired_recovery.py
+tests/web/test_interrupted_h5.py
+tests/web/test_vd2_publication.py
+tests/web/test_vd2_live_od.py
