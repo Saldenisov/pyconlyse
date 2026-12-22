@@ -5,9 +5,20 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
+import treatment_od_math as od_math
+from treatment_od_dat import ODDat
 
-class TreatmentODStitching:
+
+class TreatmentODStitching(ODDat):
     """Operations shared by the treatment service's OD stitching and previews."""
+
+    # Preserve the service hooks used by existing callers and subclasses.
+    _integrated_wavelength_profile = staticmethod(od_math.integrated_wavelength_profile)
+    _stitch_overlap_wavelength_grid = staticmethod(od_math.stitch_overlap_wavelength_grid)
+    _interpolate_od_matrix = staticmethod(od_math.interpolate_od_matrix)
+    _shift_od_delay_axis = staticmethod(od_math.shift_od_delay_axis)
+    _wavelength_region_mask = staticmethod(od_math.wavelength_region_mask)
+    _delay_region_indices = staticmethod(od_math.delay_region_indices)
 
     def stitch_od_dat_files(
         self,
@@ -450,77 +461,6 @@ class TreatmentODStitching:
             })
         return spectra
 
-    @staticmethod
-    def _integrated_wavelength_profile(
-        wavelengths: np.ndarray,
-        data: np.ndarray,
-        wavelength_mask: np.ndarray,
-    ) -> np.ndarray:
-        waves = np.asarray(wavelengths, dtype=float)
-        values = np.asarray(data, dtype=float)
-        mask = np.asarray(wavelength_mask, dtype=bool)
-        if values.ndim != 2:
-            raise ValueError("OD map data must be a 2D wavelength-delay matrix")
-        if values.shape[0] != waves.size:
-            raise ValueError("OD map wavelength axis does not match data rows")
-        selected_waves = waves[mask]
-        selected_values = values[mask]
-        if selected_waves.size == 0:
-            raise ValueError("Selected stitch region has no wavelength points")
-        if selected_waves.size == 1:
-            return selected_values[0]
-        return np.trapz(selected_values, selected_waves, axis=0)
-
-    @classmethod
-    def _stitch_overlap_wavelength_grid(
-        cls,
-        start: float,
-        end: float,
-        *axes: np.ndarray,
-    ) -> np.ndarray:
-        lower = float(min(start, end))
-        upper = float(max(start, end))
-        if np.isclose(lower, upper):
-            return np.asarray([lower], dtype=float)
-        steps = []
-        for axis in axes:
-            values = np.asarray(axis, dtype=float)
-            values = np.unique(values[np.isfinite(values)])
-            if values.size < 2:
-                continue
-            diffs = np.diff(np.sort(values))
-            diffs = diffs[diffs > 0]
-            if diffs.size:
-                steps.append(float(np.median(diffs)))
-        step = min(steps) if steps else upper - lower
-        if step <= 0:
-            return np.asarray([lower, upper], dtype=float)
-        grid = np.arange(lower, upper + step * 0.5, step, dtype=float)
-        grid = grid[(grid >= lower - step * 1e-6) & (grid <= upper + step * 1e-6)]
-        if grid.size == 0 or not np.isclose(grid[0], lower):
-            grid = np.insert(grid, 0, lower)
-        if not np.isclose(grid[-1], upper):
-            grid = np.append(grid, upper)
-        return np.unique(np.round(grid, decimals=10))
-
-    @staticmethod
-    def _interpolate_od_matrix(
-        source_wavelengths: np.ndarray,
-        source_data: np.ndarray,
-        target_wavelengths: np.ndarray,
-    ) -> np.ndarray:
-        waves = np.asarray(source_wavelengths, dtype=float)
-        values = np.asarray(source_data, dtype=float)
-        target = np.asarray(target_wavelengths, dtype=float)
-        if values.ndim != 2:
-            raise ValueError("OD map data must be a 2D wavelength-delay matrix")
-        if values.shape[0] != waves.size:
-            raise ValueError("OD map wavelength axis does not match data rows")
-        return np.vstack([
-            np.interp(target, waves, values[:, delay_index])
-            for delay_index in range(values.shape[1])
-        ]).transpose()
-
     @classmethod
     def _stitch_trusted_wavelength_bounds(
         cls,
@@ -595,168 +535,6 @@ class TreatmentODStitching:
         return start, end
 
     @staticmethod
-    def _shift_od_delay_axis(data: np.ndarray, shift_pixels: int) -> np.ndarray:
-        shift = int(shift_pixels)
-        source = np.asarray(data, dtype=float)
-        if shift == 0 or source.ndim != 2 or source.shape[1] == 0:
-            return source
-        if abs(shift) >= source.shape[1]:
-            fill_index = 0 if shift > 0 else source.shape[1] - 1
-            return np.repeat(source[:, fill_index:fill_index + 1], source.shape[1], axis=1)
-
-        shifted = np.empty_like(source)
-        if shift > 0:
-            shifted[:, :shift] = source[:, :1]
-            shifted[:, shift:] = source[:, :-shift]
-        else:
-            offset = abs(shift)
-            shifted[:, :-offset] = source[:, offset:]
-            shifted[:, -offset:] = source[:, -1:]
-        return shifted
-
-    @staticmethod
-    def _wavelength_region_mask(
-        wavelengths: np.ndarray,
-        time_regions: Optional[List[Dict[str, float]]] = None,
-        default_min: Optional[float] = None,
-        default_max: Optional[float] = None,
-        side: Optional[str] = None,
-    ) -> np.ndarray:
-        waves = np.asarray(wavelengths, dtype=float)
-        if waves.size == 0:
-            raise ValueError("OD map has no wavelength axis")
-        mask = np.zeros(waves.shape, dtype=bool)
-        for region in time_regions or []:
-            try:
-                if side in {"left", "right"}:
-                    start = float(region.get(f"{side}_wavelength_start", region.get("wavelength_start")))
-                    end = float(region.get(f"{side}_wavelength_end", region.get("wavelength_end")))
-                else:
-                    starts = [
-                        region.get("wavelength_start"),
-                        region.get("left_wavelength_start"),
-                        region.get("right_wavelength_start"),
-                    ]
-                    ends = [
-                        region.get("wavelength_end"),
-                        region.get("left_wavelength_end"),
-                        region.get("right_wavelength_end"),
-                    ]
-                    numeric_starts = [float(item) for item in starts if item is not None]
-                    numeric_ends = [float(item) for item in ends if item is not None]
-                    start = min(numeric_starts)
-                    end = max(numeric_ends)
-            except (TypeError, ValueError, AttributeError):
-                continue
-            lower = min(start, end)
-            upper = max(start, end)
-            if default_min is not None:
-                lower = max(lower, float(default_min))
-            if default_max is not None:
-                upper = min(upper, float(default_max))
-            mask |= (waves >= lower) & (waves <= upper)
-        if np.any(mask):
-            return mask
-        lower = float(default_min) if default_min is not None else float(np.min(waves))
-        upper = float(default_max) if default_max is not None else float(np.max(waves))
-        return (waves >= lower) & (waves <= upper)
-
-    @staticmethod
-    def _delay_region_indices(
-        timedelays: np.ndarray,
-        time_regions: Optional[List[Dict[str, float]]] = None,
-    ) -> np.ndarray:
-        delays = np.asarray(timedelays, dtype=float)
-        if delays.size == 0:
-            raise ValueError("OD map has no delay axis")
-        if not time_regions:
-            return np.arange(delays.size, dtype=int)
-
-        selected = set()
-        for region in time_regions:
-            try:
-                start = float(region.get("delay_start", region.get("start")))
-                end = float(region.get("delay_end", region.get("end")))
-            except (TypeError, ValueError, AttributeError):
-                continue
-            lower = min(start, end)
-            upper = max(start, end)
-            indices = np.flatnonzero((delays >= lower) & (delays <= upper))
-            if indices.size == 0:
-                nearest = int(np.argmin(np.abs(delays - ((lower + upper) / 2.0))))
-                indices = np.asarray([nearest], dtype=int)
-            selected.update(int(item) for item in indices)
-        if not selected:
-            return np.arange(delays.size, dtype=int)
-        return np.asarray(sorted(selected), dtype=int)
-
-    @staticmethod
     def _region_color(index: int) -> str:
         colors = ["#38bdf8", "#f97316", "#22c55e", "#e879f9", "#facc15", "#fb7185"]
         return colors[index % len(colors)]
-
-    @staticmethod
-    def _build_od_dat_table(
-        data: np.ndarray,
-        wavelengths: np.ndarray,
-        timedelays: np.ndarray,
-    ) -> np.ndarray:
-        payload = np.zeros((len(wavelengths) + 1, len(timedelays) + 1), dtype=float)
-        payload[0, 1:] = np.asarray(timedelays, dtype=float)
-        payload[1:, 0] = np.asarray(wavelengths, dtype=float)
-        payload[1:, 1:] = np.asarray(data, dtype=float)
-        return payload
-
-    @classmethod
-    def _read_od_dat(cls, file_path: Path) -> Dict[str, np.ndarray]:
-        try:
-            table = np.loadtxt(str(file_path), dtype=float, ndmin=2)
-        except OSError as exc:
-            raise ValueError(f"Could not read OD DAT file '{file_path}'") from exc
-        except ValueError as exc:
-            raise ValueError(f"Could not parse OD DAT file '{file_path}'") from exc
-
-        if table.ndim != 2 or table.shape[0] < 2 or table.shape[1] < 2:
-            raise ValueError("OD DAT file must contain a header row, header column and data")
-
-        row_header = np.asarray(table[0, 1:], dtype=float)
-        col_header = np.asarray(table[1:, 0], dtype=float)
-        body = np.asarray(table[1:, 1:], dtype=float)
-        col_header_looks_like_wavelength = cls._axis_looks_like_wavelength(col_header)
-        row_header_looks_like_wavelength = cls._axis_looks_like_wavelength(row_header)
-
-        if row_header_looks_like_wavelength and not col_header_looks_like_wavelength:
-            wavelengths = row_header
-            timedelays = col_header
-            data = body.transpose()
-        else:
-            wavelengths = col_header
-            timedelays = row_header
-            data = body
-
-        if data.shape != (len(wavelengths), len(timedelays)):
-            raise ValueError("OD DAT file axis headers do not match data shape")
-        if not cls._is_monotonic(wavelengths):
-            raise ValueError("OD DAT wavelength axis must be monotonic")
-        return {
-            "wavelengths": np.asarray(wavelengths, dtype=float),
-            "timedelays": np.asarray(timedelays, dtype=float),
-            "data": np.asarray(data, dtype=float),
-        }
-
-    @staticmethod
-    def _axis_looks_like_wavelength(values: np.ndarray) -> bool:
-        finite = np.asarray(values, dtype=float)
-        finite = finite[np.isfinite(finite)]
-        if finite.size == 0:
-            return False
-        minimum = float(np.min(finite))
-        maximum = float(np.max(finite))
-        return 150.0 <= minimum <= 2500.0 and 150.0 <= maximum <= 2500.0
-
-    @staticmethod
-    def _is_monotonic(values: np.ndarray) -> bool:
-        if len(values) < 2:
-            return True
-        diffs = np.diff(np.asarray(values, dtype=float))
-        return bool(np.all(diffs >= 0) or np.all(diffs <= 0))
