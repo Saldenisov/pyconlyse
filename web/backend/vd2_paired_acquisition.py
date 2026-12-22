@@ -582,6 +582,7 @@ class PairedAcquisition:
             else:
                 pair = (first_image, image) if request.first_map_with_electrons else (image, first_image)
                 analysis.add(*pair)
+                recording.commit_pair()
                 if kinetics is not None:
                     kinetics.add(*pair)
                 self._update(pairs_recorded=(sequence + 1) // 2)
@@ -647,6 +648,7 @@ class PairedAcquisition:
                 continue
             absorption, base = (first_image, image) if request.first_map_with_electrons else (image, first_image)
             block_done = analysis.add(absorption, base)
+            recording.commit_pair()
             estimate = analysis
             updates = {"estimate_mod": analysis.estimate_mod, "error_mod": analysis.error_mod,
                        "roi_pairs": analysis.roi_pair_count}

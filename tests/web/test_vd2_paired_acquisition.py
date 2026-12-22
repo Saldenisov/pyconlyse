@@ -396,6 +396,7 @@ def test_fixed_pairs_keep_native_raw_and_operator_phase(rig, first, pairs):
     assert result["stop_reason"] == "pair_count_reached" and result["frames_recorded"] == 2 * pairs
     assert events == [("warm", 1), "StartPairedLive", "pulses-paused", "StopPairedLive"]
     with h5py.File(result["h5_path"]) as file:
+        assert file["metadata/committed_pairs"][()] == pairs
         np.testing.assert_array_equal(file["camera_sequence"][:], np.arange(100, 100 + 2 * pairs))
         np.testing.assert_array_equal(file["beam_on"][:], [int(first), int(not first)] * pairs)
         np.testing.assert_array_equal(file["raw_data"][0, :, 0], [90, 105])
@@ -441,6 +442,7 @@ def test_gap_pauses_clock_and_saves_unclassified_frame(rig):
     with h5py.File(result["h5_path"]) as file:
         np.testing.assert_array_equal(file["beam_on"][:], [1, 0, -1])
         assert file["raw_data"].shape[0] == 3
+        assert file["metadata/committed_pairs"][()] == 1
 
 
 def test_manual_stop_and_target_change_while_the_camera_is_waiting(rig):

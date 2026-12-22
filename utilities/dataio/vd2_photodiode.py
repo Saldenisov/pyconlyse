@@ -83,25 +83,37 @@ def pulse(c1, c2, baseline):
     return np.r_[q, levels / q]
 
 
-def pulse_features(h):
+TRACE_FIELDS = ("t0_s", "dt_s", "gain_v", "offset_v", "adc_max")
+TRACE_DATASETS = ("timestamp_s", "pc_request_time_s", "pc_response_time_s", "C2/baseline_v") + tuple(
+    f"{channel}/{field}" for channel in ("C1", "C2") for field in ("adc", *TRACE_FIELDS)
+)
+
+
+def validate_waveform_timing(h, *, prefix=None):
+    """Match the exact capture for treatment, or a committed prefix during recovery."""
     if "oscilloscope" not in h:
         raise ValueError("This paired H5 has no per-flash WaveSurfer records")
     g = h["oscilloscope"]
-    n = len(h["raw_data"])
-    names = ("t0_s", "dt_s", "gain_v", "offset_v", "adc_max")
-    required = ["timestamp_s", "pc_request_time_s", "pc_response_time_s", "C2/baseline_v"]
-    required.extend(f"{ch}/{key}" for ch in ("C1", "C2") for key in ("adc", *names))
-    if any(key not in g or len(g[key]) != n for key in required):
+    n = len(h["raw_data"]) if prefix is None else prefix
+    required = TRACE_DATASETS + (("camera_sequence",) if prefix is not None else ())
+    if any(key not in g or (len(g[key]) != n if prefix is None else len(g[key]) < n) for key in required):
         raise ValueError("Incomplete WaveSurfer capture")
-    t = h["camera_timestamp_ms"][:] / 1000
-    start, end = g["pc_request_time_s"][:] - t, g["pc_response_time_s"][:] - t
-    seq = h["camera_sequence"][:]
-    if (not n or n % 2 or len(t) != n or len(seq) != n or len(np.unique(g["timestamp_s"][:])) != n
+    rows = slice(prefix)
+    t = h["camera_timestamp_ms"][rows] / 1000
+    start, end = g["pc_request_time_s"][rows] - t, g["pc_response_time_s"][rows] - t
+    seq = h["camera_sequence"][rows]
+    if (not n or n % 2 or len(t) != n or len(seq) != n or len(np.unique(g["timestamp_s"][rows])) != n
             or not np.all((start >= -.04) & (start < .055) & (end >= start) & (end < .075) & (end > -.025))
             or not np.all(np.diff(seq) > 0) or not np.all(np.diff(seq)[::2] == 1)
             or not np.all(np.abs(np.diff(t) - .1 * np.diff(seq)) < .003)
-            or ("camera_sequence" in g and not np.array_equal(g["camera_sequence"][:], seq))):
+            or ("camera_sequence" in g and not np.array_equal(g["camera_sequence"][rows], seq))):
         raise ValueError("WaveSurfer and camera frames are not synchronized")
+
+
+def pulse_features(h):
+    validate_waveform_timing(h)
+    g = h["oscilloscope"]
+    names = TRACE_FIELDS
     params = [np.column_stack([g[ch][key][:] for key in names]) for ch in ("C1", "C2")]
     raw = [g[ch]["adc"] for ch in ("C1", "C2")]
     return np.array([pulse((raw[0][i], *params[0][i]), (raw[1][i], *params[1][i]), base)

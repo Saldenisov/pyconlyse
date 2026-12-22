@@ -1,5 +1,6 @@
 """On-disk paired VD2 stream and immutable dark-reference selection."""
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -88,6 +89,23 @@ def load_dark_reference(root, sample, reuse, roi, precision, stop, *, compatible
                              timedelays, str(attrs.get("time_scale", "")), str(attrs.get("description", "")))
 
 
+def capture_digest(file):
+    """Bind immutable input settings to the first confirmed pair, excluding mutable status."""
+    meta = file["metadata"]
+    keys = ("configuration", "machine_before", "bruit_artifact_id", "bruit_artifact",
+            "spectral_reference", "time_scale", "photodiode_mode")
+    snapshot = {key: meta.attrs.get(key) for key in keys}
+    for path in ("metadata/spectral_calibration_json", "metadata/time_calibration_json", "oscilloscope/profile_json"):
+        if path in file:
+            snapshot[path] = file[path].asstr()[()]
+    if "voice_note" in meta:
+        snapshot["voice_sha256"] = meta["voice_note"].attrs["sha256"]
+    digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode("utf-8"))
+    for name in ("wavelengths", "timedelays"):
+        digest.update(file[name][...].tobytes())
+    return digest.hexdigest()
+
+
 class PairedRecording:
     def __init__(self, path: Path, dark: DarkReference, config: dict, machine: dict):
         self.file = h5py.File(path, "x")
@@ -135,6 +153,9 @@ class PairedRecording:
             self.times = self.file.create_dataset("camera_timestamp_ms", (0,), maxshape=(None,), dtype="f8")
             self.roles = self.file.create_dataset("beam_on", (0,), maxshape=(None,), dtype="i1")
             self.roles.attrs["unknown"] = -1
+            # frame_count includes raw evidence from unclassified and unmatched frames.
+            self.committed = self.metadata.create_dataset("committed_pairs", data=np.int64(0))
+            self.digests = self.file.create_dataset("raw_sha256", (0,), maxshape=(None,), dtype="S64")
             self.raw = None
             self.frame_count = 0
             self.file.flush()
@@ -155,8 +176,20 @@ class PairedRecording:
                                (self.times, timestamp), (self.roles, role)):
             dataset.resize(index + 1, axis=0)
             dataset[index] = value
+        self.digests.resize(index + 1, axis=0)
+        self.digests[index] = hashlib.sha256(np.ascontiguousarray(image)).hexdigest().encode("ascii")
         self.frame_count += 1
         self.metadata.attrs["frame_count"] = self.frame_count
+        self.file.flush()
+
+    def commit_pair(self):
+        """Publish only after continuity, optional waveform matching and pair analysis."""
+        if self.frame_count != 2 * (int(self.committed[()]) + 1):
+            raise ValueError("A pair requires exactly two new frames")
+        if self.frame_count == 2:
+            self.metadata.attrs["capture_sha256"] = capture_digest(self.file)
+        self.file.flush()
+        self.committed[()] = self.frame_count // 2
         self.file.flush()
 
     def finish(self, analysis, status: dict[str, Any], kinetics=None):
