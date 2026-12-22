@@ -27,6 +27,10 @@ class Trace:
     dt: float
     volts: np.ndarray
     stamp: tuple
+    adc: np.ndarray | None = None
+    gain: float = 0
+    offset: float = 0
+    ceiling: float = 0
 
 
 def decode_trace(reply, source):
@@ -66,7 +70,8 @@ def decode_trace(reply, source):
         raise ValueError("Invalid trace calibration")
     raw = np.frombuffer(body, endian + ("i2" if kind else "i1"), count, sum(widths[:6]))
     volts = raw[first:last+1].astype(np.float64) * gain - offset
-    return Trace(t0 + first * dt, dt, volts, get("d4Bh", 296))
+    return Trace(t0 + first * dt, dt, volts, get("d4Bh", 296),
+                 raw[first:last+1].copy(), gain, offset, get("f", 164)[0])
 
 
 class Session:

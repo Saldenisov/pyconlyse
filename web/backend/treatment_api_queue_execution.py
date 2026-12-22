@@ -263,7 +263,7 @@ def bind(api):
                 phase="calculating",
                 message="Calculating optical density.",
             )
-            if reference and job_state.get("calc_mode") in api.SPECTRAL_MODES:
+            if reference and job_state.get("calc_mode") in (*api.SPECTRAL_MODES, "paired_spectral", "photodiode_2d"):
                 role = "ABS+BASE" if job_state["exp_type"] == "HIS+NOISE" else "ABS"
                 job_state["spectral_reference"] = {**reference, "source": job_state["path_sources"][role]}
             result = api.treatment_service.calc_abs(runtime_id, job_state)

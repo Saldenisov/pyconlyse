@@ -55,9 +55,13 @@ class PairedRequest:
     precision_axis: str = "kinetics"
     guided: bool = False
     reference_calibration_key: str | None = None
+    photodiode_mode: str = "off"
 
     @classmethod
     def from_payload(cls, payload, allowed_root):
+        photodiode = payload.get("photodiode_mode", "off")
+        if photodiode not in ("off", "record", "correct"):
+            raise ValueError("Select a valid photodiode capture mode")
         mode = payload["mode"]
         if mode not in ("fixed", "precision"):
             raise ValueError("Choose fixed pairs or ROI precision")
@@ -107,7 +111,8 @@ class PairedRequest:
             raise ValueError("Select a calibrated spectral band or a camera ROI")
         threshold = target_error(payload["target_mod"]) if mode == "precision" else None
         return cls(str(folder), run.run_name, noise, mode, first, limit, threshold, source, roi,
-                   band, method, float(surface), mode == "fixed", run.sample_description, delay, axis)
+                   band, method, float(surface), mode == "fixed", run.sample_description, delay, axis,
+                   photodiode_mode=photodiode)
 
 
 def _profile_analysis(request, dark, calibrated_columns=None):
@@ -228,6 +233,7 @@ class PairedAcquisition:
                 "sample_description": request.sample_description, "requested_at": _utc_now(),
                 "pair_limit": request.pair_limit, "first_map_with_electrons": request.first_map_with_electrons,
                 "trigger_source": request.trigger_source, "method": request.method,
+                "photodiode_mode": request.photodiode_mode,
                 "band": asdict(request.band) if request.band else None,
                 "delay_range": request.delay_range, "precision_axis": request.precision_axis,
                 "capture": "sequence" if request.native_sequence else "stream", "time_scale": "",
@@ -277,6 +283,8 @@ class PairedAcquisition:
         errors = []
         try:
             root = Path(request.output_root)
+            if request.photodiode_mode != "off":
+                raise ValueError("WaveSurfer capture requires direct Tango paired acquisition")
             camera = api._proxy()
             camera.set_timeout_millis(4000)
             api._assert_preparation_idle(camera, ignore_paired=True)
@@ -442,6 +450,8 @@ class PairedAcquisition:
             state = json.loads(coordinator.GetState())
             require_paired_operate(state)
             flash = uses_flash_lamp(state["time_range"])
+            if request.photodiode_mode != "off" and (not flash or state.get("dark_checkout")):
+                raise ValueError("WaveSurfer capture requires 10 Hz flash illumination")
             lamp = lamp_scope.enter_context(flash_lamp.recording(
                 **({"keep_warm": lambda: retain_lamp} if request.guided else {})
             )) if flash and flash_lamp else None
@@ -513,6 +523,10 @@ class PairedAcquisition:
             folder = (root / request.sample_name).resolve()
             if not folder.is_relative_to(root):
                 raise ValueError("Sample path is outside the project folder")
+            scope = None
+            if request.photodiode_mode != "off":
+                from vd2_waveforms import Waveforms
+                scope = Waveforms(lamp_scope, machine, request.photodiode_mode)
             folder.mkdir(exist_ok=True)
             file = folder / (f"{request.sample_name}.h5" if request.guided else f"Absorption_Base-{job}.h5")
             from DeviceServers.cameras.hamamatsu_streak.spectral_calibration import load_spectral_calibration
@@ -540,6 +554,8 @@ class PairedAcquisition:
                 return
             if lamp is not None and not configuration.get("dark_checkout", False):
                 lamp.enable()
+            if scope:
+                scope.start(recording, request.photodiode_mode)
             coordinator.FirePaired()
             if json.loads(coordinator.PairedConfiguration()) != configuration:
                 raise ValueError("VD2 settings changed after arming the paired acquisition")
@@ -550,8 +566,11 @@ class PairedAcquisition:
                 return pixels.T, stamp, timestamp / 1000
             frames = _sequence_frames(ccd, axes)
             stop_reason = self._read_pairs(ccd, request, recording, analysis, kinetics,
-                                           read_frame=read_frame, skip_frames=warmup_frames)
-            if json.loads(coordinator.PairedConfiguration()) != configuration:
+                                           read_frame=read_frame, skip_frames=warmup_frames, scope=scope)
+            if scope:
+                scope.verify()
+            final_configuration = json.loads(coordinator.PairedConfiguration())
+            if final_configuration != configuration:
                 raise ValueError("VD2 settings changed during paired recording")
             if lamp is not None:
                 lamp.check(refresh=True)
@@ -647,7 +666,7 @@ class PairedAcquisition:
                     kinetics.add(*pair)
                 self._update(pairs_recorded=(sequence + 1) // 2)
 
-    def _read_pairs(self, camera, request, recording, analysis, kinetics=None, *, read_frame=None, skip_frames=0):
+    def _read_pairs(self, camera, request, recording, analysis, kinetics=None, *, read_frame=None, skip_frames=0, scope=None):
         warmup_frames = skip_frames
         previous_sequence = None
         previous_time = None
@@ -674,6 +693,8 @@ class PairedAcquisition:
             )
             is_first = recording.frame_count % 2 == 0
             if skip_frames:
+                if scope:
+                    scope.match(sequence, timestamp, True)
                 if not is_contiguous:
                     raise ValueError("10 Hz frame sequence interrupted during lamp warmup")
                 previous_sequence, previous_time = sequence, timestamp
@@ -688,6 +709,8 @@ class PairedAcquisition:
             role = int(request.first_map_with_electrons == is_first) if is_contiguous else -1
             recording.append(image, sequence, timestamp, role)
             self._update(frames_recorded=recording.frame_count)
+            if scope:
+                scope.match(sequence, timestamp, False)
             if not is_contiguous:
                 raise ValueError("10 Hz frame sequence interrupted; data retained, confirm the first frame again")
             previous_sequence, previous_time = sequence, timestamp

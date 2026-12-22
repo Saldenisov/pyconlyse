@@ -91,7 +91,7 @@ def bind(api):
         try:
             plan = api._vd2_manifest_plan(payload)
             calc_mode = payload.get("calc_mode", api.SPECTRAL_SUM)
-            if calc_mode not in ("averaged", *api.SPECTRAL_MODES):
+            if calc_mode not in ("averaged", "paired_spectral", "photodiode_2d", *api.SPECTRAL_MODES):
                 raise ValueError("Unsupported VD2 manifest calculation mode")
             references = payload.get("spectral_references", {})
             if not isinstance(references, dict):
@@ -117,6 +117,8 @@ def bind(api):
                 if not sample or not sample["ready"]:
                     raise ValueError(f"Sample is incomplete or changed: {name}")
                 paired = bool(sample.get("paired"))
+                if calc_mode in ("paired_spectral", "photodiode_2d") and not paired:
+                    raise ValueError("This correction requires paired VD2 H5")
                 results = sample.get("result_paths", {})
                 # Untagged historical 5 Hz treatments retain their original skip behavior.
                 result_path = results.get(calc_mode) or (None if paired else results.get(""))
@@ -133,7 +135,7 @@ def bind(api):
                              selected_data_type=role, first_map_with_electrons=sample.get("first_map_with_electrons", True),
                              paths=sample["inputs"], path_sources=sample["inputs"], folder_path=folder,
                              save_folder=save_folder, save_file_name=f"{file_stem}.dat", selection={})
-                if calc_mode in api.SPECTRAL_MODES:
+                if calc_mode in (*api.SPECTRAL_MODES, "paired_spectral", "photodiode_2d"):
                     state["spectral_reference"] = api._checked_spectral_reference(
                         references.get(name, sample.get("recorded_reference")), state,
                     )
