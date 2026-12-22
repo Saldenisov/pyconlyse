@@ -15,6 +15,8 @@ from tango import DevState, DeviceProxy
 from tango.server import Device, command, device_property
 from DeviceServers.cameras.hamamatsu_streak.c13410_usb import GATE_MODES, TRIGGER_MODES
 
+from DeviceServers.experiments import vd2_clock, vd2_readout
+from DeviceServers.experiments.vd2_clock import DG_CHANNELS, LIVE_TRIGGER_NAMES, LIVE_TRIGGER_SOURCES
 from DeviceServers.instruments.dg645.vd2_timing import (
     ACCELERATOR_TRIGGER_SOURCE, apply_timing, timing_for_range, uses_flash_lamp, verify_timing,
 )
@@ -27,9 +29,6 @@ SENSOR_ROI = (352, 1632, 516, 1532, 2)
 GRATING_BLAZE_NM = {1: 300, 2: 800, 3: 500}
 LAMP_WARMUP_S = 10
 TRIGGER_RATES_HZ = (5, 10)
-LIVE_TRIGGER_SOURCES = {"Internal": 0, "Ext. rising": 1, "Ext. falling": 2, "Standby": 5}
-LIVE_TRIGGER_NAMES = {source: name for name, source in LIVE_TRIGGER_SOURCES.items()}
-DG_CHANNELS = dict(zip("abcdefgh", range(2, 10)))
 RECORDING_PHASES = {"BRUIT", "BASE", "ABSORPTION"}
 LIMA_CCD = "vd2/camera/lima"
 
@@ -190,25 +189,11 @@ class DS_VD2(Device):
     def _output_state(self, generator, *, live=False):
         if generator.state() != DevState.ON:
             raise RuntimeError("DG645 is not ON")
-        source = self._query(generator, "TSRC?")
-        if self._accelerator_sync and source != 0:
-            supported = source in LIVE_TRIGGER_NAMES
-            rate = 5
-        else:
-            rate = self._query(generator, "TRAT?")
-            if not math.isfinite(rate) or rate <= 0:
-                raise RuntimeError("DG645 did not return a valid internal trigger rate")
-            supported = source in (LIVE_TRIGGER_NAMES if live or self._manual_clock is not None else {0, 5})
-        burst = self._query(generator, "BURM?")
-        if burst not in {0, 1}:
-            raise RuntimeError("DG645 Burst readback is unavailable")
-        if burst and source in {1, 2, 5}:
-            rate = 10
-        elif self._alignment_preview and source != 0:
-            rate = 5
-        return {"enabled": source != 5 if supported else None, "rate_hz": rate,
-                "trigger_source": LIVE_TRIGGER_NAMES.get(source), "burst_enabled": bool(burst),
-                "selected_trigger_source": LIVE_TRIGGER_NAMES.get(source if source != 5 else self._live_output_resume_source)}
+        return vd2_clock.output_state(
+            generator, self._query, accelerator_sync=self._accelerator_sync, live=live,
+            manual=self._manual_clock is not None, alignment=self._alignment_preview,
+            resume_source=self._live_output_resume_source,
+        )
 
     @command(dtype_out=str)
     def GetDg645Output(self):
@@ -415,24 +400,22 @@ class DS_VD2(Device):
         return value
 
     def _needs_preview_burst(self, rate, source):
-        external = self._live_output_resume_source if source == 5 else source
-        return not self._dark_checkout and rate == 10 and external in {1, 2}
+        return vd2_clock.needs_preview_burst(rate, source, resume_source=self._live_output_resume_source,
+                                             dark_checkout=self._dark_checkout)
 
     def _configure_preview_clock(self, generator, source, rate):
         burst = self._needs_preview_burst(rate, source)
         actual_source = self._query(generator, "TSRC?")
-        # BURM cannot establish which in-flight CCD frame belongs to the first
-        # pair. Gate external triggers once, then anchor before restoring TSRC.
-        external_running = self._accelerator_sync and actual_source == source and source in {1, 2}
-        anchored = self._preview_burst and self._preview_burst_first_frame is not None
-        retain_external = external_running and (not burst or anchored)
-        settle = not retain_external and actual_source != 5
-        if settle:
+        plan = vd2_clock.preview_clock(
+            source, actual_source, accelerator_sync=self._accelerator_sync, burst=burst,
+            previous_burst=self._preview_burst, first_frame=self._preview_burst_first_frame,
+        )
+        if plan.settle:
             self._set_clock(generator, 5)
         if not burst:
             if self._preview_burst:
                 self._preview_alternating_first_frame = int(self._camera.SweepFrameCount) + 1
-            if retain_external:
+            if plan.retain_external:
                 self._disable_burst(generator)
             else:
                 self._disable_burst_in_standby(generator)
@@ -441,7 +424,7 @@ class DS_VD2(Device):
         if not self._accelerator_sync:
             self._write_rate(generator, 5 if burst else rate)
         if burst:
-            if self._preview_burst or (external_running and self._query(generator, "BURM?") == 1):
+            if self._preview_burst or (plan.external_running and self._query(generator, "BURM?") == 1):
                 self._preview_burst = True
                 self._verify_burst(generator)
             else:
@@ -449,9 +432,9 @@ class DS_VD2(Device):
                 self._preview_burst = True
                 self._preview_burst_first_frame = None
                 self._enable_burst(generator)
-        if source != 5 and not retain_external:
+        if source != 5 and not plan.retain_external:
             if burst:
-                self._resume_preview_burst(generator, source, settle=settle)
+                self._resume_preview_burst(generator, source, settle=plan.settle)
             else:
                 self._set_clock(generator, source)
         elif source == 5:
@@ -989,30 +972,17 @@ class DS_VD2(Device):
 
     def _read_optics(self, ky):
         values = self._read_kymera(ky)
-        self._optics.update(grating_index=int(values["grating"]), blaze=float(values["blaze_wavelength_nm"]),
-                            wavelength_nm=float(values["wavelength_nm"]), exit_mirror=values["exit_mirror"],
-                            focus_mirror=values["focus_mirror"], slit_width_um=values["active_input_slit_um"],
-                            spectrograph_shutter=values["shutter"], ruling=values["lines_per_mm"])
+        self._optics.update(vd2_readout.optics_values(values))
         return values
 
     @staticmethod
     def _read_kymera(ky):
-        names = ["grating", "wavelength_nm", "lines_per_mm", "blaze_wavelength_nm", "exit_mirror",
-                 "focus_mirror", "turret", "side_entry_iris", "shutter", "active_input_slit_um"]
-        return {item.name.lower(): item.value for item in ky.read_attributes(names)}
+        return vd2_readout.kymera_values(ky)
 
     def _read_timing_values(self, dg, *, verified_delays=None, source=None, rate=None, burst=None):
-        verified_delays = verified_delays or {}
-        delays = {f"delay_{name}": (verified_delays[channel] if channel in verified_delays else
-                                  float(dg.command_inout("scpi_query", f"DLAY? {channel}").split(",")[1]))
-                  for name, channel in DG_CHANNELS.items()}
-        source = int(self._query(dg, "TSRC?")) if source is None else source
-        rate = self._query(dg, "TRAT?") if rate is None else rate
-        burst = self._query(dg, "BURM?") if burst is None else burst
-        mode = {0: "Internal", 1: "Ext. rising", 2: "Ext. falling", 5: "Standby"}.get(source, f"Source {source}")
-        self._timing_values.update(delays, delay_repetition_rate=rate,
-                                   delay_trigger_mode=mode, dg_output="Standby" if source == 5 else "On",
-                                   delay_burst_mode="On" if burst else "Off")
+        self._timing_values.update(vd2_clock.timing_values(
+            dg, self._query, verified_delays=verified_delays, source=source, rate=rate, burst=burst,
+        ))
 
     @command(dtype_out=str)
     def RefreshInstrumentValues(self):
@@ -1207,15 +1177,10 @@ class DS_VD2(Device):
             self._preview_configuration = self._read_calibration_configuration(optics)
             if self._preview_configuration["camera"].get("mcp_gain", 0) != gain:
                 raise RuntimeError("CCD did not verify the selected II-Gain")
-            self._camera_values.update(
-                streak_mode="Operate", gate_mode=gate, streak_trigger_mode=trigger,
-                mcp_gain=self._preview_configuration["camera"].get("mcp_gain", 0),
-                live_mcp_gain_max=gain_limit,
-                operating_mcp_gain_max=0 if self._dark_checkout else gain_limit,
-                acquire_exposure_time=f'{self._preview_configuration["camera"]["exposure_ms"]:.9g} ms',
-                ccd_trigger_source="Software" if dark else "External")
-            if not recording:
-                self._camera_values["live_exposure_time"] = f'{self._preview_configuration["camera"]["exposure_ms"]:.9g} ms'
+            self._camera_values.update(vd2_readout.operating_values(
+                self._preview_configuration["camera"], gate=gate, trigger=trigger, gain_limit=gain_limit,
+                dark_checkout=self._dark_checkout, dark=dark, recording=recording,
+            ))
             self._clock = dg
             if retain_external:
                 self._manual_clock = None
@@ -1356,8 +1321,7 @@ class DS_VD2(Device):
         configuration = self._read_calibration_configuration()
         if configuration["optics"]["shutter"] != "Open":
             raise RuntimeError("Kymera shutter is closed")
-        delays = {name: self._clock.command_inout("scpi_query", f"DLAY? {channel}").strip()
-                  for name, channel in DG_CHANNELS.items()}
+        delays = vd2_clock.delay_strings(self._clock)
         return json.dumps({**configuration, "phase": "PAIRED", "rate_hz": 10,
                            "dg_trigger_source": self._paired_source, "ccd_trigger": "external",
                            "delays": delays, "dark_checkout": False,
@@ -1424,8 +1388,7 @@ class DS_VD2(Device):
         configuration = self._read_calibration_configuration()
         if configuration["optics"]["shutter"] != ("Closed" if self._dark_checkout else "Open"):
             raise RuntimeError("Kymera shutter changed during recording")
-        delays = {name: self._clock.command_inout("scpi_query", f"DLAY? {channel}").strip()
-                  for channel, name in enumerate("abcdefgh", 2)}
+        delays = vd2_clock.delay_strings(self._clock)
         return json.dumps({**configuration, "phase": self._recording_phase,
                            "rate_hz": self._rate_hz, "dg_trigger_source": trigger_source,
                            "ccd_trigger": "software" if dark else "external", "delays": delays,
@@ -1558,14 +1521,11 @@ class DS_VD2(Device):
         if state == "RUNNING" and self._reset_after_vrt is not None and int(self._camera.SweepVrtCount) > self._reset_after_vrt:
             self._reset_after_vrt = None
             self._camera_values["streak_trigger_status"] = "Reset acknowledged"
-        phase = {"ON": "idle", "RUNNING": "live", "FAULT": "fault"}.get(state, state.lower())
-        remaining = None
-        if self._warmup_until is not None:
-            remaining = max(0.0, self._warmup_until - monotonic())
-            sufficient_frames = acquired_frames - self._warmup_frame >= LAMP_WARMUP_S * self._rate_hz
-            phase = "warming" if remaining else ("measurement_ready" if sufficient_frames else "waiting_for_trigger")
-        elif phase == "live" and not acquired_frames and not self._focus_preview:
-            phase = "waiting_for_trigger"
+        remaining = max(0.0, self._warmup_until - monotonic()) if self._warmup_until is not None else None
+        phase = vd2_readout.camera_phase(
+            state, acquired_frames, focus=self._focus_preview, remaining=remaining,
+            warmup_frame=self._warmup_frame, required_frames=LAMP_WARMUP_S * self._rate_hz,
+        )
         preview_pending = state == "RUNNING" and not self._focus_preview and (
             self._preview_configuration is None or acquired_frames < self._preview_first_frame
         )
@@ -1586,19 +1546,13 @@ class DS_VD2(Device):
                                "recording_head_profile": self._recording_phase is not None or self._warmup_until is not None},
                            "preview_configuration": None if preview_pending else self._preview_configuration,
                            "preview_configuration_pending": preview_pending,
-                           "live_display": {
-                               "available": self._recording_phase is None and self._warmup_until is None,
-                               "paired": self._recording_phase == "PAIRED",
-                               "od": bool(self._preview_stream_id and not self._dark_checkout
-                                          and self._recording_phase != "BRUIT"),
-                               "stream_id": self._preview_stream_id,
-                               "alternating_first_frame": self._preview_alternating_first_frame,
-                               "burst_first_frame": self._preview_burst_first_frame,
-                               "burst_first_abs": (self._accelerator_sync and self._preview_burst
-                                                   and self._preview_burst_first_frame is not None
-                                                   and self._recording_phase is None),
-                               "first_valid_frame": self._preview_first_frame,
-                           },
+                           "live_display": vd2_readout.live_display(
+                               recording_phase=self._recording_phase, warming=self._warmup_until is not None,
+                               stream_id=self._preview_stream_id, dark_checkout=self._dark_checkout,
+                               alternating_first_frame=self._preview_alternating_first_frame,
+                               burst_first_frame=self._preview_burst_first_frame, accelerator_sync=self._accelerator_sync,
+                               burst=self._preview_burst, first_valid_frame=self._preview_first_frame,
+                           ),
                            "error": self._fault,
                            "live_start_timings_ms": self._live_start_timings_ms})
 

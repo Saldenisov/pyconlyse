@@ -968,3 +968,65 @@ def test_dark_checkout_disables_light_during_focus_preview_and_recording(rig):
     assert configuration["dark_checkout"] and configuration["ccd_trigger"] == "software"
     assert configuration["optics"]["shutter"] == "Closed" and configuration["rate_hz"] == 10
     assert ("StartSynchronizedDarkAt", ["1 us", "10", "Closed"]) in events and generator.settings["TSRC?"] == "5"
+
+
+@pytest.mark.parametrize("source,burst,expected_rate,enabled", [
+    ("1", "0", 5, True), ("2", "1", 10, True), ("5", "1", 10, False), ("3", "0", 5, None),
+])
+def test_external_status_poll_does_not_read_internal_rate_or_write(rig, monkeypatch, source, burst,
+                                                                  expected_rate, enabled):
+    device, events, _, generator, optics, *_ = rig
+    device._accelerator_sync = True
+    device._live_output_resume_source = 2
+    generator.settings.update({"TSRC?": source, "BURM?": burst, "TRAT?": "not available"})
+    queries = []
+    original = generator.command_inout
+
+    def observed(method, value):
+        queries.append((method, value))
+        return original(method, value)
+
+    monkeypatch.setattr(generator, "command_inout", observed)
+    for _ in range(2):
+        result = json.loads(device.GetDg645Output())
+        assert result["rate_hz"] == expected_rate and result["enabled"] is enabled
+        if source == "5":
+            assert result["selected_trigger_source"] == "Ext. falling"
+    assert queries == [("scpi_query", "TSRC?"), ("scpi_query", "BURM?")] * 2
+    assert not events and not optics.writes
+
+
+def test_timing_snapshot_uses_confirmed_zero_values_and_preserves_cache_on_disconnect(rig, monkeypatch):
+    device, events, _, generator, *_ = rig
+    calls = []
+
+    def read(method, key):
+        calls.append((method, key))
+        if key == "DLAY? 5":
+            raise TimeoutError("DG645 disconnected")
+        return "0,0.012"
+
+    monkeypatch.setattr(generator, "command_inout", read)
+    device._read_timing_values(generator, verified_delays={i: 0. for i in range(3, 10)}, source=0, rate=5, burst=0)
+    assert calls == [("scpi_query", "DLAY? 2")]
+    assert device._timing_values["delay_a"] == .012 and device._timing_values["delay_e"] == 0.
+    previous = device._timing_values.copy()
+    with pytest.raises(TimeoutError, match="disconnected"):
+        device._read_timing_values(generator)
+    assert device._timing_values == previous and not events
+
+
+def test_live_status_reads_do_not_rearm_after_camera_loss(rig, monkeypatch):
+    device, events, camera, generator, optics, *_ = rig
+    device.PrepareStandard()
+    device.StartLive()
+    commands, settings, shutters = events.copy(), generator.settings.copy(), optics.writes.copy()
+    camera.SweepFrameCount = 4
+    first = json.loads(device.GetState())
+    assert first["phase"] == "live"
+    assert json.loads(device.GetState()) == first
+    camera.AcquisitionActive = False
+    monkeypatch.setattr(camera, "status", lambda: "lost camera", raising=False)
+    fault = json.loads(device.GetState())
+    assert fault["phase"] == "fault" and fault["error"] == "lost camera"
+    assert events == commands and generator.settings == settings and optics.writes == shutters
