@@ -21,6 +21,7 @@ from taurus import Device
 app_folder = Path(__file__).resolve().parents[3]
 sys.path.append(str(app_folder))
 
+from DeviceServers.control.laser_pointing import adaptive_probes
 from DeviceServers.control.laser_pointing.beam_radial import RADIAL_CENTRE_VERSION
 from DeviceServers.control.laser_pointing.alignment_journal import (
     AlignmentJournal, json_evidence, shadow_prediction,
@@ -1610,31 +1611,13 @@ class DS_LaserPointing(DS_ControlPosition):
     def _adaptive_direction_order(
         self, group_name: str, point_name: str, actuator_roles
     ):
-        directions = [
-            (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)
-        ]
-        if not getattr(self, "_adaptive_search_model", None):
-            return directions
-        model = self._adaptive_search_model.get(
-            self._adaptive_model_key(group_name, point_name), {}
-        )
-        axes = model.get("axes", {})
-
-        def learned_value(direction):
-            axis = 0 if direction[0] else 1
-            sign = "positive" if direction[axis] > 0 else "negative"
-            statistics = axes.get(str(actuator_roles[axis]), {}).get(sign, {})
-            return float(statistics.get("mean_improvement_per_step", 0.0))
-
-        return sorted(directions, key=learned_value, reverse=True)
+        models = getattr(self, "_adaptive_search_model", None)
+        model = models.get(self._adaptive_model_key(group_name, point_name), {}) if models else {}
+        return adaptive_probes.direction_order(model, actuator_roles)
 
     @staticmethod
     def _update_running_mean(statistics: Dict, name: str, value: float) -> None:
-        count_name = f"{name}_samples"
-        count = int(statistics.get(count_name, 0)) + 1
-        old_mean = float(statistics.get(name, 0.0))
-        statistics[name] = old_mean + (float(value) - old_mean) / count
-        statistics[count_name] = count
+        adaptive_probes.update_running_mean(statistics, name, value)
 
     def _persist_adaptive_search_model(self) -> None:
         encoded = json.dumps(
@@ -1701,64 +1684,22 @@ class DS_LaserPointing(DS_ControlPosition):
         maximum_step = min(float(requested_step), float(configured_limit))
         if hardware_limit is not None:
             maximum_step = min(maximum_step, hardware_limit)
-        minimum_step = float(config.get("adaptive_min_step", 0.125))
-        safe_step = min(
-            maximum_step,
-            float(model.get("safe_step", maximum_step)),
+        safe_step, improvement = adaptive_probes.update_probe_statistics(
+            model,
+            actuator_roles=actuator_roles,
+            deltas=deltas,
+            displacement=displacement,
+            visible=visible,
+            maximum_step=maximum_step,
+            score_before=score_before,
+            score_after=score_after,
+            config=config,
+            update_mean=self._update_running_mean,
         )
-        improvement = None
-        if score_before is not None and score_after is not None:
-            improvement = float(score_before) - float(score_after)
-
-        for role, delta in zip(actuator_roles, deltas):
-            if abs(delta) <= 1.0e-12:
-                continue
-            direction = "positive" if delta > 0 else "negative"
-            statistics = model["axes"].setdefault(str(role), {}).setdefault(
-                direction,
-                {"probes": 0, "visible_probes": 0, "lost_beam_probes": 0},
-            )
-            statistics["probes"] += 1
-            if visible:
-                statistics["visible_probes"] += 1
-            else:
-                statistics["lost_beam_probes"] += 1
-            if improvement is not None:
-                self._update_running_mean(
-                    statistics,
-                    "mean_improvement_per_step",
-                    improvement / abs(delta),
-                )
-
-        if not visible:
-            model["failed_visibility_probes"] = int(
-                model.get("failed_visibility_probes", 0)
-            ) + 1
-            safe_step = max(
-                minimum_step,
-                min(safe_step, displacement)
-                * float(config.get("adaptive_backoff", 0.5)),
-            )
-        else:
-            model["successful_probes"] = int(
-                model.get("successful_probes", 0)
-            ) + 1
-            threshold = float(config.get("minimum_improvement_px", 0.1))
-            # A visible but worse directional probe is an ordinary optimizer
-            # rejection, not evidence that the travel was unsafe. Halving the
-            # persistent limit here made cardinal probes collapse every later
-            # coarse pass to the minimum step. Only visibility loss backs off;
-            # the bounded search already rejects worse optical scores.
-            if improvement is not None and improvement >= threshold:
-                safe_step = min(
-                    maximum_step,
-                    max(safe_step, displacement)
-                    * float(config.get("adaptive_growth", 1.15)),
-                )
 
         before_centre = (shape_before or {}).get("shape_centroid")
         after_centre = (shape_after or {}).get("shape_centroid")
-        model["safe_step"] = min(maximum_step, safe_step)
+        model["safe_step"] = safe_step
         model["maximum_step"] = maximum_step
         model["last_probe"] = {
             "recorded_at_utc": self._utc_now(),
