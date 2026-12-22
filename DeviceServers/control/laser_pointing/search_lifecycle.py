@@ -112,9 +112,15 @@ def stop_and_restore(controller, *, thread_factory):
     controller._require_confirmed_axis_stop()
     if controller._search_status in ("cancelling", "restoring", "cancelling; keeping current"):
         return -1
+    # The worker publishes its candidate before automatic acceptance and final
+    # readback. A visible candidate alone does not transfer ownership to Stop.
+    running = controller._search_is_running()
+    pending = controller._alignment_pending_reference
+    if running and pending:
+        return -1
     controller._restore_on_cancel = True
-    if controller._alignment_pending_reference:
-        candidate = dict(controller._alignment_pending_reference)
+    if pending:
+        candidate = dict(pending)
         baseline = candidate.get("initial_state") or controller._search_initial_state
         restore_config = dict(
             candidate.get("search_config") or controller._search_config
@@ -162,11 +168,14 @@ def cancel_keep_current(controller, *, thread_factory):
         controller._point_application_thread.start()
         return 0
 
+    # Do not discard a candidate still owned by the completing worker.
+    running = controller._search_is_running()
+    pending = controller._alignment_pending_reference
+    if running and pending:
+        return -1
     controller._restore_on_cancel = False
-    if controller._alignment_pending_reference:
-        retained_point = str(
-            controller._alignment_pending_reference.get("active_point", "")
-        )
+    if pending:
+        retained_point = str(pending.get("active_point", ""))
         controller._clear_pending_reference()
         if retained_point in controller.controller_rules:
             controller._active_point = retained_point
