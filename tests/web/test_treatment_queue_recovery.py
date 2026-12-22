@@ -274,5 +274,47 @@ def test_main_process_import_restores_root_before_publication(tmp_path, valid_ro
         assert not manifest.exists() and not history
 
 
+def test_repeated_restart_never_rewrites_the_dat_or_existing_receipts(tmp_path):
+    crash(tmp_path, "dat")
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    target = tmp_path / "result.dat"
+    before = target.read_bytes(), target.stat().st_mtime_ns
+    job, = repo.load_queues()["run"][0]
+
+    crash(tmp_path, "recover-folder")
+    folder = tmp_path / TREATMENT_MANIFEST_FILE_NAME
+    folder_receipt = folder.read_bytes()
+    assert json.loads(folder_receipt)["dat_files"][0]["workflow"]["queue_job_id"] == job["job_id"]
+    project = tmp_path / MANIFEST_NAME
+    assert "treatments" not in json.loads(project.read_bytes())["samples"]["test"]
+
+    crash(tmp_path, "recover-project")
+    project_receipt = project.read_bytes()
+    history = json.loads(project_receipt)["samples"]["test"]["treatments"]
+    assert [entry["queue_job_id"] for entry in history] == [job["job_id"]]
+    assert repo.load_queues()["run"][0] == [job]
+
+    assert restore(tmp_path)["status"] == "completed"
+    assert folder.read_bytes() == folder_receipt
+    assert project.read_bytes() == project_receipt
+    assert (target.read_bytes(), target.stat().st_mtime_ns) == before
+
+
+def _interrupt_recovery(folder, boundary):
+    api = api_for(folder)
+    repo = TreatmentStateRepository(folder / "jobs.db")
+    if boundary == "recover-folder":
+        api.record_project_treatment = lambda *a, **k: os._exit(73)
+    elif boundary == "recover-project":
+        def before_commit(session, jobs, discarded):
+            assert jobs[0]["status"] == "completed", jobs[0].get("error")
+            os._exit(73)
+
+        repo.save_queue = before_commit
+    TreatmentQueueStore(repo, recover_publication=lambda job: reconcile_publication(api, job))
+    raise AssertionError("Recovery did not reach the requested interruption")
+
+
 if __name__ == "__main__":
-    _write(Path(sys.argv[1]), sys.argv[2])
+    work = _interrupt_recovery if sys.argv[2].startswith("recover-") else _write
+    work(Path(sys.argv[1]), sys.argv[2])
