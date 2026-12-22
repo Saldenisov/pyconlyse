@@ -138,3 +138,78 @@ test('repeated cached responses cannot create an unbounded fast retry loop', asy
   expect(time.pending.map(item => item.delay)).toEqual([20, 40, 60, 70]);
   stop();
 });
+
+test.each([100, 200])('paces a %i ms detector without losing frames or polling three times per frame', async spacing => {
+  const time = clock();
+  let at = 0;
+  const stamps = [];
+  let last = -1;
+  const read = jest.fn(async () => {
+    const stamp = Math.floor(at / spacing);
+    const wait = stamp === last;
+    time.advance(wait ? 4 : 15);
+    at += wait ? 4 : 15;
+    if (wait) return 'waiting_for_frame';
+    last = stamp;
+    stamps.push(stamp);
+    return { frame_stamp: stamp, camera_timestamp_us: stamp * spacing * 1000 };
+  });
+  const stop = startPreviewPolling(read, spacing / 2, true, { paceCamera: true });
+  await Promise.resolve();
+  while (last < 49 && read.mock.calls.length < 200) {
+    const next = time.pending.shift();
+    at += next.delay;
+    time.set(at);
+    await next.callback();
+  }
+  stop();
+  expect(stamps).toEqual(Array.from({ length: 50 }, (_, i) => i));
+  expect(read.mock.calls.length).toBeLessThan(70);
+});
+
+test('a clock reset clears camera pacing and a skipped stamp does not halve the target rate', async () => {
+  const time = clock();
+  const frames = [[8, 800000], [10, 1000000], [1, 0]];
+  const stop = startPreviewPolling(async () => {
+    const [frame_stamp, camera_timestamp_us] = frames.shift();
+    return { frame_stamp, camera_timestamp_us };
+  }, 50, true, { paceCamera: true });
+  await Promise.resolve();
+  time.set(50);
+  await time.pending[0].callback();
+  expect(time.pending[1].delay).toBe(100);
+  time.set(50 + time.pending[1].delay);
+  await time.pending[1].callback();
+  expect(time.pending[2].delay).toBe(50);
+  stop();
+});
+
+test('hidden Live suspends preview and resumes once without racing an outstanding request', async () => {
+  const time = clock();
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  const toggle = value => {
+    hidden.mockReturnValue(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  let finish;
+  const read = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+  const stop = startPreviewPolling(read, 50, true, { pauseHidden: true });
+  expect(read).not.toHaveBeenCalled();
+  toggle(false);
+  toggle(true);
+  toggle(false);
+  expect(read).toHaveBeenCalledTimes(1);
+  toggle(true);
+  finish();
+  await Promise.resolve();
+  expect(time.pending).toHaveLength(0);
+  toggle(false);
+  expect(read).toHaveBeenCalledTimes(2);
+  stop();
+  finish();
+  await Promise.resolve();
+  toggle(true);
+  toggle(false);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(time.pending).toHaveLength(0);
+});
