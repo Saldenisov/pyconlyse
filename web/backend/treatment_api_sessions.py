@@ -267,6 +267,8 @@ def bind(api):
                     calc_mode = str(payload["calc_mode"])
                     if calc_mode not in api.CALC_MODES:
                         raise ValueError(f"Unsupported calc_mode '{calc_mode}'")
+                    if calc_mode in ("paired_spectral", "photodiode_2d") and requested_exp_type != "HIS+NOISE":
+                        raise ValueError("This correction requires paired VD2 H5")
                     if requested_exp_type == "HIS" and calc_mode in api.SPECTRAL_MODES:
                         raise ValueError("Spectral correction requires a separate BRUIT reference")
                     state["calc_mode"] = calc_mode

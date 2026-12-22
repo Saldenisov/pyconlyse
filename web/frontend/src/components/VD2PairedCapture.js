@@ -82,6 +82,7 @@ export default function VD2PairedCapture({
   const [samSurface, setSamSurface] = useState('3');
   const [measureBruit, setMeasureBruit] = useState(true);
   const [manualReferenceOpen, setManualReferenceOpen] = useState(false);
+  const [photodiode, setPhotodiode] = useState('off');
   const [bruitAttempt, setBruitAttempt] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -159,6 +160,7 @@ export default function VD2PairedCapture({
       band: band ? { ...band, ...analysisBand } : null,
       method: measurementMethod,
       sam_surface_percent: measurementMethod.startsWith('sam_') ? Number(samSurface) : 3,
+      ...(directTango && photodiode !== 'off' && { photodiode_mode: photodiode }),
       ...(directTango && { measure_bruit: measureBruit, bruit_frames: measureBruit ? bruitFrames : null,
         reference_calibration_key: referenceCalibrationKey }),
     };
@@ -258,6 +260,15 @@ export default function VD2PairedCapture({
           placeholder={currentMode === 'precision' ? 'No frame limit' : undefined}
           value={active ? run.pair_limit ?? '' : mode === 'fixed' ? pairs : limit} disabled={locked}
           onChange={event => (mode === 'fixed' ? setPairs : setLimit)(event.target.value)} /></label>
+      {directTango && <label className="vd2-diode-mode"
+        title="10 Hz flash only. Connect DG645 E to C1 and the photodiode to C2. 2D uses the selected spectral reference (first 30 rows by default), C2 amplitude and decay, and a matching air calibration.">
+        Photodiode <select disabled={locked} value={active ? run.photodiode_mode ?? 'off' : photodiode}
+          onChange={event => setPhotodiode(event.target.value)}>
+          <option value="off">Off</option>
+          <option value="record">Save C1 + C2 in H5</option>
+          <option value="correct">Save + 2D · amplitude and decay</option>
+        </select>
+      </label>}
         {!fixedCorrection && <label><span>OD method</span><select value={active ? run.method : method} disabled={locked} onChange={event => setMethod(event.target.value)}>
           {METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}

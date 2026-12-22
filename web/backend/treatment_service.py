@@ -196,6 +196,8 @@ class TreatmentDataService(
 
     def calc_abs(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
         exp_type = session_state.get("exp_type")
+        if session_state.get("calc_mode") in ("paired_spectral", "photodiode_2d") and exp_type != "HIS+NOISE":
+            raise ValueError("This correction requires paired VD2 H5")
         if exp_type == "ABS+BASE+NOISE":
             data, info, source_path = self._calc_abs_base_noise(session_state)
         elif exp_type == "HIS+NOISE":
@@ -237,6 +239,7 @@ class TreatmentDataService(
             save_file_name = f"{Path(save_file_name).stem}.dat"
 
         payload = self._build_ascii_export(data, info)
+        precision = "%.12g" if getattr(info, "photodiode", False) else "%.4f"
         if is_smb_path(raw_save_folder):
             save_path = smb_join(raw_save_folder, save_file_name)
             temp_path = None
@@ -247,7 +250,7 @@ class TreatmentDataService(
                     delete=False,
                 ) as temp_file:
                     temp_path = Path(temp_file.name)
-                    np.savetxt(temp_file, payload, delimiter="\t", fmt="%.4f")
+                    np.savetxt(temp_file, payload, delimiter="\t", fmt=precision)
                     temp_file.flush()
                     os.fsync(temp_file.fileno())
                 bytes_written = copy_local_file_to_smb_atomic(temp_path, save_path)
@@ -273,7 +276,7 @@ class TreatmentDataService(
                 delete=False,
             ) as temp_file:
                 temp_path = Path(temp_file.name)
-                np.savetxt(temp_file, payload, delimiter="\t", fmt="%.4f")
+                np.savetxt(temp_file, payload, delimiter="\t", fmt=precision)
                 temp_file.flush()
                 os.fsync(temp_file.fileno())
             os.replace(temp_path, save_path)
@@ -370,6 +373,21 @@ class TreatmentDataService(
         mode = session_state.get("calc_mode")
         is_h5 = H5Opener is not None and isinstance(opener, H5Opener)
         include_excluded = bool(session_state.get("include_excluded_maps", False))
+        if mode in ("paired_spectral", "photodiode_2d"):
+            from utilities.dataio.vd2_photodiode import corrected_od
+            if not is_h5:
+                raise ValueError("This correction requires paired VD2 H5")
+            with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
+                reference = session_state.get("spectral_reference")
+                if reference is not None:
+                    source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
+                    reference_window(reference, source)
+                result, centers, pairs = corrected_od(handle, indices, read, reference,
+                                                       use_diode=mode == "photodiode_2d")
+            binned = SimpleNamespace(wavelengths=centers, wavelengths_length=len(centers),
+                                     timedelays=info.timedelays, timedelays_length=info.timedelays_length,
+                                     scaling_yunit=info.scaling_yunit, number_maps=pairs * 2, photodiode=True)
+            return result, binned, data_path
         if is_h5 and mode in ("averaged", "individual", *SPECTRAL_MODES):
             with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
                 if has_paired_background(handle):

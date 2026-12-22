@@ -91,7 +91,7 @@ DATA_TYPES = [
     "ABS+BASE",
     "ABS+BASE+NOISE",
 ]
-CALC_MODES = ["individual", "averaged", *SPECTRAL_MODES]
+CALC_MODES = ["individual", "averaged", *SPECTRAL_MODES, "paired_spectral", "photodiode_2d"]
 QUEUE_CLEANING_STATES = {"not_requested", "applied", "pending"}
 REQUIRED_DATA_TYPES = {
     "HIS": ["ABS+BASE+NOISE"],

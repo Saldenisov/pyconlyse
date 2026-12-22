@@ -110,11 +110,14 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   expect(screen.queryByLabelText('5 Hz sync')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('OD method')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Start delay')).not.toBeInTheDocument();
+  const diode = screen.getByLabelText('Photodiode');
+  expect(diode).toHaveValue('off');
+  fireEvent.change(diode, {target: {value: 'record'}});
   fireEvent.click(start);
   await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(undefined, initial));
   let [url, options] = fetchVd2.mock.calls.at(-1);
   expect(url).toMatch(/measurement\/start$/);
-  expect(JSON.parse(options.body)).toMatchObject({ measure_bruit: true, bruit_frames: 100, method: 'pair_cubic_pool',
+  expect(JSON.parse(options.body)).toMatchObject({ photodiode_mode: 'record', measure_bruit: true, bruit_frames: 100, method: 'pair_cubic_pool',
     band, reference_calibration_key: props.referenceCalibrationKey });
   expect(JSON.parse(options.body)).not.toHaveProperty('trigger_source');
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: initial }} />);
