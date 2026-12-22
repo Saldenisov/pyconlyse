@@ -138,6 +138,8 @@ def install_preview(api, proxy, status, clock):
         return cached[1]
 
     install_spectral_reference_route(api, proxy, calibration_for)
+    from vd2_plan_reference import install_plan_reference
+    install_plan_reference(api, proxy)
 
     def detector_preview(ccd, state, now):
         encoding, data = ccd.ReadPreviewFrame()

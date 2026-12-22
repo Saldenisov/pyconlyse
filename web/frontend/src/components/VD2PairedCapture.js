@@ -229,7 +229,7 @@ export default function VD2PairedCapture({
   const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
   const cannotStart = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live)) || plan.stale
     || (!plan.selected && (!settings.runName?.trim() || !validLimit || !validBruit))
-    || !hasReference
+    || (!hasReference && !plan.cherenkov)
     || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
     || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
   const progress = directTango ? measurementProgress(measurement, protocol, run, pending) : null;
@@ -328,7 +328,7 @@ export default function VD2PairedCapture({
       {measurement?.status === 'stopped' && !measurement.close_faraday && !active &&
         <small role="status">Stopped. Check the sample and Faraday, then use Do Measurement for a fresh run.</small>}
       {progress && <small className="vd2-measure-status" role="status">{progress.label}</small>}
-      {directTango && !hasReference && !locked && !referenceRun &&
+      {directTango && !hasReference && !plan.cherenkov && !locked && !referenceRun &&
         <small className="vd2-measure-status" role="status">Set a spectral reference in Live before starting measurement.</small>}
       {!directTango && <fieldset className={`vd2-spectral-correction vd2-spectral-range ${correctionFixed || active ? 'is-fixed' : ''}`}>
         <legend>{corrected ? 'OD wavelength range' : 'Spectral Correction Range'}</legend>

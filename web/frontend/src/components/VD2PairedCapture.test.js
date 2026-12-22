@@ -422,3 +422,29 @@ test('plan uses defined samples instead of a typed name and honors operator conf
     expect(run).toBeDisabled();
   } finally { read.mockRestore(); verify.mockRestore(); move.mockRestore(); }
 });
+
+test('flash plan offers only calibrated sweeps through 5 µs and keeps Auto per repeat', async () => {
+  const positions = require('./vd2SamplePositions');
+  const layout = {...positions.newLayout(),slots:[positions.slot('water')],lanex:'90'};
+  const read = jest.spyOn(positions,'layoutStore').mockResolvedValue(layout);
+  try {
+    const values = {operating_mcp_gain:0,operating_mcp_gain_max:30,grating_index:2,
+      wavelength_nm:550,plan_sample_reference:true,time_range:'1 us'};
+    render(<VD2PairedCapture {...props} directTango referenceConfirmed={false}
+      referenceCalibrationKey={null} instrumentSettings={{values}}
+      sampleMap={{folder:props.settings.outputRoot,account:{username:'test'}}} />);
+    fireEvent.click(screen.getByText('Plan Measurement'));
+    const repeat = await screen.findByLabelText(/Duplicate /);
+    fireEvent.click(repeat);
+    const sweeps = screen.getAllByLabelText(/Sweep for /);
+    expect(sweeps[0]).toHaveValue('1 us');
+    expect(sweeps[0].querySelector('option[value="10 us"]')).toBeNull();
+    fireEvent.change(sweeps[1], {target:{value:'5 us'}});
+    fireEvent.click(screen.getAllByLabelText(/Auto gain for /)[1]);
+    fireEvent.click(screen.getByText('Apply plan'));
+    expect(screen.getByRole('button',{name:'Do Measurement'})).toBeEnabled();
+    fireEvent.click(screen.getByText('Plan Measurement (2)'));
+    expect((await screen.findAllByLabelText(/Sweep for /)).map(i=>i.value)).toEqual(['1 us','5 us']);
+    expect(screen.getAllByLabelText(/Auto gain for /).map(i=>i.checked)).toEqual([false,true]);
+  } finally { read.mockRestore(); }
+});

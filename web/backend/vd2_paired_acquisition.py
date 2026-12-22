@@ -345,7 +345,8 @@ class PairedAcquisition:
         from contextlib import ExitStack
 
         from vd2_direct_recording import (
-            _machine, _sequence_frames, recording_axes, require_paired_operate, verify_planned_gain, verify_reference_calibration,
+            _machine, _sequence_frames, recording_axes, require_paired_operate, verify_planned_gain,
+            verify_reference_calibration, verify_sample_reference,
         )
 
         root = Path(request.output_root)
@@ -378,11 +379,14 @@ class PairedAcquisition:
             arm_attempted = True
             configuration = json.loads(coordinator.ArmPaired(TRIGGER_SOURCES[request.trigger_source]))
             verify_planned_gain(configuration, request.expected_mcp_gain)
+            verify_sample_reference(configuration, request)
             if uses_flash_lamp(configuration["time_range"]) != flash:
                 raise ValueError("The sweep changed lamp mode while preparing the recording")
             axes = recording_axes(configuration)
             verify_reference_calibration(axes, configuration, request.reference_calibration_key)
             machine = _machine(configuration, axes)
+            if request.cherenkov:
+                machine["cherenkov"] = request.cherenkov
             machine["illumination_source"] = "flash" if flash else "continuous"
             wavelengths, calibration_id, columns = axes[1]
             current = machine["streak_control"]["values"]

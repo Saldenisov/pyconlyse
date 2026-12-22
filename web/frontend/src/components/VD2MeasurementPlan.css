@@ -6,7 +6,7 @@
   border: 1px solid #425974;
   border-radius: 12px;
   padding: 18px;
-  width: min(740px, 90vw);
+  width: min(850px, 90vw);
   max-height: 85vh;
   overflow: auto;
   font: 14px/1.45 system-ui, sans-serif;

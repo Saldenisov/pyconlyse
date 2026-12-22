@@ -34,7 +34,7 @@ def install_paired_routes(api):
         from treatment_api import _ensure_within_allowed_root
 
         payload, rejected = api._mutation_payload(START_FIELDS | {
-            "bruit_frames", "measure_bruit", "reference_calibration_key", "expected_mcp_gain"})
+            "bruit_frames", "measure_bruit", "reference_calibration_key", "expected_mcp_gain", "cherenkov_token"})
         if rejected is not None:
             return rejected
         if api.authorization_required():
@@ -50,6 +50,12 @@ def install_paired_routes(api):
             plan = PairedRequest.from_payload(accelerator_trigger(payload), _ensure_within_allowed_root)
             if plan.band is None or plan.band.monitor_rows - plan.band.monitor_start < 2:
                 raise Vd2ProtocolError("The spectral reference needs at least two time rows")
+            if "cherenkov_token" in payload:
+                trace = api._sample_reference_for(payload["cherenkov_token"], plan.output_root,
+                                                  plan.sample_name, plan.expected_mcp_gain)
+                if key != trace["key"] or asdict(plan.band) != trace["reference"]:
+                    raise Vd2ProtocolError("The spectral reference differs from the measured Cherenkov window")
+                plan = replace(plan, cherenkov=trace)
             coordinator = api.DeviceProxy(api.VD2_COORDINATOR_DEVICE)
             coordinator.set_timeout_millis(5000)
             state = json.loads(coordinator.GetState())

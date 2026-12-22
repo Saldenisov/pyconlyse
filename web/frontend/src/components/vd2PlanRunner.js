@@ -1,6 +1,7 @@
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import { sampleFields } from './vd2SamplePositions';
 import { movePlanStage, verifyPlanStage } from './VD2TranslationStages';
+import { canFindPulse, flashSweeps, planReference } from './vd2PlanReference';
 
 const api = '/api/pump-probe-vd2/';
 const guided = 'paired/measurement/';
@@ -145,6 +146,7 @@ async function fluorescenceRow(ctx, body, count, noiseFrames, reference) {
     let job;
     await ctx.onRecord(phase, { body:{ output_root:body.output_root, sample_description:body.sample_description,
       ...(body.sample_voice && {sample_voice:body.sample_voice}), phase, run_name:name,
+      ...(body.cherenkov_token && {cherenkov_token:body.cherenkov_token, reference_sample:body.sample_name}),
       expected_mcp_gain:body.expected_mcp_gain, frames_per_his:String(frames), reuse_bruit:reuse },
       checkPlan:ctx.check, onAccepted:value => { job = value; } });
     if (!job?.job_id) throw new Error('Recording was not accepted. Check the acquisition status.');
@@ -180,17 +182,17 @@ export async function executePlan(plan, options) {
   const references = new Map();
   if (!rows.length || (!share && !ctx.measureBruit)) throw new Error('Review the Bruit settings.');
   const mode = ctx.paired ? ctx.paired.mode : 'fluorescence';
-  const seen = new Set();
+  if (plan.cherenkov && !canFindPulse(ctx.values)) throw new Error('Review flash timing and Kymera first.');
   const noise = rows.map(row => {
+    if (plan.cherenkov && (!flashSweeps.includes(row.sweep) || (row.automatic && !ctx.paired)))
+      throw new Error('Review the sweep and II-Gain mode for ' + row.name);
     if (!validGain(row.gain, gainLimit(ctx.values))) throw new Error('Invalid II-Gain for ' + row.name);
-    const gain = Number(row.gain);
-    if (share && seen.has(gain)) return null;
-    seen.add(gain);
     if (!ctx.measureBruit) {
       if (!ctx.paired) {
-        const reference = ctx.referenceForGain ? ctx.referenceForGain(gain) : ctx.reference;
+        const gain = Number(row.gain);
+        const reference = ctx.referenceForGain ? ctx.referenceForGain(gain, plan.cherenkov ? row.sweep : undefined) : ctx.reference;
         if (!reference) throw new Error('No matching fluorescence Bruit for II-Gain ' + gain);
-        references.set(gain, reference);
+        return reference;
       }
       return null;
     }
@@ -203,16 +205,15 @@ export async function executePlan(plan, options) {
   await ask('Close Faraday before moving the sample holder', 'Faraday is closed');
   for (const [index, item] of rows.entries()) {
     check();
-    const frames = noise[index];
     const count = Number(item.count);
-    const gain = Number(item.gain);
+    let gain = Number(item.gain);
     ctx.row(index);
     ctx.progress('Checking VD2');
     const status = await ctx.request('protocol/state');
     if (status.acquisition_active !== false || status.paired?.active || status.paired_measurement?.close_faraday ||
         status.queue_full) throw new Error('VD2 is busy. Check the acquisition and Faraday.');
     check();
-    await checkGain(ctx, gain, true);
+    if (!plan.cherenkov) await checkGain(ctx, gain, true);
     ctx.progress('Moving to ' + item.mm + ' mm');
     sampleMap.setMoving?.(true);
     try {
@@ -221,13 +222,24 @@ export async function executePlan(plan, options) {
     check();
     const fields = sampleFields(item);
     if (rows.some((r,i) => i !== index && r.name.trim().toLowerCase() === fields.runName.toLowerCase())) {
-      const suffix = '_G' + gain + '_' + (index + 1);
+      const suffix = (plan.cherenkov ? '_' + item.sweep.replace(' ', '') : '')
+        + (plan.cherenkov && item.automatic ? '_Auto' : '_G' + gain) + '_' + (index + 1);
       fields.runName = fields.runName.slice(0,120 - suffix.length) + suffix;
     }
     if (!sampleMap.voiceEnabled) fields.sampleVoice = null;
     sampleMap.onSelection?.(sampleMap.folder, fields);
+    const trace = plan.cherenkov ? await planReference(ctx, item, fields.runName) : null;
+    if (trace) {
+      gain = trace.gain;
+      await checkGain(ctx, gain, true);
+    }
+    const group = trace ? [trace.time_range, gain, trace.key].join('/') : String(gain);
+    const reuse = share && references.get(group);
+    const frames = ctx.measureBruit && !reuse ? noise[index] : null;
     const body = {output_root:ctx.folder, sample_name:fields.runName, sample_description:fields.sampleDescription,
       expected_mcp_gain:gain,
+      ...(trace && {cherenkov_token:trace.token}),
+      ...(trace && ctx.paired && {reference_calibration_key:trace.key, band:{...ctx.paired.band, ...trace.reference}}),
       ...(fields.sampleVoice && {sample_voice:fields.sampleVoice})};
     const verify = async () => { check(); await ctx.verify([item.mm], true); await checkGain(ctx, gain); };
     ctx.open = async blocked => {
@@ -244,7 +256,7 @@ export async function executePlan(plan, options) {
     await verify();
     ctx.progress(frames !== null ? 'Preparing Bruit · ' + frames + ' frames' : 'Checking Bruit');
     const run = ctx.paired ? pairedRow : fluorescenceRow;
-    const reference = await run(ctx, body, count, frames, share ? references.get(gain) : null);
-    if (share) references.set(gain, reference);
+    const reference = await run(ctx, body, count, frames, reuse || (!ctx.measureBruit && !ctx.paired ? noise[index] : null));
+    if (share) references.set(group, reference);
   }
 }

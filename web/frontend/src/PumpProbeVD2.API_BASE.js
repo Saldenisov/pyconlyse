@@ -388,8 +388,9 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
   const waiting = openFaraday || closeFaraday || converting;
   const batch = useMeasurementPlan({sampleMap:controls.sampleMap, mode:'fluorescence', values:controls.values,
     measureBruit, defaultCount:settings.framesPerHis, noiseFrames, disabled:locked || waiting,
-    reference:projectBruit?.id, referenceForGain:gain =>
-      fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain}, gain)?.id, onRecord:controls.onRecord});
+    reference:projectBruit?.id, referenceForGain:(gain,sweep) =>
+      fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain,
+        time_range:sweep ?? controls.values.time_range}, gain)?.id, onRecord:controls.onRecord});
   const invalid = batch.warning ? batch.warning
     : !batch.selected && !settings.runName.trim() ? 'Enter a sample name.'
     : !settings.outputRoot.trim() ? 'Select a project folder.'

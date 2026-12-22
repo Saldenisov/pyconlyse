@@ -86,6 +86,17 @@ def verify_planned_gain(configuration, expected):
             raise Vd2ProtocolError(f"Planned II-Gain {expected}, camera reported {measured}. Check VD2 and Bruit.")
 
 
+def verify_sample_reference(configuration, request):
+    if request.cherenkov is None:
+        return
+    from web.backend.vd2_live_od import background_key
+    trace = request.cherenkov
+    normalized = {**configuration, "camera": {**configuration["camera"], "mcp_gain": 0}}
+    if (trace["camera_key"] != background_key({"preview_configuration": normalized})
+            or trace["key"] != request.reference_calibration_key or trace["gain"] != request.expected_mcp_gain):
+        raise Vd2ProtocolError("The camera or Kymera configuration differs from the Cherenkov record")
+
+
 def verify_reference_calibration(axes, configuration, expected):
     if expected is not None and reference_calibration_key(axes, configuration) != expected:
         raise Vd2ProtocolError("Spectral or time calibration changed. Confirm the spectral reference again in Live.")
@@ -264,6 +275,7 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                 started = True
                 configuration = json.loads(response)
                 verify_planned_gain(configuration, request.expected_mcp_gain)
+                verify_sample_reference(configuration, request)
                 if request.fluorescence and (
                         configuration.get("phase") != "BRUIT" or configuration.get("dark_checkout")
                         or configuration.get("ccd_trigger") != "external" or configuration.get("rate_hz") != 5
@@ -274,6 +286,8 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                 axes = recording_axes(configuration)
                 verify_reference_calibration(axes, configuration, request.reference_calibration_key)
                 machine = _machine(configuration, axes)
+                if request.cherenkov:
+                    machine["cherenkov"] = request.cherenkov
                 machine["illumination_source"] = "none" if request.fluorescence else ("flash" if flash else "continuous")
                 verify_bruit(machine)
                 checkpoint()

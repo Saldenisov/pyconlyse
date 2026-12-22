@@ -10,6 +10,19 @@ from vd2_live_average import apply_average, average_plan
 def _bind_pump_probe_vd2_api_parts_preview(api):
     """Bind implementation to the owning module and its runtime state."""
 
+    def attach_cherenkov(data, payload):
+        if "cherenkov_token" not in payload:
+            return data
+        from dataclasses import replace
+        if (not data.fluorescence or not api.VD2_COORDINATOR_DEVICE
+                or not isinstance(payload.get("reference_sample"), str) or data.expected_mcp_gain is None):
+            raise api.Vd2ProtocolError("A fluorescence plan requires direct VD2")
+        trace = api._sample_reference_for(payload["cherenkov_token"], data.output_root,
+                                          payload["reference_sample"], data.expected_mcp_gain, True)
+        if data.run_name != payload["reference_sample"] and not data.run_name.startswith(payload["reference_sample"] + "_"):
+            raise api.Vd2ProtocolError("Cherenkov sample changed")
+        return replace(data, cherenkov=trace, reference_calibration_key=trace["key"])
+
     def preview():
         paired = api._paired_acquisition.preview()
         if paired is not None:
@@ -232,7 +245,8 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
         fields = {"phase", "frames_per_his", "output_root", "run_name"}
         raw = api.request.get_json(silent=True)
         if isinstance(raw, api.Mapping):
-            fields |= {"sample_description", "reuse_bruit", "sample_voice", "expected_mcp_gain", "photodiode_mode"}.intersection(raw)
+            fields |= {"sample_description", "reuse_bruit", "sample_voice", "expected_mcp_gain", "photodiode_mode",
+                       "cherenkov_token", "reference_sample"}.intersection(raw)
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -247,7 +261,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
                 **{k: payload[k] for k in ("sample_voice", "expected_mcp_gain", "photodiode_mode") if k in payload})
             from treatment_api import _ensure_within_allowed_root
             _ensure_within_allowed_root(request_data.output_root)
-            return api.jsonify(success=True, **api._phase_destinations.review(request_data))
+            return api.jsonify(success=True, **api._phase_destinations.review(attach_cherenkov(request_data, payload)))
         except (OSError, ValueError, api.Vd2ProtocolError) as exc:
             return api.jsonify(success=False, error=str(exc)), 409
 
@@ -259,7 +273,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
         raw = api.request.get_json(silent=True)
         if isinstance(raw, api.Mapping):
             fields |= {"sample_description", "reuse_bruit", "sample_voice", "destination_token",
-                       "expected_mcp_gain", "photodiode_mode"}.intersection(raw)
+                       "expected_mcp_gain", "photodiode_mode", "cherenkov_token", "reference_sample"}.intersection(raw)
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -278,6 +292,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
             )
             if "sample_voice" in payload and not payload.get("destination_token"):
                 raise api.Vd2ProtocolError("Review the voice note with the measurement destination first")
+            request_data = attach_cherenkov(request_data, payload)
             original_request = request_data
             destination_token = payload.get("destination_token")
             if "expected_mcp_gain" in payload and (not direct or not destination_token):

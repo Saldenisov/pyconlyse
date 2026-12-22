@@ -1,5 +1,8 @@
 import { executePlan } from './vd2PlanRunner';
 
+// This version of jsdom omits the browser Web Crypto API.
+if (!window.crypto) Object.defineProperty(window, 'crypto', {value:require('crypto').webcrypto});
+
 const rows = [
   {name:'Water', kind:'water', mm:4, path:'10', count:'200',gain:'0'},
   {name:'Test', kind:'sample', mm:22, path:'5', count:'300',gain:'0'},
@@ -151,4 +154,43 @@ test('never advances if closure is declined or a job is replaced', async () => {
   ctx.request = (path, body) => path === 'protocol/state' ? {acquisition_active:false,job_id:'other'} : original(path,body);
   await expect(executePlan({rows,share:true},ctx)).rejects.toThrow('job changed');
   expect(events).toEqual([4,4]);
+});
+
+test('per-sample Cherenkov window overrides the old one and dark groups follow measured timing and gain', async () => {
+  const {ctx,jobs} = scenario();
+  const send = ctx.request;
+  ctx.values = {time_range:'1 us',plan_sample_reference:true,operating_mcp_gain_max:30,
+    wavelength_nm:550,grating_index:2};
+  ctx.paired = {mode:'fixed',band:{monitor_rows:5,precision_axis:'kinetics'}};
+  const calls = [];
+  const reference = {monitor_start:4, monitor_rows:34, center_nm:541, half_width_nm:49};
+  ctx.request = async (path, body) => {
+    if (path !== 'spectral-reference/sample') return send(path,body);
+    const {action,spec} = body;
+    calls.push(action);
+    if (action === 'dark') return {stage:'beam'};
+    if (action === 'beam') return {stage:'finish',result:{gain:25,arrival_row:44}};
+    return {stage:'ready',result:{gain:10,reference,time_range:spec.time_range,
+      key:spec.time_range === '2 us' ? 'b'.repeat(64) : 'a'.repeat(64),
+      path:'saved.h5',pulse:{arrival_row:44}}};
+  };
+  const make = sweep => ({...rows[0],automatic:true,sweep});
+  await executePlan({cherenkov:true,share:true,sharedFrames:'110',
+    rows:[make('1 us'),make('2 us'),make('1 us')]}, ctx);
+  expect(calls).toEqual(Array(3).fill(['dark','beam','finish']).flat());
+  expect(jobs.map(j=>j.bruit_frames)).toEqual([110,110,null]);
+  expect(jobs[2].reuse_bruit).toBe('dark1');
+  expect(jobs[1].reference_calibration_key).toBe('b'.repeat(64));
+  expect(jobs[0].band).toEqual({...reference,precision_axis:'kinetics'});
+  expect(jobs[0].expected_mcp_gain).toBe(10);
+  expect(jobs[0].cherenkov_token).toMatch(/^[a-f0-9]{32}$/);
+});
+
+test('reject a continuous-lamp sweep before moving any sample', async () => {
+  const {ctx,events} = scenario();
+  ctx.values = {time_range:'1 us',plan_sample_reference:true,wavelength_nm:550,grating_index:2};
+  ctx.paired = {mode:'fixed'};
+  await expect(executePlan({cherenkov:true,share:true,sharedFrames:'100',
+    rows:[{...rows[0],sweep:'10 us'}]},ctx)).rejects.toThrow('Review the sweep');
+  expect(events).toHaveLength(0);
 });

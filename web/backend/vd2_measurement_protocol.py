@@ -58,6 +58,7 @@ class PhaseRequest:
     manifest_artifact_id: str | None = None
     sample_voice: dict | None = None
     expected_mcp_gain: int | None = None
+    cherenkov: dict | None = None
     photodiode_mode: str = "off"
     photodiode: dict | None = None
     trace_file: str | None = None

@@ -43,7 +43,7 @@ def _start_bruit(api, plan, frames, *, park_lamp_for_bruit=False):
             "BRUIT", frames, plan.output_root, folder.name, plan.sample_description, "none"
         )
         dark = replace(dark, sample_voice=plan.sample_voice, paired_dark_trigger=TRIGGER_SOURCES[plan.trigger_source],
-                       expected_mcp_gain=plan.expected_mcp_gain,
+                       expected_mcp_gain=plan.expected_mcp_gain, cherenkov=plan.cherenkov,
                        reference_calibration_key=plan.reference_calibration_key,
                        park_lamp_for_bruit=park_lamp_for_bruit)
         review = api._phase_destinations.review(dark)
@@ -106,6 +106,11 @@ class PairedMeasurement:
             root = Path(plan.output_root)
             def compatible(artifact):
                 settings = (artifact.get("machine_before") or {}).get("streak_control", {}).get("values", {})
+                if plan.cherenkov:
+                    if (settings.get("time_range") != plan.cherenkov["time_range"]
+                            or settings.get("grating") != plan.cherenkov["grating"]
+                            or settings.get("wavelength_nm") != plan.cherenkov["wavelength_nm"]):
+                        return False
                 return settings.get("mcp_gain") == plan.expected_mcp_gain and artifact.get("measurement_type") != "fluorescence"
             filters = {"compatible": compatible} if plan.expected_mcp_gain is not None else {}
             artifact = select_dark_artifact(root, plan.sample_name, plan.reuse_bruit, **filters)

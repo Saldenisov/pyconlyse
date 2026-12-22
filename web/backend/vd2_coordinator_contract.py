@@ -150,6 +150,8 @@ def status_payload(state, device, gratings):
             **state.get("values", {}),
             "camera_backend": camera_backend(state),
             "operating_mcp_gain": state.get("operating_mcp_gain"),
+            "plan_sample_reference": bool(state.get("accelerator_sync") and state.get("prepared")
+                                          and not state.get("dark_checkout") and camera_backend(state) == "dcam"),
             "grating_options": [
                 {"value": index, "label": f"{index} · Blaze {blaze} nm"}
                 for index, blaze in gratings.items()

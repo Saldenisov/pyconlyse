@@ -44,11 +44,13 @@ def unpack_display(data, maps, expected):
     return timestamp, stamp, width, height, image.reshape(maps, height, width)
 
 
-def collect_background(ccd):
+def collect_background(ccd, *, checkpoint=None):
     # Exclude an exposure already in flight when darkness was confirmed.
     floor = int(ccd.SweepFrameCount) + 2
     deadline = monotonic() + 20
     while monotonic() < deadline:
+        if checkpoint:
+            checkpoint()
         encoding, data = ccd.ReadOpticalDensityFrames([OD_BACKGROUND_FRAMES, 0, 0, floor, 0])
         if encoding == "vd2-od-bruit-v1":
             _, _, _, _, images = unpack_display(data, 1, OD_BACKGROUND_FRAMES)

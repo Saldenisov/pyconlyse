@@ -44,6 +44,7 @@ class PairedRequest:
     sample_voice: dict | None = None
     photodiode_mode: str = "off"
     expected_mcp_gain: int | None = None
+    cherenkov: dict | None = None
 
     @classmethod
     def from_payload(cls, payload, allowed_root):
