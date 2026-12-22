@@ -25,7 +25,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolE
 from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
-from multiprocessing import get_context
+from multiprocessing import current_process, get_context
 from pathlib import Path
 from queue import Empty
 from threading import Lock, Thread
@@ -169,8 +169,11 @@ _bind_compression_jobs(_api)
 
 
 _state_database_path = os.environ.get("PYCONLYSE_TREATMENT_STATE_DB", "").strip()
+# Spawned conversion and cleaning workers import this module too. They inherit
+# the allowed root via the environment, but only the server owns restart recovery.
 _state_repository = (
-    TreatmentStateRepository(_state_database_path) if _state_database_path else None
+    TreatmentStateRepository(_state_database_path)
+    if _state_database_path and current_process().name == "MainProcess" else None
 )
 _root_restore_error = ""
 if _state_repository:
@@ -180,10 +183,19 @@ if _state_repository:
             set_allowed_root(_persisted_root)
         except ValueError as exc:
             _root_restore_error = str(exc)
+
+
+def _recover_dat_publication(job):
+    # The environment may allow a wider directory than the operator selected.
+    if _root_restore_error:
+        raise ValueError(f"Cannot restore the treatment root: {_root_restore_error}")
+    return reconcile_publication(_api, job)
+
+
 session_store = _api.TreatmentSessionStore(_state_repository)
 treatment_service = TreatmentDataService()
 treatment_queue_store = TreatmentQueueStore(
-    _state_repository, recover_publication=lambda job: reconcile_publication(_api, job),
+    _state_repository, recover_publication=_recover_dat_publication,
 )
 
 

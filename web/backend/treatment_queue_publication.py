@@ -3,6 +3,7 @@
 from copy import deepcopy
 from pathlib import Path
 
+from treatment_manifest import local_dat_entries
 from treatment_network_path import is_smb_path
 from vd2_project_manifest import fingerprint
 
@@ -19,12 +20,13 @@ def _identity(path):
     return {**digest, "device": after.st_dev, "inode": after.st_ino, "mtime_ns": after.st_mtime_ns}
 
 
-def _publish_manifests(api, job_id, recipe, state, saved, preparation):
+def _publish_manifests(api, job_id, recipe, state, saved, preparation, *, expected_entries=None):
     folder = recipe.get("kind") == "standard_folder_set"
     workflow = {"kind": "standard_folder_set" if folder else "queue_recipe",
                 "profile": recipe.get("profile"), "label": recipe.get("label"), "queue_job_id": job_id}
+    options = {"expected_entries": expected_entries} if expected_entries is not None else {}
     api.record_treatment_manifest(saved, session_state=state, workflow=workflow,
-                                  recipe=recipe, preparation=preparation)
+                                  recipe=recipe, preparation=preparation, **options)
     project = (recipe.get("provenance") or {}).get("vd2_project")
     if project and not folder:
         api.record_project_treatment(project, saved, preparation, queue_job_id=job_id)
@@ -39,13 +41,18 @@ def publish_result(api, job_id, recipe, runtime_id, state, result, preparation, 
     if reference:
         manifest_state["spectral_reference"] = reference
 
+    previous_entries = None
+
     def before_publish(staged, saved):
+        nonlocal previous_entries
         if Path(saved["save_path"]) != Path(output):
             raise ValueError("DAT destination differs from the reserved output")
         fields = ("save_folder", "exp_type", "calc_mode", "spectral_reference",
                   "first_map_with_electrons", "folder_path", "paths", "path_sources")
+        previous_entries = local_dat_entries(output)
         queue.checkpoint_publication(job_id, {
             "identity": _identity(staged), "saved": saved, "preparation": preparation, "result": result,
+            "previous_entries": previous_entries,
             "state": {key: manifest_state[key] for key in fields if key in manifest_state},
         })
 
@@ -54,7 +61,7 @@ def publish_result(api, job_id, recipe, runtime_id, state, result, preparation, 
     else:
         saved = api._save_queued_result(runtime_id, state)
     queue.update_job(job_id, saved=saved, phase="publishing", message="Recording DAT provenance.")
-    _publish_manifests(api, job_id, recipe, manifest_state, saved, preparation)
+    _publish_manifests(api, job_id, recipe, manifest_state, saved, preparation, expected_entries=previous_entries)
     return {"result": result, "saved": saved, "preparation": preparation}
 
 
@@ -80,5 +87,6 @@ def reconcile_publication(api, job):
     if (not path.is_file() or _identity(path) != receipt["identity"]
             or saved["bytes"] != receipt["identity"]["size_bytes"]):
         raise ValueError("The published DAT is missing or has changed")
-    _publish_manifests(api, job["job_id"], recipe, state, saved, receipt["preparation"])
+    _publish_manifests(api, job["job_id"], recipe, state, saved, receipt["preparation"],
+                       expected_entries=receipt.get("previous_entries", []))
     return {"result": receipt["result"], "saved": saved, "preparation": receipt["preparation"]}

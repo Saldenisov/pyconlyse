@@ -1,6 +1,8 @@
 """Interrupt real SQLite + DAT writes in isolated processes, with no camera or network."""
 
+from concurrent.futures import ProcessPoolExecutor
 import json
+from multiprocessing import get_context
 import os
 from pathlib import Path
 import subprocess
@@ -15,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "web/backend")]
 
-from treatment_api_queue_recipes import bind
+import treatment_api_queue_recipes
 from treatment_manifest import TREATMENT_MANIFEST_FILE_NAME, record_treatment_manifest
 from treatment_network_path import is_smb_path
 from treatment_queue_publication import publish_result, reconcile_publication
@@ -35,8 +37,62 @@ def api_for(folder):
                           record_treatment_manifest=record_treatment_manifest,
                           record_project_treatment=record_project_treatment,
                           _ensure_within_allowed_root=allowed)
-    bind(api)
+    treatment_api_queue_recipes.bind(api)
     return api
+
+
+def _worker_import(path):
+    import treatment_api
+
+    return treatment_api._ensure_readable_treatment_file(path), treatment_api.treatment_queue_store.durable
+
+
+def test_spawned_worker_import_leaves_live_queue_untouched(tmp_path, monkeypatch):
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    monkeypatch.setenv("PYCONLYSE_TREATMENT_STATE_DB", str(repo.path))
+    monkeypatch.setenv("PYCONLYSE_TREATMENT_ROOT", str(tmp_path))
+    source = tmp_path / "input.dat"
+    source.write_bytes(b"synthetic input")
+    queue = TreatmentQueueStore(repo)
+    queue.enqueue("run", {"label": "active"})
+
+    def execute(_job_id, _recipe):
+        before = repo.load_queues()
+        assert before["run"][0][0]["status"] == "running"
+        with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as workers:
+            worker_state = workers.submit(_worker_import, str(source)).result(timeout=30)
+        assert repo.load_queues() == before
+        assert worker_state == (str(source), False)
+        return {}
+
+    queue._drain_jobs("run", execute)
+    job, = queue.snapshot("run")["jobs"]
+    assert job["status"] == "completed", job["error"]
+
+
+@pytest.mark.parametrize("copy_fallback", [
+    False,
+    pytest.param(True, marks=pytest.mark.skipif(os.name != "nt", reason="Windows no-replace rename")),
+])
+def test_local_archive_never_replaces_an_existing_backup(tmp_path, monkeypatch, copy_fallback):
+    if copy_fallback:
+        def unsupported(*_):
+            raise OSError("Hard links unavailable")
+
+        monkeypatch.setattr(os, "link", unsupported)
+
+    output = tmp_path / "result.dat"
+    output.write_bytes(b"original")
+    existing = tmp_path / "result_old1_1.dat"
+    existing.write_bytes(b"older")
+    with pytest.raises(FileExistsError):
+        treatment_api_queue_recipes._archive_local_dat(output, existing)
+    assert existing.read_bytes() == b"older"
+
+    backup = tmp_path / "result_old1_2.dat"
+    treatment_api_queue_recipes._archive_local_dat(output, backup)
+    assert backup.read_bytes() == output.read_bytes() == b"original"
+    assert set(tmp_path.iterdir()) == {output, existing, backup}
 
 
 def _write(folder, boundary):
@@ -66,6 +122,8 @@ def _write(folder, boundary):
 
     if boundary == "intent":
         queue.checkpoint_publication = stop_after(queue.checkpoint_publication)
+    elif boundary == "backup":
+        treatment_api_queue_recipes._archive_local_dat = stop_after(treatment_api_queue_recipes._archive_local_dat)
     elif boundary == "dat":
         api._save_queued_result = stop_after(api._save_queued_result)
     elif boundary in {"receipt", "folder"}:
@@ -125,9 +183,24 @@ def test_restart_finishes_existing_result_once(tmp_path, boundary):
         assert treatment["queue_job_id"] == job["job_id"]
 
 
-@pytest.mark.parametrize("case", ["changed", "missing", "same_bytes", "outside", "intent"])
+@pytest.mark.parametrize("boundary", ["intent", "backup"])
+def test_crash_before_rename_keeps_previous_dat_at_original_location(tmp_path, boundary):
+    crash(tmp_path, boundary)
+    target = tmp_path / "result.dat"
+    assert target.read_bytes() == b"previous"
+    assert restore(tmp_path)["status"] == "interrupted"
+    assert target.read_bytes() == b"previous"
+    assert not (tmp_path / TREATMENT_MANIFEST_FILE_NAME).exists()
+    backup = tmp_path / "result_old1_1.dat"
+    if boundary == "backup":
+        assert backup.read_bytes() == b"previous"
+    else:
+        assert not backup.exists()
+
+
+@pytest.mark.parametrize("case", ["changed", "missing", "same_bytes", "outside"])
 def test_restart_never_claims_an_unverified_dat(tmp_path, case):
-    crash(tmp_path, "intent" if case == "intent" else "dat")
+    crash(tmp_path, "dat")
     target = tmp_path / "result.dat"
     if case == "changed":
         target.write_bytes(b"other writer")
@@ -142,6 +215,63 @@ def test_restart_never_claims_an_unverified_dat(tmp_path, case):
     assert job["status"] == "interrupted" and job["error"]
     assert not (tmp_path / TREATMENT_MANIFEST_FILE_NAME).exists()
     assert (tmp_path / "result_old1_1.dat").read_bytes() == b"previous"
+
+
+def _record_result(folder, name, job_id):
+    record_treatment_manifest(
+        {"save_path": str(folder / name), "bytes": 8},
+        session_state={"save_folder": str(folder)},
+        workflow={"kind": "queue_recipe", "queue_job_id": job_id},
+    )
+
+
+@pytest.mark.parametrize("changed", ["result.dat", "sibling.dat"])
+def test_restart_only_replaces_the_original_dat_entry(tmp_path, changed):
+    _record_result(tmp_path, "result.dat", "previous")
+    crash(tmp_path, "dat")
+    _record_result(tmp_path, changed, "another-job")
+    manifest = tmp_path / TREATMENT_MANIFEST_FILE_NAME
+    before = manifest.read_bytes()
+    job = restore(tmp_path)
+    if changed == "result.dat":
+        assert job["status"] == "interrupted" and "manifest entry changed" in job["error"]
+        assert manifest.read_bytes() == before
+        assert "treatments" not in json.loads((tmp_path / MANIFEST_NAME).read_text())["samples"]["test"]
+    else:
+        assert job["status"] == "completed", job
+        entries = json.loads(manifest.read_text())["dat_files"]
+        assert {entry["dat_file"]: entry["workflow"]["queue_job_id"] for entry in entries} == {
+            "result.dat": job["job_id"], "sibling.dat": "another-job",
+        }
+
+
+@pytest.mark.parametrize("valid_root", [True, False])
+def test_main_process_import_restores_root_before_publication(tmp_path, valid_root):
+    crash(tmp_path, "dat")
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    repo.save_setting("allowed_root", str(tmp_path if valid_root else tmp_path / "missing"))
+    # A fallback root may admit this DAT even when the operator's root is unavailable.
+    fallback = tmp_path / "unrelated" if valid_root else tmp_path
+    env = dict(os.environ, PYCONLYSE_TREATMENT_ROOT_BASE=str(tmp_path),
+               PYCONLYSE_TREATMENT_ROOT=str(fallback), PYCONLYSE_ALLOWED_ROOT=str(fallback),
+               PYCONLYSE_TREATMENT_STATE_DB=str(repo.path),
+               PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / "web/backend")]))
+    target = tmp_path / "result.dat"
+    before = target.read_bytes(), target.stat().st_mtime_ns
+    process = subprocess.run([sys.executable, "-B", "-c", "import treatment_api"], env=env,
+                             cwd=tmp_path, capture_output=True, timeout=30)
+    assert process.returncode == 0, process.stderr
+    job, = repo.load_queues()["run"][0]
+    assert (target.read_bytes(), target.stat().st_mtime_ns) == before
+    manifest = tmp_path / TREATMENT_MANIFEST_FILE_NAME
+    history = json.loads((tmp_path / MANIFEST_NAME).read_text())["samples"]["test"].get("treatments", [])
+    if valid_root:
+        assert job["status"] == "completed", job.get("error")
+        assert json.loads(manifest.read_text())["dat_files"][0]["workflow"]["queue_job_id"] == job["job_id"]
+        assert [entry["queue_job_id"] for entry in history] == [job["job_id"]]
+    else:
+        assert job["status"] == "interrupted" and "Cannot restore the treatment root" in job["error"]
+        assert not manifest.exists() and not history
 
 
 if __name__ == "__main__":

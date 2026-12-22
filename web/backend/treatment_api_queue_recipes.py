@@ -1,5 +1,28 @@
 """Treatment queue recipes, input fingerprints and output policy."""
 
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+
+def _archive_local_dat(source, backup):
+    """Keep the original name readable until the staged DAT replaces it."""
+    if Path(source).is_symlink():
+        raise ValueError("Cannot archive a symbolic link as a local DAT")
+    try:
+        os.link(source, backup)
+    except FileExistsError:
+        raise
+    except OSError:
+        # Windows volumes without hard links still support no-replace rename.
+        if os.name != "nt":
+            raise
+        with tempfile.TemporaryDirectory(dir=Path(source).parent) as work:
+            staged = Path(work) / "backup.tmp"
+            shutil.copy2(source, staged)
+            staged.rename(backup)
+
 
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
@@ -101,18 +124,21 @@ def bind(api):
         archived_output_path = None
         if output_path and api._result_output_exists(output_path):
             archived_output_path = api._renamed_queue_output_path(output_path)
-            api._rename_result_output(output_path, archived_output_path)
+            if before_publish is None:
+                api._rename_result_output(output_path, archived_output_path)
 
         def bind_backup(staged, receipt):
             if archived_output_path:
                 receipt["archived_output_path"] = archived_output_path
             before_publish(staged, receipt)
+            if archived_output_path:
+                _archive_local_dat(output_path, archived_output_path)
 
         try:
             options = {"before_publish": bind_backup} if before_publish else {}
             saved = api.treatment_service.save_result(runtime_id, session_state, **options)
         except Exception:
-            if archived_output_path and not api._result_output_exists(output_path):
+            if before_publish is None and archived_output_path and not api._result_output_exists(output_path):
                 api._rename_result_output(archived_output_path, output_path)
             raise
 

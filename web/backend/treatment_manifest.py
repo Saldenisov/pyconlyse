@@ -199,6 +199,21 @@ def _validate_document(document: object, manifest_path: str) -> Dict[str, object
     return document
 
 
+def _matching_entries(entries, dat_file):
+    return [entry for entry in entries if str(entry.get("dat_file") or "").casefold() == dat_file.casefold()]
+
+
+def local_dat_entries(save_path):
+    """Snapshot only this DAT's provenance. Sibling samples can publish independently."""
+    path = Path(save_path)
+    manifest_path = _manifest_path(str(path.parent))
+    with _manifest_lock:
+        existing = _read_manifest(manifest_path)
+        if existing is None:
+            return []
+        return _matching_entries(_validate_document(existing, manifest_path)["dat_files"], path.name)
+
+
 def record_treatment_manifest(
     saved: Dict[str, object],
     *,
@@ -206,6 +221,7 @@ def record_treatment_manifest(
     workflow: Dict[str, object],
     recipe: Optional[Dict[str, object]] = None,
     preparation: Optional[Dict[str, object]] = None,
+    expected_entries=None,
 ) -> Dict[str, object]:
     """Atomically upsert provenance for one completed DAT result."""
     save_folder = str(session_state.get("save_folder") or "").strip()
@@ -283,6 +299,8 @@ def record_treatment_manifest(
                            "manifest_bytes": Path(manifest_path).stat().st_size}
                 saved.update(receipt)
                 return receipt
+            if expected_entries is not None and _matching_entries(entries, dat_file) != expected_entries:
+                raise ValueError("Treatment manifest entry changed since DAT staging")
         document["dat_files"] = [
             entry
             for entry in entries
