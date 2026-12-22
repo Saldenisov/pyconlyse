@@ -110,18 +110,23 @@ def _check_sync(source, n, config, *, allow_unpaired_tail=False):
             or not np.all(roles[::2] == first) or not np.all(roles[1::2] == (not first))):
         raise ValueError("Discontinuous camera sequence, timestamp or beam phase")
     mode = config.get("photodiode_mode", source["metadata"].attrs.get("photodiode_mode", "off"))
-    if mode != "off" or "oscilloscope" in source:
-        validate_waveform_timing(source, prefix=n, allow_unpaired_tail=allow_unpaired_tail)
+    if mode not in ("auto", "off") or "oscilloscope" in source:
+        count = validate_waveform_timing(source, prefix=n, sparse=mode == "auto",
+                                         allow_unpaired_tail=allow_unpaired_tail)
         group = source["oscilloscope"]
+        if mode == "correct" or "profile_json" in group:
+            json.loads(group["profile_json"][()])
+        if not count:
+            return 0
         for key in SCOPE_ROWS:
             dataset = group[key]
             if key.endswith("/adc"):
                 if dataset.ndim != 2 or not dataset.shape[1] or dataset.dtype.kind not in "iu":
                     raise ValueError("Invalid WaveSurfer ADC trace")
-            elif dataset.ndim != 1 or not np.isfinite(dataset[:n]).all():
+            elif dataset.ndim != 1 or not np.isfinite(dataset[:count]).all():
                 raise ValueError(f"Invalid WaveSurfer field {key}")
-        if mode == "correct" or "profile_json" in group:
-            json.loads(group["profile_json"][()])
+        return count
+    return 0
 
 
 def _check_frame(frame, index, hashes):
@@ -181,8 +186,9 @@ def _write_copy(source, target, rows, analysis, summary):
         for key in ("profile_json", "warmup"):
             if key in group:
                 group.copy(key, out)
-        for key in SCOPE_ROWS:
-            _copy_rows(group, out, key, n)
+        if summary["waveform_frames"]:
+            for key in SCOPE_ROWS:
+                _copy_rows(group, out, key, summary["waveform_frames"])
     target["paired_od"] = analysis.map()
     target["valid_pair_count"] = analysis.valid_count
     target["roi_block_means_mod"] = np.asarray(analysis.block_mean, dtype=float)
@@ -207,11 +213,11 @@ def recover_paired(source_path, output=None, *, legacy=False):
         if not all(0 < size <= 8192 for size in shape):
             raise ValueError("Invalid detector geometry")
         config = _check_metadata(source, shape)
-        _check_sync(source, n, config)
+        traces = _check_sync(source, n, config)
         background = _check_dark(source, path.parent, shape)
         summary = dict(source_file=path.name, source_status=source["metadata"].attrs["status"],
                        frames_recorded=n, pairs_recorded=n // 2, discarded_frames=len(source["raw_data"]) - n,
-                       legacy="committed_pairs" not in source["metadata"], waveforms="oscilloscope" in source,
+                       legacy="committed_pairs" not in source["metadata"], waveforms=bool(traces), waveform_frames=traces,
                        status="stopped", stop_reason="recovered", active=False)
         if output is None:
             _replay(source, n, config, background)

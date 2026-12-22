@@ -120,7 +120,7 @@ function PumpProbeVD2() {
 
   const {
     writeParameter, kymeraActivity, moveContinuousLamp, reconnect, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
-    cancelPreparedPhase, prepareProtocolPhase,
+    cancelPreparedPhase, prepareProtocolPhase, phaseDiode, setPhaseDiode,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
     alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,
@@ -191,7 +191,7 @@ function PumpProbeVD2() {
     alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
     resizeImage, writeParameter: requestParameter, runCommand, reconnect, refreshAll, updateProtocolSetting,
-    startProtocolPhase, cancelPreparedPhase,
+    startProtocolPhase, cancelPreparedPhase, phaseDiode, setPhaseDiode,
     prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
     updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
     removeRoi, values, alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,

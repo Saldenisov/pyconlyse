@@ -139,9 +139,13 @@ def _vd2_document(h5, path):
         target_error(summary["target_mod"])
     elif not _equal(config.get("target_mod"), summary.get("target_mod")):
         raise ValueError("VD2 fixed-run target changed")
-    _check_sync(h5, n, config, allow_unpaired_tail=has_tail)
-    if "oscilloscope" in h5 and any(len(h5["oscilloscope"][key]) != n for key in SCOPE_ROWS):
-        raise ValueError("Unexpected trailing WaveSurfer traces")
+    traces = _check_sync(h5, n, config, allow_unpaired_tail=has_tail)
+    if "oscilloscope" in h5:
+        group = h5["oscilloscope"]
+        if any(len(group.get(key, ())) != traces for key in SCOPE_ROWS):
+            raise ValueError("Unexpected trailing WaveSurfer traces")
+        if group.attrs.get("status") == "complete" and traces != n:
+            raise ValueError("Missing WaveSurfer traces in a complete recording")
     if has_tail:
         # A stop after ABS or BASE preserves this frame but never adds it to OD.
         _check_frame(h5["raw_data"][committed], committed, h5["raw_sha256"])
@@ -155,6 +159,11 @@ def _vd2_document(h5, path):
 
 def _matches(existing, expected):
     if _equal(existing, expected):
+        return True
+    # Older VD2 sidecars predate the optional diode summary.
+    if (expected.get("measurement") == "paired_absorption_base" and not expected.get("photodiode")
+            and expected.get("photodiode_mode") != "auto"
+            and _equal(existing, {k: v for k, v in expected.items() if k not in ("photodiode", "photodiode_mode")})):
         return True
     # Older V0 writers timestamped the settings file after closing the H5.
     if "run" in expected and isinstance(existing.get("run"), dict) and existing["run"].get("finished_utc"):

@@ -367,7 +367,7 @@ function fluorescenceBruit(project, sample, values) {
   return options.filter(matches).sort((a,b) => (b.completed_at || '').localeCompare(a.completed_at || ''))[0];
 }
 
-function FluorescenceControls({ controls, protocol, settings, disabled, onChange, bruit, projectBruit, sampleHolder }) {
+function FluorescenceControls({ controls, protocol, settings, disabled, onChange, bruit, projectBruit, project, sampleHolder }) {
   const [noiseFrames, setNoiseFrames] = useState('100');
   const [measureBruit, setMeasureBruit] = useState(true);
   const [sequence, setSequence] = useState(null);
@@ -387,13 +387,15 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
   const waiting = openFaraday || closeFaraday || converting;
   const batch = useMeasurementPlan({sampleMap:controls.sampleMap, mode:'fluorescence', values:controls.values,
     measureBruit, defaultCount:settings.framesPerHis, noiseFrames, disabled:locked || waiting,
-    reference:projectBruit?.id, onRecord:controls.onRecord});
+    reference:projectBruit?.id, referenceForGain:gain =>
+      fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain})?.id, onRecord:controls.onRecord});
   const invalid = batch.warning ? batch.warning
     : !batch.selected && !settings.runName.trim() ? 'Enter a sample name.'
     : !settings.outputRoot.trim() ? 'Select a project folder.'
     : !batch.selected && !valid(settings.framesPerHis) ? 'Set integrations between 1 and 65535.'
-    : measureBruit && !valid(noiseFrames) ? 'Set Bruit frames between 1 and 65535.'
-    : !measureBruit && !(batch.selected ? projectBruit : bruit) ? 'No matching project Bruit. Select Measure Bruit.' : '';
+    : !batch.selected && measureBruit && !valid(noiseFrames) ? 'Set Bruit frames between 1 and 65535.'
+    : !batch.selected && !measureBruit && !bruit
+      ? 'No matching project Bruit. Select Measure Bruit.' : '';
   const begin = () => {
     if (settings.noteBusy) return;
     if (batch.selected) return batch.start();
@@ -420,10 +422,11 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
     <div className="vd2-protocol-settings vd2-paired-settings">
       <label><span>Integrations</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting}
         value={settings.framesPerHis} onChange={event => onChange('framesPerHis', event.target.value)} /></label>
+      {batch.selected ? <small>Plan Bruit · {batch.noiseLabel}</small> : <>
       <label><span>Bruit frames</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting || !measureBruit}
         value={noiseFrames} onChange={event => setNoiseFrames(event.target.value)} /></label>
       <label className="vd2-paired-check"><input type="checkbox" checked={measureBruit} disabled={locked || waiting}
-        onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>
+        onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label></>}
     </div>
     <div className="vd2-paired-live">{batch.button}<span className="vd2-measure-action">
       <button type="button" className="vd2-measure-button" disabled={locked || !ready || waiting || batch.running || Boolean(invalid)}
@@ -559,7 +562,7 @@ export function Vd2PhaseProtocol({ pairedMode = false, fluorescence, showNoiseSo
       </div>
       {fluorescence && <FluorescenceControls controls={fluorescence} protocol={protocol} settings={settings}
         onChange={onChange} disabled={disabled || settingsDisabled} sampleHolder={sampleHolder}
-        projectBruit={fluorescenceBruit(project, null, fluorescence.values)}
+          project={project} projectBruit={fluorescenceBruit(project, null, fluorescence.values)}
         bruit={fluorescenceBruit(project, sampleRecord, fluorescence.values)} />}
       {!pairedMode && !fluorescence && <div className="vd2-phase-buttons">
         {Object.entries(PHASE_PROTOCOLS).map(([phase, definition]) => {

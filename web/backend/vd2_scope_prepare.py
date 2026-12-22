@@ -63,7 +63,7 @@ def initialize_with_scope(api, proxy, steps, arguments):
                     raise RuntimeError(", ".join(errors))
             except Exception as exc:
                 detail = " ".join(str(exc).split())[:250]
-                warning = f"WaveSurfer 10 not verified. Leave Photodiode off. {detail}"
+                warning = f"WaveSurfer 10 not verified. Auto will check again at recording. {detail}"
                 steps.append({"step": LABEL, "status": "unverified", "detail": warning})
                 return {**result, "steps": steps, "wavesurfer_ready": False,
                         "warnings": [*result.get("warnings", []), warning]}

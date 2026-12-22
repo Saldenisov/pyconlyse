@@ -57,6 +57,10 @@ class PhaseRequest:
     fluorescence_bruit: bool = False
     manifest_artifact_id: str | None = None
     sample_voice: dict | None = None
+    expected_mcp_gain: int | None = None
+    photodiode_mode: str = "off"
+    photodiode: dict | None = None
+    trace_file: str | None = None
 
     @property
     def fluorescence(self):
@@ -261,7 +265,9 @@ class Vd2MeasurementProtocol:
                 request, machine_after = self._direct_recording(request, update, record, verify_bruit)
             else:
                 request, machine_after = self._capture_legacy(request, job_id, record, verify_bruit)
-            record("saved", machine_after=machine_after)
+            record("saved", machine_after=machine_after, **(
+                {"photodiode": request.photodiode, "photodiode_mode": request.photodiode_mode}
+                if request.photodiode else {}))
             with self._changed:
                 self._jobs[job_id].update(status="queued", postprocessing=True)
                 self._pending.append((request, provenance, job_id, machine_after))
@@ -440,8 +446,14 @@ class Vd2MeasurementProtocol:
         sample_description: object = "",
         reuse_bruit: object = "latest",
         sample_voice=None,
+        expected_mcp_gain=None,
+        photodiode_mode="off",
     ) -> PhaseRequest:
+        if expected_mcp_gain is not None and (type(expected_mcp_gain) is not int or not 0 <= expected_mcp_gain <= 63):
+            raise Vd2ProtocolError("Planned II-Gain must be a whole number from 0 to 63")
         phase_name = str(phase).strip().upper()
+        if photodiode_mode != "off" and (photodiode_mode != "auto" or phase_name not in {"BASE", "ABSORPTION"}):
+            raise Vd2ProtocolError("Choose Auto or Off for flash BASE and ABSORPTION")
         # Keep the early UI spelling accepted for clients not yet upgraded.
         fluorescence_bruit = phase_name == "FLUORESCENCE_BRUIT"
         if phase_name == "BREW" or fluorescence_bruit:
@@ -482,6 +494,8 @@ class Vd2MeasurementProtocol:
             his_path=str(his_path),
             sample_description=description,
             sample_voice=voice,
+            expected_mcp_gain=expected_mcp_gain,
+            photodiode_mode=photodiode_mode,
             reuse_bruit=str(reuse_bruit or "latest"),
             fluorescence_bruit=fluorescence_bruit,
         )

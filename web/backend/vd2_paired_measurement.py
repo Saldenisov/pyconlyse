@@ -43,6 +43,7 @@ def _start_bruit(api, plan, frames, *, park_lamp_for_bruit=False):
             "BRUIT", frames, plan.output_root, folder.name, plan.sample_description, "none"
         )
         dark = replace(dark, sample_voice=plan.sample_voice, paired_dark_trigger=TRIGGER_SOURCES[plan.trigger_source],
+                       expected_mcp_gain=plan.expected_mcp_gain,
                        reference_calibration_key=plan.reference_calibration_key,
                        park_lamp_for_bruit=park_lamp_for_bruit)
         review = api._phase_destinations.review(dark)
@@ -98,11 +99,16 @@ class PairedMeasurement:
         requires_light_block = measure_bruit and requires_light_block
         park_lamp_for_bruit = measure_bruit and park_lamp_for_bruit
         state = {"job_id": uuid4().hex, "status": "awaiting_faraday", "sample_name": plan.sample_name,
+                 "photodiode_mode": plan.photodiode_mode,
                  "bruit_frames": frames if measure_bruit else 0, "requires_light_block": requires_light_block,
                  "park_lamp_for_bruit": park_lamp_for_bruit, "close_faraday": False, "error": ""}
         if not measure_bruit:
             root = Path(plan.output_root)
-            artifact = select_dark_artifact(root, plan.sample_name, plan.reuse_bruit)
+            def compatible(artifact):
+                settings = (artifact.get("machine_before") or {}).get("streak_control", {}).get("values", {})
+                return settings.get("mcp_gain") == plan.expected_mcp_gain and artifact.get("measurement_type") != "fluorescence"
+            filters = {"compatible": compatible} if plan.expected_mcp_gain is not None else {}
+            artifact = select_dark_artifact(root, plan.sample_name, plan.reuse_bruit, **filters)
             if plan.reuse_bruit not in ("latest", "none"):
                 state["bruit_artifact_id"] = artifact["id"]
             folder = _reserve_sample_folder(root, plan.sample_name)

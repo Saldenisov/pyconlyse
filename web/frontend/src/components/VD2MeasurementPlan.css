@@ -6,7 +6,7 @@
   border: 1px solid #425974;
   border-radius: 12px;
   padding: 18px;
-  width: min(515px, 90vw);
+  width: min(740px, 90vw);
   max-height: 85vh;
   overflow: auto;
   font: 14px/1.45 system-ui, sans-serif;
@@ -18,7 +18,8 @@
 .vd2-plan header { justify-content: space-between; font-size: 17px; }
 .vd2-plan footer { justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 .vd2-plan small { color: #a9bfd5; display: block; margin-top: 4px; }
-.vd2-plan button, .vd2-plan input[type=number] {
+.vd2-plan-bruit { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:12px; font-size:13px; }
+.vd2-plan button, .vd2-plan select, .vd2-plan input[type=number] {
   border-radius: 5px;
   border: 1px solid #415771;
   color: inherit;

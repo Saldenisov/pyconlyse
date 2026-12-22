@@ -440,6 +440,69 @@ def test_fluorescence_records_external_frames_without_warmup_or_flash(tmp_path, 
     assert gate.events == ["BLOCK", "StartPhase", 2, "BLOCK", "StopLive"]
 
 
+@pytest.mark.parametrize("phase,online", [("BASE", True), ("ABSORPTION", True), ("BASE", False)])
+def test_5hz_flash_diode_survives_his_conversion(tmp_path, monkeypatch, phase, online):
+    import h5py
+    import numpy as np
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "web" / "backend"))
+    import vd2_direct_recording as direct
+    import vd2_phase_waveforms as scope
+    from vd2_sequence_processing import process_saved_sequence
+    from vd2_waveforms import store_waveforms
+    from vd2_measurement_protocol import Vd2MeasurementProtocol
+    lamp = FlashLamp("fake")
+    lamp._gate = FakeGate()
+    config = json.dumps(dict(time_range="1 us", rate_hz=5, phase=phase, dark_checkout=False,
+                             camera={"mcp_gain": 10}))
+    coord = SimpleNamespace(GetState=lambda: config, StartPhase=lambda _: config,
+                            PhaseConfiguration=lambda: config, StopLive=lambda: None)
+    axes = ('[Camera],CameraName="test"\r\n', ((450., 500., 550., 600.), "mock", (0, 3)),
+            np.asarray([0., .1, .2], dtype="<f4"), {"original_first_us":0, "id":"test", "source_sha256":"test"})
+    monkeypatch.setattr(direct, "recording_axes", lambda _: axes)
+    monkeypatch.setattr(direct, "_machine", lambda *_: {})
+    monkeypatch.setattr(direct, "_wait_ready", lambda *a, **k: None)
+    monkeypatch.setattr(direct, "_sequence_frames", lambda *args: (
+        (1000000 + i * 200000, 10+i, np.full((3,4), 40000+i, dtype="<u2")) for i in range(3)))
+
+    def open_reader(stack, machine, mode, report, *, flash):
+        assert mode == "auto" and flash
+        if not online:
+            report(photodiode={"frames":0, "status":"unavailable"})
+            return None
+        class Reader:
+            def start(self, recording, mode):
+                self.group = recording.file.create_group("oscilloscope")
+
+            def match(self, sequence, ms, warmup):
+                if sequence == 11:
+                    return
+                trace = SimpleNamespace(adc=np.arange(4, dtype=np.int8), dt=1e-9, t0=0.,
+                                        gain=.01, offset=0., ceiling=119.)
+                t = ms / 1000
+                store_waveforms(self.group, sequence, (t, t - .01, t + .01, trace, trace))
+
+            def verify(self):
+                report(photodiode={"frames":2, "status":"partial"})
+        return Reader()
+    monkeypatch.setattr(scope, "capture_scope", open_reader)
+    request = Vd2MeasurementProtocol._build_request(phase, 3, tmp_path, "sample", photodiode_mode="auto",
+                                                     expected_mcp_gain=10)
+    path = Path(request.his_path)
+    path.parent.mkdir()
+    recorded, _ = direct.record_direct_phase(request, coord, SimpleNamespace(BufferSequence=lambda n: None),
+        lambda **kw: None, lambda *a, **k: None, lambda _: None, flash_lamp=lamp)
+    result = process_saved_sequence(recorded)
+    with h5py.File(result["h5_path"]) as h:
+        assert len(h["raw_data"]) == 3
+        assert json.loads(h["metadata"].attrs["photodiode"]) == recorded.photodiode
+        assert ("oscilloscope" in h) == online
+        if online:
+            assert h["camera_sequence"][:].tolist() == [10, 11, 12]
+            assert h["oscilloscope/camera_sequence"][:].tolist() == [10, 12]
+            assert h["oscilloscope/C2/adc"].shape == (2, 4)
+    assert not list(path.parent.glob(".vd2-scope-*.tmp"))
+
+
 def test_fluorescence_full_protocol_two_h5_files_and_no_od(tmp_path, monkeypatch):
     import h5py
     import numpy as np

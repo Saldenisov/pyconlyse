@@ -1,5 +1,7 @@
 """Replay paired camera and scope data without opening a device."""
 import json
+from contextlib import ExitStack, nullcontext
+from types import SimpleNamespace
 from queue import Queue
 
 import h5py
@@ -24,6 +26,8 @@ def sample(stamp, level):
 def capture(tmp_path):
     with h5py.File(tmp_path / "pair.h5", "w") as h:
         ws = object.__new__(Waveforms)
+        ws.update = None
+        ws.frames = ws.expected = 0
         ws.queue = Queue()
         ws.error = None
         g = ws.group = h.create_group("oscilloscope")
@@ -77,6 +81,61 @@ def test_scope_does_not_shift_missing_pulse(capture):
     ws.group["timestamp_s"][1] = 1.
     with pytest.raises(ValueError, match="synchronized"):
         intensities(h)
+
+
+@pytest.mark.parametrize("drop", ["none", "first", "disconnect", "buffered", "settings", "prime"])
+def test_auto_records_only_matched_frames_and_reports_degradation(tmp_path, monkeypatch, drop):
+    from web.backend import vd2_waveforms as ws
+    settings = dict(trigger="EDGE,SR,C1,HT,OFF", mode="NORM", trigger_slope="POS", trigger_level_v=1.3,
+                    format="DEF9,BYTE,BIN", transfer="SP,0,NP,0,FP,0,SN,0", time_div_s=2e-6,
+                    trigger_delay_s=-8.52e-6, channels={"C1":dict(enabled=True),
+                                                       "C2":dict(enabled=True, volts_div=.255, offset_v=0)})
+    fake = SimpleNamespace(settings=lambda: dict(settings))
+    monkeypatch.setattr(ws, "connect", lambda *a, **k: nullcontext(fake))
+    def before(_):
+        if drop == "prime":
+            raise TimeoutError("no response")
+        return None
+    monkeypatch.setattr(ws.Waveforms, "_read_c2", before)
+    monkeypatch.setattr(ws.Waveforms, "_collect", lambda _: None)
+    result = {}
+    with h5py.File(tmp_path / "trace.h5", "w") as h, ExitStack() as stack:
+        reader = ws.capture_scope(stack, {}, "auto", result.update, flash=True)
+        reader.start(SimpleNamespace(file=h, metadata=h.create_group("metadata")), "auto")
+        if drop != "first":
+            reader.queue.put(sample(1., 20))
+        if drop != "disconnect":
+            reader.queue.put(sample(1.1, 21))
+        reader.match(20, 1000., False)
+        if drop in ("disconnect", "buffered"):
+            reader.error = ConnectionError("disconnected")
+        reader.match(21, 1100., False)
+        if drop == "settings":
+            settings["mode"] = "STOP"
+        reader.verify()
+        if drop == "prime":
+            assert "oscilloscope" not in h and result["photodiode"]["status"] == "unavailable"
+            return
+        expected = {"first":[21], "disconnect":[20]}.get(drop, [20, 21])
+        assert h["oscilloscope/camera_sequence"][:].tolist() == expected
+        assert result["photodiode"]["frames"] == len(expected)
+        status = {"none":"complete", "settings":"unverified", "buffered":"unverified"}.get(drop, "partial")
+        assert result["photodiode"]["status"] == h["oscilloscope"].attrs["status"] == status
+        if status != "complete":
+            with pytest.raises(ValueError, match="Incomplete or unverified"):
+                intensities(h)
+
+
+def test_required_scope_failures_raise_and_off_never_connects(monkeypatch):
+    from web.backend import vd2_waveforms as ws
+    def offline(*args, **kwargs):
+        raise TimeoutError("offline")
+    monkeypatch.setattr(ws, "connect", offline)
+    with ExitStack() as stack:
+        assert ws.capture_scope(stack, {}, "off", dict().update, flash=True) is None
+        for mode in ("record", "correct"):
+            with pytest.raises(TimeoutError, match="offline"):
+                ws.capture_scope(stack, {}, mode, dict().update, flash=True)
 
 
 def test_wrong_grating_or_saturated_trace(capture):

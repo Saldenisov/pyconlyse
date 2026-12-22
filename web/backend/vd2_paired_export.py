@@ -20,6 +20,8 @@ def paired_metadata(h5_path, result, machine):
         "sample_name": result["sample_name"], "sample_description": result.get("sample_description", ""),
         "requested_at": result.get("requested_at"), "capture_started_at": result.get("capture_started_at"),
         "machine": machine,
+        "photodiode_mode": result.get("photodiode_mode", "off"),
+        "photodiode": result.get("photodiode"),
         "frames_recorded": result["frames_recorded"], "pairs_recorded": result["pairs_recorded"],
         "bruit_artifact_id": result["bruit_artifact_id"], "mode": result["mode"],
         "target_mod": result.get("target_mod"), "error_mod": result.get("error_mod"),

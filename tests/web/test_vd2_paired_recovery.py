@@ -18,7 +18,7 @@ from vd2_project_manifest import fingerprint
 from vd2_waveforms import store_waveforms
 
 
-def capture(root, *, tail=0, unmatched=False, first=True, scope=True):
+def capture(root, *, tail=0, unmatched=False, first=True, scope=True, auto=False):
     folder = root / "water"
     folder.mkdir()
     path = folder / "signal.h5"
@@ -31,6 +31,8 @@ def capture(root, *, tail=0, unmatched=False, first=True, scope=True):
     config = {"first_map_with_electrons": first, "photodiode_mode": "record" if scope else "off",
               "sample_description": "water", "sample_voice": {"mime": "audio/ogg", "transcript": "water",
               "data": base64.b64encode(b"OggS note").decode()}}
+    if auto:
+        config["photodiode_mode"] = "auto"
     run = PairedRecording(path, dark, config, {"streak_control": {"values": {"gain": 12}}})
     with run.file as h:
         run.metadata.attrs["spectral_reference"] = json.dumps({"start": 0, "stop": 3})
@@ -51,6 +53,19 @@ def capture(root, *, tail=0, unmatched=False, first=True, scope=True):
             if i == 1:
                 run.commit_pair()
     return path
+
+
+@pytest.mark.parametrize("scope", [True, False])
+def test_auto_can_recover_camera_pairs_with_one_or_no_traces(tmp_path, scope):
+    path = capture(tmp_path, auto=True, scope=scope, unmatched=True)
+    output = path.with_name("copy.h5")
+    report = recover_paired(path, output)
+    assert report["waveform_frames"] == int(scope) and report["frames_recorded"] == 2
+    with h5py.File(output) as h:
+        assert ("oscilloscope" in h) == scope
+        if scope:
+            np.testing.assert_array_equal(h["oscilloscope/camera_sequence"], [100])
+            assert len(h["oscilloscope/C2/adc"]) == 1
 
 
 @pytest.mark.parametrize("tail,unmatched", [(0, False), (1, True), (1, False), (2, True), (2, False)])

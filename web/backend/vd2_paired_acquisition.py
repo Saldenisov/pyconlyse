@@ -345,7 +345,7 @@ class PairedAcquisition:
         from contextlib import ExitStack
 
         from vd2_direct_recording import (
-            _machine, _sequence_frames, recording_axes, require_paired_operate, verify_reference_calibration,
+            _machine, _sequence_frames, recording_axes, require_paired_operate, verify_planned_gain, verify_reference_calibration,
         )
 
         root = Path(request.output_root)
@@ -368,7 +368,7 @@ class PairedAcquisition:
             ccd = api.DeviceProxy(api.VD2_COORDINATOR_CCD)
             ccd.set_timeout_millis(5_000)
             flash = uses_flash_lamp(state["time_range"])
-            if request.photodiode_mode != "off" and (not flash or state.get("dark_checkout")):
+            if request.photodiode_mode in ("record", "correct") and (not flash or state.get("dark_checkout")):
                 raise ValueError("WaveSurfer capture requires 10 Hz flash illumination")
             lamp = lamp_scope.enter_context(flash_lamp.recording(
                 **({"keep_warm": lambda: retain_lamp} if request.guided else {})
@@ -377,6 +377,7 @@ class PairedAcquisition:
                 raise ValueError("10 Hz flash-lamp acquisition requires the verified flash-lamp interlock")
             arm_attempted = True
             configuration = json.loads(coordinator.ArmPaired(TRIGGER_SOURCES[request.trigger_source]))
+            verify_planned_gain(configuration, request.expected_mcp_gain)
             if uses_flash_lamp(configuration["time_range"]) != flash:
                 raise ValueError("The sweep changed lamp mode while preparing the recording")
             axes = recording_axes(configuration)
@@ -387,6 +388,8 @@ class PairedAcquisition:
             current = machine["streak_control"]["values"]
 
             def matches(artifact):
+                if artifact.get("measurement_type") == "fluorescence":
+                    return False
                 snapshot = (artifact.get("machine_before") or {}).get("direct_tango", {})
                 before = snapshot.get("camera", {})
                 camera = configuration["camera"]
@@ -441,10 +444,9 @@ class PairedAcquisition:
             folder = (root / request.sample_name).resolve()
             if not folder.is_relative_to(root):
                 raise ValueError("Sample path is outside the project folder")
-            scope = None
-            if request.photodiode_mode != "off":
-                from vd2_waveforms import Waveforms
-                scope = Waveforms(lamp_scope, machine, request.photodiode_mode)
+            from vd2_waveforms import capture_scope
+            scope = capture_scope(lamp_scope, machine, request.photodiode_mode, self._update,
+                                  flash=flash and not state.get("dark_checkout") and not configuration.get("dark_checkout"))
             folder.mkdir(exist_ok=True)
             file = folder / (f"{request.sample_name}.h5" if request.guided else f"Absorption_Base-{job}.h5")
             from DeviceServers.cameras.hamamatsu_streak.spectral_calibration import load_spectral_calibration
@@ -470,10 +472,12 @@ class PairedAcquisition:
                          stage="Warming lamp at 10 Hz" if warmup_frames else "Recording 10 Hz pairs")
             if self._stop.is_set():
                 return
-            if lamp is not None and not configuration.get("dark_checkout", False):
-                lamp.enable()
             if scope:
                 scope.start(recording, request.photodiode_mode)
+            if self._stop.is_set():
+                return
+            if lamp is not None and not configuration.get("dark_checkout", False):
+                lamp.enable()
             coordinator.FirePaired()
             if json.loads(coordinator.PairedConfiguration()) != configuration:
                 raise ValueError("VD2 settings changed after arming the paired acquisition")

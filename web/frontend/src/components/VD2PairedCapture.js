@@ -86,7 +86,7 @@ export default function VD2PairedCapture({
   const [delayStart, setDelayStart] = useState(draft?.delayStart ?? '');
   const [delayEnd, setDelayEnd] = useState(draft?.delayEnd ?? '');
   const [samSurface, setSamSurface] = useState(draft?.samSurface ?? '3');
-  const [photodiode, setPhotodiode] = useState(draft?.photodiode ?? 'off');
+  const [photodiode, setPhotodiode] = useState(draft?.photodiode ?? 'auto');
   const [measureBruit, setMeasureBruit] = useState(draft?.measureBruit ?? true);
   useEffect(() => {
     remember?.({first, pairs, limit, target, method, precisionAxis, delayStart, delayEnd, samSurface, measureBruit, photodiode});
@@ -170,7 +170,7 @@ export default function VD2PairedCapture({
       band: band ? { ...band, ...analysisBand } : null,
       method: measurementMethod,
       sam_surface_percent: measurementMethod.startsWith('sam_') ? Number(samSurface) : 3,
-      ...(directTango && photodiode !== 'off' && { photodiode_mode: photodiode }),
+      ...(directTango && { photodiode_mode: photodiode }),
       ...(directTango && { measure_bruit: measureBruit, bruit_frames: measureBruit ? bruitFrames : null,
         reference_calibration_key: referenceCalibrationKey }),
     };
@@ -228,7 +228,7 @@ export default function VD2PairedCapture({
     || (Number.isInteger(bruitFrames) && bruitFrames >= (mode === 'precision' ? 8 : 2) && bruitFrames <= 65535);
   const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
   const cannotStart = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live)) || plan.stale
-    || (!plan.selected && (!settings.runName?.trim() || !validLimit)) || !validBruit
+    || (!plan.selected && (!settings.runName?.trim() || !validLimit || !validBruit))
     || !hasReference
     || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
     || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
@@ -270,24 +270,31 @@ export default function VD2PairedCapture({
           placeholder={currentMode === 'precision' ? 'No frame limit' : undefined}
           value={active ? run.pair_limit ?? '' : mode === 'fixed' ? pairs : limit} disabled={locked}
           onChange={event => (mode === 'fixed' ? setPairs : setLimit)(event.target.value)} /></label>
-        {directTango && <label className="vd2-paired-bruit-count" data-help="Number of dark camera frames used to estimate detector background."><span>Bruit frames</span><input type="number"
+        {plan.selected && <small>Plan Bruit · {plan.noiseLabel}</small>}
+        {directTango && !plan.selected && <label className="vd2-paired-bruit-count" data-help="Number of dark camera frames used to estimate detector background."><span>Bruit frames</span><input type="number"
           min={mode === 'precision' ? 8 : 2} max="65535" step="1" value={settings.framesPerHis ?? '100'}
           disabled={locked || !measureBruit} onChange={event => onBruitFrames(event.target.value)} /></label>}
         <label className="vd2-paired-check" data-help="Sets the phase of the alternating frames. Match it to the accelerator and camera trigger order."><input type="checkbox" checked={active ? run.first_map_with_electrons : first}
           disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
-        {directTango && <label className="vd2-paired-check" data-help="Record a fresh Bruit or clear this option to reuse a compatible project Bruit.">
+        {directTango && !plan.selected && <label className="vd2-paired-check" data-help="Record a fresh Bruit or clear this option to reuse a compatible project Bruit.">
           <input type="checkbox" checked={measureBruit} disabled={locked}
             onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>}
       </div>
-      {directTango && <label className="vd2-diode-mode"
-        title="10 Hz flash only. Connect DG645 E to C1 and the photodiode to C2. 2D uses the selected spectral reference (first 30 rows by default), C2 amplitude and decay, and a matching air calibration.">
-        Photodiode <select disabled={locked} value={active ? run.photodiode_mode ?? 'off' : photodiode}
+      {directTango && <div className="vd2-diode-mode">
+        <label title="10 Hz flash. Auto saves synchronized C1 (DG645 E) and C2 (photodiode) traces when available. Required modes stop on a scope error. 2D also requires a matching air calibration.">
+        Photodiode <select disabled={locked} value={active ? run.photodiode_mode ?? 'off'
+          : guidedActive ? measurement.photodiode_mode ?? photodiode : photodiode}
           onChange={event => setPhotodiode(event.target.value)}>
+          <option value="auto">Auto · save if available</option>
           <option value="off">Off</option>
-          <option value="record">Save C1 + C2 in H5</option>
-          <option value="correct">Save + 2D · amplitude and decay</option>
+          <option value="record">Required · save C1 + C2</option>
+          <option value="correct">Required · save + 2D correction</option>
         </select>
-      </label>}
+        </label>
+        {run?.photodiode && (!guidedActive || active) && <small title={run.photodiode.detail}>
+          {active ? 'C1 + C2' : 'Last run'} · {run.photodiode.status} · {run.photodiode.frames}/{run.frames_recorded} frames
+        </small>}
+      </div>}
       {!desk && instruments}
       {(!fixedCorrection || currentMode === 'precision') && <div className="vd2-protocol-settings vd2-paired-advanced">
         {!fixedCorrection && <label><span>OD method</span><select value={active ? run.method : method} disabled={locked} onChange={event => setMethod(event.target.value)}>

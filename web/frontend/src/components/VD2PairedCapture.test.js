@@ -137,7 +137,7 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   expect(screen.queryByLabelText('OD method')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Start delay')).not.toBeInTheDocument();
   const diode = screen.getByLabelText('Photodiode');
-  expect(diode).toHaveValue('off');
+  expect(diode).toHaveValue('auto');
   fireEvent.change(diode, {target: {value: 'record'}});
   fireEvent.click(start);
   await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(undefined, initial));
@@ -348,6 +348,17 @@ test('only the current Bruit job can be stopped before saving', () => {
   expect(stop).toBeDisabled();
 });
 
+test.each(['auto','off','correct'])('passes the selected photodiode policy %s to guided acquisition', async mode => {
+  const onUpdate = jest.fn();
+  fetchVd2.mockResolvedValue({ok:true,json:async () => ({success:true, measurement:{status:'bruit'}})});
+  render(<VD2PairedCapture {...props} directTango onUpdate={onUpdate} />);
+  const diode = screen.getByLabelText('Photodiode');
+  if (mode !== 'auto') fireEvent.change(diode, {target:{value:mode}});
+  fireEvent.click(screen.getByRole('button',{name:'Do Measurement'}));
+  await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+  expect(JSON.parse(fetchVd2.mock.calls.at(-1)[1].body).photodiode_mode).toBe(mode);
+});
+
 test('plan uses defined samples instead of a typed name and honors operator confirmation', async () => {
   const positions = require('./vd2SamplePositions');
   const stages = require('./VD2TranslationStages');
@@ -359,6 +370,7 @@ test('plan uses defined samples instead of a typed name and honors operator conf
   try {
     const settings = {...props.settings,runName:''};
     render(<VD2PairedCapture {...props} settings={settings} directTango
+      instrumentSettings={{values:{operating_mcp_gain:0,operating_mcp_gain_max:20}}}
       sampleMap={{folder:settings.outputRoot,account:{username:'test'}}} />);
     const run = screen.getByRole('button',{name:'Do Measurement'});
     expect(run).toBeDisabled();
@@ -367,6 +379,22 @@ test('plan uses defined samples instead of a typed name and honors operator conf
     expect(screen.queryByLabelText('Include LANEX')).toBeNull();
     expect(screen.queryByLabelText('Include Empty')).toBeNull();
     fireEvent.change(screen.getByLabelText('Pairs for Test'),{target:{value:'300'}});
+    const source = screen.getByLabelText('Bruit');
+    fireEvent.change(screen.getByLabelText('Shared Bruit frames'), {target:{value:'110'}});
+    fireEvent.click(screen.getByLabelText('Duplicate Test'));
+    const repeat = screen.getAllByLabelText('II-Gain for Test')[1];
+    fireEvent.change(repeat,{target:{value:'21'}});
+    expect(screen.getByText('Apply plan')).toBeDisabled();
+    fireEvent.change(repeat,{target:{value:'10'}});
+    expect(screen.getByText(/220 Bruit frames/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByLabelText('Remove Test')[1]);
+    fireEvent.change(source,{target:{value:'individual'}});
+    const testNoise = screen.getByLabelText('Bruit frames for Test');
+    expect(testNoise).toHaveValue(110);
+    fireEvent.change(testNoise,{target:{value:'1'}});
+    expect(screen.getByText('Apply plan')).toBeDisabled();
+    fireEvent.change(testNoise,{target:{value:'220'}});
+    expect(screen.getByText(/330 Bruit frames/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Move Test up'));
     expect(screen.getByText(/500 pairs/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Apply plan'));
@@ -381,6 +409,15 @@ test('plan uses defined samples instead of a typed name and honors operator conf
     expect(move).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Done'));
     fireEvent.click(screen.getByText('Plan Measurement (2)'));
+    expect(await screen.findByLabelText('Bruit frames for Test')).toHaveValue(220);
+    expect(screen.getByLabelText('Bruit')).toHaveValue('individual');
+    fireEvent.click(screen.getByLabelText('Duplicate Test'));
+    fireEvent.change(screen.getAllByLabelText('II-Gain for Test')[1],{target:{value:'7'}});
+    fireEvent.click(screen.getByText('Apply plan'));
+    fireEvent.click(screen.getByText('Plan Measurement (3)'));
+    const gains = await screen.findAllByLabelText('II-Gain for Test');
+    expect(gains.map(g => g.value)).toEqual(['0','7']);
+    expect(screen.getAllByLabelText('Bruit frames for Test').map(n => n.value)).toEqual(['220','220']);
     fireEvent.click(screen.getByText('Clear plan'));
     expect(run).toBeDisabled();
   } finally { read.mockRestore(); verify.mockRestore(); move.mockRestore(); }

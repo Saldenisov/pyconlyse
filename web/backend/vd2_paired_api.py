@@ -22,7 +22,7 @@ def accelerator_trigger(payload):
     source = next(name for name, value in TRIGGER_SOURCES.items() if value == ACCELERATOR_TRIGGER_SOURCE)
     if payload.get("trigger_source", source) != source:
         raise ValueError("Standard VD2 uses the Elyse accelerator trigger")
-    return {**payload, "trigger_source": source}
+    return {"photodiode_mode": "auto", **payload, "trigger_source": source}
 
 
 def install_paired_routes(api):
@@ -33,7 +33,8 @@ def install_paired_routes(api):
     def measurement_start():
         from treatment_api import _ensure_within_allowed_root
 
-        payload, rejected = api._mutation_payload(START_FIELDS | {"bruit_frames", "measure_bruit", "reference_calibration_key"})
+        payload, rejected = api._mutation_payload(START_FIELDS | {
+            "bruit_frames", "measure_bruit", "reference_calibration_key", "expected_mcp_gain"})
         if rejected is not None:
             return rejected
         if api.authorization_required():
@@ -53,6 +54,8 @@ def install_paired_routes(api):
             coordinator.set_timeout_millis(5000)
             state = json.loads(coordinator.GetState())
             require_paired_operate(state)
+            if plan.expected_mcp_gain is not None and state.get("operating_mcp_gain") != plan.expected_mcp_gain:
+                raise Vd2ProtocolError("Planned II-Gain changed. Check VD2 before continuing.")
             configuration = state.get("preview_configuration")
             if configuration:
                 verify_reference_calibration(recording_axes(configuration), configuration, key)

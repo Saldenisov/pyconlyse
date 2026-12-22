@@ -167,6 +167,9 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
                 metadata["phase"] = phases[request.phase]
                 metadata["measurement_type"] = "fluorescence" if request.fluorescence else "absorption"
                 write_sequence_metadata(metadata, request)
+                if request.photodiode:
+                    from vd2_phase_waveforms import attach_phase_traces
+                    attach_phase_traces(handle, request)
                 from vd2_sample_notes import write_sample_notes
                 write_sample_notes(handle["metadata"], request.sample_description, getattr(request, "sample_voice", None))
                 if request.fluorescence:
@@ -194,6 +197,9 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
                 verified_identity = verify_existing()
     if fingerprint(source) != source_identity or fingerprint(output) != verified_identity:
         raise Vd2ProtocolError("HIS or published H5 changed during verification; HIS retained")
+    if request.trace_file:
+        from vd2_phase_waveforms import retire_phase_traces
+        retire_phase_traces(request, output)
     if request.phase == "FLUORESCENCE" and not treatment:
         try:
             from vd2_fluorescence import export_map

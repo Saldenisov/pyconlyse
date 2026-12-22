@@ -22,6 +22,7 @@ export function useVd2AcquisitionActions({
 }) {
   const kymeraCameraQueue = useRef(null);
   const [kymeraActivity, setKymeraActivity] = useState('');
+  const [phaseDiode, setPhaseDiode] = useState('auto');
   const directTango = state?.readout_backend === 'tango';
   const updatePairedCapture = useCallback((paired, measurement) => {
     if (measurement) setMeasurementRate('10');
@@ -229,6 +230,7 @@ export function useVd2AcquisitionActions({
       const body=resolution?.body||{
         phase,frames_per_his:resolution?.frames ?? protocolSettings.framesPerHis,output_root:folder,run_name:protocolSettings.runName,
         sample_description:protocolSettings.sampleDescription||'',
+        ...(directTango && ['BASE','ABSORPTION'].includes(phase) && {photodiode_mode:phaseDiode}),
         ...(protocolSettings.sampleVoice && {sample_voice:protocolSettings.sampleVoice}),
         reuse_bruit:resolution?.bruit ?? protocolSettings.reuseBruit ?? 'latest',
       };
@@ -290,7 +292,7 @@ export function useVd2AcquisitionActions({
       protocolStartActive.current=false;
       if(protocolAlive.current)setProtocolStarting(false);
     }
-  }, [protocolSettings, reportError]);
+  }, [protocolSettings, reportError, directTango, phaseDiode]);
 
   const cancelPreparedPhase = () => setPreparedPhase(null);
 
@@ -453,7 +455,7 @@ export function useVd2AcquisitionActions({
 
   return {
     writeParameter, kymeraActivity, moveContinuousLamp, reconnect, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
-    cancelPreparedPhase, prepareProtocolPhase,
+    cancelPreparedPhase, prepareProtocolPhase, phaseDiode, setPhaseDiode,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
     alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,

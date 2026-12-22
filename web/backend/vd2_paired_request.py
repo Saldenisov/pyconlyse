@@ -43,11 +43,12 @@ class PairedRequest:
     reference_calibration_key: str | None = None
     sample_voice: dict | None = None
     photodiode_mode: str = "off"
+    expected_mcp_gain: int | None = None
 
     @classmethod
     def from_payload(cls, payload, allowed_root):
         photodiode = payload.get("photodiode_mode", "off")
-        if photodiode not in ("off", "record", "correct"):
+        if photodiode not in ("off", "auto", "record", "correct"):
             raise ValueError("Select a valid photodiode capture mode")
         mode = payload["mode"]
         if mode not in ("fixed", "precision"):
@@ -65,7 +66,8 @@ class PairedRequest:
             raise ValueError("Select a project folder and sample name")
         root = allowed_root(payload["output_root"])
         run = Vd2MeasurementProtocol._build_request("ABSORPTION", 2 * (limit or 1), root, payload["sample_name"],
-                                                   payload.get("sample_description", ""), sample_voice=payload.get("sample_voice"))
+                                                   payload.get("sample_description", ""), sample_voice=payload.get("sample_voice"),
+                                                   expected_mcp_gain=payload.get("expected_mcp_gain"))
         folder = Path(run.output_root).resolve()
         if not folder.is_dir() or not (folder / run.run_name).resolve().is_relative_to(folder):
             raise ValueError("Sample path must be inside an existing project folder")
@@ -116,4 +118,5 @@ class PairedRequest:
             precision_axis=axis,
             sample_voice=run.sample_voice,
             photodiode_mode=photodiode,
+            expected_mcp_gain=run.expected_mcp_gain,
         )

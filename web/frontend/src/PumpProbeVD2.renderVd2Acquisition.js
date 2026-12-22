@@ -58,7 +58,7 @@ export function renderVd2Acquisition({
   alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
   previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
   resizeImage, writeParameter, kymeraActivity, runCommand, reconnect, refreshAll, updateProtocolSetting,
-  startProtocolPhase, cancelPreparedPhase,
+  startProtocolPhase, cancelPreparedPhase, phaseDiode, setPhaseDiode,
   prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
   updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
   removeRoi, values, alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,
@@ -472,6 +472,18 @@ export function renderVd2Acquisition({
               <div className="vd2-live-average">{framesPerHisControl}</div>
             </section>}
             {!pairedMode && !fluorescence && liveCameraSettings}
+            {directTango && !pairedMode && !lima && !fluorescence && <div className="vd2-diode-mode">
+              <label title="Save synchronized C1 and C2 for 5 Hz flash BASE and ABSORPTION when WaveSurfer is ready.">
+                Photodiode <select value={phaseDiode} disabled={busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)}
+                  onChange={event => setPhaseDiode(event.target.value)}>
+                  <option value="auto">Auto · save if available</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+              {protocol?.photodiode && <small title={protocol.photodiode.detail}>
+                {protocol.phase} · {protocol.photodiode.status} · {protocol.photodiode.frames} traces
+              </small>}
+            </div>}
             <Vd2PhaseProtocol
               pairedMode={pairedMode}
               fluorescence={fluorescence ? {

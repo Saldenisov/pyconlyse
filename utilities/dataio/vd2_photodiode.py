@@ -89,26 +89,43 @@ TRACE_DATASETS = ("timestamp_s", "pc_request_time_s", "pc_response_time_s", "C2/
 )
 
 
-def validate_waveform_timing(h, *, prefix=None, allow_unpaired_tail=False):
+def validate_waveform_timing(h, *, prefix=None, allow_unpaired_tail=False, sparse=False):
     """Treatment needs full pairs. A stopped-run metadata check can verify one extra trace."""
     if "oscilloscope" not in h:
         raise ValueError("This paired H5 has no per-flash WaveSurfer records")
     g = h["oscilloscope"]
+    if prefix is None and g.attrs.get("status", "complete") != "complete":
+        raise ValueError("Incomplete or unverified WaveSurfer capture")
     n = len(h["raw_data"]) if prefix is None else prefix
+    seq = h["camera_sequence"][:n]
+    t = h["camera_timestamp_ms"][:n] / 1000
+    incomplete = n % 2 and not (allow_unpaired_tail and prefix is not None and n >= 3)
+    if (not n or incomplete or len(t) != n or len(seq) != n or not np.all(np.diff(seq) > 0)
+            or not np.all(np.diff(seq)[::2] == 1) or not np.all(np.abs(np.diff(t) - .1 * np.diff(seq)) < .003)):
+        raise ValueError("WaveSurfer and camera frames are not synchronized")
+    if sparse:
+        # Only recovery may retain a subset of traces. OD always requires every frame.
+        if prefix is None:
+            raise ValueError("Sparse WaveSurfer rows require a committed camera prefix")
+        observed = g["camera_sequence"][:] if "camera_sequence" in g else np.array([], dtype="i8")
+        if observed.dtype.kind != "i" or not np.all(np.diff(observed) > 0):
+            raise ValueError("Invalid WaveSurfer sequence")
+        n = int(np.searchsorted(observed, seq[-1], side="right"))
+        if not n:
+            return 0
+        indices = np.searchsorted(seq, observed[:n])
+        seq, t = seq[indices], t[indices]
     required = TRACE_DATASETS + (("camera_sequence",) if prefix is not None else ())
     if any(key not in g or (len(g[key]) != n if prefix is None else len(g[key]) < n) for key in required):
         raise ValueError("Incomplete WaveSurfer capture")
-    rows = slice(prefix)
-    t = h["camera_timestamp_ms"][rows] / 1000
+    rows = slice(n)
     start, end = g["pc_request_time_s"][rows] - t, g["pc_response_time_s"][rows] - t
-    seq = h["camera_sequence"][rows]
-    incomplete = n % 2 and not (allow_unpaired_tail and prefix is not None and n >= 3)
-    if (not n or incomplete or len(t) != n or len(seq) != n or len(np.unique(g["timestamp_s"][rows])) != n
+    if (len(np.unique(g["timestamp_s"][rows])) != n
             or not np.all((start >= -.04) & (start < .055) & (end >= start) & (end < .075) & (end > -.025))
-            or not np.all(np.diff(seq) > 0) or not np.all(np.diff(seq)[::2] == 1)
-            or not np.all(np.abs(np.diff(t) - .1 * np.diff(seq)) < .003)
-            or ("camera_sequence" in g and not np.array_equal(g["camera_sequence"][rows], seq))):
+            or ("camera_sequence" in g and ((prefix is None and len(g["camera_sequence"]) != n)
+                                           or not np.array_equal(g["camera_sequence"][rows], seq)))):
         raise ValueError("WaveSurfer and camera frames are not synchronized")
+    return n
 
 
 def pulse_features(h):

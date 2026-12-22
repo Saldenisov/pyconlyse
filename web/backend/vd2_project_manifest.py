@@ -426,7 +426,7 @@ def record_paired_project_run(root, sample_name, file, result):
         "bruit_artifact_id", "first_map_with_electrons", "mode",
     )}
     record["measurement_type"] = "absorption"
-    for key in ("machine_before", "machine_after", "sample_description", "voice_note", "photodiode_mode"):
+    for key in ("machine_before", "machine_after", "sample_description", "voice_note", "photodiode_mode", "photodiode"):
         if result.get(key) is not None:
             record[key] = result[key]
     if result.get("metadata_path"):

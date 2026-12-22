@@ -79,6 +79,13 @@ def reference_calibration_key(axes, configuration):
     return sha256(json.dumps(signature, allow_nan=False).encode("utf-8")).hexdigest()
 
 
+def verify_planned_gain(configuration, expected):
+    if expected is not None:
+        measured = configuration.get("camera", {}).get("mcp_gain")
+        if type(measured) is not int or measured != expected:
+            raise Vd2ProtocolError(f"Planned II-Gain {expected}, camera reported {measured}. Check VD2 and Bruit.")
+
+
 def verify_reference_calibration(axes, configuration, expected):
     if expected is not None and reference_calibration_key(axes, configuration) != expected:
         raise Vd2ProtocolError("Spectral or time calibration changed. Confirm the spectral reference again in Live.")
@@ -256,6 +263,7 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                     response = coordinator.StartPhase(hardware_phase)
                 started = True
                 configuration = json.loads(response)
+                verify_planned_gain(configuration, request.expected_mcp_gain)
                 if request.fluorescence and (
                         configuration.get("phase") != "BRUIT" or configuration.get("dark_checkout")
                         or configuration.get("ccd_trigger") != "external" or configuration.get("rate_hz") != 5
@@ -284,18 +292,24 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                     read_configuration = coordinator.PhaseConfiguration
                 record("acquiring", machine_before=machine)
                 update(status="acquiring", capture_rate=rate, capture_started_at=datetime.now(timezone.utc).isoformat())
-                if paired_dark:
-                    coordinator.FirePaired()
-                    if json.loads(read_configuration()) != configuration:
-                        raise Vd2ProtocolError("VD2 settings changed after arming 10 Hz Bruit")
-                else:
-                    ccd.BufferSequence(request.frames_per_his)
-                frames = _sequence_frames(ccd, axes, checkpoint)
-                if lamp is not None:
-                    frames = _check_lamp_frames(lamp, frames, require_block=request.fluorescence)
-                if paired_dark or request.fluorescence:
-                    frames = _track_bruit_frames(frames, update)
-                _write_sequence(staged, request.frames_per_his, axes, frames, rate)
+                trace_context = nullcontext((None, {}))
+                if request.photodiode_mode == "auto" and request.phase in {"BASE", "ABSORPTION"}:
+                    from vd2_phase_waveforms import phase_scope
+                    trace_context = phase_scope(request, machine, flash and not dark_checkout and rate == 5, update)
+                with trace_context as (track, trace_info):
+                    checkpoint()
+                    if paired_dark:
+                        coordinator.FirePaired()
+                        if json.loads(read_configuration()) != configuration:
+                            raise Vd2ProtocolError("VD2 settings changed after arming 10 Hz Bruit")
+                    else:
+                        ccd.BufferSequence(request.frames_per_his)
+                    frames = _sequence_frames(ccd, axes, checkpoint)
+                    if lamp is not None:
+                        frames = _check_lamp_frames(lamp, frames, require_block=request.fluorescence)
+                    if paired_dark or request.fluorescence:
+                        frames = _track_bruit_frames(frames, update)
+                    _write_sequence(staged, request.frames_per_his, axes, track(frames) if track else frames, rate)
                 if paired_dark or request.fluorescence:
                     update(status="saving", frames_recorded=request.frames_per_his)
                 else:
@@ -315,7 +329,7 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
         if request.fluorescence:
             after["illumination_source"] = "none"
         return replace(request, spectral_axis_nm=spectral_axis, spectral_calibration_id=spectral_id,
-                       spectral_valid_columns=coverage, direct_rate_hz=rate), after
+                       spectral_valid_columns=coverage, direct_rate_hz=rate, **trace_info), after
     finally:
         staged.unlink(missing_ok=True)
 

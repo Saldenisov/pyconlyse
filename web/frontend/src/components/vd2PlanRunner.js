@@ -6,6 +6,26 @@ const api = '/api/pump-probe-vd2/';
 const guided = 'paired/measurement/';
 const pause = () => new Promise(resolve => setTimeout(resolve, 600));
 
+export const bruitMinimum = mode => mode === 'fluorescence' ? 1 : mode === 'precision' ? 8 : 2;
+export const validBruitFrames = (count, mode) => /^[1-9]\d*$/.test(count)
+  && Number(count) >= bruitMinimum(mode) && Number(count) <= 65535;
+export const gainLimit = values => Math.min(63, values?.operating_mcp_gain_max ?? (values?.live_mcp_gain_max || 63));
+export const validGain = (gain, limit) => /^\d+$/.test(gain) && Number(gain) <= limit;
+
+async function checkGain(ctx, gain, apply = false) {
+  ctx.check();
+  const state = await ctx.request('state');
+  ctx.check();
+  if (state.values?.operating_mcp_gain === gain) return;
+  if (!apply || state.values?.operating_mcp_gain == null)
+    throw new Error('II-Gain ' + gain + ' is not confirmed. Check VD2.');
+  ctx.progress('Setting II-Gain ' + gain);
+  const result = await ctx.request('parameter/mcp_gain', {value:gain});
+  ctx.check();
+  if (result.value !== gain || result.values?.operating_mcp_gain !== gain)
+    throw new Error('VD2 did not confirm II-Gain ' + gain + '.');
+}
+
 async function request(path, body) {
   const options = { credentials: 'include', cache: 'no-store' };
   if (body) Object.assign(options, {
@@ -50,7 +70,8 @@ async function checkSharedBruit(ctx, job, reference) {
   throw new Error('Shared Bruit changed. Verify the project and the Web version.');
 }
 
-async function pairedRow(ctx, body, count, record, reference) {
+async function pairedRow(ctx, body, count, frames, reference) {
+  const record = frames !== null;
   const action = async (name, payload) => {
     const data = await ctx.request(guided + name, payload);
     ctx.update?.(data.paired, data.measurement);
@@ -58,7 +79,6 @@ async function pairedRow(ctx, body, count, record, reference) {
   };
   const initial = {...ctx.paired};
   delete initial.sample_voice;
-  const frames = record ? initial.bruit_frames : null;
   let job = await action('start', { ...initial, ...body, pair_limit: count, measure_bruit: record,
     bruit_frames: frames, reuse_bruit: reference || 'latest' });
   const job_id = job?.job_id;
@@ -118,14 +138,14 @@ async function pairedRow(ctx, body, count, record, reference) {
   return saved.bruit_artifact_id;
 }
 
-async function fluorescenceRow(ctx, body, count, record, reference) {
+async function fluorescenceRow(ctx, body, count, noiseFrames, reference) {
   let name = body.sample_name;
   const phaseRun = async (phase, frames, reuse) => {
     ctx.check();
     let job;
     await ctx.onRecord(phase, { body:{ output_root:body.output_root, sample_description:body.sample_description,
       ...(body.sample_voice && {sample_voice:body.sample_voice}), phase, run_name:name,
-      frames_per_his:String(frames), reuse_bruit:reuse },
+      expected_mcp_gain:body.expected_mcp_gain, frames_per_his:String(frames), reuse_bruit:reuse },
       checkPlan:ctx.check, onAccepted:value => { job = value; } });
     if (!job?.job_id) throw new Error('Recording was not accepted. Check the acquisition status.');
     const noise = phase === 'FLUORESCENCE_BRUIT';
@@ -144,7 +164,7 @@ async function fluorescenceRow(ctx, body, count, record, reference) {
     name = saved.sample_name;
     return saved;
   };
-  const ref = record ? (await phaseRun('FLUORESCENCE_BRUIT', Number(ctx.noiseFrames), 'none')).artifact_id : reference;
+  const ref = noiseFrames !== null ? (await phaseRun('FLUORESCENCE_BRUIT', noiseFrames, 'none')).artifact_id : reference;
   if (!ref) throw new Error('No matching fluorescence Bruit.');
   await ctx.open(false);
   await phaseRun('FLUORESCENCE', count, ref);
@@ -157,21 +177,42 @@ export async function executePlan(plan, options) {
   const ctx = { request, pause, verify:verifyPlanStage, move:movePlanStage, ...options };
   const { rows, share } = plan;
   const { sampleMap, check, ask } = ctx;
-  let reference = ctx.measureBruit ? null : ctx.reference;
+  const references = new Map();
   if (!rows.length || (!share && !ctx.measureBruit)) throw new Error('Review the Bruit settings.');
+  const mode = ctx.paired ? ctx.paired.mode : 'fluorescence';
+  const seen = new Set();
+  const noise = rows.map(row => {
+    if (!validGain(row.gain, gainLimit(ctx.values))) throw new Error('Invalid II-Gain for ' + row.name);
+    const gain = Number(row.gain);
+    if (share && seen.has(gain)) return null;
+    seen.add(gain);
+    if (!ctx.measureBruit) {
+      if (!ctx.paired) {
+        const reference = ctx.referenceForGain ? ctx.referenceForGain(gain) : ctx.reference;
+        if (!reference) throw new Error('No matching fluorescence Bruit for II-Gain ' + gain);
+        references.set(gain, reference);
+      }
+      return null;
+    }
+    const count = (share ? plan.sharedFrames : row.bruitFrames) ?? ctx.paired?.bruit_frames ?? ctx.noiseFrames;
+    if (!validBruitFrames(count, mode)) throw new Error('Invalid Bruit frame count for ' + row.name);
+    return Number(count);
+  });
   await ctx.verify(rows.map(row => row.mm));
   check();
   await ask('Close Faraday before moving the sample holder', 'Faraday is closed');
   for (const [index, item] of rows.entries()) {
     check();
-    const record = ctx.measureBruit && (!share || !index);
+    const frames = noise[index];
     const count = Number(item.count);
+    const gain = Number(item.gain);
     ctx.row(index);
     ctx.progress('Checking VD2');
     const status = await ctx.request('protocol/state');
     if (status.acquisition_active !== false || status.paired?.active || status.paired_measurement?.close_faraday ||
         status.queue_full) throw new Error('VD2 is busy. Check the acquisition and Faraday.');
     check();
+    await checkGain(ctx, gain, true);
     ctx.progress('Moving to ' + item.mm + ' mm');
     sampleMap.setMoving?.(true);
     try {
@@ -179,11 +220,16 @@ export async function executePlan(plan, options) {
     } finally { sampleMap.setMoving?.(false); }
     check();
     const fields = sampleFields(item);
+    if (rows.some((r,i) => i !== index && r.name.trim().toLowerCase() === fields.runName.toLowerCase())) {
+      const suffix = '_G' + gain + '_' + (index + 1);
+      fields.runName = fields.runName.slice(0,120 - suffix.length) + suffix;
+    }
     if (!sampleMap.voiceEnabled) fields.sampleVoice = null;
     sampleMap.onSelection?.(sampleMap.folder, fields);
     const body = {output_root:ctx.folder, sample_name:fields.runName, sample_description:fields.sampleDescription,
+      expected_mcp_gain:gain,
       ...(fields.sampleVoice && {sample_voice:fields.sampleVoice})};
-    const verify = async () => { check(); await ctx.verify([item.mm], true); check(); };
+    const verify = async () => { check(); await ctx.verify([item.mm], true); await checkGain(ctx, gain); };
     ctx.open = async blocked => {
       await verify();
       await ask((blocked ? 'Restore light and open' : 'Open') + ' Faraday for ' + item.name,
@@ -196,8 +242,9 @@ export async function executePlan(plan, options) {
       check();
     };
     await verify();
-    ctx.progress(record ? 'Preparing Bruit' : 'Checking Bruit');
+    ctx.progress(frames !== null ? 'Preparing Bruit · ' + frames + ' frames' : 'Checking Bruit');
     const run = ctx.paired ? pairedRow : fluorescenceRow;
-    reference = await run(ctx, body, count, record, share ? reference : null);
+    const reference = await run(ctx, body, count, frames, share ? references.get(gain) : null);
+    if (share) references.set(gain, reference);
   }
 }

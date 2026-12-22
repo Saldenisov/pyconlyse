@@ -56,6 +56,23 @@ def test_spectral_pair_processing_requires_a_reference_band(tmp_path):
         PairedRequest.from_payload(payload, lambda root: root)
 
 
+def test_plans_require_actual_gain_even_when_expected_is_zero(tmp_path):
+    from vd2_direct_recording import verify_planned_gain
+    from vd2_paired_api import accelerator_trigger
+    payload = dict(output_root=str(tmp_path), sample_name="water", reuse_bruit="latest", mode="fixed",
+                   first_map_with_electrons=True, pair_limit=1, roi=None, expected_mcp_gain=0)
+    plan = PairedRequest.from_payload(accelerator_trigger(payload), lambda root: root)
+    assert plan.expected_mcp_gain == 0 and plan.photodiode_mode == "auto"
+    assert accelerator_trigger(dict(payload, photodiode_mode="off"))["photodiode_mode"] == "off"
+    verify_planned_gain({"camera":{"mcp_gain":0}}, 0)
+    for bad in (None, 1, False, "0"):
+        with pytest.raises(Vd2ProtocolError, match="II-Gain"):
+            verify_planned_gain({"camera":{"mcp_gain":bad}}, 0)
+    for bad in (-1, 64, 1.5, True):
+        with pytest.raises(Vd2ProtocolError, match="II-Gain"):
+            PairedRequest.from_payload(accelerator_trigger(dict(payload, expected_mcp_gain=bad)), lambda root: root)
+
+
 def test_direct_50us_uses_its_native_time_axis_and_reference_identity(tmp_path):
     from utilities.dataio.hamamatsu_file_opener import HamamatsuFileOpener
     from vd2_direct_recording import _write_sequence, recording_axes, verify_reference_calibration, reference_calibration_key
@@ -126,11 +143,12 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     import vd2_direct_recording
     from recording_metadata_recovery import reconcile_metadata
     from vd2_project_manifest import fingerprint
+    from pathlib import Path
     from vd2_project_manifest import MANIFEST_NAME, SCHEMA, load_manifest, record_paired_project_run
     from DeviceServers.cameras.hamamatsu_streak import spectral_calibration
 
     wave, delays = np.linspace(490, 610, 7), np.linspace(0, 1, 36)
-    configuration = json.dumps({"time_range": time_range})
+    configuration = json.dumps({"time_range": time_range, "camera": {"mcp_gain": 25}})
     operating_state = json.dumps({"time_range": time_range, "values": {"streak_mode": "Operate"}})
     coordinator = SimpleNamespace(
         set_timeout_millis=lambda _: None, GetState=lambda: operating_state, ArmPaired=lambda _: configuration,
@@ -159,6 +177,13 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
         for index in range(104)
     ))
     monkeypatch.setattr(spectral_calibration, "load_spectral_calibration", lambda: {"id": "mock"})
+    import vd2_waveforms
+    connections = []
+    def offline(*args, **kwargs):
+        connections.append(1)
+        raise TimeoutError("scope offline")
+    monkeypatch.setattr(vd2_waveforms, "connect", offline)
+
     dark_path = tmp_path / "BRUIT.h5"
     with h5py.File(dark_path, "x") as h5:
         h5["raw_data"] = np.zeros((2, len(wave), len(delays)), dtype=np.uint16)
@@ -172,7 +197,8 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     key = vd2_direct_recording.reference_calibration_key(axes, json.loads(configuration))
     request = PairedRequest(str(tmp_path), "sample", "latest", "fixed", True, 2, None, "external_rising", None,
                             band=SpectralBand(550., half_width, 4, monitor_start=1),
-                            method=SPECTRAL_METHOD, guided=True, reference_calibration_key=key)
+                            method=SPECTRAL_METHOD, guided=True, reference_calibration_key=key,
+                            photodiode_mode="auto", expected_mcp_gain=25)
     run.start(control, request)
     run.wait(5)
     result = run.status()
@@ -185,7 +211,12 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     assert reconcile_metadata(result["h5_path"])["state"] == "current"
     assert result["manifest_path"] == str(manifest_path)
     record = load_manifest(manifest_path)["samples"]["sample"]["paired_runs"][0]
+    assert len(connections) == int(bool(warmup_frames))
+    assert result["photodiode"]["status"] == ("unavailable" if warmup_frames else "not applicable")
+    assert json.loads(Path(result["metadata_path"]).read_text())["photodiode"] == record["photodiode"]
     with h5py.File(result["h5_path"]) as file:
+        assert "oscilloscope" not in file
+        assert json.loads(file["metadata"].attrs["summary"])["photodiode"] == record["photodiode"]
         assert json.loads(file["metadata"].attrs["configuration"])["band"] == expected_band
         assert record["measurement_type"] == file["metadata"].attrs["measurement_type"] == "absorption"
         assert record["machine_before"] == json.loads(file["metadata"].attrs["machine_before"])

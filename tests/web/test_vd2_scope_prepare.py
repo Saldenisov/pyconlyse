@@ -96,7 +96,7 @@ def test_timeout_warns_and_preserves_equipment_result(monkeypatch):
     api._initialize_equipment.return_value = {"warnings": ["old"], "device": 2}
     result = boot.initialize_with_scope(api, Mock(), [], {})
     assert not result["wavesurfer_ready"] and result["device"] == 2
-    assert result["warnings"][0] == "old" and "Photodiode off" in result["warnings"][1]
+    assert result["warnings"][0] == "old" and "Auto will check again" in result["warnings"][1]
 
 
 def test_starter_only_starts_missing_server_once(monkeypatch):
