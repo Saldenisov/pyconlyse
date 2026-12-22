@@ -34,9 +34,10 @@ def _prefer_identity(media_type):
 def make_preview_response():
     """Cache only the latest payload and its wire variants per coordinator."""
     cached_preview_response = None
+    cached_png = None
 
     def preview_response(payload, display):
-        nonlocal cached_preview_response
+        nonlocal cached_preview_response, cached_png
         if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
             return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
         # A plain */* request still gets the original JSON representation.
@@ -47,9 +48,9 @@ def make_preview_response():
                 and not _prefer_identity(media_type))
         # A concurrent reader may replace the cache between lookups.
         entry = cached_preview_response
-        if entry is None or entry[0] is not payload:
-            entry = cached_preview_response = (payload, {})
-        variants = entry[1]
+        if entry is None or entry[0] is not payload or entry[1] is not display:
+            entry = cached_preview_response = (payload, display, {})
+        variants = entry[2]
         data, enc = variants.get((media_type, gzip), (None, None))
         if data is None:
             if media_type == "application/json":
@@ -58,10 +59,15 @@ def make_preview_response():
             else:
                 metadata = jsonify(payload).get_data()
                 if media_type == PREVIEW_PNG_TYPE:
-                    image = Image.frombytes("L", (payload["width"], payload["height"]), display)
-                    output = BytesIO()
-                    image.save(output, format="PNG", compress_level=1)
-                    display = output.getvalue()
+                    # ROI metadata can differ across tabs viewing the exact same pixels.
+                    size = (payload["width"], payload["height"])
+                    png = cached_png
+                    if png is None or png[0] is not display or png[1] != size:
+                        image = Image.frombytes("L", size, display)
+                        output = BytesIO()
+                        image.save(output, format="PNG", compress_level=1)
+                        png = cached_png = (display, size, output.getvalue())
+                    display = png[2]
                 data = struct.pack("<I", len(metadata)) + metadata + display
             if gzip:
                 zipped = compress(data, compresslevel=1)
