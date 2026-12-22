@@ -84,7 +84,10 @@ class V0EmulatorRunWriter:
             compression_opts=1,
             chunks=(1, 1, min(self.shots_per_point, 8), len(self.wavelengths)),
         )
-        self._h5.create_dataset("od", shape=(len(self.wavelengths), len(self.delays)), dtype=np.float64, fillvalue=np.nan)
+        # A shot updates one spectrum. Keep its values together instead of
+        # reading and rewriting one element of each wavelength row on disk.
+        self._h5.create_dataset("od", shape=(len(self.wavelengths), len(self.delays)), dtype=np.float64,
+                                chunks=(len(self.wavelengths), 1), fillvalue=np.nan)
         self._h5.create_dataset("mean_spectra", shape=(len(self.delays), len(self.raw_groups), len(self.wavelengths)), dtype=np.float32, fillvalue=np.nan)
         self._h5.create_dataset("frame_counts", data=self._counts)
         self._h5.create_dataset("wavelength_nm", data=self.wavelengths)
@@ -167,8 +170,8 @@ class V0EmulatorRunWriter:
     def resume_from(cls, source_h5, config, *, expected_plan, expected_wavelengths=None, h5_directory=None):
         """Seed a unique child run from verified acquired slots.
 
-        All schema/plan/count checks precede writer creation. RAW is streamed a
-        shot at a time; padding is never replayed and the parent stays read-only.
+        All schema/plan/count checks precede writer creation. Copy only acquired
+        RAW slots in bounded blocks, retaining the original shot addition order.
         """
         if not isinstance(expected_plan, ScanPlan):
             raise ValueError("Resume requires an immutable expected scan plan")
@@ -181,15 +184,22 @@ class V0EmulatorRunWriter:
             writer = cls(waves, delays, positions, expected_plan.shots_per_point, config,
                          plan=expected_plan, parent_run_id=parent, h5_directory=h5_directory)
             try:
+                child_raw = writer._h5["raw_data"]
+                child_od = writer._h5["od"]
+                block_size = child_raw.chunks[2]
                 for point, count in enumerate(counts):
-                    for shot in range(int(count)):
-                        frames = np.asarray(raw[point, :, shot, :], dtype=np.float32)
-                        writer._h5["raw_data"][point, :, shot, :] = frames
-                        writer._sums[point] += frames
-                        with np.errstate(invalid="ignore", over="ignore"):
-                            writer._od_sums[point] += writer._shot_od(frames)
+                    if not count:
+                        continue
+                    for start in range(0, int(count), block_size):
+                        stop = min(start + block_size, int(count))
+                        block = raw[point, :, start:stop, :]
+                        child_raw[point, :, start:stop, :] = block
+                        for frames in np.moveaxis(block, 1, 0):
+                            writer._sums[point] += frames
+                            with np.errstate(invalid="ignore", over="ignore"):
+                                writer._od_sums[point] += writer._shot_od(frames)
                     writer._counts[point] = count
-                    writer._h5["od"][:, point] = writer.od_for_delay(point)
+                    child_od[:, point] = writer.od_for_delay(point)
                 writer._seed_resume_extra(source)
                 writer._h5.flush()
                 writer._h5["frame_counts"][...] = writer._counts
@@ -387,6 +397,9 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
         super().__init__(wavelengths, delays, positions, shots_per_point, frozen_config,
                          run_id, plan=plan, parent_run_id=parent_run_id, h5_directory=h5_directory)
         self.tango_profile_fingerprint = fingerprint
+        self._raw_rows = self._h5["raw_data"]
+        self._od_columns = self._h5["od"]
+        self._saved_counts = self._h5["frame_counts"]
         self._h5.create_dataset("metadata/tango_profile_fingerprint", data=fingerprint)
         self._h5.create_dataset("metadata/tango_profile_json", data=self._json(frozen_config["tango_profile"]))
         if frozen_config["tango_profile"].get("diagnostic_dark"):
@@ -427,11 +440,10 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
             raise ValueError("Transport packet must be bytes")
         return bytes(packet)
 
-    def _store_transport(self, category, packet, envelope):
+    def _store_transport(self, category, packet, digest, envelope_json):
         group = self._h5[f"transport/{category}"]
         record = group.create_group(f"{len(group):08d}")
         try:
-            digest = hashlib.sha256(packet).hexdigest()
             packets = self._h5.require_group("transport/packets")
             if digest not in packets:
                 pooled = packets.create_group(digest)
@@ -440,7 +452,7 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
             # Every RAW slot keeps the same reader path, while all triplets in
             # one camera batch link to a single original compressed packet.
             record["packet"] = packets[digest]["packet"]
-            record.create_dataset("envelope_json", data=self._json(envelope), dtype=h5py.string_dtype("utf-8"))
+            record.create_dataset("envelope_json", data=envelope_json, dtype=h5py.string_dtype("utf-8"))
         except Exception:
             del group[record.name.rsplit("/", 1)[-1]]
             raise
@@ -478,7 +490,7 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
         envelope = {"packet_sha256": hashlib.sha256(packet).hexdigest(),
                     "packet_size": len(packet), "reason": str(reason), "metadata": detached,
                     "recorded_iso": _utc_now(), "raw_slot": None}
-        self._store_transport("rejected", packet, envelope)
+        self._store_transport("rejected", packet, envelope["packet_sha256"], self._json(envelope))
         self._event("transport_rejected", reason=str(reason), packet_sha256=envelope["packet_sha256"])
         self._h5.flush()
         return envelope
@@ -562,40 +574,44 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
                         "readback_position_mm": float(readback_mm), "raw_groups": list(self.raw_groups),
                         "tango_profile_fingerprint": self.tango_profile_fingerprint,
                         "scan_plan_fingerprint": self.plan.fingerprint, "recorded_iso": _utc_now()}
-            self._json(envelope)
+            envelope_json = self._json(envelope)
         except (ValueError, TypeError, OverflowError) as exc:
             self.record_rejected_transport(packet, metadata, str(exc))
             raise ValueError(str(exc)) from exc
 
-        record = self._store_transport("accepted", packet, envelope)
+        record = self._store_transport("accepted", packet, digest, envelope_json)
         old_sum = self._sums[delay_index].copy()
         old_od_sum = self._od_sums[delay_index].copy()
-        old_od = self._h5["od"][:, delay_index]
+        old_od = self._od_columns[:, delay_index]
         try:
-            self._h5["raw_data"][delay_index, :, shot_index, :] = frames
+            self._raw_rows[delay_index, :, shot_index, :] = frames
             self._sums[delay_index] += frames
             with np.errstate(invalid="ignore", over="ignore"):
                 self._od_sums[delay_index] += shot_od
             self._counts[delay_index] += 1
-            self._h5["od"][:, delay_index] = self.od_for_delay(delay_index)
+            current_od = self.od_for_delay(delay_index)
+            self._od_columns[:, delay_index] = current_od
             # Publish the prefix only after both packet and RAW are on disk.
             self._h5.flush()
-            self._h5["frame_counts"][...] = self._counts
+            self._saved_counts[delay_index] = self._counts[delay_index]
             self._h5.flush()
         except Exception:
             self._sums[delay_index] = old_sum
             self._od_sums[delay_index] = old_od_sum
             self._counts[delay_index] = shot_index
-            self._h5["raw_data"][delay_index, :, shot_index, :] = np.nan
-            self._h5["od"][:, delay_index] = old_od
-            self._h5["frame_counts"][...] = self._counts
+            self._raw_rows[delay_index, :, shot_index, :] = np.nan
+            self._od_columns[:, delay_index] = old_od
+            self._saved_counts[delay_index] = shot_index
             del self._h5[record.name]
             self._h5.flush()
             raise
         self._event("tango_cycle_acquired", **envelope["raw_slot"], packet_sha256=digest,
                     target_position_mm=float(target_mm), readback_position_mm=float(readback_mm))
         self._h5.flush()
-        return [float(v) if np.isfinite(v) else None for v in self.od_for_delay(delay_index)]
+        values = current_od.tolist()
+        for index in np.flatnonzero(~np.isfinite(current_od)):
+            values[index] = None
+        return values
 
     @classmethod
     def _validate_resume_extra(cls, source, config, counts):

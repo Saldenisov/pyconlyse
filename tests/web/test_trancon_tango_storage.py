@@ -366,3 +366,57 @@ def test_legacy_digest_boundary_survives_multiple_continuations(writer):
         assert next_child.artifacts()["frame_counts"] == [2, 0, 0]
     finally:
         next_child.close()
+
+
+@pytest.mark.parametrize("fail_at", [1, 2])
+def test_flush_failure_restores_od_and_only_the_current_count(writer, monkeypatch, fail_at):
+    record(writer, frames(), b"first")
+    record(writer, frames(3), b"second")
+    record(writer, frames(9), b"third", point=1)
+    before = {name: writer._h5[name][...] for name in ("od", "raw_data", "frame_counts")}
+    flush = writer._h5.flush
+    calls = []
+
+    def interrupted_flush():
+        flush()
+        calls.append(True)
+        if len(calls) == fail_at:
+            raise OSError("test flush interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(writer._h5, "flush", interrupted_flush)
+        with pytest.raises(OSError, match="test flush interrupted"):
+            record(writer, frames(4), b"fourth", point=1)
+    assert len(writer._h5["transport/accepted"]) == 3
+    for name, previous in before.items():
+        np.testing.assert_array_equal(writer._h5[name][...], previous)
+    assert writer.artifacts()["frame_counts"] == [2, 1, 0]
+    np.testing.assert_allclose(record(writer, frames(4), b"fourth", point=1), np.log10(6))
+
+
+def test_resume_blocks_keep_shot_order_nan_slots_and_original_plan_digest(tmp_path):
+    intent = plan(shots=12)
+    writer = V0TangoRunWriter([500., 600.], intent.delays, intent.positions, 12,
+                              config(), plan=intent, h5_directory=tmp_path)
+    try:
+        for i in range(22):
+            values = frames(1 + i)
+            if i == 19:
+                values[2, 1] = values[0, 1]
+            row = record(writer, values, str(i).encode(), point=i // 12)
+        assert row[1] is None
+        original = {key: writer._h5[key][...] for key in ("raw_data", "frame_counts", "od")}
+        assert writer._h5["od"].chunks == (2, 1)
+        assert envelope(writer._h5["transport/accepted/00000021"])["scan_plan_fingerprint"] == intent.fingerprint
+        writer.finalize("stopped")
+        child = V0TangoRunWriter.resume_from(writer.h5_path, config(), expected_plan=intent, h5_directory=tmp_path)
+        try:
+            for key, expected in original.items():
+                np.testing.assert_array_equal(child._h5[key][...], expected)
+            assert child.artifacts()["frame_counts"] == [12, 10, 0]
+            assert record(child, frames(), b"continued", point=1)[1] is None
+            np.testing.assert_array_equal(child._h5["frame_counts"][...], [12, 11, 0])
+        finally:
+            child.close()
+    finally:
+        writer.close()

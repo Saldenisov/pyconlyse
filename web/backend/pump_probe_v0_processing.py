@@ -56,12 +56,14 @@ def float32_detector_counts(values):
     original = np.asarray(values)
     if original.dtype.kind not in "iuf" or not np.isfinite(original).all():
         raise ValueError("TRANCON float32 RAW counts must be finite numbers")
+    if original.dtype == np.dtype(np.float32):
+        return original.copy(order="K")
     with np.errstate(over="ignore", invalid="ignore"):
         result = original.astype(np.float32)
     if (not np.isfinite(result).all()
             or not np.array_equal(original, result.astype(original.dtype))):
         raise ValueError("TRANCON RAW counts must be exactly representable as float32")
-    return np.array(result, dtype=np.float32, copy=True)
+    return result
 
 
 def v0_shot_od(frames):

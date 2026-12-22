@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from dataclasses import dataclass
+from functools import cached_property
 from numbers import Real
 
 
@@ -76,8 +77,9 @@ class ScanPlan:
             "calibration_version": self.calibration_version,
         }
 
-    @property
+    @cached_property
     def fingerprint(self):
+        # All fields are frozen scalars or tuples. Every shot shares this digest.
         data = json.dumps(self._payload(), sort_keys=True, separators=(",", ":"), allow_nan=False)
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
