@@ -92,6 +92,24 @@ from DeviceServers.control.laser_pointing.search_lifecycle import (
 from DeviceServers.control.laser_pointing.search_schedule import point_stages
 
 
+def _finite_position(value, role):
+    try:
+        if not isinstance(value, (bool, np.bool_)):
+            position = float(value)
+            if isfinite(position):
+                return position
+    except (TypeError, ValueError, OverflowError):
+        pass
+    raise ValueError(f"{role} position is unavailable")
+
+
+def _read_owis_position(device, axis):
+    value = device.read_position_axis(axis)
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"OWIS axis {axis} returned invalid position {value!r}")
+    return float(value)
+
+
 def _stationary_axis_readback(state, position):
     # PS90 may return ON while moving. This is eligibility for one sample,
     # never proof of a settled position on its own.
@@ -1117,7 +1135,7 @@ class DS_LaserPointing(DS_ControlPosition):
                 self._device_for_role(role)
             )
             state["actuators"][role] = {
-                "position": position,
+                "position": _finite_position(position, role),
                 "state": motor_state,
             }
 
@@ -1132,17 +1150,21 @@ class DS_LaserPointing(DS_ControlPosition):
                 }
             elif isinstance(specification, (list, tuple)) and len(specification) == 2:
                 axis = int(specification[0])
+                position = _finite_position(device.read_position_axis(axis), role)
+                axis_state = device.get_status_axis(axis)
+                if not _stationary_axis_readback(axis_state, position):
+                    raise RuntimeError(f"{role} axis {axis} is not stationary: {axis_state}")
                 state["optics"][role] = {
                     "kind": "multi_axis",
                     "axis": axis,
-                    "position": float(device.read_position_axis(axis)),
-                    "state": str(device.get_status_axis(axis)),
+                    "position": position,
+                    "state": str(axis_state),
                 }
             else:
                 position, motor_state = self._fresh_position_and_state(device)
                 state["optics"][role] = {
                     "kind": "single_axis",
-                    "position": position,
+                    "position": _finite_position(position, role),
                     "state": motor_state,
                 }
         return state
@@ -1172,7 +1194,8 @@ class DS_LaserPointing(DS_ControlPosition):
                     continue
                 try:
                     delta = abs(
-                        float(actual["position"]) - float(expected["position"])
+                        _finite_position(actual["position"], role)
+                        - _finite_position(expected["position"], role)
                     )
                 except (KeyError, TypeError, ValueError):
                     mismatches.append(f"{role} position is unavailable")
@@ -1187,6 +1210,20 @@ class DS_LaserPointing(DS_ControlPosition):
         if not state:
             raise RuntimeError("the automatic search baseline was not captured")
         self._require_confirmed_axis_stop()
+        # Validate the entire saved baseline before clearing cancellation or
+        # moving the first actuator. Older saved data can contain NaN.
+        specs = self._alignment_role_specs() if getattr(self, "controller_rules", None) else None
+        for section in ("actuators", "optics"):
+            for role, snapshot in state.get(section, {}).items():
+                _finite_position(snapshot.get("position"), role)
+                if snapshot.get("kind") == "multi_axis":
+                    axis = snapshot.get("axis")
+                    if isinstance(axis, bool) or not isinstance(axis, int) or axis <= 0:
+                        raise ValueError(f"{role} has an invalid axis id")
+                    if specs is not None:
+                        spec = specs.get(role)
+                        if not isinstance(spec, (list, tuple)) or len(spec) != 2 or spec[0] != axis:
+                            raise ValueError(f"{role} no longer maps to axis {axis}")
         self._search_status = "restoring"
         self._search_progress = {
             "phase": "restoring_initial_state",
@@ -2969,7 +3006,7 @@ class DS_LaserPointing(DS_ControlPosition):
             self._raise_if_cancelled()
             try:
                 state = device.get_status_axis(axis)
-                last_actual = float(device.read_position_axis(axis))
+                last_actual = _read_owis_position(device, axis)
             except Exception as error:
                 # The OWIS aggregator may be serialization-busy for longer
                 # than the client's 3 s timeout while a long axis move is in
@@ -3015,7 +3052,7 @@ class DS_LaserPointing(DS_ControlPosition):
             deadline = monotonic() + 3.0
             while monotonic() < deadline:
                 state = device.get_status_axis(axis)
-                position = float(device.read_position_axis(axis))
+                position = _read_owis_position(device, axis)
                 if not _stationary_axis_readback(state, position):
                     previous = None
                     stable = 0

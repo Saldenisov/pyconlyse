@@ -3,6 +3,8 @@
 import os
 import sys
 import time
+from math import isfinite
+from numbers import Integral
 from pathlib import Path
 from typing import Optional, Tuple, Union
 
@@ -187,6 +189,8 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
     def _normalize_state(self, value) -> DevState:
         if isinstance(value, DevState):
             return value
+        if isinstance(value, bool) or not isinstance(value, (Integral, str)):
+            return DevState.FAULT
         try:
             iv = int(value)
         except Exception:
@@ -409,7 +413,10 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         if error:
             return error
         try:
-            pos = float(proxy.command_inout("read_position_axis", int(backend_axis)))
+            raw = proxy.command_inout("read_position_axis", int(backend_axis))
+            pos = float(raw)
+            if isinstance(raw, bool) or not isfinite(pos):
+                return f"backend read_position_axis returned invalid position {raw!r}"
             self._delay_lines_parameters[axis]["position"] = pos
             return 0
         except Exception as e:

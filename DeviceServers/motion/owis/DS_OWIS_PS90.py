@@ -3,6 +3,8 @@
 
 import os
 import sys
+from math import isfinite
+from numbers import Real
 from pathlib import Path
 
 p = os.path.realpath(__file__)
@@ -353,31 +355,27 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
 
     def get_status_axis_local(self, axis: int) -> Union[int, str]:
         res, comments = self._get_axis_state_ps90(self.control_unit_id, axis)
-        if res == 0:
-            result = DevState.OFF
-        elif res == 1:
-            result = DevState.STANDBY
-        elif res == 2:
-            result = DevState.INIT
-        elif res == 3:
-            result = DevState.ON
-        else:
-            error = f"ERROR: {comments}"
+        # PS90 returns False alongside its read error. It must not be
+        # confused with the valid integer 0 (inactive axis).
+        if comments or isinstance(res, bool) or res not in (0, 1, 2, 3):
+            error = f"Could not read OWIS axis {axis} state: {comments or repr(res)}"
+            self._delay_lines_parameters[axis]["state"] = DevState.FAULT
             self.error(error)
-            result = DevState.FAULT
-        self._delay_lines_parameters[axis]["state"] = result
+            return error
+        self._delay_lines_parameters[axis]["state"] = (
+            DevState.OFF, DevState.STANDBY, DevState.INIT, DevState.ON
+        )[int(res)]
         return 0
 
     def read_position_axis_local(self, axis: int) -> Union[int, str]:
         res, com = self._get_pos_ex_ps90(self.control_unit_id, axis)
-        if not com:
-            self._delay_lines_parameters[axis]["position"] = res
-            self.info(f"Reading position localy for axis {axis}: {res}", False)
-            result = 0
-        else:
-            result = f"Device {self.device_name} reading position of axis {axis} was not successful."
-            self.error(result)
-        return result
+        if com or isinstance(res, bool) or not isinstance(res, Real) or not isfinite(res):
+            error = f"Could not read OWIS axis {axis} position: {com or repr(res)}"
+            self.error(error)
+            return error
+        self._delay_lines_parameters[axis]["position"] = res
+        self.info(f"Reading position localy for axis {axis}: {res}", False)
+        return 0
 
     def set_param_axis_local(self, axis: int) -> Union[int, str]:
         param = self._delay_lines_parameters[axis]

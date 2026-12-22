@@ -372,3 +372,65 @@ def test_multi_axis_unknown_axis_read_returns_nan_without_local_access():
 
     assert np.isnan(device.read_position_axis(2))
     assert "unknown axis 2" in device.last_error()
+
+
+@pytest.mark.parametrize("command, local", [
+    ("read_position_axis", "read_position_axis_local"),
+    ("get_status_axis", "get_status_axis_local"),
+])
+@pytest.mark.parametrize("failure", ["denied", "exception", "result"])
+def test_failed_axis_refresh_never_exposes_last_good_cache(command, local, failure):
+    device = DummyMultiAxis()
+    previous = dict(device._delay_lines_parameters[1])
+    calls = []
+
+    def refresh(axis):
+        calls.append(axis)
+        if failure == "exception":
+            raise TimeoutError("transport timeout")
+        return "device unavailable"
+
+    setattr(device, local, refresh)
+    if failure == "denied":
+        device._state = general_module.DevState.OFF
+    with pytest.raises(RuntimeError, match="axis 1") as error:
+        getattr(device, command)(1)
+    assert str(error.value) == device.last_error()
+    assert device._delay_lines_parameters[1] == previous
+    assert calls == ([] if failure == "denied" else [1])
+
+
+def test_moving_controller_permits_live_axis_reads_but_rejects_another_move():
+    device = DummyMultiAxis()
+    device._state = general_module.DevState.MOVING
+
+    def position(axis):
+        device._delay_lines_parameters[axis]["position"] = 1.75
+        return 0
+
+    def status(axis):
+        device._delay_lines_parameters[axis]["state"] = general_module.DevState.MOVING
+        return 0
+
+    device.read_position_axis_local = position
+    device.get_status_axis_local = status
+    assert device.read_position_axis(1) == 1.75
+    assert device.get_status_axis(1) == general_module.DevState.MOVING
+    assert device.move_axis([1, 1.5]) != "0"
+    assert device.move_calls == []
+
+
+def test_invalid_axis_status_keeps_fault_sentinel():
+    device = DummyMultiAxis()
+    device.get_status_axis_local = lambda *_: pytest.fail("unknown axis accessed")
+    assert device.get_status_axis(2) == general_module.DevState.FAULT
+
+
+def test_optional_refresh_failure_does_not_report_submitted_move_as_rejected():
+    device = DummyMultiAxis()
+    device.read_position_axis_local = lambda _: "transport failed"
+    assert device.move_axis([1, 1.5]) == "0"
+    assert device.move_calls == [[1, 1.5]]
+    assert "transport failed" in device.last_error()
+    with pytest.raises(RuntimeError, match="transport failed"):
+        device.read_position_axis(1)

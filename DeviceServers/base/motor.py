@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from math import isfinite
 from threading import Event
 from typing import Any, Dict, Union
 
@@ -289,6 +290,30 @@ class DS_MOTORIZED_MONO_AXIS(DS_General):
         pass
 
 
+class AxisReadbackError(RuntimeError):
+    """A configured axis did not supply a current reading."""
+
+
+def _read_axis_value(device, axis, command, refresh, field):
+    """Only expose the diagnostic cache after this request refreshed it."""
+    try:
+        if device.check_func_allowance(command) != 1:
+            raise RuntimeError(f"read denied in controller state {device.get_state()}")
+        result = refresh(axis)
+        if not operation_succeeded(result):
+            raise RuntimeError(str(result))
+        value = device._delay_lines_parameters[axis][field]
+        if value is None or isinstance(value, bool):
+            raise ValueError(f"invalid {field} {value!r}")
+        if field == "position" and not isfinite(value):
+            raise ValueError(f"non-finite position {value!r}")
+        return value
+    except Exception as error:
+        message = f"Could not read {field} for axis {axis} of {device.device_name}: {error}"
+        device.error(message)
+        raise AxisReadbackError(message) from error
+
+
 class DS_MOTORIZED_MULTI_AXES(DS_General):
     """ "
     Device Server (Tango) which controls the OWIS delay lines using ps90.dll
@@ -296,7 +321,9 @@ class DS_MOTORIZED_MULTI_AXES(DS_General):
 
     polling = 500
     RULES = {
-        "read_position_axis": [DevState.ON],
+        # The aggregator can enter MOVING while clients verify an accepted
+        # command. Keep live readback available without enabling another move.
+        "read_position_axis": [DevState.ON, DevState.MOVING],
         "define_position_axis": [DevState.ON],
         "stop_axis": [DevState.ON, DevState.STANDBY, DevState.MOVING, DevState.OFF],
         "set_param_axis": [DevState.ON],
@@ -304,7 +331,7 @@ class DS_MOTORIZED_MULTI_AXES(DS_General):
         "init_axis": [DevState.ON],
         "turn_on_axis": [DevState.ON],
         "turn_off_axis": [DevState.ON],
-        "get_status_axis": [DevState.ON],
+        "get_status_axis": [DevState.ON, DevState.MOVING],
         **DS_General.RULES,
     }
 
@@ -536,17 +563,9 @@ class DS_MOTORIZED_MULTI_AXES(DS_General):
         axis_error = self._axis_error(axis)
         if axis_error:
             return DevState.FAULT
-        axis = int(axis)
-        state_ok = self.check_func_allowance(self.get_status_axis)
-        if state_ok == 1:
-            res = self.get_status_axis_local(axis)
-            if not operation_succeeded(res):
-                self.error(
-                    f"Could not get status for axis {axis} of {self.device_name}: {res}"
-                )
-        else:
-            res = f"check_func_allowance of {self.get_status_axis} did not work. Check {self.RULES}."
-        return self._delay_lines_parameters[axis]["state"]
+        return _read_axis_value(
+            self, int(axis), self.get_status_axis, self.get_status_axis_local, "state"
+        )
 
     @abstractmethod
     def get_status_axis_local(self, axis: int) -> Union[int, str]:
@@ -598,17 +617,9 @@ class DS_MOTORIZED_MULTI_AXES(DS_General):
         axis_error = self._axis_error(axis)
         if axis_error:
             return float("nan")
-        axis = int(axis)
-        state_ok = self.check_func_allowance(self.read_position_axis)
-        if state_ok == 1:
-            res = self.read_position_axis_local(axis)
-            if not operation_succeeded(res):
-                self.error(
-                    f"Could not read position for axis {axis} of {self.device_name}: {res}"
-                )
-        else:
-            res = f"check_func_allowance of {self.read_position_axis} did not work. Check {self.RULES}."
-        return self._delay_lines_parameters[axis]["position"]
+        return _read_axis_value(
+            self, int(axis), self.read_position_axis, self.read_position_axis_local, "position"
+        )
 
     @abstractmethod
     def read_position_axis_local(self, axis: int) -> Union[int, str]:
@@ -754,7 +765,12 @@ class DS_MOTORIZED_MULTI_AXES(DS_General):
             if stopped_ids.get(axis, -1) >= operation_id:
                 return str(res)
 
-            self.read_position_axis(axis)
+            # A failed diagnostic refresh cannot turn an already accepted
+            # move into a rejection. Callers must still verify or stop it.
+            try:
+                self.read_position_axis(axis)
+            except AxisReadbackError:
+                pass  # The failed read was logged without publishing a value.
             with self._get_lifecycle_lock():
                 stop_in_progress = getattr(self, "_axis_stop_in_progress", {})
                 stop_targets = getattr(self, "_axis_stop_target_operation_ids", {})
