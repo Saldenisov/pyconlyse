@@ -474,3 +474,68 @@ def test_ordered_folder_separates_parallel_manifest_batches(monkeypatch):
     assert events[2] == "folder"
     assert set(events[3:]) == {"fourth", "fifth"}
     assert all(item["status"] == "completed" for item in queue.snapshot("run")["jobs"])
+
+
+def test_progress_checkpoint_only_encodes_active_jobs_and_preserves_history(tmp_path, monkeypatch):
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    history = [
+        {"job_id": str(index), "recipe": {"label": "test"}, "status": "completed",
+         "result": {"sample": [[index / 3.0] * 8 for _ in range(8)]}}
+        for index in range(20)
+    ]
+    repo.save_queue("run", history, 3)
+    queue = TreatmentQueueStore(repo)
+    active = queue.enqueue("run", {"label": "active"})["job_id"]
+    queue.update_job(active, status="running")
+    encoded = []
+    encode = repo._encode
+
+    def track(job):
+        encoded.append(job["job_id"])
+        return encode(job)
+
+    monkeypatch.setattr(repo, "_encode", track)
+    monkeypatch.setattr(treatment_queue_store, "monotonic", lambda: 10**12)
+    queue.update_job(active, progress={"current": 3})
+    queue.checkpoint_publication(active, {"saved": {"bytes": 17}})
+    queue.update_job(active, saved={"bytes": 17})
+    assert encoded == [active] * 3
+
+    rows, discarded = repo.load_queues()["run"]
+    assert rows[:-1] == history and discarded == 3
+    assert rows[-1]["progress"] == {"current": 3}
+    assert rows[-1]["saved"] == rows[-1]["_publication"]["saved"] == {"bytes": 17}
+    queue.update_job("0", result={"changed": True})
+    assert repo.load_queues()["run"][0][0]["result"] == {"changed": True}
+    assert "_publication" not in queue.snapshot("run")["jobs"][-1]
+
+
+def test_checkpoint_encoding_failure_keeps_prior_durable_snapshot(tmp_path):
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    queue = TreatmentQueueStore(repo)
+    job = queue.enqueue("run", {"label": "running"})
+    queue.update_job(job["job_id"], status="running")
+    before = repo.load_queues()
+    with pytest.raises(ValueError):
+        queue.checkpoint_publication(job["job_id"], {"result": float("nan")})
+    assert repo.load_queues() == before
+    queue.update_job(job["job_id"], saved={"bytes": 17})
+    assert "_publication" not in repo.load_queues()["run"][0][0]
+
+
+def test_history_cache_eviction_preserves_other_sessions_and_discard_counts(tmp_path):
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    repo._history_cache_limit = 1500
+    queue = TreatmentQueueStore(repo)
+    queue._history_limit = 2
+    for session in ("one", "two", "one", "two"):
+        queue.enqueue_batch(session, [{"label": str(i)} for i in range(3)])
+        queue._drain_jobs(session, lambda _, recipe: {"result": {"sample": [recipe["label"]] * 48}})
+        assert 0 < repo._cached_bytes <= repo._history_cache_limit
+    restored = TreatmentQueueStore(TreatmentStateRepository(repo.path))
+    restored._history_limit = queue._history_limit
+    for session in ("one", "two"):
+        snapshot = queue.snapshot(session)
+        assert snapshot["discarded_terminal_jobs"] == 4
+        assert snapshot == restored.snapshot(session)
+        assert [job["result"]["sample"][0] for job in snapshot["jobs"]] == ["1", "2"]

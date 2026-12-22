@@ -245,6 +245,69 @@ def test_restart_only_replaces_the_original_dat_entry(tmp_path, changed):
         }
 
 
+def _service_import(folder, code="import treatment_api", *, root_base=None):
+    env = dict(os.environ, PYCONLYSE_TREATMENT_ROOT_BASE=str(root_base or folder),
+               PYCONLYSE_TREATMENT_ROOT=str(folder), PYCONLYSE_ALLOWED_ROOT=str(folder),
+               PYCONLYSE_TREATMENT_STATE_DB=str(folder / "jobs.db"),
+               PYTHONPATH=os.pathsep.join([str(ROOT), str(ROOT / "web/backend")]))
+    return subprocess.run([sys.executable, "-B", "-c", code], env=env, cwd=folder,
+                          capture_output=True, timeout=60)
+
+
+def test_second_service_cannot_recover_until_owner_process_exits(tmp_path):
+    owner = _service_import(tmp_path, """
+import os, subprocess, sys
+import treatment_api
+queue = treatment_api.treatment_queue_store
+job = queue.enqueue("run", {"label": "active"})
+queue.update_job(job["job_id"], status="running")
+other = subprocess.run([sys.executable, "-B", "-c", "import treatment_api"], capture_output=True, timeout=30)
+assert other.returncode and b"exclusive treatment queue ownership" in other.stderr, other.stderr
+assert treatment_api._state_repository.load_queues()["run"][0][0]["status"] == "running"
+os._exit(73)
+""")
+    assert owner.returncode == 73, owner.stderr
+    process = _service_import(tmp_path)
+    assert process.returncode == 0, process.stderr
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    assert repo.load_queues()["run"][0][0]["status"] == "interrupted"
+
+
+def test_recovery_waits_for_the_same_saved_root_and_rechecks_evidence(tmp_path):
+    crash(tmp_path, "dat")
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    repo.save_setting("allowed_root", str(tmp_path))
+    manifest = tmp_path / TREATMENT_MANIFEST_FILE_NAME
+    target = tmp_path / "result.dat"
+    before = target.read_bytes(), target.stat().st_mtime_ns
+    # The configured root is temporarily outside the allowed bases. The fallback
+    # still admits the DAT, so record any attempt to read it before authorization.
+    process = _service_import(tmp_path, """
+import treatment_queue_publication
+def unexpected_read(*args):
+    raise AssertionError("DAT accessed before root restoration")
+treatment_queue_publication._identity = unexpected_read
+import treatment_api
+""", root_base=tmp_path / "unavailable")
+    assert process.returncode == 0, process.stderr
+    pending, = repo.load_queues()["run"][0]
+    assert pending["status"] == "interrupted" and "Cannot restore the treatment root" in pending["error"]
+    assert not manifest.exists()
+
+    repo.save_setting("allowed_root", str(tmp_path.parent))
+    process = _service_import(tmp_path, root_base=tmp_path.parent)
+    assert process.returncode == 0, process.stderr
+    assert repo.load_queues()["run"][0] == [pending] and not manifest.exists()
+
+    repo.save_setting("allowed_root", str(tmp_path))
+    process = _service_import(tmp_path)
+    assert process.returncode == 0, process.stderr
+    completed, = repo.load_queues()["run"][0]
+    assert completed["status"] == "completed" and "_publication" not in completed
+    assert (target.read_bytes(), target.stat().st_mtime_ns) == before
+    assert json.loads(manifest.read_text())["dat_files"][0]["workflow"]["queue_job_id"] == completed["job_id"]
+
+
 @pytest.mark.parametrize("valid_root", [True, False])
 def test_main_process_import_restores_root_before_publication(tmp_path, valid_root):
     crash(tmp_path, "dat")

@@ -172,10 +172,11 @@ _state_database_path = os.environ.get("PYCONLYSE_TREATMENT_STATE_DB", "").strip(
 # Spawned conversion and cleaning workers import this module too. They inherit
 # the allowed root via the environment, but only the server owns restart recovery.
 _state_repository = (
-    TreatmentStateRepository(_state_database_path)
+    TreatmentStateRepository(_state_database_path, service_owner=True)
     if _state_database_path and current_process().name == "MainProcess" else None
 )
 _root_restore_error = ""
+_persisted_root = None
 if _state_repository:
     _persisted_root = _state_repository.get_setting("allowed_root")
     if _persisted_root:
@@ -188,7 +189,10 @@ if _state_repository:
 def _recover_dat_publication(job):
     # The environment may allow a wider directory than the operator selected.
     if _root_restore_error:
+        job["_publication"]["unavailable_root"] = _persisted_root
         raise ValueError(f"Cannot restore the treatment root: {_root_restore_error}")
+    # Missing or conflicting evidence after the root returns is terminal.
+    job["_publication"].pop("unavailable_root", None)
     return reconcile_publication(_api, job)
 
 
@@ -196,6 +200,7 @@ session_store = _api.TreatmentSessionStore(_state_repository)
 treatment_service = TreatmentDataService()
 treatment_queue_store = TreatmentQueueStore(
     _state_repository, recover_publication=_recover_dat_publication,
+    restored_root=_persisted_root if not _root_restore_error else None,
 )
 
 

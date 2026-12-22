@@ -12,10 +12,14 @@ from typing import Dict, List, Optional
 from uuid import uuid4
 
 from treatment_network_path import is_smb_path, normalize_smb_path, normalize_treatment_path
+from treatment_state_repository import QueueHistoryEntry
 from treatment_queue_scheduling import (
     DEFAULT_TREATMENT_MAX_WORKERS as DEFAULT_TREATMENT_MAX_WORKERS,
     _treatment_thread_context, _treatment_worker_count, next_batch, run_batch,
 )
+
+
+_TERMINAL = {"completed", "failed", "interrupted"}
 
 
 class TreatmentQueueStore:
@@ -26,7 +30,7 @@ class TreatmentQueueStore:
     from changing a queued calculation or sharing its calculated OD result.
     """
 
-    def __init__(self, repository=None, *, recover_publication=None):
+    def __init__(self, repository=None, *, recover_publication=None, restored_root=None):
         self._lock = Lock()
         self._repository = repository
         self._queues: Dict[str, List[Dict[str, object]]] = {}
@@ -38,11 +42,14 @@ class TreatmentQueueStore:
         self._sample_slots = BoundedSemaphore(_treatment_worker_count(100))
         if repository:
             for session_id, (jobs, discarded) in repository.load_queues().items():
-                self._queues[session_id] = jobs
                 self._discarded_terminal_jobs[session_id] = discarded
                 changed = False
                 for job in jobs:
-                    if job.get("status") == "running":
+                    receipt = job.get("_publication")
+                    deferred = receipt.get("unavailable_root") if isinstance(receipt, dict) else None
+                    retry = (job.get("status") == "interrupted" and deferred and deferred == restored_root
+                             and recover_publication is not None)
+                    if job.get("status") == "running" or retry:
                         self._restore_running(job, recover_publication)
                         changed = True
                     elif job.get("status") == "queued":
@@ -57,6 +64,9 @@ class TreatmentQueueStore:
                                 "error": "Output reservation conflict after restart.",
                             })
                             changed = True
+                self._queues[session_id] = [
+                    QueueHistoryEntry(job) if job.get("status") in _TERMINAL else job for job in jobs
+                ]
                 if changed:
                     self._persist_locked(session_id)
 
@@ -219,7 +229,7 @@ class TreatmentQueueStore:
 
     def _commit_edit_locked(self, session_id, jobs):
         """Publish membership, history and reservations only after the queue is durable."""
-        terminal = [job for job in jobs if job["status"] in {"completed", "failed", "interrupted"}]
+        terminal = [job for job in jobs if job["status"] in _TERMINAL]
         excess = max(0, len(terminal) - self._history_limit)
         if excess:
             stale_ids = {job["job_id"] for job in terminal[:excess]}
@@ -257,8 +267,11 @@ class TreatmentQueueStore:
     def update_job(self, job_id: str, **updates) -> None:
         with self._lock:
             for session_id, jobs in self._queues.items():
-                for job in jobs:
+                for index, job in enumerate(jobs):
                     if job["job_id"] == job_id:
+                        # Old history entries may already have a serialized snapshot.
+                        if isinstance(job, QueueHistoryEntry):
+                            job = jobs[index] = dict(job)
                         job.update(deepcopy(updates))
                         now = monotonic()
                         critical = bool({"status", "error", "saved", "result", "completed_at"} & updates.keys())
@@ -328,7 +341,7 @@ class TreatmentQueueStore:
             finished = dict(active, **changes, completed_at=datetime.now(timezone.utc).isoformat())
             finished.pop("_publication", None)
             try:
-                self._replace_job_locked(session_id, active, finished)
+                self._replace_job_locked(session_id, active, QueueHistoryEntry(finished) if self.durable else finished)
             except Exception as exc:
                 # The executor already ran. Retain the output evidence and never
                 # return this job to the pending list for automatic execution.

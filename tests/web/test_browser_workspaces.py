@@ -123,7 +123,10 @@ def test_vd2_creates_only_the_explicit_folder_inside_the_data_root(client, tmp_p
 def seed_treatment(tmp_path):
     source = f'browser:{BROWSER}:profile:vd2'
     treatment.session_store.set_folder(source, str(tmp_path))
-    treatment.session_store.update_config(source, {'save_file_name': 'water.dat', 'calc_mode': 'individual'})
+    # ABS+BASE+NOISE normalizes individual mode to averaged. Seed a supported pair.
+    treatment.session_store.update_config(source, {
+        'save_file_name': 'water.dat', 'exp_type': 'HIS+NOISE', 'calc_mode': 'individual',
+    })
     treatment.session_store.update_selection(source, {'map_index': 3, 'selection': {'x1': 4, 'x2': 8}})
     return source
 

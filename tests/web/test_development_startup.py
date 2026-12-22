@@ -38,3 +38,18 @@ def test_explicit_development_settings_are_preserved(monkeypatch):
     assert "PYCONLYSE_TREATMENT_ROOT" not in environment
     assert environment["PYCONLYSE_ENFORCE_DEVICE_AUTH"] == "true"
     assert environment["PYCONLYSE_WEB_PORT"] == "5001"
+
+
+def test_only_reloader_supervisor_defers_queue_ownership(monkeypatch, tmp_path):
+    module = development_module(monkeypatch)
+    database = str(tmp_path / "custom.sqlite")
+    key = "PYCONLYSE_TREATMENT_STATE_DB"
+    environment = {key: database}
+    with module._backend_import_environment(environment, use_reloader=True):
+        assert key not in environment
+    assert environment[key] == database
+    child = dict(environment, WERKZEUG_RUN_MAIN="true")
+    with module._backend_import_environment(child, use_reloader=True):
+        assert child[key] == database
+    with module._backend_import_environment(environment, use_reloader=False):
+        assert environment[key] == database

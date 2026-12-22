@@ -2,6 +2,7 @@
 
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -25,26 +26,41 @@ def configure_development_environment(environ=None):
         environ["PYCONLYSE_TREATMENT_ROOT"] = "E:/DATA_VD2"
 
 
+@contextmanager
+def _backend_import_environment(environ, use_reloader):
+    # The supervisor imports app too. Restore the exact DB path before it
+    # spawns Werkzeug's serving child, which owns the queue and restart checks.
+    key = "PYCONLYSE_TREATMENT_STATE_DB"
+    supervisor = use_reloader and environ.get("WERKZEUG_RUN_MAIN") != "true"
+    database = environ.pop(key, None) if supervisor else None
+    try:
+        yield
+    finally:
+        if database is not None:
+            environ[key] = database
+
+
 def main():
     configure_development_environment()
+    debug_enabled = os.environ["PYCONLYSE_WEB_DEBUG"].lower() in (
+        "1", "true", "yes", "on"
+    )
+    tls_dir = os.environ.get("PYCONLYSE_HTTPS_DIR")
     project_root = Path(__file__).resolve().parents[1]
     backend_dir = project_root / "web" / "backend"
     sys.path[:0] = [str(project_root), str(backend_dir)]
     original_cwd = os.getcwd()
     try:
         os.chdir(backend_dir)
-        from app import app, socketio
-        from device_api import start_device_snapshot_monitor
-        from folder_api import get_allowed_root
+        with _backend_import_environment(os.environ, debug_enabled and not tls_dir):
+            from app import app, socketio
+            from device_api import start_device_snapshot_monitor
+            from folder_api import get_allowed_root
     finally:
         os.chdir(original_cwd)
 
     web_host = os.environ["PYCONLYSE_WEB_HOST"]
     web_port = int(os.environ["PYCONLYSE_WEB_PORT"])
-    debug_enabled = os.environ["PYCONLYSE_WEB_DEBUG"].lower() in (
-        "1", "true", "yes", "on"
-    )
-    tls_dir = os.environ.get("PYCONLYSE_HTTPS_DIR")
     if not tls_dir:
         print("PYCONLYSE Web Server - DEVELOPMENT MODE")
         print(f"Backend: http://{web_host}:{web_port}")
