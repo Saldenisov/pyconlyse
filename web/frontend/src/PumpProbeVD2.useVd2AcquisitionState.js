@@ -13,8 +13,8 @@ import { hasVd2Preview, previewShouldPoll, protocolHardwareBusy, protocolSaveAct
 import { API_BASE } from "./PumpProbeVD2.API_BASE";
 import { fetchVd2 } from "./PumpProbeVD2.API_BASE";
 import { defaultVd2RunName } from "./PumpProbeVD2.API_BASE";
-import { activeOdRoi, clamp } from "./PumpProbeVD2.API_BASE";
-import { drawPreview } from "./PumpProbeVD2.API_BASE";
+import { activeOdRoi } from './vd2Roi';
+import { clamp, drawPreview } from './vd2PreviewPixels';
 
 export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const [state, setState] = useState(null);

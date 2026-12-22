@@ -1,4 +1,4 @@
-import { ProfilePlot, RoiProfiles } from '../PumpProbeVD2.API_BASE';
+import { ProfilePlot, RoiProfiles } from './VD2RoiProfiles';
 
 function PairedProfile({ title, profile, coordinate, axis, color, error }) {
   const points = profile?.od_mod?.map((y, index) => ({

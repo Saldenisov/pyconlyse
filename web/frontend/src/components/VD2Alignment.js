@@ -8,7 +8,7 @@ import { useVd2AlignmentReadout } from '../useVd2AlignmentReadout';
 import { AlignmentSignalBuffer } from '../vd2AlignmentSearch';
 import VD2AlignmentSearch from './VD2AlignmentSearch';
 import {alignmentTimeMemoryKey,useVd2Memory,validAlignmentWindows} from '../vd2AlignmentMemory';
-import { ProfilePlot } from '../PumpProbeVD2.API_BASE';
+import { ProfilePlot } from './VD2RoiProfiles';
 import { PanelTools, VD2WorkspaceContext } from './VD2OperatorWorkspace';
 import { DeskIcon } from './VD2DeskGraphics';
 

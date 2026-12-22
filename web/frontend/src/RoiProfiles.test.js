@@ -12,7 +12,8 @@ test('all same-type ROI curves share axes and retain different intensities; lege
   const graph = screen.getByRole('img', { name: 'Kinetics dynamic profile' });
   const first = within(graph).getByRole('button', { name: 'ROI 1 kinetics' });
   const second = within(graph).getByRole('button', { name: 'ROI 2 kinetics' });
-  expect(first.getAttribute('points')).not.toBe(second.getAttribute('points'));
+  expect(first.getAttribute('d')).toMatch(/^M[\d.]+,[\d.]+ L/);
+  expect(first.getAttribute('d')).not.toBe(second.getAttribute('d'));
   expect(first.getAttribute('stroke')).not.toBe(second.getAttribute('stroke'));
   fireEvent.click(within(screen.getByLabelText('Kinetics regions')).getByRole('button', { name: 'ROI 2' }));
   expect(select).toHaveBeenCalledWith('b');
@@ -27,11 +28,12 @@ test('all same-type ROI curves share axes and retain different intensities; lege
 
 test('mixed regions overlay on the matching spectrum/kinetics plot with actual pixel coordinates', () => {
   render(<RoiProfiles preview={preview} rois={[{ ...rois[0], type: 'rectangle', x1: 1 },
-    { ...rois[1], type: 'horizontal' }]} selectedId="a" />);
+    { ...rois[1], type: 'horizontal' }]} selectedId="a" onSelect={jest.fn()} />);
   const graph = screen.getByRole('img', { name: 'Spectrum dynamic profile' });
   const a = within(graph).getByRole('button', { name: 'ROI 1 spectrum' });
   const b = within(graph).getByRole('button', { name: 'ROI 2 spectrum' });
-  expect(Number(a.getAttribute('points').split(',')[0])).toBeLessThan(Number(b.getAttribute('points').split(',')[0]));
+  const firstX = trace => Number(trace.getAttribute('d').slice(1).split(',')[0]);
+  expect(firstX(a)).toBeLessThan(firstX(b));
   expect(screen.queryByRole('button', { name: 'ROI 2 kinetics' })).not.toBeInTheDocument();
 });
 

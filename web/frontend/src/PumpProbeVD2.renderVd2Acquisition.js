@@ -29,13 +29,10 @@ import { InstrumentPicker, LayoutOptions, PanelTools } from './components/VD2Ope
 import { DeskIcon } from './components/VD2DeskGraphics';
 import { CARDS, guidedMeasurementActive, usesContinuousLamp } from "./PumpProbeVD2.API_BASE";
 import { ParameterCard, directVd2Card, VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE, VD2_HEAD_CONTROLS } from "./PumpProbeVD2.API_BASE";
-import { ROI_TOOLS } from "./PumpProbeVD2.API_BASE";
-import { clamp } from "./PumpProbeVD2.API_BASE";
-import { LutControl } from "./PumpProbeVD2.API_BASE";
-import { roiBounds } from "./PumpProbeVD2.API_BASE";
-import { roiColor } from "./PumpProbeVD2.API_BASE";
-import { updateRoisFromBounds } from "./PumpProbeVD2.API_BASE";
-import { RoiProfiles } from "./PumpProbeVD2.API_BASE";
+import { ROI_TOOLS, roiBounds, roiColor, updateRoisFromBounds } from './vd2Roi';
+import { clamp } from './vd2PreviewPixels';
+import { LutControl } from './components/VD2LutControl';
+import { RoiProfiles } from './components/VD2RoiProfiles';
 import { Vd2PhaseProtocol } from "./PumpProbeVD2.API_BASE";
 import { Vd2PhaseDialog } from "./PumpProbeVD2.API_BASE";
 import { Vd2RepeatDialog } from "./PumpProbeVD2.API_BASE";

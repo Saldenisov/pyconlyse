@@ -1,6 +1,7 @@
 import VD2ImageStage from './VD2ImageStage';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { drawPreview, fetchVd2 } from '../PumpProbeVD2.API_BASE';
+import { fetchVd2 } from '../PumpProbeVD2.API_BASE';
+import { drawPreview } from '../vd2PreviewPixels';
 import { startPreviewPolling } from '../vd2PreviewPolling';
 
 const API = '/api/pump-probe-vd2/dcam';
