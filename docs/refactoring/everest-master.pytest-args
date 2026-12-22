@@ -46,3 +46,10 @@ tests/web/test_vd2_paired_recovery.py
 tests/web/test_interrupted_h5.py
 tests/web/test_vd2_publication.py
 tests/web/test_vd2_live_od.py
+tests/web/test_treatment_state_persistence.py
+tests/web/test_treatment_queue_recovery.py
+tests/web/test_vd2_camera_backend.py
+tests/web/test_hardware_authorization_vd2.py
+tests/web/test_vd2_source_switch.py
+tests/web/test_vd2_live_average.py
+tests/web/test_vd2_processing_concurrency.py
