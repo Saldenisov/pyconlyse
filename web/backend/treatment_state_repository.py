@@ -161,10 +161,24 @@ class TreatmentStateRepository:
             self._cached_bytes += size
         return encoded
 
+    def _encode_queue(self, jobs):
+        # Capture every hit before inserting misses. Otherwise a single miss can
+        # evict the next entry in turn and force the entire history to re-encode.
+        fragments = []
+        missing = []
+        for job in jobs:
+            cached = job.encoded if isinstance(job, QueueHistoryEntry) else None
+            if cached is None:
+                missing.append((len(fragments), job))
+            fragments.append(cached)
+        for index, job in missing:
+            fragments[index] = self._encode_job(job)
+        return "[" + ", ".join(fragments) + "]"
+
     def save_queue(self, session_id, jobs, discarded_terminal_jobs=0):
         # Keep the existing JSON array and FULL-synchronous single-row commit.
         with self._lock:
-            payload = "[" + ", ".join(self._encode_job(job) for job in jobs) + "]"
+            payload = self._encode_queue(jobs)
             with self._connect() as connection:
                 connection.execute(
                     "INSERT INTO treatment_queue (session_id, jobs_json, discarded_terminal_jobs) "

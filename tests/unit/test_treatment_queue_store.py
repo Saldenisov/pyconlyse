@@ -539,3 +539,33 @@ def test_history_cache_eviction_preserves_other_sessions_and_discard_counts(tmp_
         assert snapshot["discarded_terminal_jobs"] == 4
         assert snapshot == restored.snapshot(session)
         assert [job["result"]["sample"][0] for job in snapshot["jobs"]] == ["1", "2"]
+
+
+def test_warm_batch_preserves_hits_when_history_exceeds_cache_by_one(tmp_path, monkeypatch):
+    repo = TreatmentStateRepository(tmp_path / "jobs.db")
+    history = [
+        {"job_id": str(i), "status": "completed", "recipe": {"label": "вода"}}
+        for i in range(4)
+    ]
+    repo._history_cache_limit = 3 * sys.getsizeof(repo._encode(history[0]))
+    repo.save_queue("run", history)
+    queue = TreatmentQueueStore(repo)
+    active = queue.enqueue("run", {"label": "active"})["job_id"]
+    queue.update_job(active, status="running")
+    encode = repo._encode
+    misses = []
+
+    def track(job):
+        if job["status"] == "completed":
+            misses.append(job["job_id"])
+        return encode(job)
+
+    monkeypatch.setattr(repo, "_encode", track)
+    for step in range(8):
+        misses.clear()
+        queue.update_job(active, saved={"bytes": step})
+        assert len(misses) == 1
+        assert repo._cached_bytes <= repo._history_cache_limit
+        rows, _ = repo.load_queues()["run"]
+        assert rows[:-1] == history
+        assert rows[-1]["saved"] == {"bytes": step}
