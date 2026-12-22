@@ -61,3 +61,11 @@ tests/device_servers/base/test_base_behaviors.py
 tests/device_servers/base/test_base_extended_contracts.py
 tests/device_servers/base/test_base_guardrails.py
 tests/device_servers/motion/test_motion_recovery.py
+tests/device_servers/motion/test_ps90_follow.py
+tests/device_servers/motion/test_ps90_tcp_concurrency.py
+tests/unit/test_treatment_cleaning_math.py
+tests/web/test_vd2_preview_polling.py
+tests/unit/test_vd2_project_inspection.py
+tests/web/test_vd2_waveform_evidence.py
+tests/web/test_recording_project_review.py
+tests/device_servers/motion/test_ps90_dispatch_evidence.py
