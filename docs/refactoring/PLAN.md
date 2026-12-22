@@ -1,5 +1,7 @@
 # PyConlyse Refactoring Plan
 
+For the running Everest code, start with the [master maintenance plan and offline checks](EVEREST_MASTER_2026-12-22.md). The historical phases below cover earlier releases.
+
 ## Objective
 
 Reduce production monoliths in `DeviceServers`, `web/backend`, and `web/frontend` while preserving Tango names, commands, attributes, HTTP routes, JSON payloads, experiment safety, and current V0 work.
