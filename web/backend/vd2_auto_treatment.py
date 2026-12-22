@@ -75,14 +75,21 @@ def _process_default_results(project, sample, report):
         _validate_axes(paths, paths[role])
         with h5py.File(source, "r") as handle:
             stem = export_stem(stem, handle)
-        for mode, suffix in (("averaged", "average"), (SPECTRAL_SUM, "spectral")):
+        modes = [("averaged", "average"), (SPECTRAL_SUM, "spectral")]
+        if paired and sample.get("photodiode_mode") == "correct":
+            modes.extend([("paired_spectral", "paired_spectral"), ("photodiode_2d", "photodiode_2d")])
+        for mode, suffix in modes:
             existing = sample["result_paths"].get(mode)
             if existing and Path(existing).parent == destination:
                 saved_paths[mode] = existing
                 continue
             reference = None
             try:
-                if mode == SPECTRAL_SUM:
+                if mode in ("paired_spectral", "photodiode_2d"):
+                    from utilities.dataio.vd2_photodiode import reference_region
+                    with h5py.File(source, "r") as handle:
+                        reference = {**reference_region(handle), "source": paths[role]}
+                elif mode == SPECTRAL_SUM:
                     with h5py.File(source, "r") as handle:
                         reference = paired_reference(handle) if paired else default_reference(handle)
                     reference = {**reference, "source": paths[role]}

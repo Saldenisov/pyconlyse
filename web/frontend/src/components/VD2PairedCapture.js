@@ -86,10 +86,11 @@ export default function VD2PairedCapture({
   const [delayStart, setDelayStart] = useState(draft?.delayStart ?? '');
   const [delayEnd, setDelayEnd] = useState(draft?.delayEnd ?? '');
   const [samSurface, setSamSurface] = useState(draft?.samSurface ?? '3');
+  const [photodiode, setPhotodiode] = useState(draft?.photodiode ?? 'off');
   const [measureBruit, setMeasureBruit] = useState(draft?.measureBruit ?? true);
   useEffect(() => {
-    remember?.({first, pairs, limit, target, method, precisionAxis, delayStart, delayEnd, samSurface, measureBruit});
-  }, [remember, first, pairs, limit, target, method, precisionAxis, delayStart, delayEnd, samSurface, measureBruit]);
+    remember?.({first, pairs, limit, target, method, precisionAxis, delayStart, delayEnd, samSurface, measureBruit, photodiode});
+  }, [remember, first, pairs, limit, target, method, precisionAxis, delayStart, delayEnd, samSurface, measureBruit, photodiode]);
   const [bruitAttempt, setBruitAttempt] = useState(null);
   const [pending, setPending] = useState(false);
   const [timingSlot, setTimingSlot] = useState(null);
@@ -169,6 +170,7 @@ export default function VD2PairedCapture({
       band: band ? { ...band, ...analysisBand } : null,
       method: measurementMethod,
       sam_surface_percent: measurementMethod.startsWith('sam_') ? Number(samSurface) : 3,
+      ...(directTango && photodiode !== 'off' && { photodiode_mode: photodiode }),
       ...(directTango && { measure_bruit: measureBruit, bruit_frames: measureBruit ? bruitFrames : null,
         reference_calibration_key: referenceCalibrationKey }),
     };
@@ -277,6 +279,15 @@ export default function VD2PairedCapture({
           <input type="checkbox" checked={measureBruit} disabled={locked}
             onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>}
       </div>
+      {directTango && <label className="vd2-diode-mode"
+        title="10 Hz flash only. Connect DG645 E to C1 and the photodiode to C2. 2D uses the selected spectral reference (first 30 rows by default), C2 amplitude and decay, and a matching air calibration.">
+        Photodiode <select disabled={locked} value={active ? run.photodiode_mode ?? 'off' : photodiode}
+          onChange={event => setPhotodiode(event.target.value)}>
+          <option value="off">Off</option>
+          <option value="record">Save C1 + C2 in H5</option>
+          <option value="correct">Save + 2D · amplitude and decay</option>
+        </select>
+      </label>}
       {!desk && instruments}
       {(!fixedCorrection || currentMode === 'precision') && <div className="vd2-protocol-settings vd2-paired-advanced">
         {!fixedCorrection && <label><span>OD method</span><select value={active ? run.method : method} disabled={locked} onChange={event => setMethod(event.target.value)}>

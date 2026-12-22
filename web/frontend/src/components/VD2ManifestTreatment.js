@@ -117,7 +117,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
       if (alive.current) setBusy(false);
     }
   };
-  const needsReference = mode => usesReference && plan.samples.some(sample => {
+  const needsReference = mode => usesReference && !['paired_spectral', 'photodiode_2d'].includes(calcMode) && plan.samples.some(sample => {
     const id = sampleKey(sample);
     const result = sample.result_paths?.[calcMode] || (!sample.paired && sample.result_paths?.[""]);
     return selected.includes(id) && !references[id] && !sample.recorded_reference && (mode === 'all' || !result);
@@ -167,7 +167,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
       <div className="vd2-manifest-actions">
         <label>Calculation mode
           <select value={calcMode} disabled={busy || queue?.running} onChange={event => setCalcMode(event.target.value)}>
-            {[spectralSum, spectralIndividual, 'averaged'].map(mode => (
+            {[spectralSum, spectralIndividual, 'averaged', 'paired_spectral', 'photodiode_2d'].map(mode => (
               <option key={mode} value={mode}>{vd2OdLabels[mode]}</option>
             ))}
           </select>

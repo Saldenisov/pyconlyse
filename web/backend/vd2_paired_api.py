@@ -13,7 +13,7 @@ from vd2_paired_acquisition import PairedRequest, TRIGGER_SOURCES, target_error
 
 START_FIELDS = {
     "output_root", "sample_name", "reuse_bruit", "mode", "first_map_with_electrons",
-    "pair_limit", "target_mod", "trigger_source", "roi", "band", "method", "sam_surface_percent",
+    "pair_limit", "target_mod", "trigger_source", "roi", "band", "method", "photodiode_mode", "sam_surface_percent",
     "sample_description",
 }
 

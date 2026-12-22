@@ -302,6 +302,7 @@ def _paired_treatment_rows(path, data, sample, allowed, verify_files, include_re
             "label": f"{source_name} · 10 Hz · {run.get('pairs_recorded', '?')} pairs · {run_id[:8]}",
             "description": sample.get("description", ""), "paired": True, "run_id": run_id,
             "first_map_with_electrons": run.get("first_map_with_electrons", True),
+            "photodiode_mode": run.get("photodiode_mode", "off"),
             "bruit_reference": bruit_id, "ready": False, "error": "", "result_paths": {},
             "artifact_ids": {"ABS+BASE": run_id, "NOISE": bruit_id},
         }
@@ -422,7 +423,7 @@ def record_paired_project_run(root, sample_name, file, result):
         "bruit_artifact_id", "first_map_with_electrons", "mode",
     )}
     record["measurement_type"] = "absorption"
-    for key in ("machine_before", "machine_after", "sample_description", "voice_note"):
+    for key in ("machine_before", "machine_after", "sample_description", "voice_note", "photodiode_mode"):
         if result.get(key) is not None:
             record[key] = result[key]
     if result.get("metadata_path"):
