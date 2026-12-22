@@ -3,42 +3,19 @@
 import logging
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
-from threading import BoundedSemaphore, Lock, Thread, current_thread, local
+from threading import BoundedSemaphore, Lock, Thread, current_thread
 from time import monotonic
 from typing import Dict, List, Optional
 from uuid import uuid4
 
 from treatment_network_path import is_smb_path, normalize_smb_path, normalize_treatment_path
-
-
-DEFAULT_TREATMENT_MAX_WORKERS = 6
-_treatment_thread_context = local()
-
-
-def _treatment_worker_count(task_count: int) -> int:
-    """Bound treatment work by task count, configured limit, and available CPUs."""
-    try:
-        configured = int(
-            os.environ.get(
-                "PYCONLYSE_TREATMENT_MAX_WORKERS",
-                str(DEFAULT_TREATMENT_MAX_WORKERS),
-            )
-        )
-    except ValueError:
-        configured = DEFAULT_TREATMENT_MAX_WORKERS
-    available_cpus = max(1, int(getattr(os, 'process_cpu_count', os.cpu_count)() or 1))
-    return max(
-        1,
-        min(
-            max(1, int(task_count or 1)),
-            max(1, configured),
-            available_cpus,
-        ),
-    )
+from treatment_queue_scheduling import (
+    DEFAULT_TREATMENT_MAX_WORKERS as DEFAULT_TREATMENT_MAX_WORKERS,
+    _treatment_thread_context, _treatment_worker_count, next_batch, run_batch,
+)
 
 
 class TreatmentQueueStore:
@@ -49,7 +26,7 @@ class TreatmentQueueStore:
     from changing a queued calculation or sharing its calculated OD result.
     """
 
-    def __init__(self, repository=None):
+    def __init__(self, repository=None, *, recover_publication=None):
         self._lock = Lock()
         self._repository = repository
         self._queues: Dict[str, List[Dict[str, object]]] = {}
@@ -66,13 +43,7 @@ class TreatmentQueueStore:
                 changed = False
                 for job in jobs:
                     if job.get("status") == "running":
-                        job.update({
-                            "status": "interrupted",
-                            "phase": "interrupted",
-                            "message": "Server restarted during processing; this job was not retried.",
-                            "error": "Server restarted before the job completed.",
-                            "completed_at": datetime.now(timezone.utc).isoformat(),
-                        })
+                        self._restore_running(job, recover_publication)
                         changed = True
                     elif job.get("status") == "queued":
                         output_path = str((job.get("recipe", {}).get("output") or {}).get("path") or "")
@@ -89,6 +60,41 @@ class TreatmentQueueStore:
                 if changed:
                     self._persist_locked(session_id)
 
+    @staticmethod
+    def _restore_running(job, recover_publication):
+        job.update(status="interrupted", phase="interrupted", completed_at=datetime.now(timezone.utc).isoformat(),
+                   message="Server restarted during processing; this job was not retried.",
+                   error="Server restarted before the job completed.")
+        if "_publication" not in job or recover_publication is None:
+            return
+        try:
+            outcome = recover_publication(job)
+        except Exception as exc:
+            job.update(message="Could not confirm DAT publication. Inspect the output before retrying.", error=str(exc))
+        else:
+            job.update(outcome, status="completed", phase="complete", error=None,
+                       message="Verified the saved DAT and recovered its manifest after restart.")
+            job.pop("_publication")
+
+    @property
+    def durable(self):
+        return self._repository is not None
+
+    def checkpoint_publication(self, job_id, receipt):
+        """Keep the live job object stable while committing the pre-rename receipt."""
+        with self._lock:
+            for session_id, jobs in self._queues.items():
+                for job in jobs:
+                    if job["job_id"] == job_id and job["status"] == "running":
+                        shadow = dict(job, _publication=deepcopy(receipt))
+                        self._repository.save_queue(
+                            session_id, [shadow if item is job else item for item in jobs],
+                            self._discarded_terminal_jobs.get(session_id, 0),
+                        )
+                        job["_publication"] = shadow["_publication"]
+                        return
+        raise RuntimeError("DAT publication requires an active queue job")
+
     def _persist_locked(self, session_id):
         if self._repository:
             self._repository.save_queue(
@@ -99,7 +105,7 @@ class TreatmentQueueStore:
 
     @staticmethod
     def _public_job(job: Dict[str, object]) -> Dict[str, object]:
-        return deepcopy(job)
+        return deepcopy({key: value for key, value in job.items() if key != "_publication"})
 
     @staticmethod
     def _output_reservation_key(output_path: str) -> str:
@@ -181,7 +187,7 @@ class TreatmentQueueStore:
                 "running": session_id in self._workers,
                 "persistence": "sqlite" if self._repository else "process_local",
                 "restart_behavior": (
-                    "Jobs survive restart; running jobs become interrupted and queued jobs await Run."
+                    "Verified local DATs can finish on restart. Other running jobs are interrupted and queued jobs await Run."
                     if self._repository else
                     "Queued jobs are lost when the backend process restarts."
                 ),
@@ -276,26 +282,11 @@ class TreatmentQueueStore:
     def _drain_jobs(self, session_id, executor):
         while True:
             with self._lock:
-                jobs = self._queues.get(session_id, [])
-                pending = [item for item in jobs if item["status"] == "queued"]
-                if not pending:
+                batch = next_batch(self._queues.get(session_id, []))
+                if not batch:
                     self._workers.pop(session_id, None)
                     return
-                # Only manifest recipes have fully captured, independent noise
-                # identities. Folder-set jobs inherit prior state and remain ordered.
-                batch = []
-                for item in pending:
-                    if not (item["recipe"].get("provenance") or {}).get("vd2_project"):
-                        break
-                    batch.append(item)
-                if not batch:
-                    batch = pending[:1]
-            if len(batch) > 1:
-                with ThreadPoolExecutor(max_workers=_treatment_worker_count(len(batch)),
-                                        thread_name_prefix="treatment-sample") as pool:
-                    list(pool.map(lambda item: self._run_job(session_id, item, executor, True), batch))
-            else:
-                self._run_job(session_id, batch[0], executor, False)
+            run_batch(batch, lambda job, parallel: self._run_job(session_id, job, executor, parallel))
 
     def _run_job(self, session_id, job, executor, parallel):
         with self._sample_slots if parallel else nullcontext():
@@ -335,6 +326,7 @@ class TreatmentQueueStore:
 
         with self._lock:
             finished = dict(active, **changes, completed_at=datetime.now(timezone.utc).isoformat())
+            finished.pop("_publication", None)
             try:
                 self._replace_job_locked(session_id, active, finished)
             except Exception as exc:

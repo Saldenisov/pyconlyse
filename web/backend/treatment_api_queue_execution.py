@@ -1,5 +1,7 @@
 """Treatment queue workflow execution and artifact handling."""
 
+from treatment_queue_publication import publish_result
+
 
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
@@ -143,31 +145,10 @@ def bind(api):
             if folder_payload.get("_tree_workflow") and not response_payload.get("result"):
                 raise ValueError(preparation["folder_set"].get("auto_calc_error") or "No OD result was calculated for this folder")
 
-            api.treatment_queue_store.update_job(
-                job_id,
-                phase="saving",
-                message="Saving optical-density DAT result.",
-            )
             session_state = api.session_store.snapshot(session_id)
             session_state.update(dict(recipe.get("save_target") or {}))
-            saved = api._save_queued_result(session_id, session_state)
-            api.record_treatment_manifest(
-                saved,
-                session_state=session_state,
-                workflow={
-                    "kind": "standard_folder_set",
-                    "profile": recipe.get("profile"),
-                    "label": recipe.get("label"),
-                    "queue_job_id": job_id,
-                },
-                recipe=recipe,
-                preparation=preparation,
-            )
-            return {
-                "result": response_payload.get("result") or {"result_ready": True},
-                "saved": saved,
-                "preparation": preparation,
-            }
+            return publish_result(api, job_id, recipe, session_id, session_state,
+                                  response_payload.get("result") or {"result_ready": True}, preparation)
         finally:
             with api._folder_set_jobs_lock:
                 if api._folder_set_session_jobs.get(session_id) == operation_id:
@@ -267,29 +248,7 @@ def bind(api):
                 role = "ABS+BASE" if job_state["exp_type"] == "HIS+NOISE" else "ABS"
                 job_state["spectral_reference"] = {**reference, "source": job_state["path_sources"][role]}
             result = api.treatment_service.calc_abs(runtime_id, job_state)
-            api.treatment_queue_store.update_job(
-                job_id,
-                phase="saving",
-                message="Saving optical-density DAT result.",
-            )
-            saved = api._save_queued_result(runtime_id, job_state)
-            if reference:
-                job_state["spectral_reference"] = reference
-            api.record_treatment_manifest(
-                saved,
-                session_state=job_state,
-                workflow={
-                    "kind": "queue_recipe",
-                    "profile": recipe.get("profile"),
-                    "label": recipe.get("label"),
-                    "queue_job_id": job_id,
-                },
-                recipe=recipe,
-                preparation=preparation,
-            )
-            if project:
-                api.record_project_treatment(project, saved, preparation)
-            return {"result": result, "saved": saved, "preparation": preparation}
+            return publish_result(api, job_id, recipe, runtime_id, job_state, result, preparation, reference=reference)
         finally:
             # Do not retain potentially large OD arrays after a queue item finishes.
             api.treatment_service.reset_runtime(runtime_id)

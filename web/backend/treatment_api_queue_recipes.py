@@ -95,7 +95,7 @@ def bind(api):
             api.Path(source_path).replace(target_path)
 
 
-    def _save_queued_result(runtime_id: str, session_state: api.Dict[str, object]) -> api.Dict[str, object]:
+    def _save_queued_result(runtime_id: str, session_state: api.Dict[str, object], *, before_publish=None) -> api.Dict[str, object]:
         """Save a queue result, retaining any previous DAT as a numbered backup."""
         output_path = api._configured_result_output_path(session_state)
         archived_output_path = None
@@ -103,8 +103,14 @@ def bind(api):
             archived_output_path = api._renamed_queue_output_path(output_path)
             api._rename_result_output(output_path, archived_output_path)
 
+        def bind_backup(staged, receipt):
+            if archived_output_path:
+                receipt["archived_output_path"] = archived_output_path
+            before_publish(staged, receipt)
+
         try:
-            saved = api.treatment_service.save_result(runtime_id, session_state)
+            options = {"before_publish": bind_backup} if before_publish else {}
+            saved = api.treatment_service.save_result(runtime_id, session_state, **options)
         except Exception:
             if archived_output_path and not api._result_output_exists(output_path):
                 api._rename_result_output(archived_output_path, output_path)

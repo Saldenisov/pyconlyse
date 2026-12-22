@@ -442,3 +442,35 @@ def test_worker_commit_failure_never_duplicates_execution(tmp_path, monkeypatch,
     assert queue.start("s", execute)
     _wait_until(lambda: not queue.snapshot("s")["running"])
     assert calls == [entry["job_id"]]
+
+
+def test_ordered_folder_separates_parallel_manifest_batches(monkeypatch):
+    from threading import Barrier, BoundedSemaphore, Lock
+    import treatment_queue_scheduling as scheduling
+
+    monkeypatch.setattr(scheduling, "_treatment_worker_count", lambda count: 2)
+    queue = TreatmentQueueStore()
+    queue._sample_slots = BoundedSemaphore(2)
+    barrier = Barrier(2)
+    events = []
+    lock = Lock()
+    for label in ("first", "second", "folder", "fourth", "fifth"):
+        provenance = {} if label == "folder" else {"vd2_project": {"sample": label}}
+        queue.enqueue("run", {"label": label, "provenance": provenance})
+
+    def execute(_job_id, recipe):
+        label = recipe["label"]
+        if label != "folder":
+            assert scheduling._treatment_thread_context.parallel_sample
+            barrier.wait(timeout=5)
+        else:
+            assert not scheduling._treatment_thread_context.parallel_sample
+        with lock:
+            events.append(label)
+        return {}
+
+    queue._drain_jobs("run", execute)
+    assert set(events[:2]) == {"first", "second"}
+    assert events[2] == "folder"
+    assert set(events[3:]) == {"fourth", "fifth"}
+    assert all(item["status"] == "completed" for item in queue.snapshot("run")["jobs"])

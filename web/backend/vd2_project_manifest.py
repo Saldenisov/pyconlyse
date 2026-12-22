@@ -446,7 +446,7 @@ def record_paired_project_run(root, sample_name, file, result):
     return str(path)
 
 
-def record_project_treatment(provenance, saved, preparation):
+def record_project_treatment(provenance, saved, preparation, *, queue_job_id=None):
     path = Path(provenance["manifest_path"])
     with _lock:
         data = load_manifest(path)
@@ -461,5 +461,13 @@ def record_project_treatment(provenance, saved, preparation):
         if provenance.get("spectral_reference"):
             record["spectral_reference"] = provenance["spectral_reference"]
         sample = data["samples"][provenance["sample"]]
-        sample.setdefault("treatments", []).append(record)
+        history = sample.setdefault("treatments", [])
+        if queue_job_id:
+            record["queue_job_id"] = queue_job_id
+            previous = next((entry for entry in history if entry.get("queue_job_id") == queue_job_id), None)
+            if previous is not None:
+                if any(previous.get(key) != value for key, value in record.items() if key != "completed_at"):
+                    raise ValueError("Treatment job already recorded with different evidence")
+                return
+        history.append(record)
         _write(path, data)

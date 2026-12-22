@@ -242,7 +242,7 @@ class TreatmentDataService(
             **self._finite_statistics(data),
         }
 
-    def save_result(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
+    def save_result(self, session_id: str, session_state: Dict[str, object], *, before_publish=None) -> Dict[str, object]:
         with self._lock:
             runtime = self._runtimes.get(session_id)
             if runtime is None or runtime["result"] is None or runtime["result_info"] is None:
@@ -300,6 +300,9 @@ class TreatmentDataService(
                 np.savetxt(temp_file, payload, delimiter="\t", fmt=precision)
                 temp_file.flush()
                 os.fsync(temp_file.fileno())
+            if before_publish is not None:
+                before_publish(temp_path, {"save_path": str(save_path), "rows": int(payload.shape[0]),
+                                           "cols": int(payload.shape[1]), "bytes": temp_path.stat().st_size})
             os.replace(temp_path, save_path)
         finally:
             if temp_path is not None:

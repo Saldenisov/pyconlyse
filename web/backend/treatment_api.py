@@ -70,6 +70,7 @@ from treatment_network_path import (
     smb_suffix,
     smb_to_local_path,
 )
+from treatment_queue_publication import reconcile_publication
 from treatment_queue_store import (
     TreatmentQueueStore,
     _treatment_thread_context,
@@ -181,7 +182,9 @@ if _state_repository:
             _root_restore_error = str(exc)
 session_store = _api.TreatmentSessionStore(_state_repository)
 treatment_service = TreatmentDataService()
-treatment_queue_store = TreatmentQueueStore(_state_repository)
+treatment_queue_store = TreatmentQueueStore(
+    _state_repository, recover_publication=lambda job: reconcile_publication(_api, job),
+)
 
 
 _bind_queue_recipes(_api)

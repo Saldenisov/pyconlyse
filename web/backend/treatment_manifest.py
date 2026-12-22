@@ -269,6 +269,20 @@ def record_treatment_manifest(
             else _validate_document(existing, manifest_path)
         )
         entries = document["dat_files"]
+        # A restarted queue may already have published this exact job before the
+        # project manifest or SQLite terminal state was committed. Keep its timestamp.
+        job_id = record["workflow"]["queue_job_id"]
+        if job_id and not is_smb_path(manifest_path):
+            for entry in entries:
+                if (entry.get("workflow") or {}).get("queue_job_id") != job_id:
+                    continue
+                comparable = {**record, "saved_at": entry.get("saved_at")}
+                if entry != json.loads(json.dumps(comparable, default=str)):
+                    raise ValueError("Treatment job already recorded with different evidence")
+                receipt = {"manifest_path": manifest_path, "manifest_dat_file": dat_file,
+                           "manifest_bytes": Path(manifest_path).stat().st_size}
+                saved.update(receipt)
+                return receipt
         document["dat_files"] = [
             entry
             for entry in entries
