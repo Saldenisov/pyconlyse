@@ -8,7 +8,7 @@ from DeviceServers.instruments.dg645.vd2_timing import ACCELERATOR_TRIGGER_SOURC
 from vd2_direct_recording import recording_axes, recording_time_profile, require_paired_operate, verify_reference_calibration
 from vd2_measurement_protocol import Vd2ProtocolError
 from vd2_sample_notes import note_metadata
-from vd2_paired_acquisition import PairedRequest, TRIGGER_SOURCES, target_error
+from vd2_paired_request import PairedRequest, TRIGGER_SOURCES, target_error
 
 
 START_FIELDS = {

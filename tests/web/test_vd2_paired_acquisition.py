@@ -26,6 +26,27 @@ SETTINGS = {"time_range": "1 us", "streak_mode": "Operate", "gate_mode": "Normal
             "mcp_gain": "20", "acquire_exposure_time": "10 ms", "live_exposure_time": "10 ms",
             "streak_shutter": "Open", "spectrograph_shutter": "Open"}
 
+
+def test_paired_request_preserves_reference_and_diode_mode_without_mutating_input(tmp_path):
+    from vd2_paired_request import PairedRequest as Request
+
+    assert Request is PairedRequest
+    band = dict(center_nm=600, half_width_nm=5, monitor_rows=30, monitor_start=4,
+                delay_range=[-1, 3], precision_axis="both")
+    payload = dict(output_root=str(tmp_path), sample_name="water", reuse_bruit="latest",
+                   mode="precision", first_map_with_electrons=False, pair_limit=None,
+                   target_mod=0.25, trigger_source="external_rising", roi=None,
+                   method=SPECTRAL_METHOD, band=band, photodiode_mode="correct",
+                   sample_description="reference", sam_surface_percent=5)
+    request = Request.from_payload(payload, lambda root: root)
+    assert request.band == SpectralBand(600, 5, 30, 4)
+    assert request.precision_axis == "both" and request.delay_range == (-1.0, 3.0)
+    assert request.photodiode_mode == "correct" and request.target_mod == 0.25
+    assert request.sample_description == "reference" and request.sam_surface_percent == 5
+    assert request.first_map_with_electrons is False and request.native_sequence is False
+    assert band["delay_range"] == [-1, 3] and band["precision_axis"] == "both"
+
+
 def test_spectral_pair_processing_requires_a_reference_band(tmp_path):
     payload = {"output_root": str(tmp_path), "sample_name": "sample", "reuse_bruit": "latest",
                "mode": "fixed", "first_map_with_electrons": True, "pair_limit": 20,

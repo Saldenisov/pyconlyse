@@ -9,7 +9,7 @@ from uuid import uuid4
 from vd2_bruit_mirror import require_continuous_mirror
 from vd2_direct_recording import stop_live_for_paired
 from vd2_measurement_protocol import Vd2ProtocolError
-from vd2_paired_acquisition import TRIGGER_SOURCES
+from vd2_paired_request import TRIGGER_SOURCES
 from vd2_paired_storage import select_dark_artifact
 from vd2_project_manifest import MANIFEST_NAME, load_manifest
 
