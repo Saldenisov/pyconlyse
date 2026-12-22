@@ -1,18 +1,14 @@
 """Opt-in Web lifecycle and Live routes backed by the VD2 Tango coordinator."""
 
-from base64 import b64encode
 from contextlib import nullcontext
 from datetime import datetime, timezone
-from gzip import compress
-from io import BytesIO
 import json
 import math
 import struct
 from time import monotonic
 
-from flask import Response, jsonify, request
+from flask import jsonify, request
 import numpy as np
-from PIL import Image
 
 from DeviceServers.cameras.hamamatsu_streak.live_display import LIVE_DISPLAY_HEADER, MAX_LIVE_AVERAGE
 from DeviceServers.control.vd2_lamp_gate.usb_gate import LampGateError
@@ -20,6 +16,7 @@ from DeviceServers.instruments.dg645.vd2_timing import uses_flash_lamp
 from web.backend.vd2_live_od import (
     DisplayBruit, background_key, calculate_display_od, collect_background, display_od_profiles, unpack_display,
 )
+from web.backend.vd2_preview_wire import PREVIEW_MEDIA_TYPE, PREVIEW_PNG_TYPE, make_preview_response, scale_detector
 from web.backend.vd2_spectral_reference import install_spectral_reference_route
 
 
@@ -54,8 +51,6 @@ PARAMETERS = {
     **{f"/parameter/delay_{channel}": ("SetDelay", str, channel) for channel in "abcdefgh"},
 }
 PREVIEW_HEADER = struct.Struct("<qqHH")
-PREVIEW_MEDIA_TYPE = "application/vnd.pyconlyse.vd2-preview"
-PREVIEW_PNG_TYPE = "application/vnd.pyconlyse.vd2-preview+png"
 PREVIEW_ADJUSTMENTS = {
     "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetOperatingMcpGain", "SetDelay", "SetRate",
     "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode", "SetAlignmentBurst",
@@ -122,7 +117,7 @@ def install_vd2_coordinator_routes(api):
     cached_preview = None
     cached_live_display = None
     od_background = None
-    cached_preview_response = None
+    preview_response = make_preview_response()
     preview_status = None
     preview_axes = None
 
@@ -174,43 +169,6 @@ def install_vd2_coordinator_routes(api):
         if coordinator_route == "/runtime/state":
             return jsonify(success=True, readout_backend="tango", device=response)
         return jsonify(response)
-
-    def preview_response(payload, display):
-        nonlocal cached_preview_response
-        if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
-            return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
-        # A plain */* request still gets the original JSON representation.
-        media_type = next((mime for mime, quality in request.accept_mimetypes
-                           if quality > 0 and mime in (PREVIEW_PNG_TYPE, PREVIEW_MEDIA_TYPE, "application/json")),
-                          "application/json")
-        gzip = media_type != PREVIEW_PNG_TYPE and request.accept_encodings["gzip"] > 0
-        if cached_preview_response is None or cached_preview_response[0] is not payload:
-            cached_preview_response = (payload, {})
-        variants = cached_preview_response[1]
-        data, enc = variants.get((media_type, gzip), (None, None))
-        if data is None:
-            if media_type == "application/json":
-                encoded = b64encode(display).decode("ascii")
-                data = jsonify(dict(payload, pixels_b64=encoded)).get_data()
-            else:
-                metadata = jsonify(payload).get_data()
-                if media_type == PREVIEW_PNG_TYPE:
-                    image = Image.frombytes("L", (payload["width"], payload["height"]), display)
-                    output = BytesIO()
-                    image.save(output, format="PNG", compress_level=1)
-                    display = output.getvalue()
-                data = struct.pack("<I", len(metadata)) + metadata + display
-            if gzip:
-                zipped = compress(data, compresslevel=1)
-                if len(zipped) < len(data):
-                    data, enc = zipped, "gzip"
-            variants[media_type, gzip] = (data, enc)
-        response = Response(data, mimetype=media_type)
-        if enc:
-            response.headers["Content-Encoding"] = enc
-        response.headers["Cache-Control"] = "no-store"
-        response.vary.update(("Accept", "Accept-Encoding", "X-VD2-Previous-Frame"))
-        return response
 
     def live_display_response(frame, roi):
         _, payload, display, od = frame
@@ -368,10 +326,7 @@ def install_vd2_coordinator_routes(api):
         if cached_preview is not None and cached_preview[0] == identity:
             return cached_preview[1], cached_preview[2]
         low, high = int(image.min()), int(image.max())
-        if low == high:
-            display = bytes(image.size)
-        else:
-            display = ((image - low) * (255.0 / (high - low))).astype(np.uint8).tobytes()
+        display = scale_detector(image, low, high)
         payload = {
             "success": True, "frame_available": True, "stream_state": "acquiring",
             "width": image.shape[1], "height": image.shape[0], "data_type": "DCAM",
