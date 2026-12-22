@@ -23,6 +23,7 @@ sys.path.append(str(app_folder))
 
 from DeviceServers.control.laser_pointing import adaptive_probes, alignment_journal, aperture_results
 from DeviceServers.control.laser_pointing.alignment_results import AlignmentStage, ContourMeasurement, retain_best
+from DeviceServers.control.laser_pointing.axis_stops import AxisStops
 from DeviceServers.control.laser_pointing.beam_radial import RADIAL_CENTRE_VERSION
 from DeviceServers.control.laser_pointing.alignment_journal import (
     AlignmentJournal, shadow_prediction,
@@ -89,6 +90,16 @@ from DeviceServers.control.laser_pointing.search_lifecycle import (
     stop_and_restore,
 )
 from DeviceServers.control.laser_pointing.search_schedule import point_stages
+
+
+def _stationary_axis_readback(state, position):
+    # PS90 may return ON while moving. This is eligibility for one sample,
+    # never proof of a settled position on its own.
+    return (
+        not isinstance(state, (bool, np.bool_))
+        and state in (DevState.ON, DevState.STANDBY, DevState.OFF)
+        and isfinite(position)
+    )
 
 
 class DS_LaserPointing(DS_ControlPosition):
@@ -162,7 +173,9 @@ class DS_LaserPointing(DS_ControlPosition):
         self._search_thread: Optional[Thread] = None
         self._point_application_thread: Optional[Thread] = None
         self._manual_motion_active = False
-        self._unconfirmed_axis_stop = None
+        if not hasattr(self, "_axis_stops"):
+            self._axis_stops = AxisStops()
+            self._unconfirmed_axis_stop = None
         self._search_status = "idle"
         self._search_progress: Dict = {}
         self._search_history = []
@@ -1173,6 +1186,7 @@ class DS_LaserPointing(DS_ControlPosition):
     def _restore_alignment_state(self, state: Dict, config: Dict):
         if not state:
             raise RuntimeError("the automatic search baseline was not captured")
+        self._require_confirmed_axis_stop()
         self._search_status = "restoring"
         self._search_progress = {
             "phase": "restoring_initial_state",
@@ -2961,15 +2975,15 @@ class DS_LaserPointing(DS_ControlPosition):
                 # than the client's 3 s timeout while a long axis move is in
                 # progress. Retry only timeouts; other errors remain fatal.
                 if self._is_command_timeout(error):
+                    stable = 0
                     last_read_error = str(error)
                     self._interruptible_sleep(config["motion_poll_s"])
                     continue
                 raise RuntimeError(
                     f"could not read OWIS axis {axis} position/state: {error}"
                 )
-            moving = self._state_is_moving(state)
             if (
-                not moving
+                _stationary_axis_readback(state, last_actual)
                 and abs(last_actual - target) <= config["position_tolerance"]
             ):
                 stable += 1
@@ -2985,7 +2999,10 @@ class DS_LaserPointing(DS_ControlPosition):
         )
 
     def _stop_and_verify_axis(self, device, axis):
-        self._unconfirmed_axis_stop = (device, axis)
+        stops = getattr(self, "_axis_stops", None)
+        if stops is None:
+            stops = self.__dict__.setdefault("_axis_stops", AxisStops())
+        stops.begin(self, device, axis)
         try:
             command_error = self._command_error(device.stop_axis(axis))
             if command_error:
@@ -2999,16 +3016,18 @@ class DS_LaserPointing(DS_ControlPosition):
             while monotonic() < deadline:
                 state = device.get_status_axis(axis)
                 position = float(device.read_position_axis(axis))
-                if (state in (DevState.ON, DevState.STANDBY, DevState.OFF)
-                        and isfinite(position) and previous is not None
-                        and abs(position - previous) <= 0.002):
-                    stable += 1
-                    if stable >= 2:
-                        self._unconfirmed_axis_stop = None
-                        return
-                else:
+                if not _stationary_axis_readback(state, position):
+                    previous = None
                     stable = 0
-                previous = position
+                else:
+                    if previous is not None and abs(position - previous) <= 0.002:
+                        stable += 1
+                        if stable >= 2:
+                            stops.confirm(self, device, axis)
+                            return
+                    else:
+                        stable = 0
+                    previous = position
                 sleep(0.2)
             raise RuntimeError("position did not settle after Stop")
         except Exception as error:
@@ -3032,10 +3051,14 @@ class DS_LaserPointing(DS_ControlPosition):
         self.error(str(error))
 
     def _retry_axis_stop(self):
-        try:
-            self._stop_and_verify_axis(*self._unconfirmed_axis_stop)
-        except AxisStopUnconfirmed as error:
-            self._publish_axis_stop_error(error)
+        failures = []
+        for device, axis in self._axis_stops.pending():
+            try:
+                self._stop_and_verify_axis(device, axis)
+            except AxisStopUnconfirmed as error:
+                failures.append(str(error))
+        if failures:
+            self._publish_axis_stop_error(AxisStopUnconfirmed("; ".join(failures)))
         else:
             self._search_status = "cancelled; current alignment kept"
             self._search_progress = {

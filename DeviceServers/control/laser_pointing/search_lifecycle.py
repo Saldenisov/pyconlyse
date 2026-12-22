@@ -154,19 +154,40 @@ def cancel_keep_current(controller, *, thread_factory):
     ):
         return -1
     if getattr(controller, "_unconfirmed_axis_stop", None):
-        if controller._search_is_running() or controller._point_application_is_running():
-            return -1
-        controller._search_status = "cancelling; keeping current"
-        controller._search_progress = {
-            **controller._search_progress,
-            "phase": "cancelling_keep_current",
-            "message": "Retrying the OWIS stop and checking position readback",
-        }
-        controller._point_application_thread = thread_factory(
-            target=controller._retry_axis_stop, name=f"{controller.device_name}-stop-axis", daemon=True,
-        )
-        controller._point_application_thread.start()
-        return 0
+        # Claim the same worker slot as point application. A second Cancel
+        # must not create another owner while the first retry is starting.
+        with controller._search_lock:
+            if (
+                not controller._unconfirmed_axis_stop
+                or controller._search_is_running()
+                or controller._point_application_is_running()
+            ):
+                return -1
+            retry = thread_factory(
+                target=controller._retry_axis_stop,
+                name=f"{controller.device_name}-stop-axis",
+                daemon=True,
+            )
+            previous_worker = getattr(controller, "_point_application_thread", None)
+            previous_status = controller._search_status
+            previous_progress = controller._search_progress
+            controller._search_status = "cancelling; keeping current"
+            controller._search_progress = {
+                **previous_progress,
+                "phase": "cancelling_keep_current",
+                "message": "Retrying the OWIS stop and checking position readback",
+            }
+            controller._point_application_thread = retry
+            try:
+                retry.start()
+            except Exception:
+                # The stop is still unresolved. Leave the slot available for
+                # another explicit attempt if the runtime could not start it.
+                controller._point_application_thread = previous_worker
+                controller._search_status = previous_status
+                controller._search_progress = previous_progress
+                raise
+            return 0
 
     # Do not discard a candidate still owned by the completing worker.
     running = controller._search_is_running()
