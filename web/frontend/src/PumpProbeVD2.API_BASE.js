@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useVD2Links } from './components/VD2Reconnect';
 import { fetchWithHardwareApproval } from './api/csrfRequest';
 import VD2ConversionQueue from './components/VD2ConversionQueue';
 import VD2FolderPicker from './components/VD2FolderPicker';
@@ -247,6 +248,7 @@ export function EditableField({ field, value, onApply, busy }) {
 }
 
 function ParameterCard({ card, values, onApply, busy, compact = false, disabledFields, enabledWhileBusy, leadingRow, children }) {
+  const links = useVD2Links();
   const fields = card.fields.map((field) => (
     field.key === 'grating' && Array.isArray(values.grating_options)
       ? { ...field, key: 'grating_index', options: values.grating_options, fixedOptions: true }
@@ -255,7 +257,7 @@ function ParameterCard({ card, values, onApply, busy, compact = false, disabledF
   return (
     <section className={`vd2-card vd2-card-${card.tone}`}>
       <header>
-        <h2>{card.title}</h2>
+        <h2 {...links?.bind(card.tone)} tabIndex={links ? 0 : undefined}>{card.title}</h2>
         {!compact && card.subtitle && <p>{card.subtitle}</p>}
       </header>
       {children}

@@ -1,3 +1,5 @@
+import PumpProbeHelp from './components/PumpProbeHelp';
+import VD2Reconnect from './components/VD2Reconnect';
 import VD2TranslationStages, { VD2SampleHolder } from './components/VD2TranslationStages';
 import VD2PDUControl from './components/VD2PDUControl';
 import VD2RoiEditor from './components/VD2RoiEditor';
@@ -47,7 +49,7 @@ export function renderVd2Acquisition({
   serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
   alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
   previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
-  resizeImage, writeParameter, kymeraActivity, runCommand, refreshAll, updateProtocolSetting,
+  resizeImage, writeParameter, kymeraActivity, runCommand, reconnect, refreshAll, updateProtocolSetting,
   startProtocolPhase, cancelPreparedPhase,
   prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
   updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
@@ -286,7 +288,7 @@ export function renderVd2Acquisition({
       onChange={event => updateProtocolSetting('framesPerHis', event.target.value)} /></label>
   );
   return (
-    <main className="vd2-page">
+    <PumpProbeHelp className="vd2-page">
       <header className="vd2-header" aria-label="VD2 header">
         <div>
           <h1>Pump probe VD2</h1>
@@ -665,6 +667,9 @@ export function renderVd2Acquisition({
             </button>
             {kymeraActivity && <small role="status">{kymeraActivity}</small>}
           </div>
+          <VD2Reconnect onReconnect={directTango ? reconnect : null} lima={state?.coordinator?.camera_backend === 'lima'}
+            coordinator={state?.coordinator} lastError={errors?.at(-1)} live={live}
+            disabled={busy || !acquisitionIdle || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)}>
           <section className="vd2-grid vd2-hardware-grid" aria-label="Hardware setup">
             {CARDS.map((card) => (
               <ParameterCard card={directTango ? directVd2Card(
@@ -698,6 +703,7 @@ export function renderVd2Acquisition({
             ))}
             <VD2ArduinoStatus checkOnOpen showControlLink />
           </section>
+          </VD2Reconnect>
         </>
       )}
       {activeTab === 'delay-lines' && (
@@ -766,6 +772,6 @@ export function renderVd2Acquisition({
       </div>}
       <Vd2RepeatDialog conflict={repeatConflict} starting={protocolStarting} onCancel={()=>setRepeatConflict(null)}
         onChoose={choice=>startProtocolPhase(repeatConflict.body.phase,{body:repeatConflict.body,choice})} />
-    </main>
+    </PumpProbeHelp>
   );
 }

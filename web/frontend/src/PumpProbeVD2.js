@@ -114,7 +114,7 @@ function PumpProbeVD2() {
 
   const alignmentEntered = useRef(false);
   const {
-    writeParameter, kymeraActivity, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, kymeraActivity, moveContinuousLamp, runCommand, reconnect, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
@@ -194,7 +194,7 @@ function PumpProbeVD2() {
     serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
     alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
-    resizeImage, writeParameter: requestParameter, runCommand, refreshAll, updateProtocolSetting,
+    resizeImage, writeParameter: requestParameter, runCommand, reconnect, refreshAll, updateProtocolSetting,
     startProtocolPhase, cancelPreparedPhase,
     prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
     updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
