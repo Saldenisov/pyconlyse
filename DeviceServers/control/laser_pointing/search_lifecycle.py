@@ -7,11 +7,15 @@ from time import monotonic
 from typing import Dict
 from uuid import uuid4
 
-from .alignment_quality import alignment_pass_improved
 from .automatic_search import optical_point_group
 from .beam_radial import RADIAL_CENTRE_VERSION
 from .learned_response import ApertureResidualUnidentified
-from .search_configuration import CAPTURE_SEARCH_MODES, DEFAULT_SEARCH_CONFIG, SOURCE_ALIGNMENT_STEPS_PCT
+from .search_configuration import (
+    CAPTURE_SEARCH_MODES,
+    DEFAULT_SEARCH_CONFIG,
+    SOURCE_ALIGNMENT_STEPS_PCT,
+)
+from .search_schedule import PassProgress, motor_passes, stage_schedules
 
 
 class SearchCancelled(RuntimeError):
@@ -409,52 +413,31 @@ def run_automatic_search(controller, config: Dict):
         stages = _prepare_search(controller, config, capture_mode, source_staged)
 
         converged = False
-        stopped_for_stagnation = False
-        completed_passes = 0
-        stagnant_passes = 0
-        plateau_reference = []
+        progress = None
         search_origins = {}
         # Keep the best measured position across motor-step passes. A
         # finer pass can be noisier than a coarse pass; it must not leave
         # the hardware at a demonstrably worse position merely because
         # each bounded search has its own local result object.
         controller._search_stage_bests = {}
-        stage_plan = [[stage] for stage in stages] if capture_mode else [stages]
         previous_source = None
         base_config = config
-        for stage_index, active_stages in enumerate(stage_plan):
-            config = base_config
-            stage_name = active_stages[0][0]
-            stage_schedules = config.get('stage_step_schedules', {})
-            if config.get('mode') == 'capture_staged' and stage_name in stage_schedules:
-                schedule = stage_schedules[stage_name]
-                config = {**base_config, 'step_schedule': schedule,
-                          'initial_step': schedule[0], 'minimum_step': schedule[-1]}
-            elif capture_mode and config.get('fast_alignment'):
-                schedule = base_config['step_schedule']
-                cap_index = {'coarse_check': 0, 'capture': 0, 'medium': 1, 'sensitive': 2}.get(
-                    stage_name, stage_index - (1 if source_staged else 0))
-                cap = schedule[min(max(cap_index, 0), len(schedule)-1)]
-                config = {**base_config, 'step_schedule': [cap]}
-            if source_staged and stage_index == 0:
-                config = {**config, 'centering_tolerance_px': 10.0}
-            if source_staged or controller._coupled_fast_alignment(config):
-                stage_name = active_stages[0][0]
-                preliminary = (stage_name != 'sensitive' if stage_name in ('coarse_check','capture','medium','sensitive')
-                               else stage_index < len(stage_plan)-1)
-                config = {**config, "_allow_aperture_clearance": preliminary}
+        for plan in stage_schedules(
+            stages, capture_mode=capture_mode, source_staged=source_staged
+        ):
+            config = plan.effective_config(
+                base_config, controller._coupled_fast_alignment
+            )
             converged = False
-            stopped_for_stagnation = False
-            completed_passes = stagnant_passes = 0
-            plateau_reference = []
+            progress = PassProgress(plateau_config)
             controller._capture_stage_active = capture_mode
             if controller._capture_stage_active:
-                controller._aperture_capture_trace["stage"] = active_stages[0][0]
+                controller._aperture_capture_trace["stage"] = plan.name
                 config["aperture_samples"] = config["samples"]
             if source_staged:
-                stage_name, pairs = active_stages[0]
+                stage_name, pairs = plan.stages[0]
                 stage = {"stage": stage_name, "purpose": "alignment",
-                         "target_pct": SOURCE_ALIGNMENT_STEPS_PCT[stage_index],
+                         "target_pct": SOURCE_ALIGNMENT_STEPS_PCT[plan.index],
                          "motor_step_limit": config['step_schedule'][0],
                          "centering_tolerance_px": config['centering_tolerance_px'],
                          "status": "checking_beam"}
@@ -471,72 +454,42 @@ def run_automatic_search(controller, config: Dict):
                     }
                     controller._record_alignment_event("source_stage_beam_unavailable", source_stage=stage)
                     return
-            for cycle in range(1, config["max_cycles"] + 1):
-                for motor_step in config["step_schedule"]:
-                    for stage_name, point_pairs in active_stages:
-                        if source_staged:
-                            stage["status"] = "aligning"
-                        for group_name, point_pair in point_pairs:
-                            controller._raise_if_cancelled()
-                            if capture_mode:
-                                controller._prepare_capture_interval(group_name, point_pair, config, stage_name)
-                            result = controller._optimise_group(
-                                group_name,
-                                point_pair,
-                                stage_name,
-                                cycle,
-                                float(motor_step),
-                                config,
-                                search_origins,
-                            )
-                            results.append(result)
-                    # The second mount can affect the first optical plane.
-                    # Revisit every sensitive point after the whole pass;
-                    # previously good scores cannot prove convergence.
-                    verification = controller._verify_search_pairs(active_stages[-1][1], config)
-                    controller._search_progress = {
-                        "phase": "verifying",
-                        "cycle": cycle,
-                        "motor_step": motor_step,
-                        "points": verification,
-                        "results": results,
-                    }
-                    if verification and all(
-                        (item["centering_passed"]
-                         if config.get("alignment_objective") == "centering"
-                         else item["roundness_error_pct"] <= config["roundness_tolerance_pct"])
-                        for item in verification
-                    ) and ((source_staged and stage_index < len(stage_plan)-1)
-                           or all(item.get("capture_target_reached", True) for item in verification)):
-                        converged = True
-                        break
-                    if verification:
-                        completed_passes += 1
-                        if alignment_pass_improved(plateau_reference, verification, plateau_config):
-                            plateau_reference = verification
-                            stagnant_passes = 0
-                        else:
-                            stagnant_passes += 1
-                        centering = plateau_config["alignment_objective"] == "centering"
-                        metric = "centering_worst_px" if centering else "roundness_error_pct"
-                        unit = "px" if centering else "pct"
-                        plateau_limit = plateau_config["stagnation_pass_limit"]
-                        verification_error = max(item[metric] for item in verification)
-                        reference_error = max(item[metric] for item in plateau_reference)
-                        controller._search_progress.update({
-                            "completed_passes": completed_passes,
-                            "stagnant_passes": stagnant_passes,
-                            "stagnation_pass_limit": plateau_limit,
-                            "verification_metric": metric,
-                            f"verification_error_{unit}": verification_error,
-                            f"best_verification_error_{unit}": reference_error,
-                            "plateau_reference_error": reference_error,
-                        })
-                        if stagnant_passes >= plateau_limit:
-                            stopped_for_stagnation = True
-                            break
-                if converged or stopped_for_stagnation:
+            for cycle, motor_step in motor_passes(config):
+                for stage_name, point_pairs in plan.stages:
+                    if source_staged:
+                        stage["status"] = "aligning"
+                    for group_name, point_pair in point_pairs:
+                        controller._raise_if_cancelled()
+                        if capture_mode:
+                            controller._prepare_capture_interval(group_name, point_pair, config, stage_name)
+                        result = controller._optimise_group(
+                            group_name,
+                            point_pair,
+                            stage_name,
+                            cycle,
+                            float(motor_step),
+                            config,
+                            search_origins,
+                        )
+                        results.append(result)
+                # The second mount can affect the first optical plane.
+                # Revisit every sensitive point after the whole pass;
+                # previously good scores cannot prove convergence.
+                verification = controller._verify_search_pairs(plan.stages[-1][1], config)
+                controller._search_progress = {
+                    "phase": "verifying",
+                    "cycle": cycle,
+                    "motor_step": motor_step,
+                    "points": verification,
+                    "results": results,
+                }
+                if plan.converged(verification, config):
+                    converged = True
                     break
+                if verification:
+                    controller._search_progress.update(progress.record(verification))
+                    if progress.stopped:
+                        break
 
             if source_staged:
                 # Verify at each measured clipping edge. The preset is a
@@ -548,7 +501,7 @@ def run_automatic_search(controller, config: Dict):
             if not converged:
                 break
 
-        if stopped_for_stagnation:
+        if progress is not None and progress.stopped:
             controller._search_status = ("finished; no centering improvement" if config.get("alignment_objective") == "centering"
                                    else "finished; no roundness improvement")
             controller._search_progress = {
@@ -562,15 +515,15 @@ def run_automatic_search(controller, config: Dict):
                 "current_alignment_kept": True,
                 "message": (
                     "Stopped after "
-                    f"{stagnant_passes} verified passes through both mirrors without "
+                    f"{progress.stagnant} verified passes through both mirrors without "
                     "meaningful improvement; current positions retained"
                 ),
             }
             controller._record_alignment_event(
                 "search_stopped_no_improvement",
                 converged=False,
-                completed_passes=completed_passes,
-                stagnant_passes=stagnant_passes,
+                completed_passes=progress.completed,
+                stagnant_passes=progress.stagnant,
                 verification_metric=controller._search_progress['verification_metric'],
                 plateau_reference_error=controller._search_progress['plateau_reference_error'],
             )

@@ -72,7 +72,7 @@ except ModuleNotFoundError:
 
 
 from DeviceServers.control.laser_pointing.search_configuration import (
-    CAPTURE_SEARCH_MODES,
+    CAPTURE_SEARCH_MODES as CAPTURE_SEARCH_MODES,
     DEFAULT_SEARCH_CONFIG,
     SOURCE_ALIGNMENT_STEPS_PCT as SOURCE_ALIGNMENT_STEPS_PCT,
     normalise_search_config,
@@ -88,6 +88,7 @@ from DeviceServers.control.laser_pointing.search_lifecycle import (
     start_search,
     stop_and_restore,
 )
+from DeviceServers.control.laser_pointing.search_schedule import point_stages
 
 
 class DS_LaserPointing(DS_ControlPosition):
@@ -1386,74 +1387,12 @@ class DS_LaserPointing(DS_ControlPosition):
         run_automatic_search(self, config)
 
     def _point_stages(self, config: Dict):
-        sensitive_pairs = []
-        for group_name, pair in self.pid_groups.items():
-            if len(pair) != 2:
-                raise ValueError(f"{group_name} must contain exactly two points")
-            sensitive_pairs.append((group_name, tuple(pair)))
-
-        custom_pairs = config["point_pairs"]
-        if custom_pairs:
-            sensitive_pairs = []
-            for group_name, pair in custom_pairs.items():
-                if not isinstance(pair, (list, tuple)) or len(pair) != 2:
-                    raise ValueError(f"point_pairs[{group_name!r}] must have two points")
-                sensitive_pairs.append((group_name, tuple(pair)))
-
-        selected = set(config["groups"])
-        if selected:
-            sensitive_pairs = [item for item in sensitive_pairs if item[0] in selected]
-            missing = selected.difference(name for name, _pair in sensitive_pairs)
-            if missing:
-                raise ValueError(f"unknown search groups: {sorted(missing)}")
-        if not sensitive_pairs:
-            raise ValueError("no automatic-search groups are configured")
-
-        if custom_pairs:
-            for _group_name, pair in sensitive_pairs:
-                for point in pair:
-                    if point not in self.controller_rules:
-                        raise ValueError(f"unknown controller point {point!r}")
-            return [("custom", sensitive_pairs)]
-
-        medium_pairs = [
-            (group_name, (pair[0], self._less_sensitive_point(pair[1])))
-            for group_name, pair in sensitive_pairs
-        ]
-        for _group_name, pair in medium_pairs + sensitive_pairs:
-            for point in pair:
-                if point not in self.controller_rules:
-                    raise ValueError(f"unknown controller point {point!r}")
-
-        if config["mode"] in CAPTURE_SEARCH_MODES:
-            if any(str(role).lower().startswith("translationstage") for role in self.ds_dict):
-                raise ValueError("coarse iris capture is available for Laser Pointing 1 only")
-            if config["mode"] == "source_staged":
-                sensitive_pairs.sort(key=lambda item: optical_point_group(item[1][-1]))
-                if [optical_point_group(pair[-1]) for _, pair in sensitive_pairs] != [1, 2]:
-                    raise ValueError("source_staged requires both Pointing 1 diaphragm groups")
-                for index, (group, pair) in enumerate(sensitive_pairs, start=1):
-                    expected_axes = {f"ActuatorX{index}", f"ActuatorY{index}"}
-                    if optical_point_group(pair[0]) != index or set(self._actuator_roles_for_group(group)) != expected_axes:
-                        raise ValueError(f"source_staged requires D{index} paired with M{index}")
-                required = ("MainLaserDiaphragm1", "CrimpingDiaphragm1", "CrimpingDiaphragm2", "Shutter1")
-                if any(role not in self.ds_dict for role in required) or len({self.ds_dict[role] for role in required}) != len(required):
-                    raise ValueError("source_staged requires distinct registered DM, D1, D2, and S1 devices")
-                medium_pairs.sort(key=lambda item: optical_point_group(item[1][-1]))
-                for _, points in medium_pairs + sensitive_pairs:
-                    for point in points:
-                        if float(self.controller_rules[point].get("Shutter1", 0.0)) != -1.0:
-                            raise ValueError(f"source_staged requires S1 raised at {point}")
-            coarse_pairs = [(group, (pair[0], pair[0])) for group, pair in sensitive_pairs]
-            if config["mode"] == "source_staged":
-                return [("coarse_check", coarse_pairs), ("capture", coarse_pairs),
-                        ("medium", medium_pairs), ("sensitive", sensitive_pairs)]
-            return [("capture", coarse_pairs), ("medium", medium_pairs), ("sensitive", sensitive_pairs)]
-        if config["mode"] == "medium":
-            return [("medium", medium_pairs)]
-        if config["mode"] == "staged":
-            return [("medium", medium_pairs), ("sensitive", sensitive_pairs)]
-        return [("sensitive", sensitive_pairs)]
+        return point_stages(
+            config, self.pid_groups, self.controller_rules,
+            getattr(self, "ds_dict", None),
+            less_sensitive_point=self._less_sensitive_point,
+            actuator_roles_for_group=self._actuator_roles_for_group,
+        )
 
     def _validate_camera_verified_roles(self, config: Dict, stages) -> None:
         """Allow a visible beam to stand in for static shutter readback.
