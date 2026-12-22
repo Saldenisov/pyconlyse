@@ -84,3 +84,5 @@
 /legacy/xp_acq_agent/data/source_exports/*.zip
 !/web/frontend/src/*.json
 !/web/pump_probe/config/vd2_spectral_calibration_550nm.json
+!/web/pump_probe/config/vd2_spectral_calibration_hg_20261116.json
+!/web/pump_probe/config/v0_tango_raw_profile.json
