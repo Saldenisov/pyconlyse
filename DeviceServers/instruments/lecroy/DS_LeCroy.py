@@ -7,8 +7,10 @@ from tango import DevEncoded, DevState
 from tango.server import Device, attribute, command, device_property
 
 if __package__:
+    from .vd2_profile import prepare
     from .wavesurfer import connect, snapshot
 else:
+    from vd2_profile import prepare
     from wavesurfer import connect, snapshot
 
 
@@ -84,6 +86,12 @@ class DS_LeCroy(Device):
         """Current timebase, acquisition, trigger and four channels as JSON."""
         with self._session() as scope:
             return json.dumps(scope.settings(), allow_nan=False)
+
+    @command(dtype_out=str)
+    def PrepareVD2(self):
+        """Check WS10 identity and apply the VD2 photodiode profile if needed."""
+        with self._session() as scope:
+            return json.dumps(prepare(scope), allow_nan=False)
 
     @command(dtype_in=str, dtype_out=str)
     def SetChannel(self, setting):

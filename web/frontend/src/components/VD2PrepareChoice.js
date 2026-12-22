@@ -12,6 +12,7 @@ const choices = [
 export default function VD2PrepareChoice({onCancel, onConfirm}) {
   const [options, setOptions] = useState(null);
   const [selected, setSelected] = useState('alignment');
+  const [scope, setScope] = useState(true);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const cancel = useRef(null);
@@ -36,7 +37,9 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
   }, []);
   const confirm = () => {
     if (loading || (selected !== 'default' && !options)) return;
-    onConfirm(selected === 'default' ? undefined : {restore_mode: selected, restore_id: options[selected]?.id || null});
+    const setup = selected === 'default' ? undefined : {restore_mode: selected, restore_id: options[selected]?.id || null};
+    onConfirm(options?.prepare_scope_available && selected !== 'dark' && scope
+      ? {...setup, prepare_scope: true} : setup);
   };
   const keyDown = event => {
     if (event.key === 'Escape') {event.preventDefault(); onCancel();}
@@ -65,6 +68,13 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
               : key === 'dark' ? 'Focus · shutters closed · dark test recording' : 'No saved return point yet'}</small></span>
         </label>;
       })}
+      {options?.prepare_scope_available && selected !== 'dark' &&
+        <label className="experiment-restore-option">
+          <input type="checkbox" checked={scope} onChange={event => setScope(event.target.checked)} />
+          <span>Prepare WaveSurfer 10 · photodiode
+            <small>Switch on the oscilloscope now. Allow up to 3 minutes while VD2 starts. Check C1 (DG645 E, 50 Ω) and C2 (photodiode, 1 MΩ). Settings are verified last. Clear to skip.</small>
+          </span>
+        </label>}
       <p>Live stops before preparation. Preparation finishes in Focus with both shutters closed. Magnets and stages are not moved.</p>
       <div className="experiment-confirmation-actions">
         <button ref={cancel} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
