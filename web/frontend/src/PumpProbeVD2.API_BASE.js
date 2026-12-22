@@ -1,3 +1,4 @@
+import { useVD2Links } from './components/VD2Reconnect';
 import useMeasurementPlan from './components/VD2MeasurementPlan';
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PanelTools, VD2WorkspaceContext } from './components/VD2OperatorWorkspace';
@@ -292,8 +293,9 @@ function CameraThumbnail({ preview }) {
   return frame ? <canvas ref={ref} aria-label="Last camera frame" /> : <DeskIcon name="camera" size={57} />;
 }
 
-function ParameterCard({ card, reconnectButton, values, onApply, busy, compact = false, disabledFields, enabledWhileBusy, leadingRow, children, preview }) {
+function ParameterCard({ card, values, onApply, busy, compact = false, disabledFields, enabledWhileBusy, leadingRow, children, preview }) {
   const desk = useContext(VD2WorkspaceContext);
+  const links = useVD2Links();
   const fields = card.fields.map((field) => (
     field.key === 'grating' && Array.isArray(values.grating_options)
       ? { ...field, key: 'grating_index', options: values.grating_options, fixedOptions: true }
@@ -302,8 +304,9 @@ function ParameterCard({ card, reconnectButton, values, onApply, busy, compact =
   return (
     <section className={`vd2-card vd2-card-${card.tone}`}>
       <header>
-        <h2>{desk && <DeskIcon name={card.tone} />}{desk && card.tone === 'spectrograph' ? 'Kymera' : card.title}</h2>
-        {reconnectButton}
+        <h2 {...links?.bind(card.tone)} tabIndex={links && !desk ? 0 : undefined}>
+          {desk && <DeskIcon name={card.tone} />}{desk && card.tone === 'spectrograph' ? 'Kymera' : card.title}
+        </h2>
         {!compact && card.subtitle && <p>{card.subtitle}</p>}
       </header>
       {desk && !compact && card.tone === 'spectrograph' && <div className="vd2-kymera-graphic">

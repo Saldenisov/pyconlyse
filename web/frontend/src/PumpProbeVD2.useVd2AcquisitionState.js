@@ -4,8 +4,7 @@ import useVd2OdBackground from './useVd2OdBackground';
 import { workspaceHeaders } from './browserWorkspaceIdentity';
 import useFrameDisplayRate from './useFrameDisplayRate';
 import { AlignmentSignalBuffer } from './vd2AlignmentSearch';
-import { cameraFrameRate, readPreviewResponse, startPreviewPolling, VD2_PREVIEW_TYPE,
-  VD2_PREVIEW_PNG_TYPE } from './vd2PreviewPolling';
+import { cameraFrameRate, readPreviewResponse, startPreviewPolling, VD2_PREVIEW_TYPE } from './vd2PreviewPolling';
 import { createPreviewFreshnessClock } from './vd2PreviewFreshness';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
 import { alignmentRegionGeometry, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
@@ -343,8 +342,9 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
     const timeout = window.setTimeout(() => { expired = true; controller.abort(); }, 8000);
     const startedAt = performance.now();
     try {
-      const headers = { Accept: typeof createImageBitmap === 'function'
-        ? `${VD2_PREVIEW_PNG_TYPE}, ${VD2_PREVIEW_TYPE};q=0.9` : VD2_PREVIEW_TYPE };
+      // The binary response already contains the display bytes used by LUT and ROI.
+      // Local frames can arrive uncompressed. Fetch also handles remote gzip.
+      const headers = { Accept: VD2_PREVIEW_TYPE };
       const roi = requestedOdRoi.current;
       const profileQuery = roi && countsOdQuery;
       const displayRequest = [displayQuery, profileQuery].filter(Boolean).join('&');
@@ -407,6 +407,7 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
       setPreview({ ...payload, displayQuery, profileQuery: profileQuery || '' });
       setCalibration(payload.calibration || null);
       setPreviewError('');
+      return { frame_stamp: payload.frame_stamp, camera_timestamp_us: payload.camera_timestamp_us };
     } catch (requestError) {
       if ((controller.signal.aborted && !expired) || previewPaused.current) return;
       const message = expired ? 'Live preview read timed out.' : requestError.message;
@@ -433,9 +434,12 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   useEffect(() => {
     if (!previewAllowed) return undefined;
     if (!previewPolling) { loadPreview(); return undefined; }
-    const stop = startPreviewPolling(loadPreview, previewPeriod, directPreview);
+    const stop = startPreviewPolling(loadPreview, previewPeriod, directPreview, {
+      paceCamera: directPreview && !odView,
+      pauseHidden: directPreview && activeTab === 'live',
+    });
     return () => { stop(); previewController.current?.abort(); };
-  }, [activeTab, directPreview, loadPreview, previewAllowed, previewPolling, previewPeriod]);
+  }, [activeTab, directPreview, loadPreview, odView, previewAllowed, previewPolling, previewPeriod]);
 
   useEffect(() => {
     if (previewPolling) return;
@@ -453,7 +457,7 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
     && String(state?.acquisition_mode).toLowerCase() === 'live' && alignmentAverage?.enabled
     ? alignmentAverage.frames : 1;
   const { hz: previewHz, frameDisplayed } = useFrameDisplayRate('vd2',
-    hasVd2Preview(activeTab) && previewEnabled, previewStride);
+    hasVd2Preview(activeTab) && previewEnabled, previewStride, false);
 
   useEffect(() => {
     const canvas = previewCanvas.current;

@@ -1,18 +1,14 @@
 """Opt-in Web lifecycle and Live routes backed by the VD2 Tango coordinator."""
 
-from base64 import b64encode
 from contextlib import nullcontext
 from datetime import datetime, timezone
-from gzip import compress
-from io import BytesIO
 import json
 import math
 import struct
 from time import monotonic
 
-from flask import Response, jsonify, request
+from flask import jsonify, request
 import numpy as np
-from PIL import Image
 
 from DeviceServers.cameras.hamamatsu_streak.live_display import LIVE_DISPLAY_HEADER, MAX_LIVE_AVERAGE
 from DeviceServers.control.vd2_lamp_gate.usb_gate import LampGateError
@@ -20,6 +16,7 @@ from DeviceServers.instruments.dg645.vd2_timing import uses_flash_lamp
 from web.backend.vd2_live_od import (
     DisplayBruit, background_key, calculate_display_od, collect_background, display_od_profiles, unpack_display,
 )
+from web.backend.vd2_preview_wire import PREVIEW_MEDIA_TYPE, PREVIEW_PNG_TYPE, make_preview_response, scale_detector
 from web.backend.vd2_spectral_reference import install_spectral_reference_route
 
 
@@ -58,13 +55,11 @@ PARAMETERS = {
     **{f"/parameter/delay_{channel}": ("SetDelay", str, channel) for channel in "abcdefgh"},
 }
 PREVIEW_HEADER = struct.Struct("<qqHH")
-PREVIEW_MEDIA_TYPE = "application/vnd.pyconlyse.vd2-preview"
 HEAD_COMMAND_CHOICES = {
     "SetGateMode": ("Normal", "Gate", "Open Fixed"),
     "SetStreakTriggerMode": ("Single", "Cont"),
     "ResetStreakTrigger": ("Do Reset",),
 }
-PREVIEW_PNG_TYPE = "application/vnd.pyconlyse.vd2-preview+png"
 PREVIEW_ADJUSTMENTS = {
     "SetCameraBackend",
     "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetOperatingMcpGain", "SetDelay", "SetRate",
@@ -154,9 +149,10 @@ def install_vd2_coordinator_routes(api):
     cached_live_display = None
     cached_optical_density = None
     od_background = None
-    cached_preview_response = None
+    preview_response = make_preview_response()
     preview_status = None
     preview_axes = None
+    preview_devices = {}
 
     def status(coordinator):
         state = json.loads(coordinator.command_inout("GetState"))
@@ -198,7 +194,7 @@ def install_vd2_coordinator_routes(api):
         device.set_timeout_millis(timeout)
         return device
 
-    from vd2_reconnect import install_reconnect
+    from web.backend.vd2_reconnect import install_reconnect
     install_reconnect(api, proxy, status)
 
     def operation_in_progress():
@@ -211,43 +207,6 @@ def install_vd2_coordinator_routes(api):
         if coordinator_route == "/runtime/state":
             return jsonify(success=True, readout_backend="tango", device=response)
         return jsonify(response)
-
-    def preview_response(payload, display):
-        nonlocal cached_preview_response
-        if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
-            return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
-        # A plain */* request still gets the original JSON representation.
-        media_type = next((mime for mime, quality in request.accept_mimetypes
-                           if quality > 0 and mime in (PREVIEW_PNG_TYPE, PREVIEW_MEDIA_TYPE, "application/json")),
-                          "application/json")
-        gzip = media_type != PREVIEW_PNG_TYPE and request.accept_encodings["gzip"] > 0
-        if cached_preview_response is None or cached_preview_response[0] is not payload:
-            cached_preview_response = (payload, {})
-        variants = cached_preview_response[1]
-        data, enc = variants.get((media_type, gzip), (None, None))
-        if data is None:
-            if media_type == "application/json":
-                encoded = b64encode(display).decode("ascii")
-                data = jsonify(dict(payload, pixels_b64=encoded)).get_data()
-            else:
-                metadata = jsonify(payload).get_data()
-                if media_type == PREVIEW_PNG_TYPE:
-                    image = Image.frombytes("L", (payload["width"], payload["height"]), display)
-                    output = BytesIO()
-                    image.save(output, format="PNG", compress_level=1)
-                    display = output.getvalue()
-                data = struct.pack("<I", len(metadata)) + metadata + display
-            if gzip:
-                zipped = compress(data, compresslevel=1)
-                if len(zipped) < len(data):
-                    data, enc = zipped, "gzip"
-            variants[media_type, gzip] = (data, enc)
-        response = Response(data, mimetype=media_type)
-        if enc:
-            response.headers["Content-Encoding"] = enc
-        response.headers["Cache-Control"] = "no-store"
-        response.vary.update(("Accept", "Accept-Encoding", "X-VD2-Previous-Frame"))
-        return response
 
     def frame_response(frame, roi, profiles=None):
         _, payload, display, od = frame
@@ -427,10 +386,7 @@ def install_vd2_coordinator_routes(api):
         if cached_preview is not None and cached_preview[0] == identity:
             return cached_preview[1], cached_preview[2]
         low, high = int(image.min()), int(image.max())
-        if low == high:
-            display = bytes(image.size)
-        else:
-            display = ((image - low) * (255.0 / (high - low))).astype(np.uint8).tobytes()
+        display = scale_detector(image, low, high)
         payload = {
             "success": True, "frame_available": True, "stream_state": "acquiring",
             "width": image.shape[1], "height": image.shape[0], "data_type": camera_backend(state).upper(),
@@ -598,7 +554,14 @@ def install_vd2_coordinator_routes(api):
         cached_optical_density = (identity, payload, display.tobytes(), image)
         return cached_optical_density
 
-    def preview(coordinator):
+    def preview_device(name):
+        # Only accessed under _preview_lock. Never share a preview timeout or
+        # a failed connection with an instrument command or a state refresh.
+        if name not in preview_devices:
+            preview_devices[name] = proxy(name, 5000)
+        return preview_devices[name]
+
+    def preview():
         nonlocal preview_status
         try:
             display_settings = live_display_settings()
@@ -628,9 +591,13 @@ def install_vd2_coordinator_routes(api):
                 return preview_response(cached[1], cached[2])
             return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
         try:
+            if preview_status is None or now - preview_status[0] > 1:
+                preview_devices.clear()
             if preview_status is None or now - preview_status[0] >= .3:
-                preview_status = (now, status(coordinator)["coordinator"])
+                preview_status = (now, status(preview_device(api.VD2_COORDINATOR_DEVICE))["coordinator"])
             state = preview_status[1]
+            if state["state"] != "RUNNING":
+                preview_devices.clear()
             if state["state"] == "FAULT":
                 return jsonify(success=False, error=state["error"]), 503
             if state["state"] != "RUNNING":
@@ -639,12 +606,16 @@ def install_vd2_coordinator_routes(api):
             if state.get("preview_configuration_pending"):
                 api._alignment_readout.unavailable()
                 return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
-            ccd = proxy(camera_device(state, api.VD2_COORDINATOR_CCD), 5000)
+            ccd = preview_device(camera_device(state, api.VD2_COORDINATOR_CCD))
             profiles = (lambda: optical_density_frame(ccd, state, profile_settings, now)) if profile_settings else None
             if display_settings:
                 return displayed_frame(ccd, state, display_settings, now, roi, profiles)
             payload, display = detector_preview(ccd, state, now)
             return frame_response((None, payload, display, None), roi, profiles)
+        except Exception:
+            preview_devices.clear()
+            preview_status = None
+            raise
         finally:
             api._preview_lock.release()
 
@@ -983,13 +954,13 @@ def install_vd2_coordinator_routes(api):
             }:
                 if operation_in_progress():
                     return deferred(path)
-                coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 5000)
                 try:
+                    if path == "/preview":
+                        return preview()
+                    coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 5000)
                     if path == "/runtime/state":
                         return jsonify(success=True, readout_backend="tango", hpdta_running=False,
                                        remoteex_running=False, device=status(coordinator))
-                    if path == "/preview":
-                        return preview(coordinator)
                     if path == "/refresh":
                         coordinator.command_inout("RefreshInstrumentValues")
                     return jsonify(status(coordinator))

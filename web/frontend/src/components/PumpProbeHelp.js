@@ -22,6 +22,12 @@ export default function PumpProbeHelp({ children, ...props }) {
     const control = tooltip.control;
     const previousDescription = control.getAttribute('aria-describedby');
     control.setAttribute('aria-describedby', [previousDescription, tooltipId].filter(Boolean).join(' '));
+    // A hardware readback can change while the pointer stays on the same instrument.
+    const observer = new MutationObserver(() => {
+      setTooltip(current => current?.source === tooltip.source
+        ? {...current, text:tooltip.source.dataset.help} : current);
+    });
+    observer.observe(tooltip.source, {attributes:true, attributeFilter:['data-help']});
     const hide = event => {
       if (event.type !== 'keydown' || event.key === 'Escape') dismiss();
     };
@@ -29,6 +35,7 @@ export default function PumpProbeHelp({ children, ...props }) {
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
     return () => {
+      observer.disconnect();
       window.removeEventListener('keydown', hide);
       window.removeEventListener('scroll', hide, true);
       window.removeEventListener('resize', hide);
@@ -48,13 +55,14 @@ export default function PumpProbeHelp({ children, ...props }) {
       const { left, right, bottom, top } = control.getBoundingClientRect();
       const below = bottom + 88 <= window.innerHeight;
       setTooltip({
+        source: control,
         control: event.type === 'focus' ? describedControl : control,
         text: control.dataset.help,
         x: Math.max(12, Math.min((left + right) / 2 - 150, window.innerWidth - 312)),
         y: below ? bottom + 8 : top - 8,
         above: !below,
       });
-    }, HOVER_DELAY_MS);
+    }, control.hasAttribute('data-vd2-link') ? 350 : HOVER_DELAY_MS);
   }
 
   function leave(event) {

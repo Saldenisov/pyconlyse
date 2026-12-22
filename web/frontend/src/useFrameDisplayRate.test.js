@@ -37,6 +37,29 @@ test('same-looking pixels in different frames still count; resets discard old se
   expect(meter.rate(1100)).toBe(0);
 });
 
+test('timer-only VD2 updates count all distinct draws without an extra render per frame', () => {
+  jest.useFakeTimers();
+  try {
+    let renders = 0;
+    const view = renderHook(() => {
+      renders += 1;
+      return useFrameDisplayRate('vd2', true, 1, false);
+    });
+    const initial = renders;
+    for (let i = 0; i < 3; i += 1) {
+      act(() => view.result.current.frameDisplayed(i));
+      act(() => view.result.current.frameDisplayed(i));
+      if (i !== 2) act(() => jest.advanceTimersByTime(100));
+    }
+    expect(renders).toBe(initial);
+    act(() => jest.advanceTimersByTime(50));
+    expect(view.result.current.hz).toBe(10);
+    act(() => jest.advanceTimersByTime(1600));
+    expect(view.result.current.hz).toBe(0);
+    view.unmount();
+  } finally { jest.useRealTimers(); }
+});
+
 test('counter falls to zero without another frame or request and clears its timer', () => {
   jest.useFakeTimers();
   try {

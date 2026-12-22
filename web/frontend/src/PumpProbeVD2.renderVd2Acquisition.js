@@ -90,10 +90,6 @@ export function renderVd2Acquisition({
   const enabledWhileBusy = cameraEditsDuringKymeraMove || (
     directTango && !busy && !protocolStarting && state?.connected && state.application_running
       ? VD2_HEAD_CONTROLS : undefined);
-  const reconnectButton = instrument => directTango && <VD2Reconnect instrument={instrument}
-    onReconnect={reconnect} disabled={busy || !acquisitionIdle || protocolHardwareActive || protocolStarting
-      || Boolean(preparedPhase) || (instrument==='camera' && lima)}
-    reason={instrument==='camera' && lima ? 'DCAM only' : 'Stop Live and wait for the current operation to finish.'}/>;
   const manualOutput = state?.coordinator && {
     disabled: busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)
       || (state.coordinator.state === 'RUNNING' && !live),
@@ -796,44 +792,47 @@ export function renderVd2Acquisition({
             </button>
             {kymeraActivity && <small role="status">{kymeraActivity}</small>}
           </div>
-          <section className="vd2-grid vd2-hardware-grid" aria-label="Hardware setup" data-instrument={desk?.instrument}>
-            {desk && <InstrumentPicker desk={desk} values={values} />}
-            {CARDS.map((card) => (
-              <ParameterCard card={directTango ? directVd2Card(
-                card.tone === 'timing' && manualOutput
-                  ? { ...card, fields: card.fields.filter(field => field.key !== 'delay_burst_mode') } : card,
-                values, live,
-              ) : card}
-                reconnectButton={reconnectButton(card.tone)}
-                values={values} preview={desk ? preview : undefined}
-                onApply={writeParameter} busy={busy || protocolHardwareActive}
-                enabledWhileBusy={enabledWhileBusy} key={card.title}>
-                {card.tone === 'timing' && <>
-                  {manualOutput && <VD2Dg645Output {...dg645Controls} />}
-                  {directTango && <div className="vd2-control-strip">
-                    <button type="button" disabled={alignmentControlsBlocked || !timingReady}
-                      onClick={() => writeParameter('save_timing_profile', values.time_range)}>
-                      Save sweep timing · {values.time_range}
-                    </button>
-                    <small role="status">{timingStatus}</small>
-                    <button type="button"
-                      title="M9 is reserved for the prepared 1 µs sweep"
-                      disabled={alignmentControlsBlocked || !acquisitionIdle || !timingReady || values.time_range !== '1 us'}
-                      onClick={() => {
-                        if (window.confirm('Overwrite DG645 memory 9 with the current instrument settings?')) {
-                          runCommand('SaveDg645M9');
-                        }
-                      }}>Save to M9</button>
-                    {state.coordinator.m9_saved_at && <small role="status">1 µs saved to M9</small>}
-                  </div>}
-                </>}
-              </ParameterCard>
-            ))}
-            <VD2ArduinoStatus checkOnOpen showControlLink reconnectButton={reconnectButton('arduino')}
-              simmerBlocked={!state?.coordinator?.prepared || state.coordinator.dark_checkout ? 'Prepare VD2 first'
-                : flashLamp.continuous ? 'Continuous lamp selected'
-                : flashLamp.disabled || flashLamp.enableBlocked ? 'Flash lamp control unavailable' : ''} />
-          </section>
+          <VD2Reconnect onReconnect={directTango ? reconnect : null} lima={lima}
+            coordinator={state?.coordinator} lastError={errors?.at(-1)} live={live}
+            disabled={busy || !acquisitionIdle || protocolHardwareActive || protocolStarting || Boolean(preparedPhase)}>
+            <section className="vd2-grid vd2-hardware-grid" aria-label="Hardware setup" data-instrument={desk?.instrument}>
+              {desk && <InstrumentPicker desk={desk} values={values} />}
+              {CARDS.map((card) => (
+                <ParameterCard card={directTango ? directVd2Card(
+                  card.tone === 'timing' && manualOutput
+                    ? { ...card, fields: card.fields.filter(field => field.key !== 'delay_burst_mode') } : card,
+                  values, live,
+                ) : card}
+                  values={values} preview={desk ? preview : undefined}
+                  onApply={writeParameter} busy={busy || protocolHardwareActive}
+                  enabledWhileBusy={enabledWhileBusy} key={card.title}>
+                  {card.tone === 'timing' && <>
+                    {manualOutput && <VD2Dg645Output {...dg645Controls} />}
+                    {directTango && <div className="vd2-control-strip">
+                      <button type="button" disabled={alignmentControlsBlocked || !timingReady}
+                        onClick={() => writeParameter('save_timing_profile', values.time_range)}>
+                        Save sweep timing · {values.time_range}
+                      </button>
+                      <small role="status">{timingStatus}</small>
+                      <button type="button"
+                        title="M9 is reserved for the prepared 1 µs sweep"
+                        disabled={alignmentControlsBlocked || !acquisitionIdle || !timingReady || values.time_range !== '1 us'}
+                        onClick={() => {
+                          if (window.confirm('Overwrite DG645 memory 9 with the current instrument settings?')) {
+                            runCommand('SaveDg645M9');
+                          }
+                        }}>Save to M9</button>
+                      {state.coordinator.m9_saved_at && <small role="status">1 µs saved to M9</small>}
+                    </div>}
+                  </>}
+                </ParameterCard>
+              ))}
+              <VD2ArduinoStatus checkOnOpen showControlLink
+                simmerBlocked={!state?.coordinator?.prepared || state.coordinator.dark_checkout ? 'Prepare VD2 first'
+                  : flashLamp.continuous ? 'Continuous lamp selected'
+                  : flashLamp.disabled || flashLamp.enableBlocked ? 'Flash lamp control unavailable' : ''} />
+            </section>
+          </VD2Reconnect>
         </>
       )}
       {activeTab === 'delay-lines' && (

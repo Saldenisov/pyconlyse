@@ -19,7 +19,7 @@ export function createFrameDisplayMeter(stride = 1) {
 
 // Call only after successful Canvas output, with a stable identity for the
 // displayed frame. LUT/overlay redraws and cached responses are not new frames.
-export default function useFrameDisplayRate(streamKey, enabled = true, stride = 1) {
+export default function useFrameDisplayRate(streamKey, enabled = true, stride = 1, publishOnDraw = true) {
   const meter = useRef(null);
   if (!meter.current) meter.current = createFrameDisplayMeter(stride);
   const currentStream = useRef(streamKey);
@@ -33,14 +33,19 @@ export default function useFrameDisplayRate(streamKey, enabled = true, stride = 
   }, [streamKey, enabled, stride]);
   useEffect(() => {
     if (!enabled) return undefined;
-    const timer = setInterval(() => setSample({ stream: streamKey, hz: meter.current.rate(performance.now()) }), 250);
+    const timer = setInterval(() => {
+      const hz = meter.current.rate(performance.now());
+      setSample(prev => prev.stream === streamKey && prev.hz === hz ? prev : { stream: streamKey, hz });
+    }, 250);
     return () => clearInterval(timer);
   }, [streamKey, enabled]);
   const frameDisplayed = useCallback((identity, source) => {
     if (!active.current || (source !== undefined && currentStream.current !== source)) return;
     const now = performance.now();
     meter.current.record(identity, now);
-    setSample({ stream: currentStream.current, hz: meter.current.rate(now) });
-  }, []);
+    // VD2 already renders for each image. Publish its meter on the timer so
+    // painting a frame doesn't schedule a second render of all the controls.
+    if (publishOnDraw) setSample({ stream: currentStream.current, hz: meter.current.rate(now) });
+  }, [publishOnDraw]);
   return { hz: enabled && sample.stream === streamKey ? sample.hz : 0, frameDisplayed };
 }

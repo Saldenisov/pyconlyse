@@ -474,9 +474,3 @@
 .vd2-voice-note audio { height:32px; }
 .vd2-project .vd2-voice-note small { color:var(--desk-secondary,#b8cadb); }
 .vd2-page .vd2-paired-capture .vd2-phase-buttons .vd2-stop { min-width:140px; min-height:34px; }
-
-
-.vd2-hardware-grid .vd2-reconnect { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; }
-.vd2-hardware-grid .vd2-reconnect button { width:auto; white-space:nowrap; padding:4px 10px; font-size:12px; }
-.vd2-hardware-grid .vd2-reconnect small { flex:1 1 160px; max-width:42ch; font-size:12px; overflow-wrap:anywhere; }
-.vd2-hardware-grid .vd2-reconnect [role=alert] { color:var(--desk-warning,#f5b657); }

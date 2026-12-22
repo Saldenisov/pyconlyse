@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useVD2Links } from './VD2Reconnect';
 import { DeskIcon, deviceSummary } from './VD2DeskGraphics';
 import { useOperatorAppearance } from './operatorAppearance';
 
@@ -202,12 +203,13 @@ export function LayoutOptions({ desk }) {
 }
 
 export function InstrumentPicker({ desk, values }) {
+  const links = useVD2Links();
   return <nav className="vd2-instrument-picker" aria-label="Choose instrument">
     {[['camera', 'Streak camera'], ['spectrograph', 'Kymera'], ['timing', 'DG645'], ['arduino', 'Arduino']].map(([key, label]) =>
       <button type="button" key={key} aria-pressed={desk.instrument === key}
-        aria-label={label} onClick={() => desk.setInstrument(key)}>
+        aria-label={label} {...links?.bind(key)} onClick={() => desk.setInstrument(key)}>
         <DeskIcon name={key} size={22} />
-        <span>{label}<small>{deviceSummary(key, values)}</small></span>
+        <span>{label}<small>{links?.status(key) || deviceSummary(key, values)}</small></span>
       </button>)}
   </nav>;
 }

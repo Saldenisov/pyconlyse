@@ -42,8 +42,13 @@ def camera_web(monkeypatch):
         return "vd2-preview-v1", struct.pack("<qqHHHH", 0, 0, 2, 1, 200, 300)
 
     def proxy(name):
+        state.setdefault("test_proxy_calls", []).append(name)
+        def read():
+            if state.pop("test_disconnect", False):
+                raise RuntimeError("Simulated camera disconnect")
+            return frame(name)
         return SimpleNamespace(command_inout=command, set_timeout_millis=lambda _: None,
-                               ReadPreviewFrame=lambda: frame(name))
+                               ReadPreviewFrame=read)
 
     def initialize(steps, *, prepare_optics, restore_direct_clock, dark_checkout=False):
         events.append(("power", dark_checkout))
@@ -64,6 +69,26 @@ def camera_web(monkeypatch):
     install_vd2_coordinator_routes(api)
     app.register_blueprint(routes)
     return app.test_client(), state, events
+
+
+def test_preview_reuses_only_readers_and_reconnects_on_the_next_request(camera_web, monkeypatch):
+    client, state, _ = camera_web
+    now = [0.]
+    monkeypatch.setattr("web.backend.vd2_coordinator_api.monotonic", lambda: now[0])
+    state["state"] = "RUNNING"
+    for now[0] in (0., .1, .2, .4):
+        assert client.get("/vd2/preview").json["frame_available"]
+    calls = state["test_proxy_calls"]
+    assert calls == ["controller", "dcam"]
+    assert client.get("/vd2/state").status_code == 200
+    assert calls == ["controller", "dcam", "controller"]
+    state["test_disconnect"] = True
+    assert client.get("/vd2/preview").status_code == 503
+    assert client.get("/vd2/preview").json["frame_available"]
+    assert calls[3:] == ["controller", "dcam"]
+    now[0] += 2
+    assert client.get("/vd2/preview").json["frame_available"]
+    assert calls[5:] == ["controller", "dcam"]
 
 
 def test_header_switch_is_shared_by_options_preview_and_preparation(camera_web):

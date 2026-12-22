@@ -59,18 +59,47 @@ export function cameraFrameRate(samples, frame) {
   return elapsed >= 800_000 ? (stamp - first.stamp) * 1_000_000 / elapsed : null;
 }
 
-// One request at a time; absolute deadlines prevent timer/rendering delays
-// accumulating on every cycle. Slow reads never create a catch-up queue.
-export function startPreviewPolling(readFrame, period = 190, retryWaiting = false) {
+// Use the measured spacing of the detector frames. A missed frame advances
+// both counters. Unknown clocks and restarts fall back to the normal poll.
+function detectorPeriod(last, next) {
+  if (!last || !next) return 0;
+  const count = next.frame_stamp - last.frame_stamp;
+  const elapsed = next.camera_timestamp_us - last.camera_timestamp_us;
+  if (!(count > 0 && elapsed > 0 && elapsed <= 2_000_000)) return 0;
+  const ms = elapsed / (count * 1000);
+  if (Math.abs(ms - 100) <= 5) return 100;
+  if (Math.abs(ms - 200) <= 5) return 200;
+  return 0;
+}
+
+// One request at a time, including when a hidden Live tab becomes visible.
+export function startPreviewPolling(readFrame, period = 190, retryWaiting = false,
+  { paceCamera = false, pauseHidden = false } = {}) {
   let stopped = false;
+  let reading = false;
+  let lastFrame;
   let timer;
   let due = performance.now();
   let retries = 0;
+  const hidden = () => pauseHidden && document.hidden;
   const poll = async (retry = false) => {
+    if (stopped || reading || hidden()) return;
+    reading = true;
+    const started = performance.now();
     const result = await readFrame();
-    if (stopped) return;
+    reading = false;
+    if (stopped || hidden()) return;
     const now = performance.now();
-    if (!retry) {
+    const frame = paceCamera && Number.isSafeInteger(result?.frame_stamp)
+      && Number.isSafeInteger(result?.camera_timestamp_us) ? result : null;
+    const spacing = detectorPeriod(lastFrame, frame);
+    if (frame) lastFrame = frame;
+    if (spacing) {
+      // Keep the detector phase. Shaving milliseconds from every period
+      // eventually forces a duplicate read even on an exactly periodic stream.
+      due = Math.max(Math.min(due, started) + spacing, now);
+      retries = 0;
+    } else if (!retry || frame) {
       due = Math.max(due + period, now);
       retries = 0;
     }
@@ -84,6 +113,18 @@ export function startPreviewPolling(readFrame, period = 190, retryWaiting = fals
       timer = window.setTimeout(poll, remaining);
     }
   };
+  const visibility = () => {
+    window.clearTimeout(timer);
+    due = performance.now();
+    retries = 0;
+    lastFrame = null;
+    if (!hidden()) poll();
+  };
+  if (pauseHidden) document.addEventListener('visibilitychange', visibility);
   poll();
-  return () => { stopped = true; window.clearTimeout(timer); };
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+    if (pauseHidden) document.removeEventListener('visibilitychange', visibility);
+  };
 }

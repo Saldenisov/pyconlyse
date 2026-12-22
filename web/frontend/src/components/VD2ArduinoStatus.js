@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useVD2Links } from './VD2Reconnect';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 
 const API = '/api/pump-probe-vd2/arduino/status';
@@ -11,13 +12,21 @@ async function readStatus(signal, manual = false) {
   return result;
 }
 
-export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Arduino', showControlLink = false, reconnectButton, simmerBlocked = '' }) {
+export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Arduino', showControlLink = false, simmerBlocked = '' }) {
   const [status, setStatus] = useState(null);
   const [checking, setChecking] = useState(false);
   const [igniting, setIgniting] = useState(false);
   const [ignitionError, setIgnitionError] = useState('');
   const submitted = useRef(false);
   const initialCheck = useRef(checkOnOpen);
+  const links = useVD2Links();
+  const setArduino = links?.setArduino;
+  const connection = !status ? null : status.configured === false ? 'unconfigured'
+    : !status.connected || status.error ? 'offline' : 'online';
+  const unavailable = connection === 'offline';
+  useEffect(() => {
+    setArduino?.(connection);
+  }, [setArduino, connection]);
 
   useEffect(() => {
     if (checking || igniting) return undefined;
@@ -54,7 +63,7 @@ export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Ardui
   }
 
   const link = status?.connected ? (status.mode === 'automatic' ? 'Connected · Auto' : 'Connected · Manual')
-    : status?.configured === false ? 'Unconfigured' : status?.error ? 'Unavailable' : 'Awaiting status';
+    : status?.configured === false ? 'Unconfigured' : unavailable ? 'Unavailable' : 'Awaiting status';
   const analog = status?.simmer_input === 'A0' && status.connected;
   const volts = code => '≈ '+(code*5/1024).toFixed(3)+' V';
   const level = status?.input_d2 === true ? 'HIGH' : status?.input_d2 === false ? 'LOW' : '—';
@@ -90,8 +99,7 @@ export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Ardui
   }
   return <section className="vd2-card vd2-card-arduino" aria-label="Arduino status">
     <header>
-      <h2>{heading}</h2>
-      {reconnectButton}
+      <h2 {...links?.bind('arduino')} tabIndex={links ? 0 : undefined}>{heading}</h2>
       {showControlLink && <a className="vd2-header-link" href="/pump-probe-vd2/arduino">Arduino control</a>}
     </header>
     <dl className="vd2-table" aria-live="polite">
