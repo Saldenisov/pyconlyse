@@ -1,12 +1,12 @@
 """VD2 fluorescence in counts. Keep signal and dark frame counts independent."""
 from pathlib import Path
-import os
 from tempfile import NamedTemporaryFile
 
 import h5py
 import numpy as np
 
 from vd2_sample_notes import export_stem
+from vd2_publication import publish_new
 from vd2_project_manifest import MANIFEST_NAME, artifact_file, load_manifest
 
 
@@ -116,10 +116,7 @@ def export_map(root, sample, source):
         if not np.array_equal(np.loadtxt(temporary), table):
             raise ValueError("Fluorescence DAT verification failed")
         try:
-            if os.name == "nt":
-                temporary.rename(target)
-            else:
-                os.link(temporary, target)
+            publish_new(temporary, target)
         except FileExistsError:
             if target.is_symlink() or not np.array_equal(np.loadtxt(target), table):
                 raise ValueError(f"Different fluorescence result already exists: {target}")

@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from vd2_publication import new_artifact
+
 
 def write_paired_metadata(h5_path, result, machine):
     path = Path(h5_path)
@@ -30,10 +32,6 @@ def write_paired_metadata(h5_path, result, machine):
         "completed_at": result["completed_at"],
     }
     sidecar = path.with_suffix(".json")
-    temporary = sidecar.with_suffix(".tmp")
-    try:
+    with new_artifact(sidecar) as temporary:
         temporary.write_text(json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-        temporary.rename(sidecar)
-    finally:
-        temporary.unlink(missing_ok=True)
     return {"metadata_path": str(sidecar)}

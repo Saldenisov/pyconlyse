@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import os
 from multiprocessing import get_context
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from time import monotonic
-from uuid import uuid4
 
 from vd2_measurement_protocol import PhaseRequest, Vd2ProtocolError
 from vd2_instrument_metadata import write_sequence_metadata
 from vd2_project_manifest import fingerprint
+from vd2_publication import new_artifact
 
 
 def check_new_sequence(request: PhaseRequest) -> None:
@@ -26,24 +25,9 @@ def check_new_sequence(request: PhaseRequest) -> None:
 
 
 def _publish_verified_h5(staged: Path, output: Path) -> None:
-    # A Windows TemporaryDirectory can carry a private DACL. Moving its child
-    # out keeps that DACL and can make an administrator-created H5 unreadable
-    # by the operator. Create a new sibling with the destination folder's normal
-    # inherited permissions; never modify that folder's access policy.
-    sibling = output.with_name(f".vd2-publish-{uuid4().hex}.tmp")
-    try:
-        with sibling.open("xb") as destination, staged.open("rb") as source:
+    with new_artifact(output) as sibling:
+        with sibling.open("wb") as destination, staged.open("rb") as source:
             copyfileobj(source, destination)
-            destination.flush()
-            os.fsync(destination.fileno())
-        # Both paths are on the same volume. Publication remains atomic and
-        # fails rather than replacing a destination created by another writer.
-        if os.name == "nt":
-            sibling.rename(output)
-        else:
-            os.link(sibling, output)
-    finally:
-        sibling.unlink(missing_ok=True)
 
 
 def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:

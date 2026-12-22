@@ -2,9 +2,7 @@
 
 import hashlib
 import json
-import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import h5py
 import numpy as np
@@ -14,6 +12,7 @@ from utilities.dataio.vd2_spectral_od import recorded_paired_reference
 from vd2_paired_analysis import DetectorROI, PairedAnalysis
 from vd2_paired_storage import capture_digest
 from vd2_project_manifest import artifact_file
+from vd2_publication import new_artifact
 
 
 CAMERA_ROWS = ("raw_data", "camera_sequence", "camera_timestamp_ms", "beam_on")
@@ -203,10 +202,6 @@ def recover_paired(source_path, output=None, *, legacy=False):
                        legacy="committed_pairs" not in source["metadata"], waveforms="oscilloscope" in source,
                        status="stopped", stop_reason="recovered", active=False)
         if output is not None:
-            with TemporaryDirectory(dir=path.parent) as temp:
-                staged = Path(temp) / "recovered.h5"
-                with h5py.File(staged, "x") as target:
-                    _write_copy(source, target, rows, analysis, summary)
-                # Same volume, no replace even if another recovery just won the race.
-                os.link(staged, output)
+            with new_artifact(output) as staged, h5py.File(staged, "w") as target:
+                _write_copy(source, target, rows, analysis, summary)
         return summary

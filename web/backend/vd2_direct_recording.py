@@ -18,6 +18,7 @@ import numpy as np
 from DeviceServers.cameras.hamamatsu_streak.spectral_calibration import wavelength_calibration
 from DeviceServers.instruments.dg645.vd2_timing import ACCELERATOR_TRIGGER_SOURCE, uses_flash_lamp
 from vd2_his_timing import verify_frame_rate
+from vd2_publication import publish_new
 from vd2_measurement_protocol import Vd2ProtocolError
 
 
@@ -308,10 +309,7 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                     coordinator.StopPaired()
                 else:
                     coordinator.StopLive()
-        if os.name == "nt":
-            staged.rename(destination)
-        else:
-            os.link(staged, destination)
+        publish_new(staged, destination)
         spectral_axis, spectral_id, coverage = axes[1]
         after = _machine(final_configuration, axes)
         if request.fluorescence:
