@@ -156,6 +156,7 @@ export function useVd2AcquisitionActions({
     }
     return updated;
   }, [directTango, reportError, runRequest]);
+  const reconnect = useCallback(instrument => runRequest('/reconnect/' + instrument, {}), [runRequest]);
   const moveContinuousLamp = useCallback(() => runRequest('/alignment/continuous-lamp', {}), [runRequest]);
   const runCommand = useCallback((name) => {
     if (name === 'StopAcquisition' && protocol?.paired?.active) {
@@ -423,7 +424,7 @@ export function useVd2AcquisitionActions({
   };
 
   return {
-    writeParameter, kymeraActivity, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, kymeraActivity, moveContinuousLamp, runCommand, reconnect, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,

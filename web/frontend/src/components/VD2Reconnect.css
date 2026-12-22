@@ -1,0 +1,74 @@
+.vd2-hardware-grid [data-vd2-link] { cursor: help; position: relative; }
+.vd2-hardware-grid [data-vd2-link]:is(:hover,:focus-visible)::after {
+  content: '?';
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 15px;
+  height: 15px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 600 11px/13px system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.vd2-hardware-grid h2[data-vd2-link] { padding-right: 21px; }
+.vd2-hardware-grid h2[data-vd2-link]:is(:hover,:focus-visible)::after { right: 0; top: 2px; }
+.vd2-page {
+  --vd2-link-alert: #ff9797;
+  --vd2-link-tint: #3a202a;
+  --vd2-link-border: #b85160;
+}
+.vd2-page.vd2-light {
+  --vd2-link-alert: #a2152c;
+  --vd2-link-tint: #ffebed;
+  --vd2-link-border: #d54d67;
+}
+.vd2-page .vd2-hardware-grid [data-vd2-link=offline],
+.vd2-page .vd2-hardware-grid [data-vd2-link=offline] :is(.vd2-desk-icon,small) {
+  color: var(--vd2-link-alert) !important;
+}
+.vd2-page .vd2-hardware-grid button[data-vd2-link=offline] {
+  background: var(--vd2-link-tint) !important;
+  border-color: var(--vd2-link-border) !important;
+}
+.vd2-hardware-grid button[data-vd2-link=offline][aria-pressed=true] {
+  box-shadow: inset 3px 0 var(--vd2-link-alert);
+}
+.vd2-hardware-grid h2[data-vd2-link=offline]::before {
+  content: '●';
+  font-size: 10px;
+  margin-inline-start: 5px;
+}
+.vd2-hardware-grid [data-vd2-link]:focus-visible { outline: 2px solid #489ddb; outline-offset: 2px; }
+.vd2-link-menu {
+  position: fixed;
+  z-index: 10050;
+  max-width: min(230px, calc(100vw - 8px));
+  min-width: 154px;
+  padding: 4px;
+  background: #182534;
+  color: #e4effa;
+  border: 1px solid #435b72;
+  border-radius: 7px;
+  box-shadow: 0 7px 20px #0005;
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.vd2-link-menu small { display: block; padding: 4px 8px; color: #b0c6d9; font-size: 12px; }
+.vd2-link-menu button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+  padding: 5px 8px;
+}
+.vd2-link-menu button span { margin-right: 5px; }
+.vd2-link-menu button:enabled:is(:hover,:focus) { background: #2a4964; cursor: pointer; }
+.vd2-link-menu button:disabled { opacity: .58; }
+.vd2-link-feedback { display: flex; align-items: center; gap: 6px; font-size: 13px; overflow-wrap: anywhere; margin: 6px 0; }
+.vd2-link-feedback[role=alert] { color: var(--vd2-link-alert); }
+.vd2-page .vd2-link-feedback button { min-height: 0; padding: 0 5px; color: inherit; background: transparent; border: 0; }

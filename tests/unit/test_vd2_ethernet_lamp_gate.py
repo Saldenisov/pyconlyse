@@ -187,3 +187,39 @@ def test_idle_diagnostics_distinguish_a_prior_d2_drop_from_current_high(monkeypa
     assert state.glow_present and not state.relay_requested
     assert cause == "D2_LOW"
     assert commands == [b"VD2-LAMP/1 STATUS\n", b"VD2-LAMP/1 DIAG\n"]
+
+
+def test_reconnect_replaces_monitor_and_verifies_new_status_only(tmp_path, monkeypatch):
+    key = b"b" * 32
+    key_file = tmp_path / "key"
+    key_file.write_bytes(key)
+    commands = []
+    with socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        server.settimeout(7)
+        monkeypatch.setattr(ethernet_gate, "STATUS_PORT", server.getsockname()[1])
+
+        def serve():
+            for value in (b"0", b"1"):
+                conn, _ = server.accept()
+                with conn, conn.makefile("rb") as stream:
+                    conn.settimeout(7)
+                    commands.append(stream.readline())
+                    conn.sendall(b"VD2-LAMP/1 AUTH OK MONITOR\r\n")
+                    commands.append(stream.readline())
+                    conn.sendall(b"VD2-LAMP/1 STATUS " + value + b" 0\r\n")
+                    commands.extend(stream)
+
+        thread = Thread(target=serve, daemon=True)
+        thread.start()
+        monitor = EthernetLampMonitor(EthernetLampGate("127.0.0.1", key_file))
+        try:
+            assert monitor.reconnect()
+            assert not monitor.status()[0].glow_present
+            assert monitor.reconnect()
+            assert monitor.status()[0].glow_present
+        finally:
+            monitor.close()
+            thread.join(2)
+        assert commands == [b"VD2-LAMP/1 AUTH " + key + b"\n", b"VD2-LAMP/1 STATUS\n"] * 2

@@ -159,6 +159,9 @@ def install_vd2_coordinator_routes(api):
         device.set_timeout_millis(timeout)
         return device
 
+    from vd2_reconnect import install_reconnect
+    install_reconnect(api, proxy, status)
+
     def operation_in_progress():
         return api._preparation_lock.locked() or api._protocol_hardware_phase() in {"preparing", "saving"}
 

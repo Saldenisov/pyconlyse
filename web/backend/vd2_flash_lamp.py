@@ -46,6 +46,11 @@ class FlashLamp:
         self._blocked = False
         self._error = None
 
+    def reconnect_monitor(self):
+        if self._arduino_monitor is None or not self._arduino_monitor.reconnect():
+            raise LampGateTransportError("No reply from Arduino on the Ethernet monitor port")
+        return self.arduino_status()
+
     def arduino_status(self, *, refresh=False):
         state = observed_at = error = None
         mode = "manual"
@@ -76,11 +81,14 @@ class FlashLamp:
                 state, observed_at, error = self._arduino_state, self._arduino_checked_at, self._arduino_error
                 if monotonic() - self._arduino_attempt_at > 15:
                     state = None
+        readings = self._arduino_monitor.edges() if self._arduino_monitor and mode == "automatic" else {}
         return {
+            **readings,
             "configured": bool(self.target),
             "connected": state is not None,
             "mode": mode,
-            "input_d2": state.glow_present if state is not None else None,
+            "input_d2": state.glow_present if state is not None and "simmer_input" not in readings else None,
+            "simmer_confirmed": state.glow_present if state is not None else None,
             "relay_requested": state.relay_requested if state is not None else None,
             "observed_at": observed_at,
             "error": error,
