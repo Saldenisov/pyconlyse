@@ -17,6 +17,7 @@ from vd2_paired_recovery import (
 )
 from vd2_paired_request import target_error
 from vd2_publication import new_artifact
+from vd2_waveform_evidence import check_waveform_summary
 
 
 def _document(raw):
@@ -146,6 +147,7 @@ def _vd2_document(h5, path):
             raise ValueError("Unexpected trailing WaveSurfer traces")
         if group.attrs.get("status") == "complete" and traces != n:
             raise ValueError("Missing WaveSurfer traces in a complete recording")
+    check_waveform_summary(h5, config, summary, traces, n)
     if has_tail:
         # A stop after ABS or BASE preserves this frame but never adds it to OD.
         _check_frame(h5["raw_data"][committed], committed, h5["raw_sha256"])
