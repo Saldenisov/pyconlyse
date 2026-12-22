@@ -11,136 +11,22 @@ from flask import jsonify, request
 import numpy as np
 
 from DeviceServers.cameras.hamamatsu_streak.live_display import LIVE_DISPLAY_HEADER, MAX_LIVE_AVERAGE
-from DeviceServers.control.vd2_lamp_gate.usb_gate import LampGateError
 from DeviceServers.instruments.dg645.vd2_timing import uses_flash_lamp
 from web.backend.vd2_live_od import (
     DisplayBruit, background_key, calculate_display_od, collect_background, display_od_profiles, unpack_display,
 )
 from web.backend.vd2_preview_wire import PREVIEW_MEDIA_TYPE, PREVIEW_PNG_TYPE, make_preview_response, scale_detector
 from web.backend.vd2_spectral_reference import install_spectral_reference_route
+from web.backend.vd2_coordinator_contract import (
+    ADJUSTMENT_CONFLICTS as ADJUSTMENT_CONFLICTS,
+    HEAD_COMMAND_CHOICES, LIVE_COMMANDS, PARAMETERS, PREVIEW_ADJUSTMENTS,
+    adjustment_conflict, camera_backend, camera_device, exposure_ms as exposure_ms,
+    command_arguments, status_payload,
+)
+from web.backend.vd2_coordinator_lifecycle import LifecycleRequest, run_lifecycle
 
 
-LIVE_COMMANDS = {
-    "/command/StartLive": "StartLive",
-    "/command/StopAcquisition": "StopLive",
-    "/alignment/start": "StartAlignment",
-    "/command/StartLiveWithShutters": "StartLiveWithShutters",
-    "/coordinator/prepare-measurement": "PrepareMeasurement",
-    "/command/SaveDg645M9": "SaveDg645M9",
-}
-
-
-def exposure_ms(value):
-    return float(str(value).strip().removesuffix(" ms"))
-
-
-PARAMETERS = {
-    "/parameter/camera_backend": ("SetCameraBackend", str),
-    "/parameter/measurement_rate": ("SetRate", int),
-    "/parameter/alignment_burst": ("SetAlignmentBurst", bool),
-    "/parameter/dg645_burst": ("SetDg645Burst", bool),
-    "/parameter/dg645_trigger_source": ("SetDg645TriggerSource", str),
-    "/parameter/time_range": ("SetTimeRange", str),
-    "/parameter/save_timing_profile": ("SaveTimingProfile", str),
-    "/parameter/streak_mode": ("SetStreakMode", str),
-    "/parameter/gate_mode": ("SetGateMode", str),
-    "/parameter/streak_trigger_mode": ("SetStreakTriggerMode", str),
-    "/parameter/streak_trigger_status": ("ResetStreakTrigger", str),
-    "/parameter/live_exposure_time": ("SetLiveExposure", exposure_ms),
-    "/parameter/wavelength_nm": ("SetWavelength", float),
-    "/parameter/grating_index": ("SetGrating", int),
-    "/parameter/mcp_gain": ("SetOperatingMcpGain", int),
-    "/parameter/streak_shutter": ("SetStreakShutter", str),
-    "/parameter/spectrograph_shutter": ("SetSpectrographShutter", str),
-    **{f"/parameter/delay_{channel}": ("SetDelay", str, channel) for channel in "abcdefgh"},
-}
 PREVIEW_HEADER = struct.Struct("<qqHH")
-HEAD_COMMAND_CHOICES = {
-    "SetGateMode": ("Normal", "Gate", "Open Fixed"),
-    "SetStreakTriggerMode": ("Single", "Cont"),
-    "ResetStreakTrigger": ("Do Reset",),
-}
-PREVIEW_ADJUSTMENTS = {
-    "SetCameraBackend",
-    "SetWavelength", "SetGrating", "SetSpectrographShutter", "SetOperatingMcpGain", "SetDelay", "SetRate",
-    "SetStreakShutter", "SetLiveExposure", "SetTimeRange", "SetStreakMode", "SetAlignmentBurst",
-    "SetDg645Burst", "SetDg645TriggerSource",
-    "SetGateMode", "SetStreakTriggerMode", "ResetStreakTrigger",
-}
-ADJUSTMENT_CONFLICTS = {
-    "Unprepare VD2 before changing the camera server",
-    "Close the DCAM readout before switching camera servers",
-    "Close the LIMA readout before switching camera servers",
-    "LIMA requires the Hamamatsu detector backend",
-    "LIMA dark checkout requires closed shutters",
-    "LIMA dark checkout requires closed shutters and external CCD triggers",
-    "LIMA dark checkout requires 5 Hz",
-    "Manual head controls are disabled for LIMA dark checkout",
-    "Finish the VD2 measurement before adjusting Kymera",
-    "Kymera must be ON before adjusting its controls",
-    "Cannot read the Kymera shutter. Refresh the instrument status and retry.",
-    "Select Open or Closed on the Kymera shutter before changing the optics",
-    "Could not confirm the Kymera shutter closed. Check the shutter and retry.",
-    "Kymera did not confirm the new setting. Its shutter was left closed.",
-    "Kymera moved, but shutter reopening is unverified. Check the shutter.",
-    "Kymera settings changed. Live calibration is unavailable. Restart Live to retry.",
-    "Finish the VD2 measurement before adjusting II-Gain",
-    "Prepare standard VD2 before setting II-Gain",
-    "Start VD2 Live before adjusting II-Gain",
-    "Wait for verified Live settings before adjusting II-Gain",
-    "II-Gain is outside the configured VD2 Live range",
-    "Finish the VD2 measurement before changing Live settings",
-    "Prepare the 1 us VD2 sweep before saving M9",
-    "DG645 Burst requires standard VD2 preparation",
-    "Start Alignment Live before enabling Burst",
-    "Select an external DG645 trigger for Burst",
-    "Use DG645 Output to take control before enabling Burst",
-    "Turn off DG645 Burst before selecting Internal",
-    "Pairing requires zero burst delay and T0 on both pulses",
-    "Pairing requires DG645 output prescales of one",
-    "Turn DG645 Output off before clearing Burst in standby",
-    "VD2 Live is no longer active. Stop Live and retry.",
-    "DG645 delay must be between 0 and 2000 seconds",
-    "Enter a numerical DG645 delay in seconds",
-    "VD2 Live exposure must be between 1 and 25 ms",
-    "Set II-Gain to zero before opening the streak shutter",
-    "Stop Live before changing the streak camera mode",
-    "Choose 5 or 10 Hz",
-    "Select Operate before opening the shutters for Live",
-    "Stop Focus preview before changing synchronized Live settings",
-    "Switch the VD2 flashlamp supply off before dark checkout",
-    "Stop VD2 Live or finish the measurement before changing manual DG645 Output",
-    "Finish the VD2 measurement before changing manual DG645 Output",
-    "Release the retained VD2 devices before changing manual DG645 Output",
-    "Manual DG645 Output requires standard VD2 preparation",
-    "DG645 is using another trigger source",
-    "Turn off DG645 Burst before enabling manual Output",
-    "DG645 rate does not match the configured VD2 rate",
-    "DG645 must be in standby",
-    "DG645 must be ON with Burst off",
-}
-
-
-def adjustment_conflict(exc):
-    descriptions = [str(error.desc) for error in exc.args if hasattr(error, "desc")]
-    for description in descriptions or [str(exc)]:
-        for line in description.splitlines():
-            message = line.strip().removeprefix("RuntimeError: ").removeprefix("ValueError: ")
-            if message in ADJUSTMENT_CONFLICTS:
-                return message
-    return None
-
-
-def camera_backend(state):
-    # Older coordinators only implement DCAM. Never accept device names from clients.
-    backend = state.get("camera_backend", "dcam")
-    if backend not in ("dcam", "lima"):
-        raise RuntimeError("Unknown VD2 camera server")
-    return backend
-
-
-def camera_device(state, dcam):
-    return "vd2/camera/lima" if camera_backend(state) == "lima" else dcam
 
 
 def install_vd2_coordinator_routes(api):
@@ -156,38 +42,7 @@ def install_vd2_coordinator_routes(api):
 
     def status(coordinator):
         state = json.loads(coordinator.command_inout("GetState"))
-        active = state["state"] == "RUNNING"
-        return {
-            "success": True,
-            "device": api.VD2_COORDINATOR_DEVICE,
-            "state": state["state"],
-            "status": state["error"],
-            "connected": state["state"] != "FAULT",
-            "application_running": state["state"] != "FAULT",
-            "acquisition_status": "busy" if active else "idle",
-            "acquisition_mode": "Live" if active else None,
-            "remoteex_status": "busy" if active else "idle",
-            "readout_backend": "tango",
-            "live_display_protocol": 3,
-            "od_profiles_on_counts": camera_backend(state) == "dcam",
-            "dg645_manual_burst": True,
-            "spectral_reference_protocol": 3,
-            "coordinator": state,
-            "values": {
-                "time_range": state["time_range"],
-                "trigger_rate_hz": state.get("trigger_rate_hz"),
-                "streak_mode": "Operate" if active else None,
-                "live_exposure_time": "10 ms" if active else None,
-                **state.get("optics", {}),
-                **state.get("values", {}),
-                "camera_backend": camera_backend(state),
-                "operating_mcp_gain": state.get("operating_mcp_gain"),
-                "grating_options": [
-                    {"value": index, "label": f"{index} · Blaze {blaze} nm"}
-                    for index, blaze in api.tango_optics.VD2_GRATING_BLAZE_NM.items()
-                ],
-            },
-        }
+        return status_payload(state, api.VD2_COORDINATOR_DEVICE, api.tango_optics.VD2_GRATING_BLAZE_NM)
 
     def proxy(name, timeout):
         device = api.DeviceProxy(name)
@@ -633,27 +488,7 @@ def install_vd2_coordinator_routes(api):
             return rejected
         flash_lamp = getattr(api, "_flash_lamp", None)
         try:
-            if converter is None:
-                args = []
-            else:
-                raw_value = payload.get("value")
-                if command == "SetCameraBackend" and (set(payload) != {"value"} or raw_value not in ("dcam", "lima")):
-                    raise ValueError("Choose DCAM or LIMA")
-                if converter is bool:
-                    if type(raw_value) is not bool:
-                        raise ValueError("Choose value true or false")
-                elif raw_value is None or isinstance(raw_value, bool):
-                    raise ValueError("A parameter value is required")
-                if converter is int and not (type(raw_value) is int or
-                                             isinstance(raw_value, str) and raw_value.isdecimal()):
-                    raise ValueError("An integer parameter value is required")
-                args = [converter(raw_value)]
-                if command in HEAD_COMMAND_CHOICES and args[0] not in HEAD_COMMAND_CHOICES[command]:
-                    raise ValueError(f"Choose one of {', '.join(HEAD_COMMAND_CHOICES[command])}")
-                if command == "SetDg645TriggerSource" and args[0] not in {"Internal", "Ext. rising", "Ext. falling"}:
-                    raise ValueError("Choose Internal, Ext. rising or Ext. falling")
-                if channel is not None:
-                    args = [[channel, args[0]]]
+            args = command_arguments(command, converter, channel, payload)
             confirm_flash_off = payload.get("deactivate_flash", False)
             if type(confirm_flash_off) is not bool:
                 raise ValueError("deactivate_flash must be true or false")
@@ -781,134 +616,21 @@ def install_vd2_coordinator_routes(api):
             return rejected
         if authorization_required:
             return api._exact_plan_required()
-        mode = payload.get("restore_mode", "default")
-        requested = payload.get("camera_backend", "dcam")
-        with_scope = payload.get("prepare_scope", False)
-        if not isinstance(with_scope, bool) or (with_scope and (not prepare or mode == "dark")):
-            return jsonify(success=False, error="WaveSurfer is only available for standard VD2 or Alignment"), 400
-        if requested not in ("dcam", "lima") or (requested == "lima" and mode != "dark"):
-            return jsonify(success=False, error="Choose DCAM or use LIMA with Dark checkout"), 400
-        if set(payload) - fields or mode not in ("default", "alignment", "dark") or payload.get("restore_id") is not None:
-            return jsonify(success=False, error="Choose Standard preparation or the direct 1 us Alignment setup"), 400
+        try:
+            options = LifecycleRequest.parse(prepare, payload, fields)
+        except ValueError as exc:
+            return jsonify(success=False, error=str(exc)), 400
+
+        def clear_preview():
+            nonlocal cached_preview, preview_status
+            cached_preview = preview_status = None
 
         def action(steps):
-            nonlocal cached_preview, preview_status
-            from pump_probe_v0_api import v0_uses_dg645
-            from v0_experiment_shutdown import SD1, power_snapshot
-
-            coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 85000)
-            if prepare:
-                if api._protocol_hardware_phase() in {"preparing", "acquiring", "saving", "processing"}:
-                    raise RuntimeError("Stop the VD2 measurement before Prepare")
-                initial = status(coordinator)
-                state = initial["coordinator"]
-                current = camera_backend(state)
-                if current != requested and "camera_backend" not in payload:
-                    raise RuntimeError("Confirm the selected VD2 camera server before preparation")
-                if current != requested or (requested == "lima" and not state["prepared"]):
-                    if "camera_switchable" not in state:
-                        raise RuntimeError("Update the VD2 coordinator to select LIMA")
-                    if state["camera_switchable"] is not True:
-                        raise RuntimeError("Unprepare VD2 before changing the camera server")
-                    actual = coordinator.command_inout("SetCameraBackend", requested)
-                    initial = status(coordinator)
-                    if actual != requested or camera_backend(initial["coordinator"]) != requested:
-                        raise RuntimeError("VD2 did not confirm the requested camera server")
-                steps.append({"step": "VD2 camera server", "status": requested.upper()})
-            with api._preview_lock:
-                cached_preview = preview_status = None
-
-            flash_lamp = getattr(api, "_flash_lamp", None)
-            if flash_lamp:
-                try:
-                    flash_lamp.release_manual()
-                except LampGateError as exc:
-                    if prepare:
-                        raise
-                    steps.append({"step": "VD2 flash lamp", "status": str(exc)})
-
-            v0_ids, v0_states = power_snapshot(proxy(SD1, 3000))
-            if v0_uses_dg645(api.DG645_DEVICE) or dict(zip(v0_ids, v0_states)).get(1) != 0:
-                raise RuntimeError("V0 is using DG645 or its detector is still powered; shared DG645 retained.")
-
-            if not prepare:
-                def stop_optics():
-                    coordinator.command_inout("Unprepare")
-                    steps.append({"step": "Direct Tango optical shutdown", "status": "CCD released; streak head parked; DG645 in standby"})
-
-                result = api._shutdown_equipment(steps, shutdown_optics=stop_optics)
-                return {**result, "readout_backend": "tango"}
-
-            def close_shutters():
-                api._progress(steps, "Closing both shutters before preparation")
-                for command in ("SetStreakShutter", "SetSpectrographShutter"):
-                    if coordinator.command_inout(command, "Closed") != "Closed":
-                        raise RuntimeError("VD2 did not confirm both shutters closed; preparation stopped")
-                steps.append({"step": "VD2 shutters", "status": "both verified Closed"})
-
-            def focus_camera():
-                api._progress(steps, "Switching the streak camera to Focus")
-                if coordinator.command_inout("SetStreakMode", "Focus") != "Focus":
-                    raise RuntimeError("VD2 did not confirm Focus; preparation stopped")
-                steps.append({"step": "Streak camera mode", "status": "verified Focus"})
-
-            if initial["acquisition_status"] == "busy":
-                if initial["coordinator"].get("phase") not in {"live", "waiting_for_trigger"}:
-                    raise RuntimeError("Stop the VD2 measurement before Prepare")
-                api._progress(steps, "Stopping Live before preparation")
-                coordinator.command_inout("StopLive")
-                stopped = status(coordinator)
-                if stopped["state"] != "ON" or stopped["acquisition_status"] != "idle":
-                    raise RuntimeError("VD2 Live did not confirm stopped; preparation stopped")
-                close_shutters()
-                focus_camera()
-
-            def prepare_optics():
-                kymera = proxy(api.KYMERA_DEVICE, 10000)
-                shutter = api.tango_optics.prepare_direct_shutter(kymera)
-                steps.append({"step": "Kymera shutter", "status": f"verified {shutter}"})
-                close_shutters()
-                if requested == "lima":
-                    coordinator.command_inout("PrepareLimaDarkCheckout")
-                elif mode == "dark":
-                    coordinator.command_inout("PrepareDarkCheckout")
-                else:
-                    coordinator.command_inout("PrepareStandard")
-                if mode == "alignment":
-                    coordinator.command_inout("SetTimeRange", "1 us")
-                focus_camera()
-                result = status(coordinator)
-                if (camera_backend(result["coordinator"]) != requested
-                        or (requested == "lima" and not result["coordinator"].get("dark_checkout"))):
-                    raise RuntimeError("VD2 camera server or dark checkout did not verify")
-                if result["state"] != "ON" or not result["coordinator"]["prepared"]:
-                    raise RuntimeError("Direct Tango optics did not confirm preparation")
-                if (result["values"].get("streak_mode") != "Focus"
-                        or any(result["values"].get(name) != "Closed"
-                               for name in ("streak_shutter", "spectrograph_shutter"))):
-                    raise RuntimeError("VD2 preparation did not verify Focus with both shutters closed")
-                steps.append({"step": "Direct Tango optics", "status": "prepared; DG645 in standby"})
-                return result
-
-            arguments = {"prepare_optics": prepare_optics,
-                         "restore_direct_clock": not initial["coordinator"]["prepared"]}
-            if mode == "dark":
-                arguments["dark_checkout"] = True
-            if with_scope:
-                from web.backend.vd2_scope_prepare import initialize_with_scope
-                result = initialize_with_scope(api, proxy, steps, arguments)
-            else:
-                result = api._initialize_equipment(steps, **arguments)
-            if mode == "alignment":
-                result["restored"] = {"ui": {"tab": "alignment"}}
-            return {**result, "readout_backend": "tango", "camera_backend": requested}
+            return run_lifecycle(api, proxy, status, clear_preview, steps, options)
 
         operation = "prepare" if prepare else "shutdown"
         if request.args.get("background") == "1":
-            intent = {"restore_mode": mode, "camera_backend": requested} if prepare else None
-            if with_scope:
-                intent["prepare_scope"] = True
-            return api._start_lifecycle(operation, action, intent=intent)
+            return api._start_lifecycle(operation, action, intent=options.intent())
         if not api._preparation_lock.acquire(blocking=False):
             return jsonify(success=False, error=api._vd2_busy_message()), 409
         steps = []
