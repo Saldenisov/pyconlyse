@@ -11,6 +11,7 @@ import zlib
 import numpy as np
 import pytest
 
+from DeviceServers.cameras.andor.v0_configuration import read_configuration
 from DeviceServers.cameras.andor.v0_orders import (
     V0Orders, canonical_json, config_fingerprint, sdk_configuration_mutation,
 )
@@ -422,6 +423,7 @@ def device_methods(*names):
     for method in methods:
         method.decorator_list = []
     namespace = {"np": np, "canonical_json": canonical_json, "json": json, "ast": ast}
+    namespace["read_configuration"] = read_configuration
     exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), "exec"), namespace)
     return namespace
 

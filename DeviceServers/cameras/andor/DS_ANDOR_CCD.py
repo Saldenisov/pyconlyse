@@ -22,7 +22,9 @@ from DeviceServers.andor.pylablib_backend import get_andor_module
 from DeviceServers.andor.i2c_shamrock import I2CShamrockOwner, prepare_i2c_libraries
 from DeviceServers.base.camera import DS_CAMERA_CCD, OrderInfo
 from DeviceServers.base.hardware_lifecycle import HardwareConnectionState
+from DeviceServers.cameras.andor import sdk_modes
 from DeviceServers.cameras.andor.poweroff_safety import begin_safe_poweroff, read_poweroff_safety
+from DeviceServers.cameras.andor.v0_configuration import read_configuration
 from DeviceServers.cameras.andor.v0_orders import V0Orders, canonical_json, sdk_configuration_mutation
 from DeviceServers.cameras.andor.v0_live_triplets import LIVE_TRIPLET_ATTR, MAX_PACKET_BYTES, LiveTriplets
 
@@ -844,31 +846,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         read_mode = self.READ_MODE_MAP.get(int(read_mode_value), "multi_track")
         self.current_read_mode = read_mode
 
-        if read_mode == "multi_track":
-            number, height, offset = tuple(controls.get("MultiTrack", (2, 1, 0)))
-            self.camera.setup_multi_track_mode(
-                number=max(1, int(number)),
-                height=max(1, int(height)),
-                offset=max(0, int(offset)),
-            )
-        elif read_mode == "single_track":
-            center, width = tuple(controls.get("SingleTrack", (0, 1)))
-            self.camera.setup_single_track_mode(
-                center=max(0, int(center)),
-                width=max(1, int(width)),
-            )
-        elif read_mode == "image":
-            self.camera.setup_image_mode(
-                hstart=int(self.offsetX_value),
-                hend=int(self.offsetX_value + self.current_width),
-                vstart=int(self.offsetY_value),
-                vend=int(self.offsetY_value + self.current_height),
-                hbin=int(self.binning_horizontal_value),
-                vbin=int(self.binning_vertical_value),
-            )
-        else:
-            self.camera.set_read_mode(read_mode)
-
+        sdk_modes.apply_read_mode(self.camera, read_mode, controls, self)
         self._update_image_geometry_from_mode(self.camera)
 
     @classmethod
@@ -901,24 +879,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
 
     @sdk_configuration_mutation
     def _apply_amp_mode_from_controls(self, controls: Dict) -> None:
-        channel = controls.get("ADChannel", self.ad_channel_value)
-        preamp = controls.get("PreAmpGain", self.gain_value)
-        hsspeed_value = controls.get("HSSpeed", (self.oamp_value, self.hsspeed_value))
-        if isinstance(hsspeed_value, (tuple, list)):
-            oamp = hsspeed_value[0] if len(hsspeed_value) >= 1 else self.oamp_value
-            hsspeed = (
-                hsspeed_value[1] if len(hsspeed_value) >= 2 else self.hsspeed_value
-            )
-        else:
-            oamp = self.oamp_value
-            hsspeed = hsspeed_value
-
-        self.camera.set_amp_mode(
-            channel=int(channel),
-            oamp=int(oamp),
-            hsspeed=int(hsspeed),
-            preamp=int(preamp),
-        )
+        sdk_modes.apply_amplifier_mode(self.camera, controls, self)
         self._update_amp_mode_state(self.camera)
 
     @sdk_configuration_mutation
@@ -926,28 +887,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         if not self.camera:
             return
 
-        acq_mode = str(self.current_acquisition_mode)
-        if acq_mode == "kinetic":
-            self.camera.setup_kinetic_mode(
-                num_cycle=max(1, int(self.n_kinetics)),
-                cycle_time=float(self.kinetic_time_local or 0.0),
-                num_acc=max(1, int(self.n_average)),
-                cycle_time_acc=float(self.accumulate_time_local or 0.0),
-            )
-        elif acq_mode == "accum":
-            self.camera.setup_accum_mode(
-                num_acc=max(1, int(self.n_average)),
-                cycle_time_acc=float(self.accumulate_time_local or 0.0),
-            )
-        elif acq_mode == "fast_kinetic":
-            self.camera.setup_fast_kinetic_mode(
-                num_acc=max(1, int(self.n_kinetics)),
-                cycle_time_acc=float(self.accumulate_time_local or 0.0),
-            )
-        elif acq_mode == "cont":
-            self.camera.setup_cont_mode(cycle_time=float(self.kinetic_time_local or 0.0))
-        else:
-            self.camera.set_acquisition_mode(acq_mode)
+        sdk_modes.apply_acquisition_mode(self.camera, self)
 
     @sdk_configuration_mutation
     def _apply_parameters(self, controls: Dict):
@@ -1042,54 +982,14 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         camera = self.camera
         if camera is None:
             raise RuntimeError("Camera is not opened")
-        active = bool(camera.acquisition_in_progress()) and not self.abort
-        try:
-            amplifier = list(camera.get_amp_mode())
-        except Exception as exc:
-            amplifier = getattr(self, "_v0_armed_amplifier", None)
-            # SDK2 rejects GetPreAmpGain during acquisition. This snapshot is
-            # captured immediately before arming, after applying the settings.
-            if not active or amplifier is None or "DRV_ACQUIRING" not in str(exc):
-                raise
-        for method in ("get_frames_status", "get_new_images_range", "read_multiple_images"):
-            if not callable(getattr(camera, method, None)):
-                raise RuntimeError(f"SDK wrapper lacks indexed read API {method}")
-        buffer_size = int(camera.get_frames_status().buffer_size)
-        height, width = map(int, camera.get_data_dimensions())
-        axis = np.asarray(self._v0_wavelengths, dtype=np.float64)
-        if axis.shape != (width,):
-            raise RuntimeError("V0 calibrated axis does not match fresh SDK width")
-        def optional_read(method_name):
-            method = getattr(camera, method_name, None)
-            if not callable(method):
-                return {"method_present": False, "value": None}
-            try:
-                return {"method_present": True, "value": method()}
-            except getattr(self, "_andor_not_supported_errors", ()) as exc:
-                # Non-EM models expose the SDK2 gain getter but reject this
-                # capability. Preserve that distinction in the fingerprint.
-                # Communication/SDK failures must still invalidate freshness.
-                return {"method_present": True, "value": None,
-                        "unsupported": True, "reason": str(exc)}
-        configuration = {
-            "trigger_mode": str(camera.get_trigger_mode()),
-            "read_mode": str(camera.get_read_mode()),
-            "acquisition_mode": str(camera.get_acquisition_mode()),
-            "track_count": height, "width": width,
-            "exposure_seconds": float(camera.get_exposure()),
-            "multi_track": list(camera.get_multi_track_mode_parameters()),
-            "amplifier": list(amplifier),
-            "indexed_buffer_size": buffer_size,
-            "wavelengths": axis.tolist(), "axis_source": self._v0_axis_source,
-            # SDK2 get_roi exposes the stored image-mode ROI. Active multi-track
-            # sampling is described by multi_track and data dimensions above.
-            "image_mode_roi": optional_read("get_roi"),
-            "emccd_gain": optional_read("get_EMCCD_gain"),
-            "vertical_shift_speed": optional_read("get_vsspeed"),
-            "horizontal_shift_speed": optional_read("get_hsspeed"),
-            "image_indexing": optional_read("get_image_indexing"),
-        }
-        return configuration, active
+        return read_configuration(
+            camera,
+            aborted=self.abort,
+            wavelengths=self._v0_wavelengths,
+            axis_source=self._v0_axis_source,
+            armed_amplifier=getattr(self, "_v0_armed_amplifier", None),
+            unsupported_errors=getattr(self, "_andor_not_supported_errors", ()),
+        )
 
     def _v0_worker_tick(self):
         # No blocking SDK wait while holding the lifecycle lock. A warm-up/stop
