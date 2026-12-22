@@ -132,6 +132,7 @@ def _ready_session(test_client, tmp_path, headers, exp_type="ABS+BASE+NOISE"):
         "/api/treatment/session/config",
         json={
             "exp_type": exp_type,
+            "calc_mode": "averaged",
             "save_folder": str(tmp_path),
             "save_file_name": "result.dat",
         },
@@ -738,6 +739,7 @@ def test_standard_folder_queue_runs_folder_workflow_then_saves_dat(
             "session": {
                 "experiment_type": "ABS+BASE+NOISE",
                 "calculation_mode": "averaged",
+                "spectral_reference": None,
                 "first_map_with_electrons": True,
                 "source_folder": str(folder),
             },

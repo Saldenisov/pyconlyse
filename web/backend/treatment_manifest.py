@@ -251,6 +251,7 @@ def record_treatment_manifest(
         "processing": {
             "conversions": _operation_summary(conversion_items),
             "cleaning": _operation_summary(cleaning_items),
+            **{key: folder_set[key] for key in ("map_policy", "map_counts") if key in folder_set},
         },
         "result": {
             key: value
