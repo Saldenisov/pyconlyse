@@ -69,3 +69,4 @@ tests/unit/test_vd2_project_inspection.py
 tests/web/test_vd2_waveform_evidence.py
 tests/web/test_recording_project_review.py
 tests/device_servers/motion/test_ps90_dispatch_evidence.py
+tests/web/test_vd2_plan_reference.py

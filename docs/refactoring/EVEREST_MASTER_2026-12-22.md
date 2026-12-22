@@ -75,7 +75,41 @@ The main costs measured here are repeated JSON serialization, repeated processin
 - Only one serving process can own a local treatment database. The OS releases the lock on exit. The `.owner.lock` file can remain in place. A second owner fails startup before recovery. The development launcher defers ownership to the serving child. Direct execution of `web/backend/app.py` disables the reloader when a durable queue is configured. If the saved root was unavailable, verification can be retried on restart with that same restored root. No acquisition or treatment job is replayed.
 - Each unconfirmed OWIS stop remains pending until that device and axis are verified. Failed samples break the stability window. Invalid restore positions and changed axis mappings block restoration before the first movement.
 - For configured axes, denied reads and failed refreshes now surface as errors instead of returning the previous value. The inherited read-only position and status methods accept `MOVING`. Write permissions and public Tango command signatures stay unchanged. Update PS90, the aggregator and LaserPointing together in an idle window. An older upstream server can still supply an apparently valid cached position.
-- The independent PS90 `follow_after_moving` power-off timer still compares cached positions when automatic power-off is enabled. Five equal comparisons can occur without a fresh read. Its power policy requires separate review and hardware verification.
+- At the fourth pass, the independent PS90 timer could complete five comparisons using a single cached position. The fifth pass addresses that feedback failure.
+
+## Fifth maintenance pass from `1a5a12820`
+
+The integration revision also includes the sample calibration work in `40cffa8d8`. The timing comparisons below used the earlier baseline, synthetic inputs and a local test client on Everest. They exclude hardware timing, network latency and physical exposure. A faster preview does not establish a higher camera rate.
+
+### PS90 feedback and TCP ownership
+
+The follow timer now consumes fresh position evidence for its own move. The existing reads supply the observations. No additional device polling is scheduled. A gap, a failed or overlapping read, a stop or detected movement resets the stability window. Extra viewers cannot advance it twice in a tick. The TCP timer requires a fresh ready indication from `?ASTAT`. The DLL-compatible ON value alone also covers moving states. A newer operation, transport replacement or deletion retires the old timer. A timer startup failure leaves an accepted move intact.
+
+The default window still requires five stable comparisons. After 180 one-second checks without confirmation, the timer logs a timeout and leaves power unchanged. The timer supplies no hard upper bound on powered duration. Confirm the loss-of-feedback policy with the operator before deployment. An axis configured to stay on does not acquire an automatic shutdown timer.
+
+The TCP position getter now rejects invalid counts. Each thread retains its own read error and ready result. Drain, send and receive share a single lock per controller. It is released between exchanges. A stop may wait for an outstanding exchange, including the receive timeout. Check physical stop latency during an agreed idle test. The vendor DLL and standalone client's default behavior are unchanged.
+
+### Processing and acquisition costs
+
+| Workload | Baseline | Updated | Conditions |
+|---|---:|---:|---|
+| SAM, contiguous float64 | 59.08 ms | 16.44 ms | Median of 11 alternating runs on 96 resident 512 × 256 maps |
+| Treatment preview, same maps | 40.73 ms | 11.88 ms | Includes preview list creation |
+| SAM, transposed uint16 | 89.37 ms | 70.77 ms | Same dimensions, reusable conversion buffer |
+| Treatment preview, transposed uint16 | 45.96 ms | 23.01 ms | Includes conversion |
+| VD2 counts with OD profiles | 200.21 ms | 143.11 ms | Median of seven runs, 24 binary GETs over 12 generated 640 × 508 frames |
+| VD2 mean OD images | 118.77 ms | 96.13 ms | Same request pattern |
+| VD2 reduced OD images | 60.30 ms | 38.45 ms | Same request pattern |
+| Open 200 samples, 400 measurements | 616.56 ms | 360.57 ms | Median of five alternating runs, verification disabled |
+| Verify 32 samples, 64 measurements | 1,657.14 ms | 94.25 ms | One shared 8 MiB Bruit, verification enabled |
+
+SAM now computes one trace at a time. Incremental peak allocations measured with `tracemalloc` fell from 96.26 to 0.26 MiB for contiguous SAM and from 97.26 to 1.26 MiB for transposed SAM. Resident input arrays, H5 opening and output writes are excluded. The VD2 preview renders OD pixels only when the image needs them. Status requests remain uncached.
+
+### Project history
+
+Opening a project indexes measurements by sample. Each inspection can reuse the digest of an unchanged local Bruit. Each reference still receives its access check. The cache expires at the end of the inspection. UNC paths and files without a usable file ID bypass it. File identity, size and timestamps detect ordinary replacements. These observations cannot rule out every in-place edit with deliberately preserved timestamps.
+
+The paired writer checks job IDs and H5 paths under the existing in-process lock. An identical retry preserves newer sample notes and timestamps. Conflicts produce an error instead of appending a second entry. DAT hashing runs outside the lock and the writer rechecks identity before publication. This does not coordinate independent writer processes. Keep one writer for a project. The [offline H5 guide](INTERRUPTED_H5.md) describes the read-only history comparison and photodiode validation.
 
 ## Next reviewable changes
 
@@ -83,9 +117,9 @@ Follow dependency order within a row. Work on unrelated rows can proceed indepen
 
 | Priority | Start here | Boundary and acceptance test |
 |---|---|---|
-| 1 | `DS_OWIS_PS90.follow_after_moving` | Establish the required maximum powered duration and the expected response to lost position telemetry with the operator. Test frozen polling, real stationary samples, disconnect and reconnect before changing automatic power-off. |
-| 1 | `vd2_project_manifest.py`, V0 project history | Verify how a run missing from shared history can be proposed for import. Preserve newer entries and detect conflicting job IDs. Cover concurrent publications. Keep network files out of automatic recovery until remote file identity and rename behavior have been verified. |
-| 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Profile status polling under multiple viewers and isolate remaining device coordination from route dispatch. Compare burst phase, persisted gain and command order through disconnects. |
+| 1 | PS90 dispatch and serial polling | Establish the required maximum powered duration and lost-feedback policy with the operator. Verify stop latency with a stalled read. Separate an unconfirmed dispatch from wrong state before changing retries. Keep stop available if serial feedback fails. |
+| 1 | VD2 project history | Review proposed entries on local project copies. Establish cross-process writer exclusion before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
+| 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Profile device-side status polling with simulated delays under multiple viewers and isolate remaining coordination from route dispatch. Compare burst phase, persisted gain and command order through disconnects. |
 | 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
 | 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. DAT accepts descending wavelengths while interpolation expects ascending input. Decide the intended behavior in a dedicated scientific change. |
 | 2 | `elyse_supervision_service.py` (1,161), `Supervision`, `legacy/xp_acq_control` | Separate telemetry decoding from command planning and execution. Replay stale ACK, missing phase readback, duplicate requests and reconnects. Assert that lost acknowledgement never causes blind command replay. |
@@ -120,7 +154,7 @@ $env:GENERATE_SOURCEMAP = 'false'
 npm.cmd run build
 ```
 
-The declaration comparison parses top-level `DS_` classes, bases, decorators, method signatures and assignments. It does not evaluate inherited or dynamic Tango behavior. Use the fake-camera and lifecycle suites for runtime behavior. Set `--base` to the last reviewed revision for subsequent work.
+The PS90 declaration check reports the added lifecycle override described in the fifth pass. The declaration comparison parses top-level `DS_` classes, bases, decorators, method signatures and assignments. It does not evaluate inherited or dynamic Tango behavior. Use the fake-camera and lifecycle suites for runtime behavior. Set `--base` to the last reviewed revision for subsequent work.
 
 ### Evidence for this pass
 
@@ -150,6 +184,15 @@ The declaration comparison parses top-level `DS_` classes, bases, decorators, me
 - All 48 VD2 terminal documents matched the live JSON builder across both first-frame phases, both naming modes, fixed and precision stops, even and odd lengths and optional WaveSurfer recording. This comparison isolated Bruit lookup. Separate filesystem tests used a real temporary Bruit H5 and compared direct acquisition and recovery at simulated 1, 5 and 50 µs sweeps.
 - On 120 synthetic pointing cases, 206 results and 34 rejections agreed with the baseline across the two analyses, excluding elapsed time. The cross-device failure test submitted one move, then injected three failed reads while the cached value equalled the target. It observed one stop and three fresh positions at 7.5 instead of accepting the cached 42.0. No second move was submitted.
 - The declaration checks against `ca9126cd1` covered `DS_VD2.py`, `DS_LaserPointing.py`, `DS_OWIS_PS90.py` and `DS_OWIS_Aggregator.py`. The two inherited read permission changes are described above. No services were restarted or hardware accessed.
+
+### Fifth pass verification
+
+- The main run includes `tests/web/test_vd2_plan_reference.py` from the intervening calibration commit. On Windows with Python 3.12.14 and `--deny-network`, 1,923 tests passed and seven produced expected failures in 152.44 s. The separate Web selection passed 378 tests in 45.66 s. Each run reported one warning.
+- Seven strict expected failures reproduce existing PS90 protocol ambiguities on a simulated socket. Two cases show that a blank or timed-out serial reply can be mistaken for serial number zero. Five cases show that invalid counts before or after `PGO` can resemble displacement or arrival at zero. The normal position reader rejects those values. The separate dispatch path still needs an explicit state for a command that may have reached the motor. Mapping every ambiguous dispatch to the existing failure codes could cause a retry or immediate power-off. Treat these cases as unresolved for deployment.
+- Comparing declarations to `40cffa8d8` flags one new Python override, `DS_OWIS_PS90.delete_device(self)`. It retires followers and delegates to the inherited lifecycle method. No new Tango command or attribute appears in the diff. The modified PS90 files parse with the Python 3.9 grammar. Runtime checks used Python 3.12 only.
+- Across 600 generated cases, both preview and SAM results or exceptions matched the baseline. Twenty-four synthetic H5 series also reproduced the desktop traces and mean surfaces. This comparison excludes the separate desktop filtering rule. Independent checks reproduced 1,702 map traces and 542 VD2 HTTP response bodies across JSON, PNG and binary requests. Four synthetic viewers received 1,200 distinct status responses with 1,200 underlying reads.
+- The project comparison matched 640 generated inspection results and 3,648 access callbacks. On the four air captures in `E:/DATA_VD2/20261222_Air_WS10_gratings`, the integrated and baseline readers returned the same project JSON and the same 12 access checks in order. All four entries were ready. The 3,000 pairs, four Bruit files and project manifest totaled 4,189,968,315 bytes. The archive was read-only. This checks project inspection. The legacy recordings predate the current recovery evidence.
+- Concurrent tests published two jobs through 16 requests without duplicate entries. During a DAT hash the paired writer could publish, and replacing the DAT with a different file of the same size blocked its receipt. No instrument, production service or site configuration was changed.
 
 ## Release and rollback
 

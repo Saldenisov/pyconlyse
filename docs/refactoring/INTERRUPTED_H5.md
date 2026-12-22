@@ -49,10 +49,28 @@ For **VD2 direct Tango**, use the original guided sample filename or `Absorption
 
 A conflict, missing dependency or mismatched replay stops publication. The command cannot recreate missing RAW, establish physical beam phase, reconstruct unrecorded settings or establish that a timestamp is correct. It neither edits the shared project manifest nor publishes DAT, restarts acquisition or contacts hardware. Preserve all originals when investigating a conflict.
 
+## Compare local project history
+
+```powershell
+python scripts/recover_recording_metadata.py "<path-to-recording.h5>" --check-project
+```
+
+Use a complete local copy of the project with the original relative paths. The review runs the full recording checks, has no publication mode and cannot be combined with `--publish`. The top-level `state` still describes the JSON sidecar. Inspect `project_review` separately.
+
+| Experiment | Project review | Meaning |
+|---|---|---|
+| VD2 | `current` | Exactly one paired entry matches the sample, job, H5 fingerprint and reconstructed metadata. |
+| VD2 | `missing` | The report includes a `candidate` for operator review. No entry has been added. Only a verified existing JSON sidecar is included. |
+| V0 | `settings_only` | The run ID and verified scan settings come from the H5. V0 stores individual settings documents. Its Real Zero manifest has a different purpose. |
+
+VD2 requires the original sample folder, an existing project and the same completed Bruit artifact saved in the H5. A changed project, duplicate run, reused H5 path or differing evidence stops the review. An edited description can differ from the original acquisition JSON. The candidate uses the current H5 description and the embedded voice note metadata, without copying audio into the report. Repeat the check after any sidecar publication. A receipt written before the sidecar existed can differ from one rebuilt later. Preserve both sources and investigate any conflict.
+
+The waveform check compares summary status and frame count with verified traces. It permits legacy mandatory captures with no optional report, and distinguishes an interrupted optional capture from a complete one. An unpaired final frame after an operator stop still requires its own evidence under mandatory capture.
+
 ## Reproducing failure boundaries
 
 ```powershell
-python -m pytest -q --deny-network tests/web/test_interrupted_h5.py tests/web/test_trancon_tango_storage.py tests/web/test_vd2_paired_recovery.py tests/web/test_vd2_publication.py tests/web/test_recording_metadata_recovery.py
+python -m pytest -q --deny-network tests/web/test_interrupted_h5.py tests/web/test_trancon_tango_storage.py tests/web/test_vd2_paired_recovery.py tests/web/test_vd2_publication.py tests/web/test_recording_metadata_recovery.py tests/web/test_recording_project_review.py tests/web/test_vd2_waveform_evidence.py
 ```
 
 The subprocess tests exit immediately after selected HDF5 flushes without closing the writer. Two cases span the V0 count update. Four cases interrupt VD2 after one through four camera frames, including a confirmed pair followed by another camera pair whose final trace has not arrived. Three additional cases interrupt finalization after the V0 terminal flush, after its rename, and after the paired VD2 H5 closes. These tests exercise process termination on a working filesystem. They do not simulate loss of power.
