@@ -318,13 +318,19 @@ def record_paired_project_run(root, sample_name, file, result):
 
 def record_project_treatment(provenance, saved, preparation, *, queue_job_id=None):
     path = Path(provenance["manifest_path"])
+    # Reading a large DAT must not hold up the recording journal for unrelated samples.
+    output = Path(saved["save_path"])
+    relative = _relative(path.parent, output)
+    stamp = file_identity(output.stat())
+    evidence = fingerprint(output)
     with _lock:
         data = load_manifest(path)
         if data["project_id"] != provenance["project_id"]:
             raise ValueError("Project manifest identity changed while treatment was running")
-        output = Path(saved["save_path"])
+        if stamp != file_identity(output.stat()) or relative != _relative(path.parent, output):
+            raise ValueError("Treatment output changed before updating project history")
         record = {"completed_at": now(), "artifact_ids": provenance["artifact_ids"],
-                  "dat": {"path": _relative(path.parent, output), **fingerprint(output)},
+                  "dat": {"path": relative, **evidence},
                   "cleaning": preparation.get("cleaned", {})}
         if provenance.get("calc_mode"):
             record["calc_mode"] = provenance["calc_mode"]

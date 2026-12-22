@@ -177,3 +177,38 @@ def test_concurrent_publication_invalidates_proposal(tmp_path, monkeypatch, chan
     with pytest.raises(ValueError, match="changed during project review"):
         _review(path)
     assert "paired_runs" not in project.load_manifest(manifest)["samples"]["signal"]
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_dat_hash_allows_acquisition_and_detects_replacement(tmp_path, monkeypatch, replace):
+    path, manifest, result = _setup(tmp_path)
+    output = tmp_path / "test.dat"
+    output.write_bytes(b"first")
+    provenance = {"manifest_path": str(manifest), "project_id": "lab",
+                  "sample": "signal", "artifact_ids": {}}
+    fingerprint = project.fingerprint
+
+    def during_hash(source):
+        evidence = fingerprint(source)
+        if source == output:
+            other = pool.submit(project.record_paired_project_run, tmp_path, "signal", path, result)
+            assert other.result(timeout=5) == str(manifest)
+            if replace:
+                staged = tmp_path / "new.dat"
+                staged.write_bytes(b"other")
+                staged.replace(output)
+        return evidence
+
+    monkeypatch.setattr(project, "fingerprint", during_hash)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        if replace:
+            with pytest.raises(ValueError, match="Treatment output changed"):
+                project.record_project_treatment(provenance, {"save_path": output}, {})
+        else:
+            project.record_project_treatment(provenance, {"save_path": output}, {})
+    sample = project.load_manifest(manifest)["samples"]["signal"]
+    assert len(sample["paired_runs"]) == 1
+    if replace:
+        assert "treatments" not in sample
+    else:
+        assert sample["treatments"][0]["dat"] == {"path": "test.dat", **fingerprint(output)}
