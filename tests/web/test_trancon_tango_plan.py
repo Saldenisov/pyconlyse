@@ -89,6 +89,19 @@ def test_plan_binds_order_repeats_batch_size_exact_commands_and_source_policies(
     assert value.authorization_args() == body
 
 
+def test_quality_filter_is_bound_into_the_plan_and_has_a_separate_budget():
+    unfiltered = plan()
+    filtered = plan(profile={**profile(), "reference_quality": {"max_mod": 5}})
+    other = plan(profile={**profile(), "reference_quality": {"max_mod": 6}})
+    assert filtered.fingerprint not in (unfiltered.fingerprint, other.fingerprint)
+    body = filtered.authorization_args()
+    assert body["profile"]["reference_quality"] == {"max_mod": 5.0}
+    assert body["quality_rejection_budget"] == 20
+    assert body["retry_budget"]["maximum"] == unfiltered.to_dict()["retry_budget"]["maximum"]
+    with pytest.raises(ValueError, match="predicted SD"):
+        plan(profile={**profile(), "reference_quality": {"max_mod": True}})
+
+
 def test_inputs_and_returned_nested_values_cannot_change_frozen_intent():
     p, h, d = profile(), hardware(), recall()
     value = plan(profile=p, hardware_config=h, dg645_recall=d)

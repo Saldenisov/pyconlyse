@@ -1,0 +1,25 @@
+flowchart TD
+    D["OD: D delays × W wavelengths"]
+    I["Delay pixels l..u<br/>equal bounds → two pixels<br/>1579 / 1607 / 1778 / 990"]
+    T["Transpose + 2-axis subset<br/>257 / 43"]
+    B["Mean spectrum b[j]<br/>Σ over delays / requested n<br/>For 77"]
+    M{"BG type · case 1444"}
+    A["Aver · For 2207<br/>background indexing ON"]
+    S["NI Savitzky–Golay<br/>side points / polynomial order"]
+    F["SG · For 200<br/>background indexing OFF"]
+    RA["R[i,j] = OD[i,j] − b[i]<br/>rows = min(D,W)"]
+    RS["R[i,j] = OD[i,j] − SG(b)[j]<br/>D × W"]
+    Q["Native wires confirmed<br/>numeric native equivalence pending"]
+    D --> T
+    I --> T
+    T --> B
+    B --> M
+    M -->|"Aver = 0 / Default"| A
+    M -->|"SG = 1"| S
+    D --> A
+    A --> RA
+    S --> F
+    D --> F
+    F --> RS
+    RA -.-> Q
+    RS -.-> Q

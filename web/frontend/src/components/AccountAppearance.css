@@ -1,0 +1,26 @@
+.navbar-account .account-name { color:#b9e8ff; background:none; border-color:transparent; font-weight:600; }
+.navbar-account .account-name:hover { text-decoration:underline; }
+.navbar-account .account-display {
+  box-sizing:border-box; width:min(464px,95vw); padding:22px; border:1px solid #53677d; border-radius:14px;
+  background:#172130; color:#f1f6fc; font:14px/1.45 "Segoe UI",sans-serif; text-align:left; color-scheme:dark;
+}
+.account-display::backdrop { background:#09111bb0; }
+.account-display h2 { font-size:19px; margin:0 0 16px; color:inherit; }
+.account-display fieldset { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:0; border:0; margin:0; }
+.account-display legend { margin-bottom:8px; font-size:15px; }
+.account-display label { padding:7px; background:#243345; border:1px solid #4f6277; border-radius:8px; cursor:pointer; }
+.account-display label:has(:checked) { border-color:#79dafa; background:#21425a; }
+.account-display label input { margin:0 5px 0 0; vertical-align:middle; accent-color:#77d6f7; }
+.account-preview { display:grid; height:56px; padding:6px; grid-template:8px 1fr / 1.4fr 1fr; gap:4px; background:#101923; border-radius:5px; margin-bottom:6px; }
+.account-preview i { border-radius:3px; background:#354a60; }
+.account-preview i:first-child { grid-column:1/-1; background:linear-gradient(to right,#ffcc68 32%,#354a60 32%); }
+.account-preview i:nth-child(2) { background:linear-gradient(115deg,#183284,#04acc8,#b8db60); }
+[data-theme=classic] .account-preview { grid-template-columns:1fr 1fr; background:#383f49; }
+[data-theme=classic] .account-preview i { border-radius:0; border:1px solid #818995; }
+[data-theme=light] .account-preview { background:white; }
+[data-theme=light] .account-preview i:first-child { background:linear-gradient(to right,#17589c 32%,#c9d6e5 32%); }
+[data-theme=light] .account-preview i:last-child { background:#dbe5ed; }
+.account-display p { color:#c1d0df; font-size:13px; margin:12px 0 18px; }
+.account-display-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
+.account-display-actions a { margin-right:auto; }
+.account-display-actions button:last-child { color:#082139; background:#85dcff; font-weight:600; }

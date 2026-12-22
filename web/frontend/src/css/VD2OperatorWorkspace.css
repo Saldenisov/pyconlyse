@@ -1,0 +1,349 @@
+/* Modern layout for signed-in VD2 operators. */
+.vd2-page.vd2-personal {
+  --desk-bg: #0e141d;
+  --desk-panel: #19222e;
+  --desk-field: #101923;
+  --desk-rule: #344356;
+  --desk-accent: #ffcd70;
+  --desk-text: #e6eff9;
+  --desk-secondary: #afc1d5;
+  --desk-cyan: #77d6f7;
+  color-scheme: dark;
+  background: var(--desk-bg);
+  color: var(--desk-text);
+  padding: 10px 14px 20px;
+  font: 13px/1.35 "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.vd2-personal .vd2-header,
+.vd2-personal .vd2-tabs {
+  background: #141d28;
+  border-color: var(--desk-rule);
+  padding: 7px 12px;
+  gap: 8px;
+}
+.vd2-personal .vd2-header { border-radius: 9px 9px 0 0; border-bottom: 0; }
+.vd2-personal header::after { display: none; }
+.vd2-personal header { box-shadow: none; }
+.vd2-personal .vd2-phase-protocol [hidden] { display: none !important; }
+.vd2-personal .vd2-phase-protocol .vd2-more-settings,
+.vd2-personal .vd2-quick-instruments summary {
+  padding: 6px 9px;
+  width: 100%;
+  min-height: 28px;
+  background: transparent;
+  color: var(--desk-secondary);
+  font-size: 12px;
+  text-align: left;
+  border: none;
+  cursor: pointer;
+}
+.vd2-personal .vd2-quick-instruments { border-block: 1px solid var(--desk-rule); }
+.vd2-personal .vd2-quick-instruments summary span { float: right; color: var(--desk-cyan); }
+.vd2-personal .vd2-quick-instruments summary:hover { background: #253547; }
+.vd2-personal .vd2-project-history { padding-inline: 8px; }
+.vd2-personal .vd2-live-settings .vd2-dock-title > button { border-radius: 5px; font-size: 12px; }
+.vd2-personal .vd2-delay-lines h2 { font-size: 17px; }
+.vd2-personal .vd2-delay-lines h3 { font-size: 15px; color: var(--desk-accent); }
+.vd2-personal .vd2-delay-lines .vd2-translation-stage button { border-radius: 5px; min-height: 32px; }
+.vd2-personal .vd2-header h1 { font-size: 17px; color: var(--desk-accent); margin: 0; }
+.vd2-personal .vd2-tabs {
+  margin: 0;
+  padding-block: 0;
+  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--desk-rule);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+.vd2-personal .vd2-tabs button {
+  margin: 0;
+  padding: 8px 16px;
+  min-width: 0;
+  font: 600 13px/1.4 "Segoe UI", sans-serif;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--desk-secondary);
+}
+.vd2-personal .vd2-tabs button.is-active {
+  color: var(--desk-accent);
+  background: #302d27;
+  box-shadow: inset 0 -2px var(--desk-accent);
+}
+.vd2-personal :is(.vd2-card, .vd2-preview, .vd2-phase-protocol, .vd2-control-strip,
+  .vd2-profile, .vd2-alignment-kinetics, .vd2-alignment-region, .vd2-alignment-magnets,
+  .vd2-elyse-magnets, .vd2-live-average, .vd2-pdu-card, .vd2-translation-stage, .nd-filter) {
+  background: var(--desk-panel);
+  border: 1px solid var(--desk-rule);
+  border-radius: 8px;
+  min-width: 0;
+}
+.vd2-personal :is(.vd2-card, .vd2-phase-protocol, .vd2-translation-stage) > header,
+.vd2-personal .vd2-lut, .vd2-personal .vd2-roi-tools {
+  border-color: var(--desk-rule);
+  background: transparent;
+}
+.vd2-personal :is(.vd2-card, .vd2-phase-protocol, .vd2-translation-stage) > header h2,
+.vd2-personal .vd2-project-toggle { font-size: 13px; font-weight: 600; color: var(--desk-text); }
+.vd2-personal :is(.vd2-card, .vd2-phase-protocol, .vd2-control-strip, .vd2-translation-stage,
+  .vd2-layout-options) :is(select, input:not([type=checkbox],[type=radio],[type=range]), textarea) {
+  background: var(--desk-field);
+  color: var(--desk-text);
+  border: 1px solid #405268;
+  border-radius: 5px;
+  box-sizing: border-box;
+  min-height: 28px;
+  font-size: 12px;
+  max-width: 100%;
+  min-width: 0;
+}
+.vd2-personal :is(.vd2-header-actions, .vd2-roi-tools, .vd2-live-actions,
+  .vd2-instrument-picker, .vd2-layout-options, .vd2-hardware-actions, .vd2-plot-zoom) button {
+  border-radius: 5px;
+  font-size: 12px;
+}
+.vd2-personal .vd2-measure-action { flex: 1 1 155px; }
+.vd2-personal .vd2-measure-action .vd2-measure-button {
+  width: 100%;
+  min-height: 36px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.vd2-personal .vd2-measure-button:not(:disabled) {
+  background: var(--desk-accent);
+  border-color: var(--desk-accent);
+  color: #172331;
+}
+.vd2-personal .vd2-measure-action .vd2-measure-button:hover:not(:disabled) {
+  background: #ffdb91;
+  color: #172331;
+}
+.vd2-personal .vd2-measurement-rate { padding: 7px 10px; font-size: 13px; }
+.vd2-personal .vd2-protocol-settings > label,
+.vd2-personal .vd2-project-folder { text-align: left; font-size: 12px; }
+.vd2-personal .vd2-paired-settings .vd2-paired-check { min-height: 28px; }
+.vd2-personal .vd2-paired-settings input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--desk-cyan); }
+.vd2-personal .vd2-sample-details textarea { height: 30px; resize: vertical; }
+.vd2-personal .vd2-sample-details textarea:focus { min-height: 60px; }
+.vd2-personal .vd2-folder-input > button { height: 26px; }
+.vd2-personal .vd2-protocol-settings:not(.vd2-paired-advanced, .vd2-paired-settings) { grid-template-columns: repeat(auto-fit,minmax(min(158px,100%),1fr)); }
+.vd2-personal :is(.vd2-paired-settings, .vd2-paired-live, .vd2-protocol-settings) { gap: 7px; }
+.vd2-personal .vd2-paired-settings .vd2-paired-stop-condition { flex: 1 1 140px; }
+.vd2-personal :is(.vd2-paired-count, .vd2-paired-bruit-count) { flex: 1 1 116px; }
+
+/* CSS docking leaves camera, form and chart instances mounted when moved. */
+.vd2-personal :is(.vd2-live-workspace, .vd2-acquisition-workspace)[data-image-side] {
+  display: grid;
+  width: 100%;
+  max-width: none;
+  margin: 10px 0 0;
+  grid-template-areas: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 7px minmax(335px,calc(100% - var(--vd2-main-width) - 25px));
+  grid-template-rows: auto auto auto auto auto auto 1fr;
+  gap: 0 7px;
+  align-items: start;
+}
+.vd2-personal :is(.vd2-live-workspace, .vd2-acquisition-workspace)[data-image-side=right] {
+  grid-template-columns: minmax(335px,calc(100% - var(--vd2-main-width) - 25px)) 7px repeat(2, minmax(0,1fr));
+}
+.vd2-personal :is(.vd2-image-column, .vd2-acquisition-profiles, .vd2-paired-profiles,
+  .vd2-live-roi-profiles, .vd2-profiles) { display: contents; }
+.vd2-personal [data-vd2-pane] { min-width: 0; margin-bottom: 9px; }
+.vd2-personal [data-vd2-pane=map] {
+  grid-column: var(--vd2-image-cols);
+  grid-row: 4;
+  aspect-ratio: auto;
+  width: 100%;
+  container: vd2-image / inline-size;
+}
+.vd2-personal [data-vd2-pane=settings] {
+  grid-column: var(--vd2-settings-cols);
+  grid-row: 4;
+  gap: 8px;
+  container: vd2-controls / inline-size;
+}
+.vd2-personal [data-image-side]:not(:has(.vd2-profile[data-vd2-pane][data-dock^="settings"])) [data-vd2-pane=settings] { grid-row: 2 / 8; }
+.vd2-personal [data-image-side] .vd2-panel-splitter {
+  grid-column: var(--vd2-split-col);
+  grid-row: 2 / 8;
+  display: block;
+  height: auto;
+  align-self: stretch;
+  touch-action: none;
+  border: none;
+  background: linear-gradient(90deg, transparent 2px, var(--desk-rule) 2px 4px, transparent 4px);
+}
+.vd2-personal [data-image-side] .vd2-panel-splitter:hover { background: #436682; }
+.vd2-personal .vd2-preview-canvas-wrap { flex: none; height: min(74cqw, 43vh); min-height: 210px; background: #070e17; border-radius: 0 0 8px 8px; }
+.vd2-personal .is-alignment .vd2-preview-canvas-wrap { height: min(78cqw, 46vh); }
+.vd2-personal .vd2-image-column > :is(.vd2-alignment-kinetics, .vd2-alignment-message) {
+  grid-column: var(--vd2-image-cols); grid-row: 5;
+}
+.vd2-personal .vd2-profile[data-vd2-pane] {
+  grid-column: var(--pane-col);
+  grid-row: var(--pane-row);
+  padding: 8px;
+}
+.vd2-personal .vd2-profile[data-vd2-pane]:only-of-type[data-dock=image]:not([data-enlarged]) { grid-column: var(--vd2-image-cols); }
+.vd2-personal .vd2-profile header { align-items: center; flex-wrap: wrap; gap: 5px; font-size: 13px; }
+.vd2-personal .vd2-profile header strong { margin-right: auto; }
+.vd2-personal .vd2-profile[data-vd2-pane] .vd2-profile-plot { min-height: 156px; height: clamp(156px, 20vh, 295px); }
+.vd2-personal .vd2-profiles .vd2-profile-height { display: none; }
+.vd2-personal :is(.vd2-profile-empty, .vd2-od-profile-background) { grid-column: var(--vd2-image-cols); grid-row: 7; }
+.vd2-personal .vd2-od-profile-background:not(:empty) { grid-row: 8; }
+.vd2-personal [data-image-side] [data-enlarged],
+.vd2-personal [data-image-side][data-focus=kinetics] .vd2-image-column > .vd2-alignment-kinetics {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin-bottom: 12px;
+  border-color: var(--desk-cyan);
+}
+.vd2-personal .vd2-profile[data-vd2-pane][data-enlarged] .vd2-profile-plot,
+.vd2-personal [data-focus=kinetics] .vd2-alignment-kinetics .vd2-profile-plot,
+.vd2-personal [data-enlarged] .vd2-preview-canvas-wrap {
+  height: clamp(310px, 67vh, 1050px) !important;
+  resize: none;
+}
+.vd2-personal [data-focus=kinetics] .vd2-alignment-plot > svg { height: 65vh; }
+.vd2-personal .vd2-live-settings .vd2-table-row { grid-template-columns: minmax(98px, .75fr) minmax(0, 1fr); align-items: center; }
+.vd2-personal .vd2-live-settings .vd2-table-row > label { font-size: 12px; }
+.vd2-personal .vd2-dock-title, .vd2-personal .vd2-layout-options {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 6px 9px;
+  background: var(--desk-panel);
+  border-radius: 8px;
+}
+.vd2-personal .vd2-dock-title > span { color: var(--desk-secondary); font-size: 12px; }
+.vd2-personal .vd2-dock-title > strong { margin-right: auto; }
+.vd2-personal .vd2-layout-options { margin-top: 8px; }
+.vd2-personal .vd2-layout-options label { margin: 0; display: flex; align-items: center; gap: 6px; }
+.vd2-personal .vd2-dock-tools { display: inline-flex; gap: 3px; align-items: center; }
+.vd2-personal .vd2-dock-tools button {
+  color: var(--desk-secondary);
+  padding: 0 3px;
+  min-width: 23px;
+  min-height: 25px;
+  font: 17px/1 "Segoe UI Symbol", sans-serif;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+.vd2-personal .vd2-dock-tools .vd2-dock-grip { cursor: grab; }
+.vd2-personal .vd2-dock-tools button[aria-pressed=true] { color: var(--desk-accent); }
+
+/* Keep the existing iTest editor, step selector and SuperVision controls intact. */
+.vd2-personal .vd2-alignment-controls { display: grid; grid-template-columns: minmax(0,1fr); }
+.vd2-personal .is-alignment .vd2-alignment-region { padding: 6px 9px; }
+.vd2-personal .vd2-alignment-roi-fields label { font-size: 12px; margin-bottom: 0; }
+.vd2-personal .vd2-alignment-region > p:last-child { margin: 4px 0 0; }
+.vd2-personal .vd2-alignment-controls .alignment-channel-scope { border-radius: 6px; background: var(--desk-panel); }
+.vd2-personal .vd2-alignment-controls .vd2-alignment-magnets h2,
+.vd2-personal .vd2-alignment-controls .vd2-elyse-magnets h2 { font-size: 14px; margin: 0 0 7px; color: var(--desk-accent); }
+.vd2-personal .vd2-alignment-controls .vd2-elyse-magnets > header { padding: 0; background: transparent; }
+.vd2-personal .vd2-alignment-controls .nd-inline { display: flex; flex-wrap: wrap; }
+.vd2-personal .vd2-alignment-controls > * { grid-column: 1 / -1; }
+.vd2-personal .vd2-alignment-controls .vd2-elyse-magnet,
+.vd2-personal .vd2-alignment-controls .itest-client.is-compact .slot-card {
+  background: #202c3b;
+  color: var(--desk-text);
+  border-color: #405167;
+  border-radius: 6px;
+}
+.vd2-personal .vd2-elyse-magnet-grid,
+.vd2-personal .vd2-alignment-controls .itest-client.is-compact .slots-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(154px,100%),1fr));
+  gap: 6px;
+}
+.vd2-personal .vd2-elyse-magnet h3,
+.vd2-personal .vd2-alignment-controls .itest-client.is-compact .slot-header h4 { font-size: 12px; color: var(--desk-accent); }
+.vd2-personal .vd2-alignment-controls .itest-client.is-compact .reading { font-size: 11px; }
+.vd2-personal .vd2-elyse-magnet-readings { grid-template-columns: 1fr; gap: 3px; }
+.vd2-personal .vd2-elyse-magnet-readings .sup-line__value { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11px; }
+.vd2-personal .vd2-elyse-magnet-readings output { font: 600 12px monospace; }
+@container vd2-controls (min-width: 445px) {
+  .vd2-personal .vd2-alignment-controls { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
+  .vd2-personal .vd2-alignment-controls > .vd2-alignment-magnets { grid-column: 1; }
+  .vd2-personal .vd2-alignment-controls > .vd2-elyse-magnets { grid-column: 2; }
+  .vd2-personal .vd2-elyse-magnet-grid,
+  .vd2-personal .vd2-alignment-controls .itest-client.is-compact .slots-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(150px,100%),1fr));
+  }
+}
+@container vd2-image (max-width: 490px) {
+  .vd2-personal .vd2-lut { grid-template-columns: minmax(104px,1fr) minmax(88px,1fr); }
+  .vd2-personal .vd2-lut > :last-child { grid-column: 1 / -1; }
+  .vd2-personal .vd2-roi-tools { flex-wrap: wrap; }
+}
+@container vd2-controls (max-width: 415px) {
+  .vd2-personal .vd2-protocol-settings:not(.vd2-paired-settings) { grid-template-columns: 1fr; }
+  .vd2-personal .vd2-alignment-roi-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.vd2-personal .vd2-hardware-grid[data-instrument] {
+  display: grid;
+  grid-template-columns: minmax(180px, 245px) minmax(0, 680px);
+  align-items: start;
+  gap: 12px;
+}
+.vd2-personal .vd2-instrument-picker { display: grid; gap: 6px; }
+.vd2-personal .vd2-instrument-picker button { padding: 12px; text-align: left; font-size: 14px; }
+.vd2-personal .vd2-instrument-picker button[aria-pressed=true] {
+  background: #1d384b;
+  color: var(--desk-cyan);
+  border-color: #40758c;
+}
+.vd2-personal [data-instrument=camera] > .vd2-card:not(.vd2-card-camera),
+.vd2-personal [data-instrument=spectrograph] > .vd2-card:not(.vd2-card-spectrograph),
+.vd2-personal [data-instrument=timing] > .vd2-card:not(.vd2-card-timing),
+.vd2-personal [data-instrument=arduino] > .vd2-card:not(.vd2-card-arduino) { display: none; }
+.vd2-personal .vd2-hardware-grid .vd2-table-row > label { background: none; color: var(--desk-secondary); }
+.vd2-personal .vd2-pdu-panel-compact .vd2-pdu-output {
+  width: 90px;
+  min-height: 78px;
+  height: auto;
+  padding: 7px;
+  background: var(--desk-field);
+}
+.vd2-personal .vd2-pdu-panel-compact .vd2-pdu-output-name { font-size: 11px; }
+.vd2-personal .vd2-pdu-panel-compact .vd2-pdu-card { padding: 10px; }
+.vd2-personal .vd2-delay-lines { max-width: 1120px; }
+.vd2-personal .vd2-delay-lines > .nd-filter { margin-top: 10px; padding: 12px; }
+.vd2-personal .vd2-delay-lines .vd2-translation-stage { padding: 12px; }
+@media (min-width: 761px) and (max-width: 1090px) {
+  .vd2-personal .vd2-header { display: flex; flex-wrap: wrap; }
+  .vd2-personal .vd2-header-actions { flex-wrap: wrap; }
+  .vd2-personal .vd2-tabs button { padding: 8px 11px; }
+  .vd2-personal .vd2-dock-title { gap: 5px; padding: 4px 6px; }
+  .vd2-personal .vd2-profile[data-vd2-pane] { padding-inline: 5px; }
+  .vd2-personal .vd2-profile header strong { font-size: 12px; }
+  .vd2-personal .vd2-profile header > span { flex-basis: 100%; }
+  .vd2-personal .vd2-roi-tools { align-items: center; flex-wrap: wrap; }
+  .vd2-personal .vd2-roi-selection { flex-wrap: wrap; }
+  .vd2-personal .vd2-quick-instruments summary { padding-inline: 6px; }
+}
+@media (max-width: 619px) {
+  .vd2-personal :is(.vd2-live-workspace, .vd2-acquisition-workspace)[data-image-side] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .vd2-personal [data-image-side] .vd2-panel-splitter { display: none; }
+  .vd2-personal [data-vd2-pane=settings] { order: 0; }
+  .vd2-personal [data-image-side=right] [data-vd2-pane=settings] { order: 6; }
+  .vd2-personal [data-vd2-pane=map] { order: 1; }
+  .vd2-personal .vd2-profile[data-vd2-pane] { order: var(--mobile-order); }
+  .vd2-personal :is(.vd2-alignment-kinetics, .vd2-alignment-message) { order: 2; }
+  .vd2-personal [data-image-side] [data-enlarged],
+  .vd2-personal [data-focus=kinetics] .vd2-image-column > .vd2-alignment-kinetics { order: -5; }
+  .vd2-personal .vd2-hardware-grid[data-instrument] { grid-template-columns: 1fr; }
+  .vd2-personal .vd2-instrument-picker { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .vd2-personal .vd2-header { display: flex; flex-wrap: wrap; }
+  .vd2-personal .vd2-header-actions { flex-wrap: wrap; }
+}

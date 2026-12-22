@@ -1,0 +1,54 @@
+/* Keep camera pixels, LUTs, and graph palettes independent of the control theme. */
+.vd2-page.vd2-personal.vd2-light {
+  --desk-bg:#eff3f7; --desk-panel:#fff; --desk-raised:#e5edf6; --desk-field:#f8fafc;
+  --desk-rule:#afbdcc; --desk-accent:#114c91; --desk-text:#101927;
+  --desk-secondary:#3a5066; --desk-cyan:#065b89; --desk-good:#086045;
+  color-scheme:light;
+}
+.vd2-page.vd2-light :is(.vd2-header,.vd2-tabs,.vd2-desk-toolbar,.vd2-control-strip,.vd2-od-kinetics-toolbar,
+  .vd2-acquisition-section,.vd2-dock-title,.vd2-project-settings,.vd2-protocol-settings,.vd2-quick-instruments,
+  .vd2-paired-settings,.vd2-paired-live,.vd2-translation-stage,.vd2-alignment-region,.vd2-layout-options,
+  .vd2-instrument-picker,.vd2-table-row,.nd-inline,.vd2-pdu-output,.vd2-phase-protocol,.vd2-live-settings) {
+  background:var(--desk-panel); color:var(--desk-text); border-color:var(--desk-rule); box-shadow:none;
+}
+.vd2-page.vd2-light :is(.vd2-header,.vd2-acquisition-sidebar,.vd2-live-settings,.vd2-hardware-grid,
+  .vd2-delay-lines,.vd2-alignment-region,.vd2-translation-grid,.vd2-pdu-panel-compact)
+  :is(label,small,summary,.vd2-table-label,.vd2-table-value,.vd2-pdu-output-name) { color:var(--desk-secondary); }
+.vd2-page.vd2-personal.vd2-light :is(input:not([type=checkbox],[type=range],[type=radio]),select,textarea,option) {
+  color:#0a1724; background:white; border-color:#8296ab; color-scheme:light;
+}
+.vd2-page.vd2-personal.vd2-light :is(.vd2-header-actions,.vd2-desk-toolbar,.vd2-instrument-picker,.vd2-translation-grid,
+  .vd2-hardware-grid,.vd2-layout-options,.vd2-acquisition-sidebar,.vd2-live-settings,.vd2-alignment-region)
+  button:not([aria-pressed=true],.is-active,.vd2-measure-button,.vd2-stop,.nd-stop) {
+  color:#14314e; background:#f0f5fa; border-color:#a1b4c6;
+}
+.vd2-page.vd2-personal.vd2-light :is(.vd2-tabs button.is-active,button[aria-pressed=true],.vd2-quick-instruments summary:hover) {
+  background:#daebff; color:#0a488e; border-color:#4881b6;
+}
+.vd2-page.vd2-personal.vd2-light :is(.vd2-statuses .online,.vd2-dg645-output .vd2-device-toggle.is-active,
+  .vd2-pdu-output[data-state=on],.vd2-desk-toolbar button.vd2-desk-live[aria-pressed=true]) {
+  color:#055434; background:#dcf7ea; border-color:#69a788;
+}
+.vd2-page.vd2-personal.vd2-light .vd2-dg645-output .vd2-flash-bulb.is-active {
+  color:#6b4904; background:#ffedab; border-color:#b6830a;
+}
+.vd2-page.vd2-personal.vd2-light .vd2-measure-action .vd2-measure-button:not(:disabled) {
+  color:white; background:#13569d; border-color:#13569d;
+}
+.vd2-page.vd2-personal.vd2-light .vd2-measure-action .vd2-measure-button:disabled {
+  color:#40556a; background:#dce6ef; border-color:#9babbc; opacity:1;
+}
+.vd2-page.vd2-light .vd2-profile-empty,
+.vd2-page.vd2-light .vd2-pdu-panel-compact .vd2-pdu-card h3,
+.vd2-page.vd2-light .vd2-pdu-panel-compact .vd2-pdu-output .vd2-pdu-output-state,
+.vd2-page.vd2-light .nd-filter header :is(output,span) { color:var(--desk-text); }
+.vd2-page.vd2-light .vd2-pdu-panel-compact .vd2-pdu-output:has(input:checked) .vd2-pdu-output-state,
+.vd2-page.vd2-light .nd-filter header span.nd-ready { color:#075137; }
+.vd2-page.vd2-light .nd-filter [role=alert], .vd2-page.vd2-light .vd2-pdu-error,
+.vd2-page.vd2-light .vd2-translation-grid .nd-controls .nd-stop { color:#a0211e; }
+.vd2-page.vd2-light .vd2-translation-grid .nd-controls .nd-stop { background:#ffebea; border-color:#b04c44; }
+.vd2-page.vd2-personal.vd2-light .vd2-alignment-controls.is-light :is(.vd2-alignment-magnets h2,.vd2-elyse-magnets h2,
+  .nd-inline a,.alignment-line-title,.itest-client.is-compact .slot-header h4) { color:#104993; }
+.vd2-page.vd2-personal.vd2-light .vd2-alignment-controls.is-light :is(.itest-measured,.vd2-elyse-magnet-readings output) {
+  color:#000; font-size:15px;
+}

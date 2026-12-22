@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { VD2WorkspaceContext } from './VD2OperatorWorkspace';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 
 const API = '/api/pump-probe-vd2/flash-lamp';
@@ -15,7 +16,8 @@ export default function VD2FlashLamp({ continuous = false, keepBulb = false, ...
   return <VD2FlashLampControl {...props} />;
 }
 
-function VD2FlashLampControl({ compact = false, disabled, enableBlocked, continuous = false }) {
+function VD2FlashLampControl({ compact = false, disabled, enableBlocked, continuous = false, continuousReason }) {
+  const desk = useContext(VD2WorkspaceContext);
   const [lamp, setLamp] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -59,12 +61,13 @@ function VD2FlashLampControl({ compact = false, disabled, enableBlocked, continu
   }
 
   const active = !continuous && lamp?.relay_requested === true;
-  const locked = disabled || pending || !lamp?.configured || lamp.managed;
+  const monitorOnly = lamp?.simmer_source === 'A0_MONITOR';
+  const locked = disabled || pending || !lamp?.configured || lamp.managed || (monitorOnly && !active);
   const status = pending ? 'Applying…' : !lamp ? 'Unavailable' : !lamp.configured ? 'Flash gate not configured'
     : lamp.managed ? (active ? 'Flash permit on · Acquisition' : 'Acquisition controls lamp')
     : active ? 'Flash permit on' : lamp.relay_requested === false ? 'Flash permit off' : 'Flash permit unverified';
-  const glow = lamp?.glow_present === true ? 'Simmer detected'
-    : lamp?.glow_present === false ? 'Simmer input low' : null;
+  const glow = monitorOnly ? 'A0 monitor only · ARM blocked' : lamp?.glow_present === true ? 'Simmer detected'
+    : lamp?.glow_present === false ? 'Simmer not confirmed' : null;
   const action = active ? 'Deactivate Flash Lamp' : 'Activate Flash Lamp';
   const bulb = <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
     <path fill="currentColor" d="M12 5a5 5 0 0 0-3.4 8.7c.8.7 1.2 1.5 1.4 2.3h4c.2-.8.6-1.6 1.4-2.3A5 5 0 0 0 12 5Zm-2 13h4v1.5h-4Zm.6 3h2.8a1.5 1.5 0 0 1-2.8 0Z" />
@@ -76,8 +79,9 @@ function VD2FlashLampControl({ compact = false, disabled, enableBlocked, continu
     {!compact && <span>Flash Lamp</span>}
     <button type="button" className={`vd2-device-toggle vd2-flash-bulb${active ? ' is-active' : ''}`}
       aria-pressed={continuous ? false : typeof lamp?.relay_requested === 'boolean' ? active : undefined}
-      aria-label="Flash Lamp" title={continuous ? 'Continuous lamp' : [action, status, glow].filter(Boolean).join(' · ')}
-      disabled={continuous || locked || (!active && enableBlocked)} onClick={() => toggle(!active)}>{bulb}</button>
+      aria-label="Flash Lamp" title={continuous ? continuousReason || 'Continuous lamp' : [action, status, glow].filter(Boolean).join(' · ')}
+      disabled={continuous || locked || (!active && enableBlocked)} onClick={() => toggle(!active)}>{bulb}
+      {desk && (continuous ? 'Continuous' : 'Flash')}</button>
     {!compact && <>
       <button type="button" disabled={locked || active || enableBlocked} onClick={() => toggle(true)}>Flash Active</button>
       <button type="button" disabled={locked || lamp?.relay_requested === false} onClick={() => toggle(false)}>Flash Deactivate</button>

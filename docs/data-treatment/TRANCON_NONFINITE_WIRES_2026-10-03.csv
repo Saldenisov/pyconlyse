@@ -1,0 +1,46 @@
+source_node_uid,source_name,source_terminal_uid,source_index,source_constant,destination_node_uid,destination_name,destination_terminal_uid,destination_index
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,762,1,,204,forLoop,813,4
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,254,2,,204,forLoop,1178,3
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,762,1,,933,forLoop,837,4
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,762,1,,959,forLoop,885,4
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,254,2,,99,Search Array__ogtk.vi,102,0
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,254,2,,132,Search Array__ogtk.vi,135,0
+C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,254,2,,43,Search Array__ogtk.vi,52,0
+909,constant,909,0,-1.0,924,Multiply,947,2
+87,constant,87,0,nan,43,Search Array__ogtk.vi,58,2
+167,constant,167,0,inf,99,Search Array__ogtk.vi,108,2
+179,constant,179,0,-inf,132,Search Array__ogtk.vi,141,2
+924,Multiply,937,0,,1432,Replace Array Subset,1444,2
+132,Search Array__ogtk.vi,156,7,,959,forLoop,1046,1
+99,Search Array__ogtk.vi,123,7,,933,forLoop,1023,1
+43,Search Array__ogtk.vi,73,7,,204,forLoop,1000,1
+959,forLoop,965,0,,959,forLoop,968,1
+959,forLoop,1046,1,,959,forLoop,1043,2
+959,forLoop,1310,3,,959,forLoop,1314,2
+959,forLoop,1317,3,,959,forLoop,1316,4
+959,forLoop,885,4,,959,forLoop,882,5
+959,forLoop,882,5,,924,Multiply,943,1
+959,forLoop,1316,4,,1432,Replace Array Subset,1438,0
+959,forLoop,1043,2,,1432,Replace Array Subset,1447,3
+959,forLoop,1314,2,,C:\dev\TRANCON\dependecies\Nan_Inf_replaced.vi,Nan_Inf_replaced.vi,1554,0
+933,forLoop,939,0,,933,forLoop,942,1
+933,forLoop,1023,1,,933,forLoop,1020,2
+933,forLoop,1225,3,,933,forLoop,1229,2
+933,forLoop,1232,3,,933,forLoop,1231,4
+933,forLoop,837,4,,933,forLoop,833,5
+933,forLoop,833,5,,1136,Replace Array Subset,1205,2
+933,forLoop,1020,2,,1136,Replace Array Subset,1208,3
+933,forLoop,1231,4,,1136,Replace Array Subset,1199,0
+933,forLoop,1229,2,,959,forLoop,1317,3
+204,forLoop,929,0,,204,forLoop,928,1
+204,forLoop,1000,1,,204,forLoop,997,2
+204,forLoop,1171,3,,204,forLoop,1175,2
+204,forLoop,1178,3,,204,forLoop,1177,4
+204,forLoop,813,4,,204,forLoop,810,5
+204,forLoop,810,5,,985,Replace Array Subset,1066,2
+204,forLoop,1177,4,,985,Replace Array Subset,1060,0
+204,forLoop,997,2,,985,Replace Array Subset,1069,3
+204,forLoop,1175,2,,933,forLoop,1232,3
+1432,Replace Array Subset,1441,1,,959,forLoop,1310,3
+1136,Replace Array Subset,1202,1,,933,forLoop,1225,3
+985,Replace Array Subset,1063,1,,204,forLoop,1171,3

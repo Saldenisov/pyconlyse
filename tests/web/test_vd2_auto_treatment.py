@@ -17,7 +17,7 @@ from vd2_paired_storage import DarkReference, PairedRecording
 from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, load_manifest, record_paired_project_run
 
 
-def record_phase(root, sample, phase, image):
+def record_phase(root, sample, phase, image, machine=None):
     path = root / sample / f"{phase}.his"
     request = PhaseRequest(phase, 2, str(root), sample, str(path))
     journal = Vd2ProjectManifest()
@@ -28,12 +28,17 @@ def record_phase(root, sample, phase, image):
         file["timedelays"] = np.arange(image.shape[1], dtype=float)
         file["raw_data"] = [image, image]
         file.create_group("metadata").attrs["time_scale"] = "us"
+        if machine:
+            file["metadata"].attrs["machine_before"] = json.dumps(machine)
     journal.record(request, entry["artifact_id"], "completed")
     return entry["artifact_id"]
 
 
 @pytest.mark.parametrize("paired", [False, True])
-def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, paired):
+@pytest.mark.parametrize("with_snapshot", [False, True])
+def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, paired, with_snapshot):
+    machine = {"direct_tango":{"time_range":"200 ns", "camera":{"mcp_gain":0},
+               "optics":{"grating":1, "wavelength_nm":400.5,"blaze_wavelength_nm":300}}} if with_snapshot else {}
     manifest = tmp_path / MANIFEST_NAME
     bruit = np.full((6, 40), 10.0)
     base = np.full_like(bruit, 110.0)
@@ -57,7 +62,7 @@ def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, pair
         artifact = load_manifest(manifest)["artifacts"][bruit_id]
         dark = DarkReference(bruit_id, artifact, bruit, (), 510.0 + np.arange(6),
                              np.arange(40, dtype=float), "us", "")
-        recording = PairedRecording(source, dark, {}, {})
+        recording = PairedRecording(source, dark, {}, machine)
         recording.metadata.attrs["spectral_reference"] = json.dumps(
             {"start": 2, "stop": 30, "column_start": 1, "column_stop": 5},
         )
@@ -73,7 +78,7 @@ def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, pair
             assert file.get("bruit", getlink=True).filename == "../Dark/BRUIT.h5"
             np.testing.assert_array_equal(file["bruit/raw_data"][0], bruit)
     else:
-        record_phase(tmp_path, "Water", "ABSORPTION", absorption)
+        record_phase(tmp_path, "Water", "ABSORPTION", absorption, machine)
         enqueue_default_results(manifest, "Water", report)
         assert not outcome
         record_phase(tmp_path, "Water", "BASE", base)
@@ -81,8 +86,9 @@ def test_completed_recording_saves_two_dats_with_bruit_provenance(tmp_path, pair
     enqueue_default_results(manifest, "Water", report, paired_run_id=job_id)
     assert finished.wait(10)
     assert outcome["treatment_status"] == "completed", outcome
-    assert Path(outcome["dat_paths"]["averaged"]) == tmp_path / "Water_average.dat"
-    assert Path(outcome["dat_paths"][SPECTRAL_SUM]) == tmp_path / "Water_spectral.dat"
+    stem = "Water_400.5nm_G1_Blaze300_200ns_X0" if with_snapshot else "Water"
+    assert Path(outcome["dat_paths"]["averaged"]) == tmp_path / f"{stem}_average.dat"
+    assert Path(outcome["dat_paths"][SPECTRAL_SUM]) == tmp_path / f"{stem}_spectral.dat"
     assert not list((tmp_path / "Water").glob("*.dat"))
     averaged = np.loadtxt(outcome["dat_paths"]["averaged"])[1:, 1:]
     spectral = np.loadtxt(outcome["dat_paths"][SPECTRAL_SUM])[1:, 1:]

@@ -14,6 +14,7 @@ def bind(api):
             "selected_data_type": default_required[0],
             "active_data_type": "",
             "dat_preview_path": "",
+            "v0_preview": None,
             "map_index": 0,
             "selection": {},
             "calc_mode": api.SPECTRAL_SUM if vd2 else api.CALC_MODES[0],
@@ -74,6 +75,8 @@ def bind(api):
             snapshot["selection"] = dict(state["selection"])
             if state.get("spectral_reference"):
                 snapshot["spectral_reference"] = dict(state["spectral_reference"])
+            if state.get("v0_preview"):
+                snapshot["v0_preview"] = dict(state["v0_preview"])
             return snapshot
 
         def _get_or_create_state(self, session_id: str) -> api.Dict[str, object]:
@@ -97,7 +100,7 @@ def bind(api):
                               updated_at=state.get("saved_at", ""))
                          for key, state in self._sessions.items()
                          if key.startswith(prefix) and api._saved_session_profile(key) == profile
-                         and (state.get("paths") or state.get("save_file_name") or state.get("selection")
+                         and (state.get("paths") or state.get("save_file_name") or state.get("selection") or state.get("v0_preview")
                               or (state.get("folder_path") and state.get("status_label") != "Treatment session is ready."))]
             return sorted(items, key=lambda item: item["updated_at"], reverse=True)[:40]
 
@@ -168,6 +171,15 @@ def bind(api):
                     raise ValueError("session backup preview must be DAT")
             if active_data_type == "DAT" and not dat_preview_path:
                 raise ValueError("session backup preview file is missing")
+            v0_preview = snapshot.get("v0_preview")
+            if v0_preview is not None:
+                if (not isinstance(v0_preview, dict) or type(v0_preview.get("recalculate")) is not bool
+                        or not isinstance(v0_preview.get("source"), str)):
+                    raise ValueError("session backup has an invalid V0 recording")
+                source = api._ensure_within_allowed_root(v0_preview["source"])
+                if api._path_suffix(source) not in {".dat", ".h5", ".hdf5"}:
+                    raise ValueError("session backup has an unsupported V0 recording")
+                v0_preview = {"source": source, "recalculate": v0_preview["recalculate"]}
             preview_request = None
             raw_preview = snapshot.get("cleaning_preview_request")
             if isinstance(raw_preview, dict) and str(raw_preview.get("file_path") or "") == paths.get(active_data_type):
@@ -203,6 +215,7 @@ def bind(api):
                     "selected_data_type": selected_data_type,
                     "active_data_type": active_data_type,
                     "dat_preview_path": dat_preview_path,
+                    "v0_preview": v0_preview,
                     "map_index": map_index,
                     "selection": selection,
                     "calc_mode": calc_mode,
@@ -322,6 +335,7 @@ def bind(api):
                 state["result_ready"] = False
                 state["result_map_policy"] = "selected_maps"
                 state["cleaning_preview_request"] = None
+                state["v0_preview"] = None
                 state["status_label"] = f"Folder selected: {folder}"
                 self._persist_locked(session_id)
 
@@ -332,7 +346,7 @@ def bind(api):
             with self._lock:
                 state = self._get_or_create_state(session_id)
                 state.update(paths={}, path_sources={}, active_data_type="", map_index=0,
-                             noise_ready=False, result_ready=False, dat_preview_path="",
+                             noise_ready=False, result_ready=False, dat_preview_path="", v0_preview=None,
                              cleaning_preview_request=None, selection={}, spectral_reference=None)
                 self._persist_locked(session_id)
 
@@ -394,6 +408,7 @@ def bind(api):
             with self._lock:
                 state = self._get_or_create_state(session_id)
                 state["result_ready"] = bool(ready)
+                state["v0_preview"] = None
                 state["result_map_policy"] = (
                     "all_raw_maps" if ready and map_policy == "all_raw_maps" else "selected_maps"
                 )
@@ -449,6 +464,16 @@ def bind(api):
                 state.update(dat_preview_path=path, active_data_type="DAT", map_index=0, selection={})
                 self._persist_locked(session_id)
 
+        def set_v0_preview(self, session_id, source, recalculate):
+            with self._lock:
+                state = self._get_or_create_state(session_id)
+                previous = state.get("v0_preview")
+                if not previous or previous["source"] != source:
+                    state["selection"] = {}
+                state.update(v0_preview={"source": source, "recalculate": recalculate}, dat_preview_path="",
+                             active_data_type="OD", map_index=0, result_ready=True, status_label="V0 OD selected.")
+                self._persist_locked(session_id)
+
 
     def _current_session_id() -> str:
         session_id = (
@@ -489,7 +514,11 @@ def bind(api):
                 recovery_state["include_excluded_maps"] = (
                     session.get("result_map_policy") == "all_raw_maps"
                 )
-                api.treatment_service.calc_abs(session_id, recovery_state)
+                v0_preview = recovery_state.get("v0_preview")
+                if v0_preview:
+                    api.load_v0_preview(session_id, v0_preview["source"], v0_preview["recalculate"])
+                else:
+                    api.treatment_service.calc_abs(session_id, recovery_state)
                 runtime = api.treatment_service.runtime_status(session_id)
             except (ValueError, OSError) as exc:
                 api.session_store.mark_result_ready(session_id, False)

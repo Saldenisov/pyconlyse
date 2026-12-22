@@ -252,7 +252,7 @@ def adapter(active=False):
         "order_timeout_s": 1., "background_level": 1, "all_cycles": False},
         hardware_config={"andor_device": "camera", "owis_aggregator_device": "stage",
                          "dg645_device": "dg", "delay_line_axis": 3, "dg645_preflight_policy": "verify_only"},
-        scan_plan=SimpleNamespace(positions=(0., -1.)),
+        scan_plan=SimpleNamespace(positions=(0., -1.), stage_min_mm=-700, stage_max_mm=100),
         dg645_recall={"snapshot": {"raw_queries": {"BURC?": "3"}}})
     proxies = {"camera": camera, "stage": stage, "dg": dg}
     factory = lambda name, **_kwargs: proxies[name]
@@ -268,7 +268,7 @@ def test_adapter_move_settle_batch_decode_then_explicit_ack_without_phase_comman
     value, camera, stage, stop, log = adapter()
     np.testing.assert_array_equal(value.open(), WAVES)
     assert value.move_to(0) == 0
-    assert stage.position_reads == 2
+    assert stage.position_reads == 3  # pre-move travel check, then two consecutive settled readbacks
     batch = value.acquire_batch("run-1", 0, 2)
     assert len(batch.cycles) == 2
     assert camera.request["frame_count"] == 6
@@ -366,3 +366,22 @@ def test_reply_returning_after_cancellation_or_deadline_never_returns_usable_bat
     assert not commands(log, "V0ReleaseOrder")
     assert value.pending_order == "order-1"
     assert value.close()[0]
+
+
+@pytest.mark.parametrize("background", [0, 1, 2])
+def test_electron_next_v0_profile_swaps_phases_for_both_tracks(background):
+    from pump_probe_v0_phase import ELECTRON_NEXT_CLASSIFIER
+    from pump_probe_v0_processing import trancon_shot_od
+
+    frames = np.ones((3, 2, 4), dtype=np.float32)
+    frames[(background + 1) % 3, 0] = 3.0
+    frames[(background + 2) % 3, 0] = 6.0
+    frames[(background + 1) % 3, 1] = 11.0
+    frames[(background + 2) % 3, 1] = 11.0
+    legacy, _ = classify_trancon_cycle(frames, 5)
+    physical, details = classify_trancon_cycle(frames, 5, classifier_version=ELECTRON_NEXT_CLASSIFIER)
+    np.testing.assert_array_equal(physical, legacy[[0, 1, 4, 5, 2, 3]])
+    assert details["phase_mapping"]["detector_I"]["Ie"] == (background + 1) % 3
+    assert details["phase_mapping"]["detector_II"] == details["phase_mapping"]["detector_I"]
+    np.testing.assert_allclose(trancon_shot_od(physical), np.log10(2.5))
+    np.testing.assert_allclose(trancon_shot_od(legacy), -np.log10(2.5))

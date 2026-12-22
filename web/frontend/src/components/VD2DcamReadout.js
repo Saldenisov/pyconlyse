@@ -1,3 +1,4 @@
+import VD2ImageStage from './VD2ImageStage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { drawPreview, fetchVd2 } from '../PumpProbeVD2.API_BASE';
 import { startPreviewPolling } from '../vd2PreviewPolling';
@@ -100,7 +101,9 @@ export default function VD2DcamReadout() {
       {(error || state?.operation?.error || (live && frameError)) &&
         <p role="alert">{error || state?.operation?.error || frameError}</p>}
       <div className="vd2-preview-canvas-wrap">
-        <canvas className="vd2-preview-canvas" ref={canvas} aria-label="DCAM sensor preview" />
+        <VD2ImageStage editable={false} enabled={received != null}>
+          <canvas className="vd2-preview-canvas" ref={canvas} aria-label="DCAM sensor preview" />
+        </VD2ImageStage>
       </div>
       {lastBlank && <p role="status">Saved {lastBlank.shape[0]} raw frames · {lastBlank.output}</p>}
     </main>

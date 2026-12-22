@@ -87,10 +87,60 @@ test('the tree shows names and fetches metadata only from Details', async () => 
   expect(screen.queryByRole('heading', { name: /Source/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save Result' })).not.toBeInTheDocument();
   expect(fetchFileSummary).not.toHaveBeenCalled();
+  postTreatment.mockResolvedValueOnce({notes: {description: 'Before', revision: 'r1', voice: {
+    mime: 'audio/wav', data: 'UklGRg==', transcript: 'Original words',
+  }}});
   fireEvent.contextMenu(file);
   fireEvent.click(screen.getByRole('button', { name: 'Details' }));
   await waitFor(() => expect(fetchFileSummary).toHaveBeenCalledWith('test-session', path));
   expect(screen.getByRole('dialog', { name: 'File details' })).toHaveTextContent('2.0KB');
+  expect(await screen.findByText('Original words')).toBeInTheDocument();
+  expect(screen.getByLabelText('Voice note')).toHaveAttribute('src', 'data:audio/wav;base64,UklGRg==');
+  expect(screen.getByRole('button', {name:'Save description'})).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Sample description'), {target:{value:'Corrected'}});
+  postTreatment.mockResolvedValueOnce({notes:{description:'Corrected',revision:'r2',manifest:true}});
+  fireEvent.click(screen.getByRole('button',{name:'Save description'}));
+  expect(await screen.findByText('Saved to H5 and project manifest.')).toBeInTheDocument();
+  expect(postTreatment).toHaveBeenLastCalledWith('test-session','/api/treatment/sample-description',
+    {file_path:path,revision:'r1',description:'Corrected'});
+  expect(screen.getByText('Original words')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Close file details'));
+  postTreatment.mockResolvedValueOnce({notes:{description:'Corrected',revision:'r2'}});
+  fireEvent.doubleClick(file);
+  expect(await screen.findByDisplayValue('Corrected')).toBeInTheDocument();
+  expect(screen.getByText('No recording in this file.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Sample description'),{target:{value:'Keep draft'}});
+  postTreatment.mockRejectedValueOnce(new Error('Reload the notes.'));
+  fireEvent.click(screen.getByRole('button',{name:'Save description'}));
+  expect(await screen.findByText('Reload the notes.')).toBeInTheDocument();
+  expect(screen.getByLabelText('Sample description')).toHaveValue('Keep draft');
+});
+
+test('selecting a DAT reveals its precise H5 without changing the batch selection', async () => {
+  const root = 'E:\\DATA_VD2', folder = root + '\\PS_2';
+  const file = (dir, name, fields = {}) => ({name, path:dir+'\\'+name, suffix:'.'+name.split('.').pop(),supported:true,...fields});
+  fetchTreatmentSession.mockResolvedValue({...sessionPayload,allowed_root:root,allowed_root_exists:true,
+    session:{...sessionPayload.session,folder_path:root}});
+  fetchFolderListing.mockImplementation(async (_, dir) => dir === root ? {
+    folders:[{name:'PS_2',path:folder}],files:[
+      file(root,'renamed.dat',{source_h5_paths:[folder+'\\PAIRED-42.h5']}),
+      file(root,'other.dat'),
+    ],
+  } : {folders:[],files:[file(folder,'BRUIT.h5'),file(folder,'PAIRED-42.h5'),file(folder,'PAIRED-43.h5')]});
+  renderStudioTabs({}, <section aria-label="Preview" />);
+  const dat = await screen.findByRole('button',{name:'renamed.dat'});
+  fireEvent.click(dat);
+  expect(dat.parentElement).toHaveClass('is-active-dat');
+  const h5 = await screen.findByRole('button',{name:'PAIRED-42.h5'},{timeout:3000});
+  expect(h5.parentElement).toHaveClass('is-dat-source');
+  expect(screen.getByRole('button',{name:'PS_2'}).parentElement).toHaveClass('is-dat-source-folder');
+  expect(screen.getByRole('checkbox',{name:'Select PS_2 for batch'})).not.toBeChecked();
+  for (const name of ['BRUIT.h5','PAIRED-43.h5']) {
+    expect(screen.getByRole('button',{name}).parentElement).not.toHaveClass('is-dat-source');
+  }
+  fireEvent.click(screen.getByRole('button',{name:'other.dat'}));
+  expect(h5.parentElement).not.toHaveClass('is-dat-source');
+  expect(dat.parentElement).not.toHaveClass('is-active-dat');
 });
 
 test('Up browses immediate parents of a manifest folder and a sibling can be selected', async () => {
@@ -236,6 +286,25 @@ test('the VD2 toolbar calculates after three manually assigned legacy files', as
   expect(postTreatment).toHaveBeenCalledWith('test-session', '/api/treatment/calc-abs');
 });
 
+test('fluorescence DAT link and H5 double click both preview the map without assigning ABS', async () => {
+  fetchFileSummary.mockResolvedValue({file_summary:{number_maps:400}});
+  const folder='E:\\DATA_VD2', dat=folder+'\\PS_2_fluorescence.dat';
+  fetchTreatmentSession.mockResolvedValue({...sessionPayload,allowed_root:folder,allowed_root_exists:true,
+    session:{...sessionPayload.session,folder_path:folder}});
+  fetchFolderListing.mockResolvedValue({success:true, folders:[], files:[
+    {name:'FLUORESCENCE.h5',path:folder+'\\PS_2\\FLUORESCENCE.h5',suffix:'.h5',supported:true}
+  ]});
+  postTreatment.mockResolvedValue({success:true});
+  renderStudioTabs({initialFolder:folder,initialDat:dat});
+  const expectPreview = () => expect(postTreatment).toHaveBeenCalledWith('test-session','/api/treatment/preview/dat',{file_path:dat});
+  await waitFor(expectPreview);
+  fireEvent.click(await screen.findByRole('button',{name:'Select Folder'}));
+  const file=await screen.findByRole('button',{name:'FLUORESCENCE.h5',exact:true});
+  postTreatment.mockClear();
+  fireEvent.doubleClick(file);
+  await waitFor(expectPreview);
+});
+
 test('DAT double click opens a separate preview; manifest context action works for JSON', async () => {
   const onOpenManifest = jest.fn(), refresh = jest.fn();
   fetchTreatmentSession.mockResolvedValue({...sessionPayload, allowed_root:'E:\\DATA_VD2', allowed_root_exists:true,
@@ -254,6 +323,36 @@ test('DAT double click opens a separate preview; manifest context action works f
   fireEvent.click(screen.getByRole('button',{name:'Calculate according to manifest…'}));
   expect(onOpenManifest).toHaveBeenCalledWith('E:\\DATA_VD2\\vd2-manifest.json');
   expect(postTreatment.mock.calls.some(([,url])=>url.endsWith('/cache-path'))).toBe(false);
+});
+
+test('V0 opens a recorded scan in Studio and offers only its native OD calculation', async () => {
+  const root = 'E:\\DATA_VD';
+  const recording = `${root}\\water.h5`;
+  const refresh = jest.fn();
+  const initial = { ...sessionPayload, allowed_root: root, allowed_root_exists: true,
+    session: { ...sessionPayload.session, folder_path: root } };
+  fetchTreatmentSession.mockResolvedValue(initial);
+  fetchFolderListing.mockResolvedValue({ success: true, folders: [], files: [
+    { name: 'water.h5', path: recording, suffix: '.h5', supported: true },
+  ] });
+  postTreatment.mockClear().mockImplementation(async (_session, url, body) => url.endsWith('/preview/v0')
+    ? { ...initial, session: { ...initial.session, result_ready: true,
+      v0_preview: { source: recording, recalculate: Boolean(body.recalculate) } } }
+    : initial);
+  renderStudioTabs({ treatmentProfile: 'V0', requestSelectionRefresh: refresh }, <div>Shared preview</div>);
+  expect(await screen.findByText('Shared preview')).toBeVisible();
+  expect(screen.queryByLabelText('Experiment type')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Calculation mode')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cleaning' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'SK-Ana' })).toBeEnabled();
+  const calculate = screen.getByRole('button', { name: 'Calculate OD' });
+  expect(calculate).toBeDisabled();
+  fireEvent.doubleClick(await screen.findByRole('button', { name: 'water.h5' }));
+  await waitFor(() => expect(calculate).toBeEnabled());
+  expect(postTreatment).toHaveBeenCalledWith('test-session', '/api/treatment/preview/v0', { file_path: recording });
+  fireEvent.click(calculate);
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  expect(postTreatment).toHaveBeenCalledWith('test-session', '/api/treatment/preview/v0', { file_path: recording, recalculate: true });
 });
 
 test('Cleaning exposes Absorption Base and Bruit with missing roles visibly disabled', async () => {

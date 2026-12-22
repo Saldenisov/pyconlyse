@@ -3,6 +3,7 @@
 import json
 from contextlib import nullcontext
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -17,6 +18,30 @@ class _CollectionMonkeyPatch:
 install_tango_stub(_CollectionMonkeyPatch())
 
 from DeviceServers.spectrographs.andor.DS_ANDOR_SPECTROGRAPH import DS_ANDOR_SPECTROGRAPH
+
+
+def test_usb_loss_releases_handle_and_manual_reconnect_checks_new_device():
+    cls = DS_ANDOR_SPECTROGRAPH
+    old = Mock()
+    old.get_shutter.side_effect = RuntimeError("SHAMROCK_COMMUNICATION_ERROR")
+    new = Mock()
+    new.get_shutter.return_value = "closed"
+    device = SimpleNamespace(
+        spectrograph=old, i2c_camera_ds="", spectrograph_serial="KY-3804",
+        set_state=Mock(), set_hardware_lifecycle=Mock(), _create_spectrograph=Mock(return_value=new),
+        _setup_calibration_geometry=Mock(), _sync_from_spectrograph=Mock(),
+        _power_dependency_state=SimpleNamespace(powered=True, detail="PDU ON"),
+    )
+    for name in ("_is_usb_kymera", "_verify_kymera", "_disconnect_kymera", "release_power_dependency_local"):
+        setattr(device, name, getattr(cls, name).__get__(device))
+    assert "SHAMROCK_COMMUNICATION_ERROR" in cls.get_controller_status_local(device)
+    old.close.assert_called_once()
+    assert device.spectrograph is None
+    device._create_spectrograph.assert_not_called()
+    assert cls.turn_on_local(device) == 0
+    new.get_shutter.assert_called_once()
+    assert device._power_dependency_status == "PDU ON"
+    assert device.spectrograph is new
 
 
 def make_device(*, current=1, blaze="800", selected=2, powered=True):

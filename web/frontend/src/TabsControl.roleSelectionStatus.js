@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Plotly from 'plotly.js-dist';
+import useKineticsScale, { plotSignal } from './useKineticsScale';
 import { stitchRegionsToShapes } from "./TabsControl.PROFILE_PRESETS";
 import { shapesToStitchRegions } from "./TabsControl.PROFILE_PRESETS";
 
@@ -136,6 +137,9 @@ const AssignedPaths = ({ session }) => {
 
 function CleaningKineticsPreview({ view }) {
   const plotRef = useRef(null);
+  const { log, button } = useKineticsScale(
+    [view?.average, ...(view?.traces || []).map(trace => trace.y)], view?.y_axis_type === 'log'
+  );
 
   useEffect(() => {
     const plotNode = plotRef.current;
@@ -143,21 +147,20 @@ function CleaningKineticsPreview({ view }) {
       return undefined;
     }
 
+    const delays = view.x || [];
     const traces = [
       ...(view.traces || []).map((trace) => ({
-        x: view.x || [],
-        y: trace.y || [],
+        x: delays,
+        ...plotSignal(trace.y || [], log),
         type: 'scatter',
-        mode: 'lines',
         line: { color: 'rgba(148, 163, 184, 0.34)', width: 1 },
         hoverinfo: 'skip',
         showlegend: false,
       })),
       {
-        x: view.x || [],
-        y: view.average || [],
+        x: delays,
+        ...plotSignal(view.average || [], log),
         type: 'scatter',
-        mode: 'lines',
         name: 'Average',
         line: { color: '#dc2626', width: 2.5 },
         showlegend: false,
@@ -172,19 +175,21 @@ function CleaningKineticsPreview({ view }) {
         paper_bgcolor: 'rgba(0,0,0,0)',
         plot_bgcolor: 'rgba(0,0,0,0)',
         font: { color: '#e5e7eb' },
+        dragmode: 'pan',
         xaxis: {
+          type: 'linear', showgrid: true, nticks: 8, ticks: 'outside', automargin: true,
           title: `Time Delay, ${view.time_scale || ''}`.trim(),
           gridcolor: 'rgba(148, 163, 184, 0.24)',
           zerolinecolor: 'rgba(148, 163, 184, 0.36)',
         },
         yaxis: {
           title: 'Intensity',
-          type: view.y_axis_type || 'linear',
+          type: log ? 'log' : 'linear', showgrid: true, nticks: 6, ticks: 'outside', automargin: true,
           gridcolor: 'rgba(148, 163, 184, 0.24)',
           zerolinecolor: 'rgba(148, 163, 184, 0.36)',
         },
       },
-      { responsive: true, displayModeBar: false }
+      { responsive: true, displayModeBar: false, scrollZoom: true }
     ).catch(() => undefined);
 
     const resizeObserver = new ResizeObserver(() => {
@@ -202,7 +207,7 @@ function CleaningKineticsPreview({ view }) {
         // Ignore Plotly teardown races.
       }
     };
-  }, [view]);
+  }, [view, log]);
 
   if (!view) {
     return <div className="cleaning-preview-empty">Assign an input file to preview cleaning kinetics.</div>;
@@ -212,6 +217,7 @@ function CleaningKineticsPreview({ view }) {
     <div className="cleaning-preview">
       <div className="cleaning-preview-header">
         <span>{view.cleaned_state ? 'Cleaned kinetics preview' : 'Original kinetics preview'}</span>
+        {button}
         <span>
           {view.current_measurements} / {view.original_measurements} maps
           {view.shown_measurements < view.current_measurements
@@ -269,7 +275,7 @@ function StitchHeatmap({ map, title, overlapRange, regions = [], regionSide = 'l
         xaxis: { title: 'Wavelength, nm', gridcolor: 'rgba(148, 163, 184, 0.24)' },
         yaxis: { title: 'Delay', gridcolor: 'rgba(148, 163, 184, 0.24)' },
         shapes,
-        dragmode: onRegionsChange ? 'drawrect' : 'zoom',
+        dragmode: onRegionsChange ? 'drawrect' : 'pan',
         newshape: {
           fillcolor: 'rgba(250, 204, 21, 0.16)',
           line: { color: 'rgba(250, 204, 21, 0.95)', width: 1.5 },
@@ -278,6 +284,7 @@ function StitchHeatmap({ map, title, overlapRange, regions = [], regionSide = 'l
       {
         responsive: true,
         displayModeBar: true,
+        scrollZoom: true,
         editable: false,
         edits: onRegionsChange ? { shapePosition: true } : undefined,
         modeBarButtonsToAdd: onRegionsChange ? ['drawrect', 'eraseshape'] : [],
@@ -395,9 +402,10 @@ function StitchProfilePlot({ spectra, title, mode = 'selected' }) {
         font: { color: '#e5e7eb' },
         xaxis: { title: 'Wavelength, nm', gridcolor: 'rgba(148, 163, 184, 0.24)' },
         yaxis: { title: 'OD', gridcolor: 'rgba(148, 163, 184, 0.24)' },
+        dragmode: 'pan',
         legend: { orientation: 'h', y: -0.24 },
       },
-      { responsive: true, displayModeBar: true }
+      { responsive: true, displayModeBar: true, scrollZoom: true }
     ).catch(() => undefined);
 
     const resizeObserver = new ResizeObserver(() => {

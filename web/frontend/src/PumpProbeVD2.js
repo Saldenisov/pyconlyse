@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION } from './vd2RoiMath';
+import { useEffect, useState } from "react";
+import { DEFAULT_CCD_REFERENCE_BANDWIDTH_NM, DEFAULT_PAIRED_CORRECTION, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
 import { useVd2AcquisitionState } from "./PumpProbeVD2.useVd2AcquisitionState";
 import { useVd2AcquisitionActions } from "./PumpProbeVD2.useVd2AcquisitionActions";
 import { renderVd2Acquisition } from "./PumpProbeVD2.renderVd2Acquisition";
@@ -7,14 +7,19 @@ import { usesContinuousLamp } from "./PumpProbeVD2.API_BASE";
 
 import VD2DcamReadout from './components/VD2DcamReadout';
 import './css/PumpProbeVD2.css';
+import { useOperatorWorkspace, VD2WorkspaceContext } from './components/VD2OperatorWorkspace';
+import './css/VD2OperatorWorkspace.css';
+import './css/VD2DeskControls.css';
+import './css/VD2Light.css';
 
 const PAIRED_REFERENCE_KEY = 'pyconlyse.vd2.pairedReference';
 const MEASUREMENT_RATE_KEY = 'pyconlyse.vd2.measurementRate';
+const REFERENCE_SAMPLE_POSITION_KEY = 'pyconlyse.vd2.referenceSamplePosition';
 
 function readMeasurementRate() {
   try {
     const saved = window.localStorage.getItem(MEASUREMENT_RATE_KEY);
-    if (saved === '5' || saved === '10') return saved;
+    if (['5', '10', 'fluorescence'].includes(saved)) return saved;
   } catch { /* Use the current workflow when storage is unavailable. */ }
   return null;
 }
@@ -22,8 +27,10 @@ function readMeasurementRate() {
 function readPairedReference() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(PAIRED_REFERENCE_KEY));
-    if (saved?.confirmedReference?.context
-        && (saved.confirmedReference.defaultBandwidth === DEFAULT_CCD_REFERENCE_BANDWIDTH_NM
+    const confirmed = saved?.confirmedReference;
+    if (confirmed?.context
+        && (!Number.isFinite(confirmed.arrivalUs) || confirmed.automaticProtocol === VD2_AUTO_REFERENCE_PROTOCOL)
+        && (confirmed.defaultBandwidth === DEFAULT_CCD_REFERENCE_BANDWIDTH_NM
           || (saved.center != null && saved.bandwidth != null))) {
       return { ...DEFAULT_PAIRED_CORRECTION, ...saved };
     }
@@ -41,8 +48,35 @@ function PumpProbeVD2() {
       window.localStorage.setItem(MEASUREMENT_RATE_KEY, measurementRate);
     } catch { /* Keep the selection in memory. */ }
   }, [measurementRate]);
+  const [sampleMoving, setSampleMoving] = useState(false);
   const [pairedStopMode, setPairedStopMode] = useState('fixed');
+  const [odReferenceSetup, setOdReferenceSetup] = useState(null);
   const [pairedCorrection, setPairedCorrection] = useState(readPairedReference);
+  const [referenceRun, setReferenceRun] = useState(() => {
+    try {
+      const origin = JSON.parse(window.sessionStorage.getItem(REFERENCE_SAMPLE_POSITION_KEY));
+      return Number.isFinite(origin) ? { stage: 'recover', origin } : null;
+    } catch { return null; }
+  });
+  const referenceOrigin = referenceRun?.origin;
+  useEffect(() => {
+    try {
+      if (Number.isFinite(referenceOrigin)) {
+        window.sessionStorage.setItem(REFERENCE_SAMPLE_POSITION_KEY, JSON.stringify(referenceOrigin));
+      } else {
+        window.sessionStorage.removeItem(REFERENCE_SAMPLE_POSITION_KEY);
+      }
+    } catch { /* Keep the sample position in memory. */ }
+  }, [referenceOrigin]);
+  const [waterAtZero, setWaterAtZero] = useState(() => {
+    try { return window.localStorage.getItem('pyconlyse.vd2.waterAtZero') === 'true'; }
+    catch { return false; }
+  });
+  const changeWaterAtZero = value => {
+    setWaterAtZero(value);
+    try { window.localStorage.setItem('pyconlyse.vd2.waterAtZero', String(value)); }
+    catch { /* Keep the setting for this session. */ }
+  };
   useEffect(() => {
     try {
       if (pairedCorrection.confirmedReference?.context) {
@@ -56,7 +90,7 @@ function PumpProbeVD2() {
   const [lampSwitch, setLampSwitch] = useState(null);
   const [showMaximum, setShowMaximum] = useState(false);
   const {
-    state, setState, preview, previewAvailable, errors, setErrors, readFailures,
+    state, setState, preview, previewAvailable, liveDisplay, errors, setErrors, readFailures,
     activeErrorId, setActiveErrorId, previewError, setPreviewError, setAlignmentAverage,
     liveAverageReadError, setLiveAverageReadError, setPreviewEnabled, busy, setBusy, liveStarting, setLiveStarting,
     activeTab, setActiveTab, calibration, calibrationUpdating, calibrationError,
@@ -74,7 +108,8 @@ function PumpProbeVD2() {
     nextRoiId, phaseClickTimer, lastPollError, reportError, resolveReadErrors, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
     resizeImage,
-  } = useVd2AcquisitionState(measurementRate);
+  } = useVd2AcquisitionState(measurementRate, pairedCorrection);
+  const desk = useOperatorWorkspace(activeTab);
 
   const currentClockIsPaired = state?.readout_backend === 'tango'
     && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout;
@@ -83,9 +118,8 @@ function PumpProbeVD2() {
     if (measurementRate === null && pairedAvailable && currentClockIsPaired) setMeasurementRate('10');
   }, [measurementRate, pairedAvailable, currentClockIsPaired]);
 
-  const alignmentEntered = useRef(false);
   const {
-    writeParameter, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, kymeraActivity, moveContinuousLamp, reconnect, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,
@@ -104,18 +138,6 @@ function PumpProbeVD2() {
     previewController, previewOverlay, nextRoiId, phaseClickTimer, lastPollError,
     reportError, resolveReadErrors, loadPreview, setMeasurementRate,
   });
-
-  useEffect(() => {
-    if (activeTab !== 'alignment') {
-      alignmentEntered.current = false;
-      return;
-    }
-    if (alignmentEntered.current || alignmentControlsBlocked || preparedPhase
-        || state?.readout_backend !== 'tango' || !state.coordinator?.prepared || state.coordinator.dark_checkout) return;
-    alignmentEntered.current = true;
-    writeParameter('alignment_burst', false);
-  }, [activeTab, alignmentControlsBlocked, preparedPhase, state?.readout_backend,
-    state?.coordinator?.prepared, state?.coordinator?.dark_checkout, writeParameter]);
 
   function requestParameter(name, value) {
     if (name === 'time_range' && state?.readout_backend === 'tango'
@@ -146,13 +168,16 @@ function PumpProbeVD2() {
     }
   }
 
-  return renderVd2Acquisition({
+  return <VD2WorkspaceContext.Provider value={desk}>{renderVd2Acquisition({
+    desk,
+    kymeraActivity,
     confirmShutters, setConfirmShutters,
     lampSwitch, confirmLampSwitch, cancelLampSwitch: () => setLampSwitch(null),
     showMaximum, setShowMaximum,
-    measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection,
+    measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection, referenceRun, setReferenceRun,
+    waterAtZero, changeWaterAtZero, odReferenceSetup, setOdReferenceSetup,
     pairedStopMode, setPairedStopMode,
-    state, preview, previewAvailable, errors, activeErrorId, previewError,
+    state, preview, previewAvailable, liveDisplay, errors, activeErrorId, previewError,
     setAlignmentAverage, setLiveAverageReadError, setPreviewEnabled, busy, liveStarting, activeTab,
     setActiveTab, calibration, calibrationUpdating, calibrationError, previewStream,
     alignmentRegion, setAlignmentRegion, alignmentMemoryError, imageRight, setImageRight,
@@ -160,17 +185,19 @@ function PumpProbeVD2() {
     lutRange, roiTool, setRoiTool, rois, setRois, roiMemoryError, linkRois, setLinkRois,
     selectedRoiId, setSelectedRoiId, drawingRoi, setDrawingRoi, protocol,
     protocolHardwareActive, protocolSaving, projectError, protocolSettings, project,
-    serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
+    serverWorkspace, preparedPhase, protocolStarting:protocolStarting || sampleMoving, repeatConflict, setRepeatConflict,
+    setSampleMoving, onStageSample: (folder, fields) => setProtocolSettings(previous =>
+      previous.outputRoot === folder ? {...previous, ...fields} : previous),
     alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
-    resizeImage, writeParameter: requestParameter, runCommand, refreshAll, updateProtocolSetting,
+    resizeImage, writeParameter: requestParameter, runCommand, reconnect, refreshAll, updateProtocolSetting,
     startProtocolPhase, cancelPreparedPhase,
     prepareProtocolPhase, startProtocolPhaseImmediately, preparationRemaining,
     updateLutRange, autoscaleLut, previewPoint, beginRoi, updateRoi, completeRoi,
     removeRoi, values, alignmentControlsBlocked, acquisitionIdle, acquisitionReadError,
     acquisitionReadDeferred, awaitingCameraState, readIssues, statusClass,
     showPreviousError, showNextError, dismissError, clearErrors, copyError, updatePairedCapture,
-  });
+  })}</VD2WorkspaceContext.Provider>;
 }
 
 export default function PumpProbeVD2Page() {

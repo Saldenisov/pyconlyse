@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import VD2ServerActions from './VD2ServerActions';
+import { DeskIcon } from './VD2DeskGraphics';
 import './VD2PDUControl.css';
 
 const PDUS = [
@@ -32,7 +33,7 @@ async function readOutputs(device) {
   return { state: payload.state || 'UNKNOWN', outputs };
 }
 
-export default function VD2PDUControl() {
+export default function VD2PDUControl({ pdus = PDUS, experiment = 'VD2', disabled = false, compact = false, workspace = false }) {
   const [devices, setDevices] = useState({});
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState({});
@@ -44,7 +45,7 @@ export default function VD2PDUControl() {
     if (loading.current) return;
     loading.current = true;
     try {
-      await Promise.all(PDUS.map(async ({ device }) => {
+      await Promise.all(pdus.map(async ({ device }) => {
         if (busyDevices.current.has(device)) return;
         try {
           const snapshot = await readOutputs(device);
@@ -59,7 +60,7 @@ export default function VD2PDUControl() {
     } finally {
       loading.current = false;
     }
-  }, []);
+  }, [pdus]);
 
   useEffect(() => {
     active.current = true;
@@ -72,7 +73,7 @@ export default function VD2PDUControl() {
   }, [refresh]);
 
   const setOutput = async (device, outputId, enabled) => {
-    if (busyDevices.current.has(device)) return;
+    if (disabled || busyDevices.current.has(device)) return;
     busyDevices.current.add(device);
     setBusy((current) => ({ ...current, [device]: true }));
     setErrors((current) => ({ ...current, [device]: '' }));
@@ -106,32 +107,39 @@ export default function VD2PDUControl() {
   };
 
   return (
-    <div className="vd2-pdu-panel" aria-label="VD2 PDU controls">
-      <header><h2>Power distribution</h2><p>SD2 and VD2 outlets. States update automatically.</p>
+    <section className={`vd2-pdu-panel${compact ? ' vd2-pdu-panel-compact' : ''}`}
+      aria-label={compact ? 'Power distribution' : `${experiment} PDU controls`}>
+      <header><h2>{workspace && <DeskIcon name="power" />}Power distribution</h2>
         <button type="button" onClick={refresh}>Refresh</button></header>
       <div className="vd2-pdu-grid">
-        {PDUS.map(({ label, device, server }) => {
+        {pdus.map(({ label, device, server }) => {
           const snapshot = devices[device];
+          const stale = Boolean(workspace && errors[device]);
           return (
             <VD2ServerActions key={device} className="vd2-pdu-card" ariaLabel={label}
-              label={label} servers={[{ name: server }]} onRestart={refresh}>
-              <h3>{label}</h3>
-              <p className="vd2-pdu-device">{device} · {snapshot?.state || 'UNKNOWN'}</p>
+              label={label} servers={[{ name: server }]} onRestart={refresh} disabled={disabled}>
+              <h3>{label}{compact && <small>{workspace && snapshot && !stale
+                ? snapshot.outputs.filter(o => o.state === 1).length + ' / ' + snapshot.outputs.length + ' on'
+                : stale ? 'Unavailable' : snapshot?.state || 'UNKNOWN'}</small>}</h3>
+              {!compact && <p className="vd2-pdu-device">{device} · {snapshot?.state || 'UNKNOWN'}</p>}
               {errors[device] && <p className="vd2-pdu-error" role="alert">{errors[device]}</p>}
               {!snapshot && !errors[device] && <p>Reading outlets…</p>}
-              {snapshot?.outputs.map((output) => (
-                <label key={output.id} className="vd2-pdu-output">
-                  <span>{output.id}. {output.name}</span>
-                  <span>{output.state === 1 ? 'ON' : 'OFF'}</span>
-                  <input type="checkbox" checked={output.state === 1} disabled={!!busy[device]}
-                    aria-label={`${label} output ${output.id} ${output.name}`}
-                    onChange={(event) => setOutput(device, output.id, event.target.checked)} />
-                </label>
-              ))}
+              {snapshot && <div className="vd2-pdu-outlets">
+                {snapshot.outputs.map((output) => (
+                  <label key={output.id} className="vd2-pdu-output" data-state={workspace ? stale ? 'unknown' : output.state ? 'on' : 'off' : undefined}
+                    title={compact ? `${output.id}. ${output.name}` : undefined}>
+                    <span className="vd2-pdu-output-name">{output.id}. {output.name}</span>
+                    <span className="vd2-pdu-output-state">{workspace && <DeskIcon name="power" size={15} />}{stale ? 'Unknown' : output.state === 1 ? 'ON' : 'OFF'}</span>
+                    <input type="checkbox" checked={!stale && output.state === 1} disabled={stale || disabled || !!busy[device]}
+                      aria-label={`${label} output ${output.id} ${output.name}`}
+                      onChange={(event) => setOutput(device, output.id, event.target.checked)} />
+                  </label>
+                ))}
+              </div>}
             </VD2ServerActions>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

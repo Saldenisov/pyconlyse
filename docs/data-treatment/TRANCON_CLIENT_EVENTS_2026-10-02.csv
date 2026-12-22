@@ -1,0 +1,73 @@
+﻿event_scope_uid,frame_label,calls,label_requires_native_confirmation
+2711,[0] Timeout,Control-Client.lvclass:Execute received commands.vi | Update control status.vi,False
+2711,"[1] ""type of probe"": Value Change",,False
+2711,"[2] ""EXP"": Value Change",Read refs_controls_V0_VD2.vi | Read refs_controls_V0_VD2.vi,False
+2711,"[3] ""StartButton"": Value Change",Stop.vi | SendCommand.vi,False
+2711,[4] <unknown event 0x40000008>,Control-Client.lvclass:Add ExpGroup.vi,True
+2711,[5] <unknown event 0x40000012>,Control-Client.lvclass:Del ExpGroup.vi | Update Client Data Representation.vi | Redraw graphs.vi,True
+2711,[6] Value Change,Control-Client.lvclass:Add Exp.vi | Update Client Data Representation.vi | Redraw graphs.vi,False
+2711,[7] <unknown event 0x40000008>,Control-Client.lvclass:Del Exp.vi | Update Client Data Representation.vi | Redraw graphs.vi,True
+2711,[8] <unknown event 0x40000008>,Control-Client.lvclass:Rename Exp.vi | Update Client Data Representation.vi,True
+2711,[9] Value Change,Control-Client.lvclass:Save exp.vi,False
+2711,[10] Value Change,Control-Client.lvclass:Load exp.vi | Update Client Data Representation.vi | Redraw graphs.vi,False
+2711,[11] Value Change,Control-Client.lvclass:CalcStability.vi,False
+2711,"[12] ""Group"": Value Change",Control-Client.lvclass:Write Group #.vi | Update Client Data Representation.vi | Redraw graphs.vi,False
+2711,[13] <unknown event 0x40000038>,Update name of exp.vi,True
+2711,[14] <unknown event 0x4000000D>,Control-Client.lvclass:Read Element of Exp Groups.vi | Experiments_group.lvclass:Set Exp sel #.vi | Control-Client.lvclass:Write Element of Exp Groups.vi | Update Client Data Representation.vi | Redraw graphs.vi,True
+2711,"[15] ""Commentaires exp"": Value Change",Control-Client.lvclass:Update comments exp.vi,False
+2711,"[16] ""Exp data graph"": <unknown event 0x40000029>",Redraw graphs.vi,True
+2711,"[17] ""Exp data graph"": <unknown event 0x40000034>",Control-Client.lvclass:Copy exp data.vi,True
+2711,[18] Value Change,Add graph.vi,False
+2711,[19] Value Change,Add graph.vi,False
+2711,[20] Value Change,Control-Client.lvclass:Norm graph.vi,False
+2711,[21] Value Change,Control-Client.lvclass:Shift X kinetics.vi,False
+2711,[22] Value Change,Del graph.vi,False
+2711,[23] Value Change,Del graph.vi,False
+2711,"[24] ""Kinetics"": <unknown event 0x40000034>",Copy from XY graph.vi,True
+2711,"[25] ""Spectra"": <unknown event 0x40000026>",,True
+2711,"[26] ""Kinetics"": <unknown event 0x40000026>",,True
+2711,"[27] ""Spectra"": <unknown event 0x40000034>",Copy from XY graph.vi,True
+2711,[28] Value Change,Control-Client.lvclass:Average experiments.vi,False
+2711,"[29] ""polynom order"": Value Change",Control-Client.lvclass:BG correction.vi,False
+2711,"[30] ""correct raw BG"": Value Change",Control-Client.lvclass:Raw_BG_correction.vi,False
+2711,"[31] ""Kinetics"": <unknown event 0x40000029>",Control-Client.lvclass:CursorKinGraphMove.vi,True
+2711,[32] Value Change,Change FromToWave_or_Time.vi,False
+2711,[33] Value Change,Change FromToWave_or_Time.vi,False
+2711,"[34] ""Real zero, ps"": Value Change",Control-Client.lvclass:Set Exp Param and Set Delays.vi,False
+2711,"[35] ""# par point"": Value Change",Control-Client.lvclass:Get_right_exp.vi | Experiment.lvclass:Write #pp.vi | Experiment.lvclass:Form time_delays.vi | Control-Client.lvclass:Set_right_exp.vi,False
+2711,[36] Value Change,Open_abscisseSD.vi | Control-Client.lvclass:Get sel exp.vi | Experiment.lvclass:set_timedelays_exp.vi | Control-Client.lvclass:Set sel exp.vi | Control-Client.lvclass:Update time delay graph.vi,False
+2711,"[37] ""LogY"": Value Change",,False
+2711,"[38] ""Unlock"": Value Change",Control-Client.lvclass:Close-open permission controls.vi | Update control status.vi,False
+2711,"[39] ""Server ON/OFF"": Value Change",Control-Client.lvclass:Init connection with server.vi,False
+2711,"[40] ""SERVER:AllConnect"": Value Change",SendCommand.vi,False
+2711,[41] <unknown event 0x000003E8>,Control-Client.lvclass:Move Axis_G.vi | Read Element of Names of Cells.vi,True
+2711,"[42] ""DAQmx:MoveCrystal"": Value Change",SendCommand.vi,False
+2711,"[43] ""RT"": Value Change",Write RT.vi | Control-Client.lvclass:Measure_G.vi,False
+2711,"[44] ""Start measurement"": Value Change",repump_state_change.vi | Write RT.vi | Control-Client.lvclass:Write Start Meas.vi,False
+2711,[45] <unknown event 0x000003E8>,,True
+2711,[46] Value Change,Control-Client.lvclass:SaveSC.vi,False
+2711,"[47] ""#cycles_measurement"": Value Change",Control-Client.lvclass:Read X-scale.vi | verify-selected-wavesSD.vi | Control-Client.lvclass:Write Parameters of measurement.vi,False
+2711,[48] Value Change,Control-Client.lvclass:NaNCorrect.vi,False
+2711,[49] Value Change,Control-Client.lvclass:OscilloscopeRead.vi | Write OscRead.vi,False
+2711,[50] Value Change,Control-Client.lvclass:StopCursorOscilloscopeMoving.vi,False
+2711,"[51] ""Oscilloscope"": <unknown event 0x40000029>",Control-Client.lvclass:Set_WCM_limits.vi,True
+2711,"[52] ""Repump"": Value Change",repump_state_change.vi,False
+2711,"[53] ""Scale_up"": Value Change",Control-Client.lvclass:ScaleUp correction.vi,False
+2711,"[54] ""Define Names"": Value Change",Control-Client.lvclass:Define Cells names.vi,False
+2711,[55] Value Change,Control-Client.lvclass:Get VI ref.vi,False
+2711,"[56] ""VD2_calc_abs"": Value Change",Control-Client.lvclass:VD2_TRABS_Calc.vi,False
+2711,"[57] ""Merge"": Value Change",Control-Client.lvclass:Merge experiments.vi,False
+2711,"[58] ""right exp"": Value Change",,False
+2711,"[59] ""Right"": Value Change",Control-Client.lvclass:Move merged.vi,False
+2711,"[60] ""scale"": Value Change",Control-Client.lvclass:ScaleUp merged.vi,False
+2711,"[61] ""Fix"": Value Change",Control-Client.lvclass:Fix merge.vi,False
+2711,"[62] ""Cut"": Value Change",Control-Client.lvclass:Cut merged.vi,False
+2711,"[63] ""aver"": Value Change",Control-Client.lvclass:Aver merged.vi,False
+4025,[0] Timeout,Control-Client.lvclass:Send client commands.vi,False
+4025,"[1] ""StartButton"": Value Change",,False
+4025,[2] <unknown event 0x000003E8>,Set error.vi,True
+10510,[0] Timeout,Control-Client.lvclass:Recieve server commands.vi,False
+10510,"[1] ""StartButton"": Value Change",,False
+10510,[2] <unknown event 0x000003E8>,Set error.vi,True
+16457,[0] Timeout,zmq_send.vi | zmq_recv.vi,False
+16457,"[1] ""StartButton"": Value Change",,False

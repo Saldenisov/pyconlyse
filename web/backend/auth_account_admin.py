@@ -81,7 +81,9 @@ def manage():
                 return _page("account_message.html", 403, message="Reopen the account page and try again.")
             try:
                 target = request.form.get("username", "").strip()
-                temporary_password = _set_temporary_password(accounts, target, request.form.get("action"))
+                temporary_password = _set_temporary_password(
+                    accounts, target, request.form.get("action"), request.form.get("password", ""),
+                )
                 _store_accounts(accounts)
                 context.update(target=target, temporary_password=temporary_password)
             except ValueError as exc:
@@ -93,9 +95,11 @@ def manage():
         return _page("account_admin.html", status, accounts=sorted(accounts.items()), **context)
 
 
-def _set_temporary_password(accounts, username, action):
+def _set_temporary_password(accounts, username, action, password=""):
     account = accounts.get(username)
     if action == "create":
+        if password:
+            raise ValueError("Create the account before setting a custom temporary password.")
         if not (1 <= len(username) <= 64 and all(char.isalnum() or char in "._-" for char in username)):
             raise ValueError("Use 1–64 letters, digits, dots, hyphens or underscores for the username.")
         if any(name.casefold() == username.casefold() for name in accounts):
@@ -104,16 +108,18 @@ def _set_temporary_password(accounts, username, action):
     elif action == "reset":
         if account is None or account["web_admin"]:
             raise ValueError("Select a regular account to reset.")
+        if password and not 12 <= len(password) <= 128:
+            raise ValueError("Use 12–128 characters for the temporary password.")
     else:
         raise ValueError("Unknown account action.")
 
-    temporary_password = secrets.token_urlsafe(24)
+    temporary_password = password or secrets.token_urlsafe(24)
     accounts[username] = {
         **account,
         "password_hash": generate_password_hash(temporary_password),
         "must_change_password": True,
     }
-    return temporary_password
+    return None if password else temporary_password
 
 
 @web_accounts.get("/admin/activity")

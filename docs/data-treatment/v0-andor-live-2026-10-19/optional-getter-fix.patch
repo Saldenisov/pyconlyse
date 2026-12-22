@@ -1,0 +1,103 @@
+--- before/DeviceServers/cameras/andor/DS_ANDOR_CCD.py
++++ after/DeviceServers/cameras/andor/DS_ANDOR_CCD.py
+@@ -231,6 +231,7 @@
+ 
+     def _create_camera(self):
+         Andor = get_andor_module(sdk_path=self.dll_path)
++        self._andor_not_supported_errors = (Andor.AndorNotSupportedError,)
+         ini_path = self._coerce_str(self.ini_path, "")
+         return Andor.AndorSDK2Camera(
+             idx=self._coerce_int(self.camera_index, 0),
+@@ -833,7 +834,16 @@
+             raise RuntimeError("V0 calibrated axis does not match fresh SDK width")
+         def optional_read(method_name):
+             method = getattr(camera, method_name, None)
+-            return {"method_present": callable(method), "value": method() if callable(method) else None}
++            if not callable(method):
++                return {"method_present": False, "value": None}
++            try:
++                return {"method_present": True, "value": method()}
++            except getattr(self, "_andor_not_supported_errors", ()) as exc:
++                # Non-EM models expose the SDK2 gain getter but reject this
++                # capability. Preserve that distinction in the fingerprint.
++                # Communication/SDK failures must still invalidate freshness.
++                return {"method_present": True, "value": None,
++                        "unsupported": True, "reason": str(exc)}
+         configuration = {
+             "trigger_mode": str(camera.get_trigger_mode()),
+             "read_mode": str(camera.get_read_mode()),
+--- before/tests/unit/test_andor_v0_orders.py
++++ after/tests/unit/test_andor_v0_orders.py
+@@ -572,3 +572,72 @@
+     assert old.dtype == np.float32 and old[0] == old[1]
+     assert precise.dtype == np.float64 and precise[0] != precise[1]
+     assert precise[0] == precise[2]
++
++
++def test_camera_factory_binds_the_loaded_sdk_unsupported_exception_without_opening_another_camera():
++    methods = device_methods("_create_camera")
++    class UnsupportedOption(Exception):
++        pass
++    calls = []
++    camera = object()
++    def create(**kwargs):
++        calls.append(kwargs)
++        return camera
++    methods["get_andor_module"] = lambda **kwargs: SimpleNamespace(
++        AndorNotSupportedError=UnsupportedOption, AndorSDK2Camera=create)
++    device = SimpleNamespace(dll_path="configured-sdk", ini_path="configured-ini", camera_index=0,
++                             default_temperature=-50, fan_mode="full",
++                             _coerce_str=lambda v, fallback: str(v or fallback),
++                             _coerce_int=lambda v, fallback: int(v))
++    assert methods["_create_camera"](device) is camera
++    assert device._andor_not_supported_errors == (UnsupportedOption,)
++    assert len(calls) == 1 and calls[0]["idx"] == 0
++
++
++def test_non_EM_camera_reports_fresh_idle_configuration_with_explicit_unsupported_gain():
++    methods = device_methods("_v0_configuration", "V0Capabilities")
++    class UnsupportedOption(Exception):
++        pass
++    camera = Camera()
++    camera.active = False
++    camera.buffer_size = 0
++    message = "option get.AC_GETFUNCTION_EMCCDGAIN is not supported by DU920_BV"
++    def gain():
++        raise UnsupportedOption(message)
++    camera.get_EMCCD_gain = gain
++    device = SimpleNamespace(camera=camera, abort=False, _v0_orders=V0Orders(),
++                             _v0_wavelengths=np.array(configuration()["wavelengths"]),
++                             _v0_refresh_calibration=lambda width: None,
++                             _v0_axis_source="configured_calibration", _get_lifecycle_lock=RLock,
++                             _andor_not_supported_errors=(UnsupportedOption,))
++    device._v0_configuration = lambda: methods["_v0_configuration"](device)
++    caps = json.loads(methods["V0Capabilities"](device))
++    assert caps["configuration_fresh"] and not caps["acquisition_active"]
++    assert not caps["lossless"] and "not active" in caps["admission_error"]
++    gain = caps["configuration"]["emccd_gain"]
++    assert gain == {"method_present": True, "value": None, "unsupported": True, "reason": message}
++    assert caps["config_fingerprint"] == config_fingerprint(caps["configuration"])
++    zero_gain = caps["configuration"] | {"emccd_gain": {"method_present": True, "value": 0}}
++    assert caps["config_fingerprint"] != config_fingerprint(zero_gain)
++    assert camera.calls == []
++
++
++@pytest.mark.parametrize("message", ["SDK communication failed", "option EMCCDGAIN is not supported by DU920_BV"])
++def test_optional_gain_runtime_errors_still_invalidate_configuration_freshness(message):
++    methods = device_methods("_v0_configuration", "V0Capabilities")
++    class UnsupportedOption(Exception):
++        pass
++    camera = Camera()
++    def gain():
++        raise RuntimeError(message)
++    camera.get_EMCCD_gain = gain
++    device = SimpleNamespace(camera=camera, abort=False, _v0_orders=V0Orders(),
++                             _v0_wavelengths=np.array(configuration()["wavelengths"]),
++                             _v0_refresh_calibration=lambda width: None,
++                             _v0_axis_source="configured_calibration", _get_lifecycle_lock=RLock,
++                             _andor_not_supported_errors=(UnsupportedOption,))
++    device._v0_configuration = lambda: methods["_v0_configuration"](device)
++    caps = json.loads(methods["V0Capabilities"](device))
++    assert not caps["configuration_fresh"] and not caps["lossless"]
++    assert caps["admission_error"] == message
++    assert camera.calls == []

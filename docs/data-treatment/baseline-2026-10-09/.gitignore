@@ -1,0 +1,14 @@
+# Preserve selected evidence despite repository-wide JSON ignore.
+!upstream-baseline.json
+!static-contract.json
+!validation.json
+!static-baseline-parser.log
+!static-subset-emission.log
+!static-subset-emission-after.log
+!static-subset-tests.log
+!static-subset-patch-check.log
+# Verbose parser diagnostics remain in the task workspace.
+static-typed-inspection.log
+static-caller-parser.log
+static-caller-graph-parser.log
+static-baseline-graph-parser.log

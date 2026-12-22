@@ -29,6 +29,15 @@ test.each([['direct', 'Voie directe', 11], ['deviated', 'Voie déviée', 11]])(
   },
 );
 
+test.each(['direct','deviated'])('%s shows the HF1 pickup separately from the HF/Laser command', line => {
+  const t = telemetry();
+  t.payload.snapshot.publications.C8NI6703.data[5] = 160;
+  t.payload.snapshot.publications.C1NI6071E.data[45] = 66;
+  render(<BeamLinePanel line={line} telemetry={t} />);
+  expect(screen.getByLabelText('Phase HF / Laser · Consigne ACQ')).toHaveTextContent('160');
+  expect(screen.getByLabelText('Phase HF / Laser · HF1')).toHaveTextContent('66');
+});
+
 test('ACQ command and measured readback remain distinct, become unavailable independently', () => {
   const t = telemetry();
   const view = render(<BeamLinePanel line="direct" telemetry={t} />);

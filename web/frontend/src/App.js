@@ -21,8 +21,11 @@ import LaserPointingClients from './LaserPointingClients';
 import ElectronicsClients from './ElectronicsClients';
 import PumpProbeV0 from './PumpProbeV0';
 import PumpProbeVD2 from './PumpProbeVD2';
+import VD2ArduinoPage from './VD2ArduinoPage';
 import ZaberStagePage from './ZaberStagePage';
+import { NeutralDensityPage } from './components/NeutralDensityFilter';
 import ExperimentPreparation from './ExperimentPreparation';
+import ExperimentHelp from './ExperimentHelp';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
 function App() {
@@ -50,8 +53,11 @@ function App() {
           <Route path="/electronics-clients" element={<ElectronicsClients />} />
           <Route path="/pump-probe-v0" element={<PumpProbeV0 />} />
           <Route path="/pump-probe-vd2" element={<PumpProbeVD2 />} />
+          <Route path="/pump-probe-vd2/arduino" element={<VD2ArduinoPage />} />
           <Route path="/zaber-stage" element={<ZaberStagePage />} />
+          <Route path="/neutral-density-filter" element={<NeutralDensityPage />} />
           <Route path="/experiment-preparation" element={<ExperimentPreparation />} />
+          <Route path="/help" element={<ExperimentHelp />} />
           {/* Fallback route */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

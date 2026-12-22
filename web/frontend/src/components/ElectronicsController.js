@@ -17,6 +17,15 @@ const STATUS_FIELDS = ['hardware_connection_state', 'initialization_state', 'har
 const encode = (value) => encodeURIComponent(String(value));
 const first = (value, fallback = '') => Array.isArray(value) ? (value[0] ?? fallback) : (value ?? fallback);
 
+function delayFromReadback(channel, delayValues) {
+  const [reference, seconds] = String(delayValues[channel] || '').split(',').map(part => part.trim());
+  return {
+    channel,
+    reference: DELAY_REFERENCES[Number(reference)] || 'T0',
+    seconds: seconds && Number.isFinite(Number(seconds)) ? String(Number(seconds)) : '',
+  };
+}
+
 async function readJson(response, fallback) {
   let payload;
   try { payload = await response.json(); } catch (_) { throw new Error(fallback); }
@@ -31,15 +40,18 @@ function stateTone(state) {
   return 'idle';
 }
 
-const ElectronicsController = ({ device }) => {
+const ElectronicsController = ({ device, controlsOnly = false, disabled = false, allDelays = false, recallSlot }) => {
   const name = String(device?.name || '');
   const isDg645 = String(device?.class || '').toUpperCase() === 'DS_DG645' || name.toLowerCase().includes('dg645');
+  const title = isDg645 ? 'DG645' : 'Keysight 33509B';
   const [summary, setSummary] = useState({ state: 'UNKNOWN', status: '' });
   const [properties, setProperties] = useState({});
   const [values, setValues] = useState({});
   const [draft, setDraft] = useState({});
+  const [resumeSource, setResumeSource] = useState(1);
   const [power, setPower] = useState({ configured: false, on: null, label: '', outputId: null });
-  const [delay, setDelay] = useState({ channel: 'A', reference: 'T0', seconds: '0' });
+  const [delay, setDelay] = useState({ channel: 'A', reference: 'T0', seconds: controlsOnly ? '' : '0' });
+  const [delayEdits, setDelayEdits] = useState({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -51,7 +63,7 @@ const ElectronicsController = ({ device }) => {
     return payload.value;
   }, [deviceUrl]);
 
-  const refresh = useCallback(async ({ quiet = false } = {}) => {
+  const refresh = useCallback(async ({ quiet = false, resetDraft = false } = {}) => {
     try {
       if (!quiet) setBusy('Refreshing');
       const [summaryPayload, propertyPayload] = await Promise.all([
@@ -83,22 +95,30 @@ const ElectronicsController = ({ device }) => {
       }
       setPower(nextPower);
 
-      const safeFields = STATUS_FIELDS.filter((field) => !(isDg645 && field === 'idn' && nextPower.on === false));
+      const safeFields = controlsOnly ? []
+        : STATUS_FIELDS.filter((field) => !(isDg645 && field === 'idn' && nextPower.on === false));
       const operational = String(nextSummary.state || '').toUpperCase() === 'ON';
-      const controlFields = isDg645 ? (nextPower.on && operational ? DG_FIELDS : []) : KEY_FIELDS;
+      const controlFields = isDg645 ? (nextPower.on !== false && operational ? DG_FIELDS : []) : KEY_FIELDS;
       const entries = await Promise.all([...safeFields, ...controlFields].map(async (field) => {
         try { return [field, await readAttribute(field)]; } catch (_) { return null; }
       }));
       const nextValues = Object.fromEntries(entries.filter(Boolean));
       setValues(nextValues);
-      setDraft((current) => quiet && Object.keys(current).length ? current : nextValues);
+      setDraft((current) => quiet && !resetDraft && Object.keys(current).length ? current : nextValues);
+      if (Number.isInteger(nextValues.trigger_source) && nextValues.trigger_source >= 0 && nextValues.trigger_source !== 5) {
+        setResumeSource(nextValues.trigger_source);
+      }
+      if (controlsOnly && (resetDraft || !quiet)) {
+        const delayValues = JSON.parse(nextValues.delays_json || '{}');
+        setDelay(current => delayFromReadback(current.channel, delayValues));
+      }
       if (!quiet) { setError(''); setMessage('Readback refreshed.'); }
     } catch (err) {
-      if (!quiet) setError(err.message);
+      if (!quiet || resetDraft) setError(err.message);
     } finally {
       if (!quiet) setBusy('');
     }
-  }, [deviceUrl, isDg645, readAttribute]);
+  }, [controlsOnly, deviceUrl, isDg645, readAttribute]);
 
   useEffect(() => {
     refresh();
@@ -106,7 +126,7 @@ const ElectronicsController = ({ device }) => {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  const execute = async (command, args, label) => {
+  const execute = async (command, args, label, resetDraft = false) => {
     try {
       setBusy(label); setError(''); setMessage('');
       const response = await fetchWithHardwareApproval(`${deviceUrl}/command/${encode(command)}`, {
@@ -115,8 +135,10 @@ const ElectronicsController = ({ device }) => {
       });
       const payload = await readJson(response, `${label} failed`);
       setMessage(payload.result == null ? `${label} completed.` : `${label}: ${payload.result}`);
-      await refresh({ quiet: true });
-    } catch (err) { setError(err.message); } finally { setBusy(''); }
+      await refresh({ quiet: true, resetDraft });
+      if (resetDraft) setDelayEdits({});
+      return true;
+    } catch (err) { setError(err.message); return false; } finally { setBusy(''); }
   };
 
   const write = async (attribute, value, label) => {
@@ -127,32 +149,83 @@ const ElectronicsController = ({ device }) => {
         body: JSON.stringify({ value }),
       });
       const payload = await readJson(response, `${label} failed`);
+      if (['trigger_source', 'burst_enabled'].includes(attribute) && Number(payload.value) !== value) {
+        throw new Error(`${label} did not confirm the requested value.`);
+      }
       setValues((current) => ({ ...current, [attribute]: payload.value }));
       setDraft((current) => ({ ...current, [attribute]: payload.value }));
+      if (attribute === 'trigger_source' && value !== 5) setResumeSource(value);
       setMessage(`${label} applied; readback ${payload.value}.`);
     } catch (err) { setError(err.message); } finally { setBusy(''); }
   };
 
   const initialized = String(summary.state || '').toUpperCase() === 'ON';
-  const controlsDisabled = Boolean(busy) || !initialized;
+  const controlsDisabled = disabled || Boolean(busy) || !initialized;
+  const triggerAvailable = Number.isInteger(values.trigger_source) && values.trigger_source >= 0;
+  const outputEnabled = triggerAvailable && values.trigger_source !== 5;
+  const burstAvailable = [0, 1].includes(values.burst_enabled);
+  const burstEnabled = values.burst_enabled === 1;
   const displayState = power.configured && power.on === false ? 'POWER OFF' : (summary.state || 'UNKNOWN');
   const delays = useMemo(() => {
     try { return JSON.parse(String(values.delays_json || '{}')); } catch (_) { return {}; }
   }, [values.delays_json]);
 
-  const Field = ({ attribute, label, type = 'number', step = 'any', children }) => (
+  const field = ({ attribute, label, type = 'number', step = 'any', children }) => (
     <div className="electronics-field">
       <label htmlFor={`${name}-${attribute}`}>{label}</label>
       {children || <input id={`${name}-${attribute}`} type={type} step={step} value={draft[attribute] ?? ''}
         disabled={controlsDisabled} onChange={(event) => setDraft((current) => ({ ...current, [attribute]: event.target.value }))} />}
       <span className="electronics-readback">Readback: {values[attribute] ?? '—'}</span>
-      <button type="button" disabled={controlsDisabled} onClick={() => write(attribute,
+      <button type="button" aria-label={`Set ${label}`} disabled={controlsDisabled
+        || draft[attribute] == null || String(draft[attribute]).trim() === ''
+        || (type === 'number' && !Number.isFinite(Number(draft[attribute])))}
+        onClick={() => write(attribute,
         type === 'number' ? Number(draft[attribute]) : draft[attribute], `Set ${label}`)}>Set</button>
     </div>
   );
 
   return (
-    <section className="electronics-controller">
+    <section className={`electronics-controller${controlsOnly ? ' electronics-controller-embedded' : ''}`}
+      aria-label={controlsOnly ? `${title} controls` : undefined}>
+      {controlsOnly && isDg645 ? <div className="electronics-controller-header">
+        <h2>DG645</h2>
+        <div className="electronics-compact-actions">
+          <button type="button" className={`electronics-output ${outputEnabled ? 'is-on' : 'is-off'}`}
+            aria-label="DG645 Output" aria-pressed={triggerAvailable ? outputEnabled : undefined}
+            disabled={controlsDisabled || !triggerAvailable}
+            onClick={() => write('trigger_source', outputEnabled ? 5 : resumeSource, 'DG645 Output')}>
+            {triggerAvailable ? `Output ${outputEnabled ? 'on' : 'off'}` : 'Output'}
+          </button>
+          <button type="button" className={`electronics-burst${burstEnabled ? ' is-on' : ''}`}
+            aria-label="Burst" aria-pressed={burstAvailable ? burstEnabled : undefined}
+            disabled={controlsDisabled || !burstAvailable}
+            onClick={() => write('burst_enabled', burstEnabled ? 0 : 1, 'Burst')}>
+            {burstAvailable ? `Burst ${burstEnabled ? 'on' : 'off'}` : 'Burst'}
+          </button>
+          {recallSlot != null && <button type="button" disabled={controlsDisabled}
+            title="Load the stored trigger, burst and delay settings"
+            onClick={() => execute('scpi_write', `*RCL ${recallSlot}`, `Recall M${recallSlot}`, true)}>
+            Recall M{recallSlot}
+          </button>}
+          {allDelays && recallSlot != null && <button type="button" disabled={controlsDisabled}
+            onClick={() => {
+              if (window.confirm(`Overwrite DG645 memory M${recallSlot} with the current settings?`)) {
+                execute('scpi_write', `*SAV ${recallSlot}`, `Save M${recallSlot}`);
+              }
+            }}>Save M{recallSlot}</button>}
+          <button type="button" disabled={Boolean(busy)} onClick={() => {
+            setDelayEdits({});
+            refresh({ resetDraft: true });
+          }}>Refresh</button>
+        </div>
+      </div> : controlsOnly ? <div className="electronics-controller-header">
+        <h2>{title}</h2>
+        <div className="electronics-compact-actions">
+          {!initialized && <button type="button" disabled={disabled || Boolean(busy)}
+            onClick={() => execute('turn_on', undefined, 'Initialize device')}>Initialize</button>}
+          <button type="button" disabled={Boolean(busy)} onClick={() => refresh()}>Refresh</button>
+        </div>
+      </div> : <>
       <div className="electronics-controller-header">
         <div>
           <p className="electronics-kind">{isDg645 ? 'Stanford Research Systems · Digital delay generator' : 'Keysight · Waveform generator'}</p>
@@ -181,9 +254,11 @@ const ElectronicsController = ({ device }) => {
         <button type="button" disabled={Boolean(busy)} onClick={() => refresh()}>Refresh</button>
         {busy && <span className="electronics-busy">{busy}…</span>}
       </div>
+      </>}
       {error && <div className="electronics-alert error"><strong>Error:</strong> {error}</div>}
       {message && <div className="electronics-alert success">{message}</div>}
-      {!initialized && <p className="electronics-passive-note">Controls remain locked until the operator initializes this DS.</p>}
+      {!initialized && <p className="electronics-passive-note">{controlsOnly
+        ? `${title} · ${displayState}` : 'Controls remain locked until the operator initializes this DS.'}</p>}
 
       {!isDg645 && <div className="electronics-control-grid">
         <div className="electronics-panel">
@@ -195,31 +270,66 @@ const ElectronicsController = ({ device }) => {
         </div>
         <div className="electronics-panel electronics-settings-panel">
           <h3>Waveform</h3>
-          <Field attribute="waveform" label="Function" type="text"><select id={`${name}-waveform`} disabled={controlsDisabled} value={draft.waveform ?? 'SIN'} onChange={(event) => setDraft((current) => ({ ...current, waveform: event.target.value }))}>{['SIN', 'SQU', 'RAMP', 'NOIS', 'DC', 'USER'].map((item) => <option key={item}>{item}</option>)}</select></Field>
-          <Field attribute="frequency_hz" label="Frequency (Hz)" />
-          <Field attribute="amplitude_vpp" label="Amplitude (Vpp)" />
-          <Field attribute="offset_v" label="Offset (V)" />
+          {field({ attribute: 'waveform', label: 'Function', type: 'text', children: <select id={`${name}-waveform`} disabled={controlsDisabled} value={draft.waveform ?? 'SIN'} onChange={(event) => setDraft((current) => ({ ...current, waveform: event.target.value }))}>{['SIN', 'SQU', 'RAMP', 'NOIS', 'DC', 'USER'].map((item) => <option key={item}>{item}</option>)}</select> })}
+          {field({ attribute: 'frequency_hz', label: 'Frequency (Hz)' })}
+          {field({ attribute: 'amplitude_vpp', label: 'Amplitude (Vpp)' })}
+          {field({ attribute: 'offset_v', label: 'Offset (V)' })}
         </div>
       </div>}
 
       {isDg645 && <div className="electronics-control-grid">
         <div className="electronics-panel electronics-settings-panel">
           <h3>Trigger and burst</h3>
-          <Field attribute="trigger_source" label="Trigger source" type="number"><select id={`${name}-trigger_source`} disabled={controlsDisabled} value={draft.trigger_source ?? 0} onChange={(event) => setDraft((current) => ({ ...current, trigger_source: Number(event.target.value) }))}>{TRIGGER_SOURCES.map(([code, label]) => <option key={code} value={code}>{code} · {label}</option>)}</select></Field>
-          <Field attribute="trigger_rate_hz" label="Internal rate (Hz)" />
-          <div className="electronics-toggle-row"><span>Burst mode</span><strong>{Number(values.burst_enabled) ? 'ON' : 'OFF'}</strong><button type="button" disabled={controlsDisabled} onClick={() => write('burst_enabled', Number(values.burst_enabled) ? 0 : 1, 'Burst mode')}>{Number(values.burst_enabled) ? 'Disable' : 'Enable'}</button></div>
-          <Field attribute="burst_count" label="Burst count" step="1" />
-          <Field attribute="burst_period_s" label="Burst period (s)" />
+          {field({ attribute: 'trigger_source', label: 'Trigger source', children: <select id={`${name}-trigger_source`} disabled={controlsDisabled} value={draft.trigger_source ?? ''} onChange={(event) => setDraft((current) => ({ ...current, trigger_source: Number(event.target.value) }))}>
+            <option value="" disabled>Unavailable</option>
+            {TRIGGER_SOURCES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select> })}
+          {field({ attribute: 'trigger_rate_hz', label: 'Internal rate (Hz)' })}
+          {!controlsOnly && <div className="electronics-toggle-row"><span>Burst mode</span><strong>{burstEnabled ? 'ON' : 'OFF'}</strong><button type="button" disabled={controlsDisabled || !burstAvailable} onClick={() => write('burst_enabled', burstEnabled ? 0 : 1, 'Burst mode')}>{burstEnabled ? 'Disable' : 'Enable'}</button></div>}
+          {field({ attribute: 'burst_count', label: 'Burst count', step: '1' })}
+          {field({ attribute: 'burst_period_s', label: 'Burst period (s)' })}
         </div>
         <div className="electronics-panel electronics-delay-panel">
-          <h3>Delay channels</h3><p>Set a delay relative to T0, T1, or another output. Values are seconds.</p>
-          <div className="electronics-delay-form">
-            <label>Channel<select disabled={controlsDisabled} value={delay.channel} onChange={(event) => setDelay((current) => ({ ...current, channel: event.target.value }))}>{DELAY_CHANNELS.map((item) => <option key={item}>{item}</option>)}</select></label>
+          <h3>Delay channels{controlsOnly && ' (s)'}</h3>
+          {!controlsOnly && <p>Set a delay relative to T0, T1, or another output. Values are seconds.</p>}
+          {allDelays ? <div className="electronics-delay-table">
+            {DELAY_CHANNELS.map(channel => {
+              const observed = delayFromReadback(channel, delays);
+              const edited = { ...observed, ...delayEdits[channel] };
+              const edit = changes => setDelayEdits(current => ({
+                ...current, [channel]: { ...current[channel], ...changes },
+              }));
+              return <div key={channel} className="electronics-delay-row">
+                <strong>{channel}</strong>
+                <select aria-label={`Reference ${channel}`} value={edited.reference} disabled={controlsDisabled}
+                  onChange={event => edit({ reference: event.target.value })}>
+                  {DELAY_REFERENCES.filter(ref => ref !== channel).map(ref => <option key={ref}>{ref}</option>)}
+                </select>
+                <input aria-label={`Delay ${channel} (s)`} type="number" step="any"
+                  value={edited.seconds} disabled={controlsDisabled}
+                  onChange={event => edit({ seconds: event.target.value })} />
+                <button type="button" disabled={controlsDisabled || !delayEdits[channel] || !edited.seconds.trim()
+                  || !Number.isFinite(Number(edited.seconds)) || edited.reference === channel}
+                  onClick={async () => {
+                    if (await execute('set_delay', `${channel},${edited.reference},${edited.seconds}`, `Set delay ${channel}`)) {
+                      setDelayEdits(current => {
+                        const next = { ...current };
+                        delete next[channel];
+                        return next;
+                      });
+                    }
+                  }}>Set {channel}</button>
+              </div>;
+            })}
+          </div> : <div className="electronics-delay-form">
+            <label>Channel<select disabled={controlsDisabled} value={delay.channel} onChange={(event) => setDelay(delayFromReadback(event.target.value, delays))}>{DELAY_CHANNELS.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Reference<select disabled={controlsDisabled} value={delay.reference} onChange={(event) => setDelay((current) => ({ ...current, reference: event.target.value }))}>{DELAY_REFERENCES.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Delay (s)<input disabled={controlsDisabled} type="number" step="any" value={delay.seconds} onChange={(event) => setDelay((current) => ({ ...current, seconds: event.target.value }))} /></label>
-            <button type="button" className="primary" disabled={controlsDisabled} onClick={() => execute('set_delay', `${delay.channel},${delay.reference},${delay.seconds}`, `Set delay ${delay.channel}`)}>Set delay</button>
-          </div>
-          {Object.keys(delays).length > 0 && <div className="electronics-delay-readbacks">{DELAY_CHANNELS.map((channel) => <div key={channel}><strong>{channel}</strong><span>{delays[channel] || '—'}</span></div>)}</div>}
+            <button type="button" className="primary" disabled={controlsDisabled || !delay.seconds.trim()
+              || !Number.isFinite(Number(delay.seconds)) || delay.channel === delay.reference}
+              onClick={() => execute('set_delay', `${delay.channel},${delay.reference},${delay.seconds}`, `Set delay ${delay.channel}`)}>Set delay</button>
+          </div>}
+          {!allDelays && Object.keys(delays).length > 0 && <div className="electronics-delay-readbacks">{DELAY_CHANNELS.map((channel) => <div key={channel}><strong>{channel}</strong><span>{delays[channel] || '—'}</span></div>)}</div>}
           {!values.delays_json && initialized && <p className="electronics-upgrade-note">Restart the updated DS_DG645 to enable the passive A–H delay readback table.</p>}
         </div>
       </div>}

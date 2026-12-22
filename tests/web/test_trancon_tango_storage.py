@@ -203,9 +203,10 @@ def test_transport_flush_uses_os_fsync_and_propagates_durability_failure(writer,
     assert called == [writer._h5.id.get_vfd_handle()]
     def broken(_handle):
         raise OSError("disk durability failed")
-    monkeypatch.setattr(module.os, "fsync", broken)
-    with pytest.raises(OSError, match="disk durability failed"):
-        writer.flush_transport()
+    with monkeypatch.context() as durability_fault:
+        durability_fault.setattr(module.os, "fsync", broken)
+        with pytest.raises(OSError, match="disk durability failed"):
+            writer.flush_transport()
 
 
 def test_batch_cycle_mapping_must_match_original_envelope_before_commit(writer):

@@ -1,102 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Plotly from 'plotly.js-dist';
-import { SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM, clamp, formatStageMm, formatBytes, displayPathTail, parseSamplePositionsText } from './shared';
+import SampleStageControl from './SampleStageControl';
+import { SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM, clamp, formatBytes, displayPathTail, parseSamplePositionsText } from './shared';
 
-function PlotPanel({ title, children, className = '', actions = null, headerDetails = null }) {
+function PlotPanel({ title, children, className = '', leading = null, actions = null, headerDetails = null }) {
   return (
     <section className={`pp-panel ${className}`.trim()}>
       <div className="pp-panel-title">
+        {leading}
         <span>{title}</span>
         {actions ? <div className="pp-panel-actions">{actions}</div> : null}
       </div>
       {headerDetails ? <div className="pp-panel-header-details">{headerDetails}</div> : null}
       {children}
-    </section>
-  );
-}
-
-function SampleStageControl({
-  positionMm,
-  targetMm,
-  positions,
-  onMove,
-  onStop,
-  onMarkerMove,
-  onOpenConfig,
-}) {
-  const [draftMm, setDraftMm] = useState(targetMm);
-
-  useEffect(() => {
-    setDraftMm(targetMm);
-  }, [targetMm]);
-
-  const handleSetRealChange = (value) => {
-    const setText = String(value).split('/')[0] || '';
-    const parsed = Number(setText.replace(',', '.'));
-    if (Number.isFinite(parsed)) {
-      setDraftMm(clamp(parsed, SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM));
-    }
-  };
-
-  const moveTo = (value) => {
-    const next = clamp(value, SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM);
-    setDraftMm(next);
-    onMove(next);
-  };
-
-  return (
-    <section
-      className="pp-sample-stage"
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onOpenConfig('sampleStage');
-      }}
-    >
-      <div className="pp-sample-stage-row">
-        <div
-          className="pp-device-title"
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onOpenConfig('sampleStage');
-          }}
-        >
-          Sample translation stage
-        </div>
-        <label className="pp-sample-set">
-          set/real mm
-          <input
-            type="text"
-            aria-label="Sample stage target/current mm"
-            value={`${formatStageMm(draftMm)}/${formatStageMm(positionMm)}`}
-            onChange={(event) => handleSetRealChange(event.target.value)}
-          />
-        </label>
-        <div className="pp-sample-move-stack">
-          <button type="button" onClick={() => moveTo(draftMm)}>
-            Move
-          </button>
-          <button type="button" onClick={onStop}>
-            Stop
-          </button>
-        </div>
-      </div>
-      <div className="pp-sample-marker-row">
-        {positions.map((marker, index) => (
-          <button
-            key={index}
-            type="button"
-            onClick={() => moveTo(marker)}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onMarkerMove(index, positionMm);
-            }}
-          >
-            P{index + 1} {formatStageMm(marker)}
-          </button>
-        ))}
-      </div>
     </section>
   );
 }
@@ -238,6 +154,8 @@ function DataBrowserWindow({
   onSelectPath,
   onSetTopFolder,
   onLoadFile,
+  onContinueFile,
+  continueDisabled = false,
   onCreateFolder,
 }) {
   if (!open) {
@@ -276,6 +194,11 @@ function DataBrowserWindow({
         >
           New sample
         </button>
+        {onContinueFile && <button type="button" onClick={() => onContinueFile(selectedPath)}
+          disabled={loading || continueDisabled || !entries.some(entry => entry.is_file
+            && entry.path === selectedPath && /\.h(?:5|df5)(?:\.partial)?$/i.test(entry.name))}>
+          Continue from H5
+        </button>}
       </div>
       {error ? <div className="pp-hardware-error">{error}</div> : null}
       <div className="pp-data-list">

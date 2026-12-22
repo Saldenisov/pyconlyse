@@ -11,7 +11,7 @@ def build_preparation_url(experiment: str, *, autostart: bool = True) -> str:
     selected = str(experiment or "").strip().upper()
     if selected not in SUPPORTED_EXPERIMENTS:
         raise ValueError(f"Unsupported experiment: {experiment}")
-    base_url = os.environ.get("PYCONLYSE_WEB_URL", "http://127.0.0.1:5000").rstrip("/")
+    base_url = os.environ.get("PYCONLYSE_WEB_URL", "https://127.0.0.1:5443").rstrip("/")
     query = {"experiment": selected}
     if autostart:
         query["autostart"] = "1"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useVd2ServerWorkspace from './useVd2ServerWorkspace';
+import useVd2OdBackground from './useVd2OdBackground';
 import { workspaceHeaders } from './browserWorkspaceIdentity';
 import useFrameDisplayRate from './useFrameDisplayRate';
 import { AlignmentSignalBuffer } from './vd2AlignmentSearch';
@@ -7,18 +8,27 @@ import { cameraFrameRate, readPreviewResponse, startPreviewPolling, VD2_PREVIEW_
   VD2_PREVIEW_PNG_TYPE } from './vd2PreviewPolling';
 import { createPreviewFreshnessClock } from './vd2PreviewFreshness';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
-import { alignmentRegionGeometry } from './vd2RoiMath';
+import { alignmentRegionGeometry, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
 import { ALIGNMENT_REGION_KEY, DEFAULT_ALIGNMENT_REGION, useVd2Memory, validAcquisitionRois, validAlignmentRegion } from './vd2AlignmentMemory';
 import { hasVd2Preview, previewShouldPoll, protocolHardwareBusy, protocolSaveActive } from './vd2AlignmentMath';
 import { API_BASE } from "./PumpProbeVD2.API_BASE";
 import { fetchVd2 } from "./PumpProbeVD2.API_BASE";
 import { defaultVd2RunName } from "./PumpProbeVD2.API_BASE";
-import { clamp } from "./PumpProbeVD2.API_BASE";
+import { activeOdRoi, clamp } from "./PumpProbeVD2.API_BASE";
 import { drawPreview } from "./PumpProbeVD2.API_BASE";
 
-export function useVd2AcquisitionState(measurementRate) {
+export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const [state, setState] = useState(null);
-  const [preview, setPreview] = useState(null);
+  const [storedPreview, setPreview] = useState(null);
+  const [calibration, setCalibration] = useState(null);
+  const [view, setView] = useState('counts');
+  const [averageInput, setAverageInput] = useState('1');
+  const [firstAbs, setFirstAbs] = useState(true);
+  const [odSpan, setOdSpan] = useState(50);
+  const [selectedOdMethod, setOdMethod] = useState(null);
+  const odMethod = selectedOdMethod ?? (state?.spectral_reference_protocol === VD2_AUTO_REFERENCE_PROTOCOL ? 'spectral' : 'mean');
+  const [backgroundStatus, setBackgroundStatus] = useState(null);
+  const [liveMessage, setLiveMessage] = useState(null);
   const [previewClock, setPreviewClock] = useState(() => performance.now());
   const [previewAvailable, setPreviewAvailable] = useState(false);
   const previewIdentity = useRef(null);
@@ -36,14 +46,73 @@ export function useVd2AcquisitionState(measurementRate) {
   const [liveStarting, setLiveStarting] = useState(false);
   const [activeTab, setActiveTab] = useState(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    return hasVd2Preview(tab) ? tab : 'acquisition';
+    return tab === 'hardware' || hasVd2Preview(tab) ? tab : 'acquisition';
   });
-  const [calibration, setCalibration] = useState(null);
+  const [protocol, setProtocol] = useState(null);
+  const liveCapability = state?.coordinator?.live_display;
+  const cameraBackend = state?.coordinator?.camera_backend ?? 'dcam';
+  const backgroundSupported = state?.live_display_protocol === 3;
+  const liveDisplayEnabled = hasVd2Preview(activeTab) && (backgroundSupported || state?.live_display_protocol === 2);
+  const pairedCapture = Boolean(liveCapability?.paired && protocol?.paired?.active);
+  const displayAvailable = liveDisplayEnabled && Boolean(liveCapability?.available || pairedCapture);
+  const burstReady = displayAvailable
+    && Boolean(liveCapability?.burst_first_frame || state?.values?.delay_burst_mode === 'On');
+  const fluorescence = activeTab === 'acquisition' && measurementRate === 'fluorescence' && cameraBackend === 'dcam';
+  const odToggleAvailable = !fluorescence && cameraBackend !== 'lima' && liveDisplayEnabled && (backgroundSupported || burstReady);
+  const odView = odToggleAvailable && view === 'od';
+  const tenHzTrigger = state?.values?.trigger_rate_hz === 10;
+  // With the external ELYSE trigger, Burst sets whether Live receives one or two frames per pulse.
+  const triggerMode = state?.values?.delay_trigger_mode;
+  const burstMode = state?.values?.delay_burst_mode;
+  const externalRate = ['Ext. rising', 'Ext. falling'].includes(triggerMode) && ['On', 'Off'].includes(burstMode)
+    ? (burstMode === 'On' ? 10 : 5) : null;
+  const liveRate = externalRate ?? state?.values?.delay_repetition_rate;
+  const tenHzCounts = liveRate == null ? tenHzTrigger || burstReady : liveRate === 10;
+  const samplesPerUnit = !odView && (pairedCapture || tenHzCounts) ? 2 : 1;
+  const maxAverageWindow = 16 / samplesPerUnit;
+  const averageWindow = clamp(Math.trunc(Number(averageInput)) || 1, 1, maxAverageWindow);
+  const averaging = averageWindow > 1;
+  const displayWindow = averaging ? averageWindow * samplesPerUnit : 1;
+  const recordedPhase = pairedCapture ? protocol.paired.first_map_with_electrons : null;
+  const burstPhaseLocked = !pairedCapture && liveCapability?.burst_first_abs === true;
+  const displayFirstAbs = recordedPhase ?? (burstPhaseLocked || firstAbs);
+  const useBackground = odView && backgroundSupported;
+  const values = state?.values || {};
+  const referenceContext = JSON.stringify([values.wavelength_nm, values.grating_index,
+    values.time_range, values.delay_a, values.delay_e]);
+  const reference = pairedCorrection?.confirmedReference;
+  const spectralRange = odMethod === 'spectral' && reference?.context === referenceContext
+    && (!calibration?.reference_calibration_key || reference.key === calibration.reference_calibration_key)
+    ? reference.range : null;
+  const spectralSettings = spectralRange?.band ? {
+    reference_start: spectralRange.referenceStart, reference_stop: spectralRange.referenceRows,
+    reference_center: spectralRange.band.center_nm, reference_bandwidth: 2 * spectralRange.band.half_width_nm,
+  } : {};
+  const displayQuery = odView || (displayAvailable && displayWindow > 1)
+    ? new URLSearchParams({ display: odView ? 'od' : 'counts',
+      average: displayWindow,
+      first_abs: displayFirstAbs ? 1 : 0, span: odSpan,
+      ...(useBackground ? { od_method: odMethod, ...spectralSettings } : {}),
+      ...(activeTab === 'alignment' && (!odView || !backgroundSupported) ? { alignment: 1 } : {}) }).toString()
+    : '';
+  const countsOdQuery = !fluorescence && activeTab === 'acquisition' && state?.od_profiles_on_counts && !odView
+    ? new URLSearchParams({ od_average: averageWindow, first_abs: displayFirstAbs ? 1 : 0,
+      od_method: odMethod, ...spectralSettings }).toString() : '';
+  const background = useVd2OdBackground(useBackground, backgroundStatus);
+  const preview = (storedPreview?.displayQuery ?? '') === displayQuery
+    && (storedPreview?.camera_backend ?? 'dcam') === cameraBackend ? storedPreview : null;
+  const liveDisplay = { enabled: liveDisplayEnabled, available: displayAvailable, odView, odToggleAvailable,
+    setView, useBackground, background, odMethod, setOdMethod, methodsAvailable: backgroundSupported, averaging,
+    averageInput: averageInput === '' ? '' : averageWindow, setAverageInput, maxAverageWindow,
+    firstAbs: displayFirstAbs, setFirstAbs,
+    phaseLocked: recordedPhase != null || burstPhaseLocked, odSpan, setOdSpan,
+    message: liveMessage?.query === displayQuery ? liveMessage.text : '' };
   const [calibrationUpdating, setCalibrationUpdating] = useState(false);
   const [calibrationError, setCalibrationError] = useState('');
   const [calibrationAttempt, setCalibrationAttempt] = useState(0);
   const [previewStream, setPreviewStream] = useState('last_frame');
   const [alignmentRegion,setAlignmentRegion,alignmentMemoryError]=useVd2Memory(ALIGNMENT_REGION_KEY,DEFAULT_ALIGNMENT_REGION,validAlignmentRegion,true);
+  const alignment = useMemo(() => alignmentRegionGeometry(calibration, alignmentRegion), [calibration, alignmentRegion]);
   const [imageRight, setImageRight] = useState(() => {
     try { return window.localStorage.getItem('pyconlyse.vd2.imageRight') === 'true'; } catch (_error) { return false; }
   });
@@ -58,8 +127,11 @@ export function useVd2AcquisitionState(measurementRate) {
   const [rois,setRois,roiMemoryError]=useVd2Memory(roiMemoryKey,[],validAcquisitionRois);
   const [linkRois, setLinkRois] = useState(false);
   const [selectedRoiId, setSelectedRoiId] = useState(null);
+  const requestedOdRoi = useRef(null);
+  requestedOdRoi.current = (!odView && !countsOdQuery) || !preview ? null : activeTab === 'alignment'
+    ? alignment.bounds && Object.values(alignment.bounds).join(',')
+    : activeOdRoi(rois, selectedRoiId, preview.width, preview.height)?.key;
   const [drawingRoi, setDrawingRoi] = useState(null);
-  const [protocol, setProtocol] = useState(null);
   const protocolHardwareActive=protocolHardwareBusy(protocol),protocolSaving=protocolSaveActive(protocol);
   const [projectReadback, setProjectReadback] = useState(null);
   const [projectError, setProjectError] = useState('');
@@ -71,7 +143,13 @@ export function useVd2AcquisitionState(measurementRate) {
     reuseBruit: 'latest',
   }));
   const project = projectReadback?.root === protocolSettings.outputRoot ? projectReadback.data : null;
-  const serverWorkspace=useVd2ServerWorkspace(protocolSettings,setProtocolSettings);
+  const workspaceSettings = useMemo(() => {
+    const saved = {...protocolSettings};
+    delete saved.sampleVoice;
+    delete saved.noteBusy;
+    return saved;
+  }, [protocolSettings]);
+  const serverWorkspace=useVd2ServerWorkspace(workspaceSettings,setProtocolSettings);
   const returnContext=useRef({});
   returnContext.current={view:activeTab,windowId:serverWorkspace.windowId};
   const restoreJob=useRef(new URLSearchParams(window.location.search).get('restore_job'));
@@ -237,6 +315,23 @@ export function useVd2AcquisitionState(measurementRate) {
   }, [protocolSettings.outputRoot, protocol?.completed_at, protocol?.paired?.completed_at,
     protocol?.acquisition_active, projectConversionState]);
 
+  const previousBackend = useRef(cameraBackend);
+  useEffect(() => {
+    if (previousBackend.current === cameraBackend) return;
+    previousBackend.current = cameraBackend;
+    previewController.current?.abort();
+    previewIdentity.current = null;
+    cameraRateSamples.current.length = 0;
+    previewFreshness.invalidate('Camera server changed.');
+    setCameraHz(null);
+    setPreview(null);
+    setPreviewAvailable(false);
+    setPreviewStream('no_valid_image');
+    setBackgroundStatus(null);
+    setCalibration(null);
+    setCalibrationError('');
+  }, [cameraBackend, previewFreshness]);
+
   const loadPreview = useCallback(async () => {
     if (previewRequestActive.current || previewPaused.current || protocolStartActive.current) return;
     previewRequestActive.current = true;
@@ -250,17 +345,39 @@ export function useVd2AcquisitionState(measurementRate) {
     try {
       const headers = { Accept: typeof createImageBitmap === 'function'
         ? `${VD2_PREVIEW_PNG_TYPE}, ${VD2_PREVIEW_TYPE};q=0.9` : VD2_PREVIEW_TYPE };
-      if (previewIdentity.current) headers['X-VD2-Previous-Frame'] = previewIdentity.current;
-      const response = await fetch(`${API_BASE}/preview`, {
+      const roi = requestedOdRoi.current;
+      const profileQuery = roi && countsOdQuery;
+      const displayRequest = [displayQuery, profileQuery].filter(Boolean).join('&');
+      const previous = previewIdentity.current?.query === displayRequest && previewIdentity.current?.roi === roi
+        ? previewIdentity.current.id : null;
+      if (previous) headers['X-VD2-Previous-Frame'] = previous;
+      const query = roi ? `${displayRequest}&od_roi=${encodeURIComponent(roi)}` : displayRequest;
+      const response = await fetch(API_BASE + '/preview' + (query ? '?' + query : ''), {
         credentials: 'include', cache: 'no-store', headers, signal: controller.signal,
       });
       const payload = await readPreviewResponse(response);
       if (expired) throw new Error('Live preview read timed out.');
       if (controller.signal.aborted || previewPaused.current) return;
       if (!response.ok || !payload.success) throw new Error(payload.error || 'Unable to read live frame');
+      if (payload.frame_available && (payload.camera_backend ?? 'dcam') !== cameraBackend) return;
       if (!payload.frame_available && payload.stream_state === 'waiting_for_frame') return payload.stream_state;
+      if (displayQuery && payload.frame_available && payload.display_mode !== (odView ? 'od' : 'counts')) {
+        throw new Error('The server did not return the selected Live display mode.');
+      }
       const identity = payload.received_at;
-      const previous = previewIdentity.current;
+      if (useBackground || profileQuery) {
+        setBackgroundStatus(current => {
+          const next = payload.od_background;
+          if (current?.key === next?.key && current?.status === next?.status
+              && current?.can_measure === next?.can_measure) return current;
+          return next;
+        });
+      }
+      setLiveMessage(current => {
+        if (!payload.display_message) return null;
+        if (current?.query === displayQuery && current.text === payload.display_message) return current;
+        return { query: displayQuery, text: payload.display_message };
+      });
       if (identity && previous) {
         if (identity === previous) return true;
         if (Date.parse(identity) < Date.parse(previous)) return;
@@ -276,14 +393,18 @@ export function useVd2AcquisitionState(measurementRate) {
         cameraRateSamples.current.length = 0;
         setCameraHz(null);
         previewFreshness.invalidate('No current image returned by the server.');
+        if (displayQuery) {
+          previewIdentity.current = null;
+          setPreview(null);
+        }
         return;
       }
       const now = performance.now();
       previewFreshness.observe(payload, { serverDate: response.headers?.get?.('Date'), startedAt, receivedAt: now });
-      previewIdentity.current = identity;
+      previewIdentity.current = { query: displayRequest, id: identity, roi };
       setCameraHz(cameraFrameRate(cameraRateSamples.current, payload));
       setPreviewClock(now);
-      setPreview(payload);
+      setPreview({ ...payload, displayQuery, profileQuery: profileQuery || '' });
       setCalibration(payload.calibration || null);
       setPreviewError('');
     } catch (requestError) {
@@ -298,14 +419,13 @@ export function useVd2AcquisitionState(measurementRate) {
       previewRequestActive.current = false;
       finishRead();
     }
-  }, [previewFreshness]);
+  }, [cameraBackend, countsOdQuery, displayQuery, odView, previewFreshness, useBackground]);
 
   const previewPolling = previewShouldPoll(activeTab, state, protocol, previewEnabled);
   const directPreview = state?.readout_backend === 'tango';
   // The preview endpoint returns the latest frame, so leave time for a busy
   // reader or stale response before the camera overwrites that frame.
-  const tenHzTrigger = state?.values?.trigger_rate_hz === 10;
-  const previewPeriod = !directPreview ? 190
+  const previewPeriod = odView ? 160 : !directPreview ? 190
     : preview?.pixels ? (tenHzTrigger || measurementRate === '10' ? 50 : 100)
       : (tenHzTrigger ? 70 : 140);
   const previewAllowed = hasVd2Preview(activeTab) && previewEnabled && !protocolSaving
@@ -337,8 +457,19 @@ export function useVd2AcquisitionState(measurementRate) {
 
   useEffect(() => {
     const canvas = previewCanvas.current;
-    if (!canvas || !preview) return;
+    if (!canvas) return;
     const paint = previewPaint.current;
+    if (!preview) {
+      if (paint.canvas === canvas && paint.frame) {
+        canvas.getContext('2d')?.clearRect?.(0, 0, canvas.width, canvas.height);
+        delete canvas.dataset.frameReceivedAt;
+        delete canvas.dataset.frameDrawnAt;
+        previewPaint.current = {};
+      }
+      return;
+    }
+    const palette = odView ? 'od' : lutPalette;
+    const range = odView ? { minimum: 1, maximum: 255 } : lutRange;
     const frame = paint.frame;
     const newFrame = preview !== paint.latest;
     const contextChanged = canvas !== paint.canvas || previewStride !== paint.stride
@@ -350,15 +481,16 @@ export function useVd2AcquisitionState(measurementRate) {
     }
     // Pace the canvas only. Alignment readout still uses the full server stream.
     const next = contextChanged || paint.pending >= previewStride ? preview : frame;
-    if (!contextChanged && next === frame && paint.palette === lutPalette && paint.range === lutRange) return;
-    if (drawPreview(canvas, next, lutPalette, lutRange.minimum, lutRange.maximum)) {
+    if (!contextChanged && next === frame && paint.palette === palette
+        && paint.minimum === range.minimum && paint.maximum === range.maximum) return;
+    if (drawPreview(canvas, next, palette, range.minimum, range.maximum)) {
       if (next === preview) paint.pending = 0;
-      Object.assign(paint, { frame: next, canvas, stride: previewStride, palette: lutPalette, range: lutRange });
+      Object.assign(paint, { frame: next, canvas, stride: previewStride, palette, ...range });
       canvas.dataset.frameReceivedAt = next.received_at || '';
       canvas.dataset.frameDrawnAt = performance.now().toFixed(3);
       frameDisplayed(next.received_at || next);
     }
-  }, [lutPalette, lutRange, preview, previewStride, activeTab, frameDisplayed]);
+  }, [lutPalette, lutRange, preview, previewStride, activeTab, frameDisplayed, odView]);
 
   useEffect(() => {
     try {
@@ -370,7 +502,7 @@ export function useVd2AcquisitionState(measurementRate) {
   const calibrationKey = previewAvailable ? preview?.calibration_key : null;
   const calibrationAvailable = Boolean(previewAvailable && preview?.calibration);
   const needsCalibration = activeTab === 'alignment' || (activeTab === 'acquisition'
-    && (measurementRate === '10' || state?.values?.trigger_rate_hz === 10) && protocol?.paired_available
+    && (fluorescence || ((measurementRate === '10' || state?.values?.trigger_rate_hz === 10) && protocol?.paired_available))
     && state?.acquisition_status === 'busy' && String(state?.acquisition_mode).toLowerCase() === 'live');
   useEffect(() => {
     if (!needsCalibration || !calibrationKey || calibrationAvailable
@@ -417,7 +549,6 @@ export function useVd2AcquisitionState(measurementRate) {
     };
   }, [needsCalibration, calibrationKey, calibrationAvailable, calibrationAttempt, loadPreview,
     state?.connected, state?.application_running, protocolHardwareActive]);
-  const alignment = useMemo(() => alignmentRegionGeometry(calibration, alignmentRegion), [calibration, alignmentRegion]);
   const alignmentContext = !alignment.error && preview?.calibration &&
     JSON.stringify([preview.calibration_key, preview.measurement_key || preview.intensity_key, alignmentRegion]);
   const resizeImage = event => {
@@ -431,7 +562,7 @@ export function useVd2AcquisitionState(measurementRate) {
   };
 
   return {
-    state, setState, preview, previewAvailable, errors, setErrors, readFailures,
+    state, setState, preview, previewAvailable, liveDisplay, errors, setErrors, readFailures,
     activeErrorId, setActiveErrorId, previewError, setPreviewError, setAlignmentAverage,
     liveAverageReadError, setLiveAverageReadError, setPreviewEnabled, busy, setBusy, liveStarting, setLiveStarting,
     activeTab, setActiveTab, calibration, calibrationUpdating, calibrationError,

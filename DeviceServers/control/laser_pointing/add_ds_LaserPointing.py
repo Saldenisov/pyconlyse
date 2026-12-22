@@ -343,7 +343,7 @@ def main():
                         "aperture_drift_weight": 0.5,
                         "group_plateau_probe_limit": 5,
                         "group_plateau_min_improvement_pct": 5.0,
-                        "stagnation_pass_limit": 5,
+                        "stagnation_pass_limit": 4,
                         "stagnation_min_improvement_pct": 5.0,
                     }
                 ),

@@ -9,6 +9,8 @@ import h5py
 import numpy as np
 
 from vd2_project_manifest import MANIFEST_NAME, artifact_file, load_manifest
+from vd2_instrument_metadata import write_instrument_metadata
+from vd2_sample_notes import note_metadata, write_sample_notes
 
 
 class BruitRequired(ValueError):
@@ -90,6 +92,9 @@ class PairedRecording:
     def __init__(self, path: Path, dark: DarkReference, config: dict, machine: dict):
         self.file = h5py.File(path, "x")
         try:
+            config = dict(config)
+            voice = config.pop("sample_voice", None)
+            self.note_info = note_metadata(voice)
             self.file.create_dataset("wavelengths", data=dark.wavelengths)
             self.file.create_dataset("timedelays", data=dark.timedelays)
             self.file["timedelays"].attrs["unit"] = dark.time_scale
@@ -108,18 +113,24 @@ class PairedRecording:
                     axis.attrs["calibration_valid_columns"] = machine["spectral_valid_columns"]
                     axis.attrs["calibration_outside_span"] = "model_extrapolation"
             self.metadata.attrs.update({
-                "phase": "PAIRED", "status": "recording", "frame_count": 0, "pair_count": 0,
+                "phase": "PAIRED", "measurement_type": "absorption",
+                "status": "recording", "frame_count": 0, "pair_count": 0,
                 "time_scale": dark.time_scale, "description": dark.description,
                 "bruit_artifact_id": dark.identity,
                 "bruit_artifact": json.dumps(dark.artifact["h5"], allow_nan=False),
                 "configuration": json.dumps(config, allow_nan=False),
-                "machine_before": json.dumps(machine, allow_nan=False),
                 "analysis": config.get("method", "mean_pair_od"),
                 "paired_map_analysis": "mean_pair_od",
                 "beam_state_source": "operator_first_frame",
                 "camera_sequence_source": ("dcam_framestamp" if machine.get("readout_backend") == "tango"
                                            else "his_frame_index" if config.get("native_sequence") else "camera_ring"),
             })
+            write_sample_notes(self.metadata, config.get("sample_description"), voice)
+            write_instrument_metadata(self.metadata.attrs, machine)
+            # Use the exact H5 snapshot for project history, even if a caller
+            # later changes the in-memory camera configuration.
+            self.machine_before = json.loads(self.metadata.attrs["machine_before"])
+            self.machine_after = None
             self.sequence = self.file.create_dataset("camera_sequence", (0,), maxshape=(None,), dtype="i8")
             self.times = self.file.create_dataset("camera_timestamp_ms", (0,), maxshape=(None,), dtype="f8")
             self.roles = self.file.create_dataset("beam_on", (0,), maxshape=(None,), dtype="i1")
@@ -150,6 +161,8 @@ class PairedRecording:
 
     def finish(self, analysis, status: dict[str, Any], kinetics=None):
         try:
+            if self.machine_after is not None:
+                write_instrument_metadata(self.metadata.attrs, None, self.machine_after)
             self.file.create_dataset("paired_od", data=analysis.map())
             self.file.create_dataset("valid_pair_count", data=analysis.valid_count)
             self.file.create_dataset("roi_block_means_mod", data=analysis.block_mean)

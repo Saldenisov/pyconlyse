@@ -1,0 +1,461 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi" role="img" aria-label="Search 1D Array (DBL).vi" data-lv-health='{"bad_compile":false,"bad_node":false,"bad_subvi":false,"bad_subvi_link":false,"broken_poly":false,"is_broken":false}' data-lv-properties='{"execution":{"allow_debugging":true,"always_calls_parent":false,"auto_error_handling":false,"auto_preallocate_arrays":false,"close_fp_after_call":false,"exec_system":"same_as_caller","inlinable":false,"inline":false,"print_after_exec":false,"priority":"normal","reentrancy":"preallocated_clone","run_when_opened":false,"show_fp_when_called":false,"show_fp_when_loaded":false},"instance":{"draw_instance_icon":false,"hide_instance_caption":false,"is_system_vi":false,"remote_panel":false,"show_poly_selector":false},"kind":{"dynamic_dispatch":false,"has_no_block_diagram":false,"is_instance_vi":false,"source_only":false,"typedef_status":"not_a_typedef"},"lock_state":"unlocked","lv_version":"9.0.0","toolbar":{"hide_abort_button":false,"hide_free_run_button":false,"hide_run_button":false},"vi_type":"Control","window":{"auto_center":false,"auto_handle_menus":true,"can_close":true,"can_minimize":true,"can_resize":true,"mark_return_button":false,"no_runtime_popup_menu":false,"scale_with_window":false,"show_menu_bar":true,"show_scrollbar":3,"show_title_bar":true,"show_toolbar":true,"size_to_screen":false,"transparent":false}}' width="458" height="240" viewBox="274 214 458 240" font-family="sans-serif">
+<style>text{cursor:default;-webkit-user-select:none;user-select:none}.lv-clickable{cursor:pointer}.lv-frame.lv-frame-hidden{display:none}.lv-label{pointer-events:none}.lv-menu{display:none}.lv-menu.lv-selector-open{display:inline}.lv-disabled-mask{pointer-events:none;opacity:.5}.lv-raster{image-rendering:pixelated}.lv-help{visibility:hidden;pointer-events:none;filter:drop-shadow(0 2px 12px rgba(0,0,0,.28))}.lv-help.lv-help-shown{visibility:visible}.lv-vi-aside{filter:drop-shadow(0 2px 12px rgba(0,0,0,.28))}</style>
+<defs><clipPath id="lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c0"><rect x="424.2" y="291.2" width="158.6" height="127.6"/></clipPath><clipPath id="lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c1"><rect x="496.2" y="305.2" width="65.6" height="56.6"/></clipPath><clipPath id="lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c2"><rect x="394.7" y="331.9" width="7.7" height="11.3"/></clipPath></defs>
+<rect x="274.0" y="214.0" width="458.0" height="240.0" fill="#ffffff"/>
+<path d="M576.0,332.0 L613.0,332.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M576.0,332.0 L613.0,332.0" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M452.0,269.0 L452.0,290.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M452.0,269.0 L452.0,290.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M394.0,383.0 L427.0,383.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M394.0,383.0 L427.0,383.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M394.0,358.0 L423.5,358.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M394.0,358.0 L423.5,358.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M384.5,332.5 L427.0,332.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M384.5,332.5 L427.0,332.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<rect x="419.0" y="286.0" width="169.0" height="138.0" fill="#ffffff" rx="5.75"/>
+<rect x="421.6" y="288.6" width="163.8" height="132.8" fill="none" stroke="#808080" stroke-width="5.2" rx="5.75"/>
+<polygon points="588.0,414.9 588.0,424.0 578.9,414.9" fill="#808080"/>
+<rect x="582.8" y="412.3" width="10.4" height="2.6" fill="#ffffff"/>
+<g clip-path="url(#lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c0)">
+<path d="M427.0,383.0 L452.0,383.0 L452.0,368.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M427.0,383.0 L452.0,383.0 L452.0,368.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M452.5,290.5 L452.5,347.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M452.5,290.5 L452.5,347.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M427.0,332.0 L499.5,332.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M427.0,332.0 L499.5,332.0" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M558.5,332.5 L576.0,332.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M558.5,332.5 L576.0,332.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M423.5,358.5 L452.0,358.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M423.5,358.5 L452.0,358.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M468.0,358.0 L485.0,358.0 L485.0,340.0 L499.0,340.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M468.0,358.0 L484.5,358.0 L484.5,406.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M468.0,358.0 L485.0,358.0 L485.0,383.0 L546.5,383.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M468.0,358.0 L485.0,358.0 L485.0,340.0 L499.0,340.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M468.0,358.0 L484.5,358.0 L484.5,406.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M468.0,358.0 L485.0,358.0 L485.0,383.0 L546.5,383.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<circle cx="484.5" cy="358.0" r="3.0" fill="#1f3fbf"/>
+<circle cx="485.0" cy="358.0" r="3.0" fill="#1f3fbf"/>
+<path d="M495.0,406.0 L570.0,406.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M495.0,406.0 L570.0,406.0" fill="none" stroke="#4a9c3e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M557.0,383.0 L576.0,383.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M557.0,383.0 L576.0,383.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/search-1d-array.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="154">
+<title>Search 1D Array
+Inputs:
+  start_index: I32
+  element: DBL
+  array: [DBL]
+Outputs:
+  index_of_element: I32
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/search-1d-array.html</title>
+<rect x="444.5" y="342.5" width="31.0" height="31.0" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="460.0" y="356.1" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="460.0" y="364.4" font-size="7.0" text-anchor="middle" fill="#1a1a1a">1D Array</text>
+</g>
+</a>
+<rect x="495.0" y="304.0" width="68.0" height="59.0" fill="#ffffff"/>
+<rect x="495.6" y="304.6" width="66.8" height="57.8" fill="none" stroke="#1e1e1e" stroke-width="1.2"/>
+<rect x="498.4" y="305.4" width="61.2" height="11.2" fill="#e9e6d2" stroke="#1e1e1e" stroke-width="0.75"/>
+<line x1="511.0" y1="305.0" x2="511.0" y2="317.0" stroke="#1e1e1e" stroke-width="0.5"/>
+<line x1="547.0" y1="305.0" x2="547.0" y2="317.0" stroke="#1e1e1e" stroke-width="0.5"/>
+<g class="lv-selector lv-clickable" data-lv-action="prev" data-lv-struct="172">
+<rect x="498.0" y="305.0" width="13.0" height="12.0" fill="transparent" stroke="none"/>
+<text x="504.5" y="314.1" font-size="9.0" text-anchor="middle" fill="#4a4636">◄</text>
+</g>
+<g class="lv-selector lv-clickable" data-lv-action="toggle" data-lv-default="Default" data-lv-frames="-1;Default" data-lv-struct="172">
+<rect x="511.0" y="305.0" width="36.0" height="12.0" fill="transparent" stroke="none"/>
+<line x1="536.0" y1="305.0" x2="536.0" y2="317.0" stroke="#cccccc" stroke-width="0.5"/>
+<polygon points="538.5,309.4 544.5,309.4 541.5,313.2" fill="#4a4636"/>
+</g>
+<g class="lv-selector lv-clickable" data-lv-action="next" data-lv-struct="172">
+<rect x="547.0" y="305.0" width="13.0" height="12.0" fill="transparent" stroke="none"/>
+<text x="553.5" y="314.1" font-size="9.0" text-anchor="middle" fill="#4a4636">►</text>
+</g>
+<rect x="496.1" y="329.1" width="6.9" height="6.9" fill="#1f3fbf" stroke="#333333" stroke-width="0.75"/>
+<rect x="555.0" y="329.1" width="6.9" height="6.9" fill="#1f3fbf" stroke="#333333" stroke-width="0.75"/>
+<rect x="496.2" y="335.5" width="5.6" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<text x="499.0" y="344.0" font-size="10" text-anchor="middle" fill="#1f3fbf">?</text>
+<g class="lv-frame lv-frame-hidden" data-path="172=-1">
+<g clip-path="url(#lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c1)">
+<path d="M499.5,332.5 L558.5,332.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M499.5,332.5 L558.5,332.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+</g>
+<rect x="496.1" y="329.1" width="6.9" height="6.9" fill="#1f3fbf" stroke="#333333" stroke-width="0.75"/>
+<rect x="555.0" y="329.1" width="6.9" height="6.9" fill="#1f3fbf" stroke="#333333" stroke-width="0.75"/>
+<rect x="496.2" y="335.5" width="5.6" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<text x="499.0" y="344.0" font-size="10" text-anchor="middle" fill="#1f3fbf">?</text>
+</g>
+<g class="lv-frame" data-path="172=Default">
+<g clip-path="url(#lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c1)">
+<path d="M499.0,340.0 L521.0,340.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M499.0,340.0 L521.0,340.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M499.5,332.5 L521.0,332.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M499.5,332.5 L521.0,332.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M537.0,336.5 L537.0,332.5 L558.5,332.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M537.0,336.5 L537.0,332.5 L558.5,332.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/build-array.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="177">
+<title>Build Array
+Inputs:
+  element: [I32]
+  terminal 2: I32
+Outputs:
+  appended array: [I32]
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/build-array.html</title>
+<rect x="513.5" y="328.5" width="31.0" height="16.0" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="529.0" y="338.3" font-size="5.5" text-anchor="middle" fill="#1a1a1a">Build Array</text>
+</g>
+</a>
+</g>
+<rect x="496.1" y="329.1" width="6.9" height="6.9" fill="#1f3fbf" stroke="#333333" stroke-width="0.75"/>
+<rect x="555.0" y="329.1" width="6.9" height="6.9" fill="#1f3fbf" stroke="#333333" stroke-width="0.75"/>
+<rect x="496.2" y="335.5" width="5.6" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<text x="499.0" y="344.0" font-size="10" text-anchor="middle" fill="#1f3fbf">?</text>
+</g>
+<g class="lv-frame lv-label lv-frame-hidden" data-path="172=-1">
+<text x="523.5" y="314.1" font-size="9.0" text-anchor="middle" fill="#4a4636">-1</text>
+</g>
+<g class="lv-frame lv-label" data-path="172=Default">
+<text x="523.5" y="314.1" font-size="9.0" text-anchor="middle" fill="#4a4636">Def…</text>
+</g>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/greater-or-equal-to-0.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="249">
+<title>Greater Or Equal To 0?
+Inputs:
+  x: I32
+Outputs:
+  result: Boolean
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/greater-or-equal-to-0.html</title>
+<polygon points="480.1,396.5 499.2,406.0 480.1,415.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.2"/>
+<text x="487.1" y="409.1" font-size="9.0" text-anchor="middle" fill="#1a1a1a">≥0</text>
+</g>
+</a>
+<g class="lv-node" data-node="288">
+<title>Increment
+Inputs:
+  x: I32
+Outputs:
+  x+1: I32</title>
+<polygon points="542.1,373.5 561.2,383.0 542.1,392.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.2"/>
+<text x="549.1" y="386.1" font-size="9.0" text-anchor="middle" fill="#1a1a1a">+1</text>
+</g>
+</g>
+<rect x="573.8" y="378.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<polygon points="575.2,386.1 580.0,379.9 584.8,386.1" fill="#1f3fbf"/>
+<rect x="420.8" y="378.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<polygon points="422.2,379.9 427.0,386.1 431.8,379.9" fill="#1f3fbf"/>
+<rect x="573.8" y="327.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<polygon points="575.2,335.1 580.0,328.9 584.8,335.1" fill="#1f3fbf"/>
+<rect x="420.8" y="327.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.2"/>
+<polygon points="422.2,328.9 427.0,335.1 431.8,328.9" fill="#1f3fbf"/>
+<rect x="449.1" y="287.1" width="6.9" height="6.9" fill="#e8821e" stroke="#333333" stroke-width="0.75"/>
+<rect x="420.1" y="355.1" width="6.9" height="6.9" fill="#e8821e" stroke="#333333" stroke-width="0.75"/>
+<rect x="430.9" y="399.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="437.0" y="410.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">i</text>
+<rect x="563.8" y="399.8" width="12.4" height="12.4" fill="#ffffcc" stroke="#2e7d32" stroke-width="1.2"/>
+<circle cx="570.0" cy="406.0" r="4.2" fill="#2e7d32"/>
+<path d="M567.7,406.5 L567.7,403.7 L572.3,403.7 L572.3,408.3" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="miter"/>
+<polygon points="570.7,406.5 573.9,406.5 572.3,409.7" fill="#ffffff"/>
+<rect x="359.5" y="320.5" width="50.0" height="24.0" fill="#ffffff" stroke="#1f3fbf" stroke-width="1.0"/>
+<rect x="361.4" y="322.4" width="17.2" height="15.2" fill="#e9e6d2" stroke="#1e1e1e" stroke-width="0.75"/>
+<g class="lv-selector lv-clickable" data-lv-action="next" data-lv-struct="C:\dev\TRANCON-analysis\nonfinite-2026-10-03\openg-source\Search 1D Array (DBL)__ogtk.vi::232">
+<rect x="361.0" y="322.0" width="8.0" height="8.0" fill="transparent" stroke="none"/>
+<polygon points="365.0,324.5 362.5,328.5 367.5,328.5" fill="#4a4636"/>
+</g>
+<g class="lv-selector lv-clickable" data-lv-action="prev" data-lv-struct="C:\dev\TRANCON-analysis\nonfinite-2026-10-03\openg-source\Search 1D Array (DBL)__ogtk.vi::232">
+<rect x="361.0" y="330.0" width="8.0" height="8.0" fill="transparent" stroke="none"/>
+<polygon points="362.5,331.5 367.5,331.5 365.0,335.5" fill="#4a4636"/>
+</g>
+<g class="lv-array-index" data-lv-struct="C:\dev\TRANCON-analysis\nonfinite-2026-10-03\openg-source\Search 1D Array (DBL)__ogtk.vi::232">
+<text x="374.0" y="333.1" font-size="9.0" text-anchor="middle" fill="#4a4636">0</text>
+</g>
+<g clip-path="url(#lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi-c2)">
+<g class="lv-array-col" data-lv-struct="C:\dev\TRANCON-analysis\nonfinite-2026-10-03\openg-source\Search 1D Array (DBL)__ogtk.vi::232">
+<rect x="396.3" y="333.5" width="4.5" height="14.8" fill="#ffffff" stroke="#1f3fbf" stroke-width="1.2"/>
+<text x="398.6" y="343.9" font-size="9.0" text-anchor="middle" fill="#1a1a1a">0</text>
+<g class="lv-disabled-mask">
+<rect x="395.7" y="332.9" width="5.7" height="16.0" fill="#9a9a9a"/>
+</g>
+</g>
+</g>
+<g class="lv-array" data-lv-cellh="18.0" data-lv-len="0" data-lv-struct="C:\dev\TRANCON-analysis\nonfinite-2026-10-03\openg-source\Search 1D Array (DBL)__ogtk.vi::232" data-lv-visible="1">
+</g>
+<text x="334.0" y="311.0" font-size="8.0" text-anchor="start" fill="#1a1a1a">Initial Elements</text>
+<rect x="436.5" y="261.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#e8821e" stroke-width="1.0"/>
+<rect x="438.1" y="263.1" width="27.8" height="11.8" fill="none" stroke="#e8821e" stroke-width="1.0"/>
+<text x="441.0" y="256.2" font-size="10.5" text-anchor="start" fill="#1a1a1a">Array</text>
+<polygon points="463.2,264.2 463.2,273.8 466.4,269.0" fill="#1a1a1a"/>
+<text x="452.0" y="271.4" font-size="7" text-anchor="middle" fill="#e8821e" font-weight="bold">[DBL]</text>
+<rect x="378.5" y="350.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#e8821e" stroke-width="1.0"/>
+<rect x="380.1" y="352.1" width="27.8" height="11.8" fill="none" stroke="#e8821e" stroke-width="1.0"/>
+<text x="374.0" y="362.2" font-size="10.5" text-anchor="end" fill="#1a1a1a">Element Data</text>
+<polygon points="405.2,353.2 405.2,362.8 408.4,358.0" fill="#1a1a1a"/>
+<text x="394.0" y="360.4" font-size="7" text-anchor="middle" fill="#e8821e" font-weight="bold">DBL</text>
+<rect x="597.5" y="324.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#1f3fbf" stroke-width="1.0"/>
+<rect x="599.1" y="326.1" width="27.8" height="11.8" fill="none" stroke="#1f3fbf" stroke-width="1.0"/>
+<text x="600.0" y="319.2" font-size="10.5" text-anchor="start" fill="#1a1a1a">Indices of Elements</text>
+<polygon points="598.6,327.2 598.6,336.8 601.8,332.0" fill="#1a1a1a"/>
+<text x="613.0" y="334.4" font-size="7" text-anchor="middle" fill="#1f3fbf" font-weight="bold">[I32]</text>
+<rect x="378.5" y="375.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#1f3fbf" stroke-width="1.0"/>
+<rect x="380.1" y="377.1" width="27.8" height="11.8" fill="none" stroke="#1f3fbf" stroke-width="1.0"/>
+<text x="407.0" y="402.8" font-size="9.5" text-anchor="end" fill="#1a1a1a">Start Index (0)</text>
+<polygon points="405.2,378.2 405.2,387.8 408.4,383.0" fill="#1a1a1a"/>
+<text x="394.0" y="385.4" font-size="7" text-anchor="middle" fill="#1f3fbf" font-weight="bold">I32</text>
+<g class="lv-menu" data-lv-struct="172">
+<g class="lv-option lv-clickable" data-lv-struct="172" data-lv-value="-1">
+<rect x="511.2" y="317.2" width="35.5" height="12.5" fill="#e9e6d2" stroke="#999999" stroke-width="0.5"/>
+<text x="529.0" y="326.6" font-size="9.0" text-anchor="middle" fill="#4a4636">-1</text>
+</g>
+<g class="lv-option lv-clickable" data-lv-struct="172" data-lv-value="Default">
+<rect x="511.2" y="330.2" width="35.5" height="12.5" fill="#e9e6d2" stroke="#999999" stroke-width="0.5"/>
+<text x="529.0" y="339.6" font-size="9.0" text-anchor="middle" fill="#4a4636">Default</text>
+</g>
+</g>
+<g class="lv-help-overlay">
+<g class="lv-help" data-node="154">
+<rect x="0.5" y="0.5" width="237.2" height="81.5" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="119.1" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Search 1D Array</text>
+<rect x="83.4" y="23.2" width="47.0" height="47.0" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="106.9" y="44.8" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search 1D</text>
+<text x="106.9" y="53.1" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array</text>
+<path d="M82.9,62.5 L62.9,62.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="59.9" y="65.1" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="45.4" y="65.1" font-size="7.5" text-anchor="end" fill="#1a1a1a">start_index</text>
+<path d="M82.9,46.8 L62.9,46.8" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="59.9" y="49.4" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="43.6" y="49.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">element</text>
+<path d="M82.9,31.0 L62.9,31.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="59.9" y="33.6" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="36.1" y="33.6" font-size="7.5" text-anchor="end" fill="#1a1a1a">array</text>
+<path d="M130.9,46.8 L150.9,46.8" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="153.9" y="49.4" font-size="7.5" text-anchor="start" fill="#1a1a1a">index_of_element</text>
+<text x="222.7" y="49.4" font-size="6.5" text-anchor="start" fill="#777777">I32</text>
+</g>
+<g class="lv-help" data-node="177">
+<rect x="0.5" y="0.5" width="232.5" height="59.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="116.7" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Build Array</text>
+<rect x="80.3" y="23.2" width="47.0" height="24.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="103.8" y="37.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Build Array</text>
+<path d="M79.8,28.8 L59.8,28.8" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="56.8" y="31.4" font-size="6.5" text-anchor="end" fill="#777777">[I32]</text>
+<text x="34.8" y="31.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">element</text>
+<path d="M79.8,40.8 L59.8,40.8" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="56.8" y="43.4" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="42.3" y="43.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 2</text>
+<path d="M127.8,35.5 L147.8,35.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="150.8" y="38.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">appended array</text>
+<text x="210.4" y="38.1" font-size="6.5" text-anchor="start" fill="#777777">[I32]</text>
+</g>
+<g class="lv-help" data-node="249">
+<rect x="0.5" y="0.5" width="156.7" height="65.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="78.9" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Greater Or Equal To 0?</text>
+<polygon points="48.4,23.7 78.0,38.5 48.4,53.3" fill="#fff6d8" stroke="#b07d10" stroke-width="1.2"/>
+<text x="59.2" y="41.6" font-size="9.0" text-anchor="middle" fill="#1a1a1a">≥0</text>
+<path d="M47.8,38.5 L27.8,38.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="24.8" y="41.1" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="10.4" y="41.1" font-size="7.5" text-anchor="end" fill="#1a1a1a">x</text>
+<path d="M79.3,38.5 L99.3,38.5" fill="none" stroke="#4a9c3e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="102.3" y="41.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">result</text>
+<text x="127.1" y="41.1" font-size="6.5" text-anchor="start" fill="#777777">Boolean</text>
+</g>
+<g class="lv-help" data-node="288">
+<rect x="0.5" y="0.5" width="134.9" height="65.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="67.9" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Increment</text>
+<polygon points="48.4,23.7 78.0,38.5 48.4,53.3" fill="#fff6d8" stroke="#b07d10" stroke-width="1.2"/>
+<text x="59.2" y="41.6" font-size="9.0" text-anchor="middle" fill="#1a1a1a">+1</text>
+<path d="M47.8,38.5 L27.8,38.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="24.8" y="41.1" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="10.4" y="41.1" font-size="7.5" text-anchor="end" fill="#1a1a1a">x</text>
+<path d="M79.3,38.5 L99.3,38.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="102.3" y="41.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">x+1</text>
+<text x="120.4" y="41.1" font-size="6.5" text-anchor="start" fill="#777777">I32</text>
+</g>
+</g>
+<script>/*<![CDATA[*/
+(function() {
+  var root = document.getElementById("lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi");
+  if (!root || root.__lvInit) return;
+  root.__lvInit = true;
+  var config = {}, state = {};
+  var carriers = root.querySelectorAll("[data-lv-frames]");
+  for (var i = 0; i < carriers.length; i++) {
+    var el = carriers[i], s = el.getAttribute("data-lv-struct");
+    config[s] = { frames: el.getAttribute("data-lv-frames").split(";"),
+                  def: el.getAttribute("data-lv-default") };
+    state[s] = config[s].def;
+  }
+  function apply() {
+    var gs = root.querySelectorAll(".lv-frame");
+    for (var i = 0; i < gs.length; i++) {
+      var g = gs[i], segs = g.getAttribute("data-path").split(";"), vis = true;
+      for (var j = 0; j < segs.length; j++) {
+        var seg = segs[j];
+        if (!seg) continue;
+        var k = seg.indexOf("=");
+        if (state[seg.slice(0, k)] !== seg.slice(k + 1)) { vis = false; break; }
+      }
+      g.classList.toggle("lv-frame-hidden", !vis);
+    }
+  }
+  function closeMenus(except) {
+    var ms = root.querySelectorAll(".lv-menu");
+    for (var i = 0; i < ms.length; i++)
+      if (ms[i] !== except) ms[i].classList.remove("lv-selector-open");
+  }
+  root.addEventListener("click", function(e) {
+    var t = e.target;
+    while (t && t !== root && t.getAttribute &&
+           t.getAttribute("data-lv-action") === null &&
+           t.getAttribute("data-lv-value") === null) t = t.parentNode;
+    if (!t || t === root || !t.getAttribute) { closeMenus(null); return; }
+    var s = t.getAttribute("data-lv-struct");
+    var val = t.getAttribute("data-lv-value");
+    var action = t.getAttribute("data-lv-action");
+    if (val !== null) { state[s] = val; apply(); closeMenus(null); }
+    else if ((action === "prev" || action === "next") && config[s]) {
+      var f = config[s].frames, idx = f.indexOf(state[s]);
+      state[s] = f[(idx + (action === "next" ? 1 : f.length - 1)) % f.length];
+      apply(); closeMenus(null);
+    } else if (action === "toggle") {
+      var m = root.querySelector('.lv-menu[data-lv-struct="' + s + '"]');
+      if (m) {
+        var open = m.classList.contains("lv-selector-open");
+        closeMenus(m);
+        m.classList.toggle("lv-selector-open", !open);
+      }
+    }
+  });
+  apply();
+})();
+(function() {
+  var root = document.getElementById("lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi");
+  if (!root || root.__lvHoverInit) return;
+  root.__lvHoverInit = true;
+  var GAP = 8;
+  var helpByNode = {};
+  var helps = root.querySelectorAll(".lv-help");
+  for (var i = 0; i < helps.length; i++) {
+    helpByNode[helps[i].getAttribute("data-node")] = helps[i];
+  }
+  function viewBox() {
+    var parts = root.getAttribute("viewBox").split(/\s+/);
+    return [parseFloat(parts[0]), parseFloat(parts[1]),
+            parseFloat(parts[2]), parseFloat(parts[3])];
+  }
+  function clamp(x, y, w, h, vb) {
+    var minX = vb[0], minY = vb[1], maxX = vb[0] + vb[2], maxY = vb[1] + vb[3];
+    if (x + w > maxX) x = maxX - w;
+    if (y + h > maxY) y = maxY - h;
+    if (x < minX) x = minX;
+    if (y < minY) y = minY;
+    return [x, y];
+  }
+  function overlapsNode(x, y, w, h, nb) {
+    return x < nb.x + nb.width && x + w > nb.x &&
+           y < nb.y + nb.height && y + h > nb.y;
+  }
+  function place(nodeEl, help) {
+    var nb = nodeEl.getBBox();
+    var hb = help.getBBox();
+    var vb = viewBox();
+    var candidates = [
+      [nb.x, nb.y - hb.height - GAP],               // above, left-aligned
+      [nb.x, nb.y + nb.height + GAP],                // below, left-aligned
+      [nb.x + nb.width + GAP, nb.y],                 // right, top-aligned
+      [nb.x - hb.width - GAP, nb.y],                 // left, top-aligned
+    ];
+    var chosen = null;
+    for (var i = 0; i < candidates.length; i++) {
+      var p = clamp(candidates[i][0], candidates[i][1], hb.width, hb.height, vb);
+      if (!overlapsNode(p[0], p[1], hb.width, hb.height, nb)) { chosen = p; break; }
+    }
+    if (!chosen) {
+      // Tight corner: every side still overlaps the node after clamping.
+      // Push as far off the node as the viewBox allows -- above first, else
+      // below, else left, else right -- so the node's own rect stays as
+      // clear as possible even though a perfect fit isn't available.
+      var x = nb.x, y = nb.y - hb.height - GAP;
+      if (y < vb[1]) {
+        y = nb.y + nb.height + GAP;
+        if (y + hb.height > vb[1] + vb[3]) {
+          x = nb.x - hb.width - GAP;
+          y = nb.y;
+          if (x < vb[0]) { x = nb.x + nb.width + GAP; }
+        }
+      }
+      chosen = clamp(x, y, hb.width, hb.height, vb);
+    }
+    help.setAttribute("transform", "translate(" + chosen[0] + "," + chosen[1] + ")");
+  }
+  var nodes = root.querySelectorAll(".lv-node");
+  for (var i = 0; i < nodes.length; i++) {
+    var nodeEl = nodes[i];
+    var help = helpByNode[nodeEl.getAttribute("data-node")];
+    if (!help) continue;
+    // This node has a visual connector panel, so its native <title> tooltip
+    // would double up with the panel (a text hover AND a rendered box). Move
+    // the title text to aria-label (keeps the accessible name for screen
+    // readers) and drop the <title>, so JS users see ONLY the panel. Nodes
+    // without a panel (constants) keep their <title> -- it's their only hover.
+    var titleEl = nodeEl.querySelector("title");
+    if (titleEl) {
+      nodeEl.setAttribute("aria-label", titleEl.textContent);
+      nodeEl.removeChild(titleEl);
+    }
+    (function(nodeEl, help) {
+      nodeEl.addEventListener("mouseenter", function() {
+        // A viewer host sets root.__lvSuppressPanel and instead clones this same
+        // <g class="lv-help"> into a fixed, viewport-clamped HTML overlay (the
+        // scroll lives in the host, so it must own placement). A raw standalone
+        // .svg leaves the flag unset and reveals the panel in place -- its only
+        // hover affordance.
+        if (root.__lvSuppressPanel) return;
+        place(nodeEl, help);
+        help.classList.add("lv-help-shown");
+      });
+      nodeEl.addEventListener("mouseleave", function() {
+        help.classList.remove("lv-help-shown");
+      });
+    })(nodeEl, help);
+  }
+})();
+(function() {
+  var root = document.getElementById("lv-C-dev-TRANCON-analysis-nonfinite-2026-10-03-openg-source-Search-1D-Array-DBL-ogtk-vi");
+  if (!root || root.__lvArrInit) return;
+  root.__lvArrInit = true;
+  var cfg = {}, cur = {};
+  var cs = root.querySelectorAll("[data-lv-len]");
+  for (var i = 0; i < cs.length; i++) {
+    var el = cs[i], s = el.getAttribute("data-lv-struct");
+    cfg[s] = { len: parseInt(el.getAttribute("data-lv-len"), 10) || 0,
+               h: parseFloat(el.getAttribute("data-lv-cellh")) || 18 };
+    cur[s] = 0;
+  }
+  function apply(s) {
+    var cols = root.querySelectorAll(".lv-array-col");
+    for (var i = 0; i < cols.length; i++)
+      if (cols[i].getAttribute("data-lv-struct") === s)
+        cols[i].setAttribute("transform", "translate(0 " + (-cur[s] * cfg[s].h) + ")");
+    var labs = root.querySelectorAll(".lv-array-index");
+    for (var j = 0; j < labs.length; j++)
+      if (labs[j].getAttribute("data-lv-struct") === s) {
+        var tx = labs[j].querySelector("text");
+        if (tx) tx.textContent = "" + cur[s];
+      }
+  }
+  root.addEventListener("click", function(e) {
+    var t = e.target;
+    while (t && t !== root && t.getAttribute &&
+           t.getAttribute("data-lv-action") === null) t = t.parentNode;
+    if (!t || t === root || !t.getAttribute) return;
+    var s = t.getAttribute("data-lv-struct"), a = t.getAttribute("data-lv-action");
+    if (!cfg[s]) return;
+    if (a === "prev") cur[s] = Math.max(0, cur[s] - 1);
+    else if (a === "next") cur[s] = Math.min(Math.max(0, cfg[s].len - 1), cur[s] + 1);
+    else return;
+    apply(s);
+  });
+})();
+/*]]>*/</script>
+<defs><g class="lv-vi-aside" transform="translate(203.2,222.0)"><svg xmlns="http://www.w3.org/2000/svg" width="520.8" height="230.4" viewBox="0 0 434 192"><g class="lv-vi-help"><rect x="0" y="0" width="433.6" height="191.5" rx="4" fill="#ffffff" stroke="#1e1e1e" stroke-width="1"/><image x="196.8" y="12.0" width="40.0" height="40.0" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABC0lEQVR4nOVX266EMAiESf//lznp7rIhhNZCdftwJqmaymW4iMpEJHQQrR9EznBgZgIdBv49gWbr8TSiXoMX0GUV7Nnfz8hPMxChZ6Ur2+zMMhXJbzWhfIxpBHqtyzvy8ivgt94a68hwJlqv33W/JbhiPXO0M8hAN6LyJGFVMCqTr3clEy2rYElYh9nmK5VAJtFW+6Bd1XDF8Ch6teczZfcwcpiJaCZ7lSlErEdzIYrI7vtru6fLAxHjbEOpjjrYGsVcMKIkKuVr3sguIhszu8gaz5KMhtfWILo7G6DDQEb4ic82ZJ3fTaJFTkazv/rC2coAPxT58lMgheFSJiAH/hHxc48Or6/ikwT+ADH41QyP88aAAAAAAElFTkSuQmCC"/><text x="216.8" y="70.0" text-anchor="middle" font-size="12.0" font-weight="bold" font-family="sans-serif" fill="#1a1a1a">Search 1D Array (DBL).vi</text><text x="216.8" y="85.5" text-anchor="middle" font-size="9.5" font-family="sans-serif" fill="#777777">Searches for all element data matches in array</text><g transform="translate(160.2,103.5)"><svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 76 76"><rect width="76.0" height="76.0" fill="#ffffff"/><rect class="lv-pane-cell" data-pane-term="input:Array" x="0.00" y="0.00" width="19.00" height="25.33" fill="#e8821e" stroke="#1e1e1e" stroke-width="0.4"><title>Array : [DBL] (connected, input, idx 0)</title></rect><rect x="19.00" y="0.00" width="19.00" height="25.33" fill="#ffffff" stroke="#7a7d63" stroke-width="0.4" opacity="0.5"/><rect class="lv-pane-cell" data-pane-term="input:Element Data" x="0.00" y="25.33" width="38.00" height="25.33" fill="#e8821e" stroke="#1e1e1e" stroke-width="0.4"><title>Element Data : DBL (connected, input, idx 2)</title></rect><rect class="lv-pane-cell" data-pane-term="input:Start Index (0)" x="0.00" y="50.67" width="19.00" height="25.33" fill="#1f3fbf" stroke="#1e1e1e" stroke-width="0.4"><title>Start Index (0) : I32 (recommended, input, idx 3)</title></rect><rect x="19.00" y="50.67" width="19.00" height="25.33" fill="#ffffff" stroke="#7a7d63" stroke-width="0.4" opacity="0.5"/><rect x="38.00" y="0.00" width="19.00" height="25.33" fill="#ffffff" stroke="#7a7d63" stroke-width="0.4" opacity="0.5"/><rect x="57.00" y="0.00" width="19.00" height="25.33" fill="#ffffff" stroke="#7a7d63" stroke-width="0.4" opacity="0.5"/><rect class="lv-pane-cell" data-pane-term="output:Indices of Elements" x="38.00" y="25.33" width="38.00" height="25.33" fill="#1f3fbf" stroke="#1e1e1e" stroke-width="0.4"><title>Indices of Elements : [I32] (required, output, idx 7)</title></rect><rect x="38.00" y="50.67" width="19.00" height="25.33" fill="#ffffff" stroke="#7a7d63" stroke-width="0.4" opacity="0.5"/><rect x="57.00" y="50.67" width="19.00" height="25.33" fill="#ffffff" stroke="#7a7d63" stroke-width="0.4" opacity="0.5"/><rect x="0" y="0" width="76.0" height="76.0" fill="none" stroke="#1e1e1e" stroke-width="1"/></svg></g><g class="lv-pane-term" data-pane-term="input:Array"><text x="127.2" y="119.9" text-anchor="end" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">Array<tspan dx="7" font-size="9.0" fill="#777777">[DBL]</tspan></text><path d="M169.7,116.2 L134.2,116.2 L134.2,116.2" fill="none" stroke="#e8821e" stroke-width="1.4"/></g><g class="lv-pane-term" data-pane-term="input:Element Data"><text x="127.2" y="145.2" text-anchor="end" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">Element Data<tspan dx="7" font-size="9.0" fill="#777777">DBL</tspan></text><path d="M179.2,141.5 L134.2,141.5 L134.2,141.5" fill="none" stroke="#e8821e" stroke-width="1.4"/></g><g class="lv-pane-term" data-pane-term="input:Start Index (0)"><text x="127.2" y="170.6" text-anchor="end" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">Start Index (0)<tspan dx="7" font-size="9.0" fill="#777777">I32</tspan></text><path d="M169.7,166.8 L134.2,166.8 L134.2,166.8" fill="none" stroke="#1f3fbf" stroke-width="1.4"/></g><g class="lv-pane-term" data-pane-term="output:Indices of Elements"><text x="269.2" y="145.2" text-anchor="start" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">Indices of Elements<tspan dx="7" font-size="9.0" fill="#777777">[I32]</tspan></text><path d="M217.2,141.5 L262.2,141.5 L262.2,141.5" fill="none" stroke="#1f3fbf" stroke-width="1.4"/></g></g></svg></g></defs></svg>

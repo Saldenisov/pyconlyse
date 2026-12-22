@@ -9,11 +9,14 @@ from pathlib import Path
 
 from pump_probe_v0_detector_filters import validate_detector_filter_settings
 from pump_probe_v0_scanplan import ScanPlan
+from pump_probe_v0_phase import LEGACY_CLASSIFIER, LIT_CLASSIFIERS
+from pump_probe_v0_faraday import FARADAY_DAQ, FARADAY_SIGNAL
+from v0_reference_quality import validate_quality_filter
 
 
 PROFILE_SCHEMA = "v0-tango-raw-profile-v1"
 PLAN_SCHEMA = "v0-tango-run-plan-v1"
-CLASSIFIER_VERSION = "trancon-clean-both-channels-sgl-v1"
+CLASSIFIER_VERSION = LEGACY_CLASSIFIER
 TRACKS = ["detector_I", "detector_II"]
 PACKET_SCHEMA = "andor-v0-raw-order-v1"
 _DEVICE = re.compile(r"[A-Za-z0-9_.:-]+/[A-Za-z0-9_.:-]+/[A-Za-z0-9_.:-]+\Z")
@@ -63,9 +66,14 @@ def validate_profile(profile, *, require_commissioned=False):
                "frames_per_cycle", "tracks", "classifier_version", "move_tolerance_mm",
                "settled_samples", "move_timeout_s", "order_timeout_s", "poll_interval_s",
                "max_rejected_cycles", "camera_admission", "filters", "processing_mode",
-               "expected_config_fingerprint", "expected_sample_dtype", "diagnostic_dark", "diagnostic_configuration"}
+               "expected_config_fingerprint", "expected_sample_dtype", "diagnostic_dark", "diagnostic_configuration",
+               "reference_quality"}
     if set(result) - allowed:
         raise ValueError("Unknown detector profile field")
+    if "reference_quality" in result:
+        result["reference_quality"] = validate_quality_filter(result["reference_quality"])
+        if result.get("diagnostic_dark"):
+            raise ValueError("Reference quality filtering requires an illuminated scan")
     if not isinstance(result.get("profile_version"), str) or not result["profile_version"].strip():
         raise ValueError("profile_version must be explicit")
     result["background_level"] = _integer(result.get("background_level"), "background_level", -(2**31), 2**31 - 1)
@@ -95,8 +103,9 @@ def validate_profile(profile, *, require_commissioned=False):
         raise ValueError("diagnostic_dark must be boolean")
     if diagnostic and (result["commissioned"] or expected_config is None or not result["all_cycles"]):
         raise ValueError("Dark diagnostic must remain uncommissioned and bind a camera fingerprint")
-    classifier = "v0-dark-sequential-test-v1" if diagnostic else CLASSIFIER_VERSION
-    if result.get("tracks") != TRACKS or result.get("classifier_version") != classifier:
+    classifiers = {"v0-dark-sequential-test-v1"} if diagnostic else LIT_CLASSIFIERS
+    classifier = result.get("classifier_version")
+    if result.get("tracks") != TRACKS or not isinstance(classifier, str) or classifier not in classifiers:
         raise ValueError("Detector tracks/classifier version do not match the V0 source contract")
     for key in ("move_tolerance_mm", "move_timeout_s", "order_timeout_s"):
         result[key] = _positive(result.get(key), key)
@@ -170,7 +179,7 @@ class TangoRunPlan:
 
 
 def build_tango_plan(scan_plan, hardware_config, profile, dg645_recall,
-                     run_action="new", checkpoint=None, *, output_context=None):
+                     run_action="new", checkpoint=None, *, output_context=None, real_zero_session=None):
     """Freeze exact intent before authorization, proxy construction or workers.
 
     Preview permits an uncommissioned profile. The execution entry point must
@@ -286,6 +295,23 @@ def build_tango_plan(scan_plan, hardware_config, profile, dg645_recall,
         "checkpoint": saved, "checkpoint_sha256": _hash(saved) if saved is not None else None,
         "output_context": output,
     }
+    if real_zero_session is not None:
+        if (not isinstance(real_zero_session, str) or not re.fullmatch(r"[a-f0-9]{12}", real_zero_session)
+                or run_action != "new" or not p["commissioned"] or p.get("diagnostic_dark")
+                or p.get("reference_quality")):
+            raise ValueError("Invalid Real Zero calibration run")
+        body.update(real_zero_session=real_zero_session, faraday={
+            "device": FARADAY_DAQ, "signal": FARADAY_SIGNAL,
+            "policy": "verify open during the water scan; restore initial position on exit",
+        })
+        targets.extend({"device": FARADAY_DAQ, "command": command}
+                       for command in ("read_digital_input", "write_digital_output"))
+        body["cleanup"].append({"device": FARADAY_DAQ, "command": "write_digital_output",
+                                "when": "restore initial verified Faraday position"})
+    if p.get("reference_quality"):
+        quality_limit = max(20, 5 * scan_plan.shots_per_point)
+        body["quality_rejection_budget"] = quality_limit
+        body["retry_budget"]["maximum_order_requests_per_point"] += quality_limit
     if p.get("diagnostic_dark"):
         body.update(diagnostic_dark=True, od_quality="diagnostic_only_not_physical_absorption",
                     phase_actuation="none; fixed sequential test mapping, not verified physical phases",

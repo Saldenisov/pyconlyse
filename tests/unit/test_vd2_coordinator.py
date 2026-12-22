@@ -137,6 +137,93 @@ def rig(monkeypatch, tmp_path):
     return device, events, ccd, generator, kymera, lamp, now
 
 
+@pytest.fixture
+def lima_rig(rig, monkeypatch):
+    vd2, events, dcam, generator, kymera, lamp, _ = rig
+    lima = type(dcam)()
+    lima.ReadoutBackend = "LImA/hamamatsu"
+    original = vd2._proxy
+    monkeypatch.setattr(vd2, "_proxy", lambda name, *args:
+                        lima if name == "vd2/camera/lima" else original(name, *args))
+    lamp.states[0] = 0
+    return vd2, events, dcam, lima, generator, kymera
+
+
+def test_lima_selection_is_idle_only_and_unprepare_restores_dcam(lima_rig):
+    vd2, events, dcam, lima, dg, kymera = lima_rig
+    assert json.loads(vd2.GetState())["camera_backend"] == "dcam"
+    assert vd2.SetCameraBackend("lima") == "lima"
+    assert not events
+    with pytest.raises(RuntimeError, match="dedicated dark"):
+        vd2.PrepareStandard()
+    with pytest.raises(RuntimeError, match="changed"):
+        vd2.PrepareDarkCheckout()
+    assert not events
+    vd2.PrepareLimaDarkCheckout()
+    assert vd2._parked_camera is lima
+    assert not json.loads(vd2.GetState())["camera_switchable"]
+    with pytest.raises(RuntimeError, match="Unprepare"):
+        vd2.SetCameraBackend("dcam")
+    vd2.StartLive()
+    assert lima.AcquisitionActive and not dcam.AcquisitionActive
+    assert dg.settings["TSRC?"] == "5"
+    with pytest.raises(RuntimeError, match="Unprepare"):
+        vd2.SetCameraBackend("dcam")
+    vd2.StopLive()
+    vd2.SetStreakMode("Operate")
+    for action in (vd2.StartLiveWithShutters, vd2.StartAlignmentWithShutters,
+                   lambda: vd2.SetSpectrographShutter("Open"), lambda: vd2.SetStreakShutter("Open"),
+                   lambda: vd2.SetMcpGain(1), lambda: vd2.SetGateMode("Gate")):
+        with pytest.raises(RuntimeError, match="LIMA"):
+            action()
+    with pytest.raises(ValueError, match="5 Hz"):
+        vd2.SetRate(10)
+    vd2.StartLive()
+    assert lima.AcquisitionActive and kymera.shutter == "Closed"
+    assert dg.settings["TSRC?"] == "0"
+    configuration = json.loads(vd2.StartPhase("BRUIT"))
+    assert configuration["dark_checkout"] and configuration["ccd_trigger"] == "external"
+    assert configuration["rate_hz"] == 5 and configuration["dg_trigger_source"] == 0
+    assert ("StartSynchronizedLiveWithClosedShutterAt", "1 us") in events
+    assert not any(name == "StartSynchronizedDarkAt" for name, *_ in events)
+    vd2.Unprepare()
+    assert lima.state() == dcam.state() == sys.modules["tango"].DevState.OFF
+    assert json.loads(vd2.GetState())["camera_backend"] == "dcam"
+    vd2.PrepareStandard()
+    assert vd2._parked_camera is dcam
+
+
+def test_lima_selection_rejects_bad_identity_and_owned_camera(lima_rig):
+    vd2, events, dcam, lima, _, _ = lima_rig
+    with pytest.raises(ValueError, match="DCAM or LIMA"):
+        vd2.SetCameraBackend("vd2/camera/lima")
+    for camera in (dcam, lima):
+        camera.AcquisitionActive = True
+        with pytest.raises(RuntimeError, match="Close"):
+            vd2.SetCameraBackend("lima")
+        camera.AcquisitionActive = False
+    lima.ReadoutBackend = "LImA/simulator"
+    with pytest.raises(RuntimeError, match="Hamamatsu"):
+        vd2.SetCameraBackend("lima")
+    assert json.loads(vd2.GetState())["camera_backend"] == "dcam"
+    assert not events
+
+
+def test_lima_release_failure_preserves_backend_for_retry(lima_rig, monkeypatch):
+    vd2, _, _, lima, _, _ = lima_rig
+    vd2.SetCameraBackend("lima")
+    vd2.PrepareLimaDarkCheckout()
+    with monkeypatch.context() as patch:
+        patch.setattr(lima, "command_inout", lambda *args: None)
+        with pytest.raises(RuntimeError, match="OFF"):
+            vd2.Unprepare()
+    assert json.loads(vd2.GetState())["camera_backend"] == "lima"
+    with pytest.raises(RuntimeError, match="Unprepare"):
+        vd2.SetCameraBackend("dcam")
+    vd2.Unprepare()
+    assert json.loads(vd2.GetState())["camera_backend"] == "dcam"
+
+
 
 def test_sweep_profiles_persist_and_restore_a_through_h_on_change_and_prepare(rig):
     vd2, events, _, generator, _, _, _ = rig
@@ -245,6 +332,69 @@ def test_manual_output_cannot_change_the_source_owned_by_a_recording(rig):
     assert events == []
 
 
+def test_hardware_trigger_selection_while_off_and_external_burst(rig):
+    vd2, events, _, generator, _, _, _ = rig
+    generator.settings["TRAT?"] = "190"
+    vd2.PrepareStandard()
+    events.clear()
+
+    assert vd2.SetDg645TriggerSource("Ext. falling") == "Ext. falling"
+    assert events == []
+    assert json.loads(vd2.GetDg645Output())["selected_trigger_source"] == "Ext. falling"
+    assert vd2.SetAlignmentBurst(True) is True
+    assert generator.settings["TSRC?"] == "5"
+    assert generator.settings["BURM?"] == "1"
+    with pytest.raises(RuntimeError, match="Turn off DG645 Burst"):
+        vd2.SetDg645TriggerSource("Internal")
+
+    assert json.loads(vd2.SetDg645Output(True))["trigger_source"] == "Ext. falling"
+    assert generator.settings["TSRC?"] == "2"
+    assert vd2.SetAlignmentBurst(False) is False
+    assert generator.settings["TSRC?"] == "2"
+    assert vd2.SetDg645TriggerSource("Internal") == "Internal"
+    assert events[-3:] == ["TSRC 5", "TRAT 5", "TSRC 0"]
+    with pytest.raises(RuntimeError, match="Select an external DG645 trigger"):
+        vd2.SetAlignmentBurst(True)
+    assert generator.settings["BURM?"] == "0"
+
+
+def test_alignment_internal_source_keeps_camera_running_and_recording_uses_elyse(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetStreakMode("Operate")
+    vd2.SetDg645TriggerSource("Internal")
+    vd2.StartAlignmentWithShutters()
+    assert generator.settings["TSRC?"] == "0"
+    assert camera.AcquisitionActive
+    vd2.SetDg645TriggerSource("Ext. falling")
+    vd2.SetAlignmentBurst(True)
+    assert generator.settings["TSRC?"] == "2"
+    assert generator.settings["BURM?"] == "1"
+    assert camera.AcquisitionActive
+
+    vd2.StopLive()
+    vd2.PrepareMeasurement()
+    assert generator.settings["TSRC?"] == "1"
+    assert camera.AcquisitionActive
+    events.clear()
+    with pytest.raises(RuntimeError, match="Finish the VD2 measurement"):
+        vd2.SetDg645TriggerSource("Internal")
+    assert events == []
+
+
+def test_alignment_burst_is_independent_of_flash_lamp_power(rig):
+    vd2, _, camera, generator, _, lamp, _ = rig
+    lamp.states[0] = 0
+    vd2.PrepareStandard()
+    vd2.SetStreakMode("Operate")
+    vd2.StartAlignmentWithShutters()
+    assert vd2.SetAlignmentBurst(True) is True
+    assert json.loads(vd2.GetDg645Output())["burst_enabled"] is True
+    assert generator.settings["TSRC?"] == "1"
+    assert camera.AcquisitionActive
+    assert lamp.states[0] == 0
+
+
 @pytest.mark.parametrize("sweep", ["1 us", "10 us", "50 us", "2 ms"])
 def test_paired_mode_arms_before_the_first_burst_and_returns_to_five_hz(rig, sweep):
     vd2, events, ccd, generator, _, lamp, _ = rig
@@ -262,6 +412,8 @@ def test_paired_mode_arms_before_the_first_burst_and_returns_to_five_hz(rig, swe
     vd2.FirePaired()
     assert events[-4:] == ["BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
     assert json.loads(vd2.PairedConfiguration())["dg_trigger_source"] == 1
+    display = json.loads(vd2.GetState())["live_display"]
+    assert display["paired"] and display["burst_first_frame"] == ccd.SweepFrameCount + 1
     vd2.StopPaired()
     assert events[-3:] == ["TSRC 5", "BURM 0", ("CloseReadoutKeepShutter", None)]
     assert generator.settings["TRAT?"] == "5"
@@ -519,19 +671,122 @@ def test_external_preview_switches_burst_on_and_off_without_reopening_readout(ri
     assert events == ["TSRC 5", "BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
     assert generator.settings["TRAT?"] == "190"
     assert json.loads(vd2.GetDg645Output())["rate_hz"] == 10
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] == camera.SweepFrameCount + 1
     vd2.SetDg645Output(False)
     assert generator.settings["TSRC?"] == "5"
     vd2.SetDg645Output(True)
     assert generator.settings["TSRC?"] == "1"
     assert generator.settings["BURM?"] == "1"
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] == camera.SweepFrameCount + 1
 
     events.clear()
     assert vd2.SetRate(5) == 5
-    assert events == ["TSRC 5", "BURM 0", "TSRC 1"]
+    assert events == ["BURM 0"]
     assert camera.AcquisitionActive
     assert json.loads(vd2.GetState())["values"]["delay_burst_mode"] == "Off"
     vd2.StopLive()
     assert generator.settings["TSRC?"] == "5"
+
+
+@pytest.mark.parametrize("rate", [5, 10])
+def test_live_reuses_owned_output_and_gates_only_for_new_burst(rig, rate):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetDg645Output(True)
+    events.clear()
+
+    assert vd2.SetRate(rate) == rate
+    assert events == []
+    vd2.StartLiveWithShutters()
+    assert camera.AcquisitionActive
+    assert [event for event in events if isinstance(event, str) and event.startswith("TSRC ")] == (
+        ["TSRC 5", "TSRC 1"] if rate == 10 else [])
+    assert generator.settings["TSRC?"] == "1"
+    assert generator.settings["BURM?"] == ("1" if rate == 10 else "0")
+    if rate == 10:
+        assert events.index(("StartSynchronizedLiveWithOpenShutterAt", "1 us")) < events.index("BURM 1")
+    vd2.StopLive()
+    assert generator.settings["TSRC?"] == "5"
+
+
+def test_live_refuses_an_external_output_owned_by_another_client(rig):
+    vd2, events, _, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    generator.settings["TSRC?"] = "1"
+    events.clear()
+    with pytest.raises(RuntimeError, match="DG645 must be in standby"):
+        vd2.StartLiveWithShutters()
+    assert events == []
+
+
+@pytest.mark.parametrize("source", [1, 2])
+@pytest.mark.parametrize("previous_frames", [10, 11])
+def test_alignment_burst_anchors_after_pending_single_frame(rig, monkeypatch, source, previous_frames):
+    vd2, events, camera, generator, _, lamp, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetStreakMode("Operate")
+    if source == 2:
+        vd2.SetDg645TriggerSource("Ext. falling")
+    vd2.StartAlignmentWithShutters()
+    camera.SweepFrameCount = previous_frames
+    lamp.states[0] = 1
+    events.clear()
+
+    def finish_exposure(seconds):
+        assert generator.settings["TSRC?"] == "5"
+        assert seconds >= .12
+        camera.SweepFrameCount += 1
+
+    monkeypatch.setattr("DeviceServers.experiments.DS_VD2.sleep", finish_exposure)
+    assert vd2.SetAlignmentBurst(True)
+    assert events == ["TSRC 5", "BURC 2", "BURP 0.1", "BURM 1", f"TSRC {source}"]
+    info = json.loads(vd2.GetState())["live_display"]
+    assert info["burst_first_frame"] == previous_frames + 2
+    assert info["burst_first_abs"] is True
+    assert info["first_valid_frame"] == info["burst_first_frame"] + 2
+    assert camera.AcquisitionActive and lamp.states[0] == 1
+    events.clear()
+    camera.SweepFrameCount += 5
+    assert vd2.SetAlignmentBurst(True)
+    assert not events
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] == previous_frames + 2
+    assert not vd2.SetAlignmentBurst(False)
+    assert events == ["BURM 0"]
+    assert not json.loads(vd2.GetState())["live_display"]["burst_first_abs"]
+
+
+def test_alignment_burst_reanchors_on_new_edge_and_respects_output_off(rig, monkeypatch):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetStreakMode("Operate")
+    vd2.StartAlignmentWithShutters()
+    monkeypatch.setattr("DeviceServers.experiments.DS_VD2.sleep", lambda _: None)
+    vd2.SetDg645Output(False)
+    events.clear()
+    vd2.SetAlignmentBurst(True)
+    assert generator.settings["TSRC?"] == "5"
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] is None
+    vd2.SetDg645Output(True)
+    camera.SweepFrameCount = 13
+    events.clear()
+    vd2.SetDg645TriggerSource("Ext. falling")
+    assert events == ["TSRC 5", "TSRC 2"]
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] == 14
+    assert camera.AcquisitionActive
+
+
+def test_burst_never_resumes_external_trigger_after_failed_configuration(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.SetStreakMode("Operate")
+    vd2.StartAlignmentWithShutters()
+    events.clear()
+    generator.settings["BURD?"] = "0.01"
+    with pytest.raises(RuntimeError, match="zero burst delay"):
+        vd2.SetAlignmentBurst(True)
+    assert generator.settings["TSRC?"] == "5"
+    assert "TSRC 1" not in events and "BURM 1" not in events
+    assert vd2._preview_burst_first_frame is None
 
 
 def test_alignment_clears_acquisition_burst_and_preserves_rate_selection(rig):
@@ -543,7 +798,7 @@ def test_alignment_clears_acquisition_burst_and_preserves_rate_selection(rig):
     events.clear()
 
     assert vd2.SetAlignmentBurst(False) is False
-    assert events == ["TSRC 5", "BURM 0", "TSRC 1"]
+    assert events == ["BURM 0"]
     assert camera.AcquisitionActive
     assert json.loads(vd2.GetState())["trigger_rate_hz"] == 10
     assert json.loads(vd2.GetDg645Output())["rate_hz"] == 5
@@ -567,6 +822,26 @@ def test_alignment_clears_acquisition_burst_and_preserves_rate_selection(rig):
     vd2.StartLiveWithShutters()
     assert generator.settings["BURM?"] == "1"
 
+def test_dg645_burst_in_live_keeps_measurement_rate_and_reconfigures_without_alignment(rig):
+    vd2, events, camera, generator, _, _, _ = rig
+    vd2.PrepareStandard()
+    vd2.StartLiveWithShutters()
+    events.clear()
+
+    assert vd2.SetDg645Burst(True) is True
+    assert events == ["TSRC 5", "BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
+    assert json.loads(vd2.GetState())["trigger_rate_hz"] == 5
+    assert json.loads(vd2.GetDg645Output())["rate_hz"] == 10
+    assert not vd2._alignment_preview
+
+    vd2.SetLiveExposure(12)
+    assert generator.settings["BURM?"] == "1"
+    assert camera.AcquisitionActive
+    assert vd2.SetDg645Burst(False) is False
+    assert json.loads(vd2.GetDg645Output())["rate_hz"] == 5
+    assert not vd2._alignment_preview
+
+
 def test_external_ten_hz_preview_starts_burst_after_arming_and_cleans_up(rig):
     vd2, events, camera, generator, _, _, _ = rig
     generator.settings["TRAT?"] = "190"
@@ -580,7 +855,9 @@ def test_external_ten_hz_preview_starts_burst_after_arming_and_cleans_up(rig):
     vd2.StartLiveWithShutters()
     assert events[-5:] == [("StartSynchronizedLiveWithOpenShutterAt", "1 us"),
                            "BURC 2", "BURP 0.1", "BURM 1", "TSRC 1"]
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] == camera.SweepFrameCount + 1
     vd2.StopLive()
+    assert json.loads(vd2.GetState())["live_display"]["burst_first_frame"] is None
     assert generator.settings["BURM?"] == "0"
     assert generator.settings["TSRC?"] == "5"
     assert camera.current_state.name == "ON" and not camera.AcquisitionActive

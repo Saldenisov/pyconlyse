@@ -1,0 +1,18 @@
+.pp-real-zero {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 24px));
+  padding: 14px;
+  border: 1px solid #59636d;
+  border-radius: 6px;
+  color: #ecf1f5;
+  background: #222b35;
+  font-size: 13px;
+}
+.pp-real-zero::backdrop { background: rgb(0 0 0 / 55%); }
+.pp-real-zero h2 { margin: 0 0 8px; color: #efc76b; font-size: 16px; }
+.pp-real-zero p { margin: 6px 0; }
+.pp-real-zero-confirm { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+.pp-real-zero-settings, .pp-real-zero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pp-real-zero-settings label { display: grid; gap: 3px; }
+.pp-real-zero-settings input { width: 80px; }
+.pp-real-zero [role="alert"] { color: #ffc1ba; }

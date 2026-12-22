@@ -4,6 +4,7 @@ export const DEFAULT_PAIRED_CORRECTION = {
   center: null, bandwidth: null, monitorStart: '0', monitorRows: '30', fixed: null, confirmedReference: null,
 };
 export const DEFAULT_CCD_REFERENCE_BANDWIDTH_NM = 225;
+export const VD2_AUTO_REFERENCE_PROTOCOL = 3;
 
 export function uncalibratedReferenceBounds(frame, settings) {
   const { width, height } = frame;

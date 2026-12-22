@@ -1,0 +1,655 @@
+{
+  "schema": "trancon.compact_graph_contract.v1",
+  "date": "2026-10-09",
+  "title": "TRANCON baseline: BG correction → BG_corrSD → SG",
+  "status": "native_wiring_modes_confirmed_numeric_runtime_pending",
+  "sources": [
+    {
+      "id": "baseline",
+      "source_absolute": "C:\\dev\\TRANCON\\dependecies\\BG_corrSD.vi",
+      "source_sha256": "fd598d757b70af95e25020ccb759d963e7dee0a35e887c51a4bc9ed027b73e39",
+      "fresh_check_date": "2026-10-09",
+      "export_absolute": "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\upstream-baseline.json",
+      "export_sha256": "9b8a6f083c88c4abde3631aedb226c55063ecc78d883ef8a7c82e5a69342471d",
+      "historical_export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\treatment-2026-10-02\\dependecies__BG_corrSD.vi.json",
+      "historical_export_sha256": "826291e5e8c5e3f388fa52c07251500355f727b084c5308b6547ba29892dc861",
+      "historical_export_date": "2026-10-02"
+    },
+    {
+      "id": "caller",
+      "source_absolute": "C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\BG correction.vi",
+      "source_sha256": "4147f59abe781cd41f3e70e3f1fee7dc4c50a81fe616c25906d4f9d6bc46f67e",
+      "fresh_check_date": "2026-10-09",
+      "export_absolute": "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\static-caller-parser.log",
+      "export_sha256": "9f6fb4f619a596f679e938d55f4ec4413e3c2f2c7fca2ca6c13418820cf982de",
+      "historical_export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\treatment-2026-10-02\\Classes__Control__Control-Client__BG_correction.vi.json",
+      "historical_export_sha256": "e11c5f2c8c0989fa87e08196942565703991b922330f2e75547648ced3142a35",
+      "historical_export_date": "2026-10-02"
+    },
+    {
+      "id": "sg",
+      "source_absolute": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\vi.lib\\Analysis\\3filter.llb\\Savitzky-Golay Filter (DBL).vi",
+      "source_sha256": "8bf46ea080f91ff1aae9d3b7c67bfb26c3ce1fd59b5393f1665f7b857752a487",
+      "fresh_check_date": "2026-10-09",
+      "selected_raw_exports": [
+        {
+          "path": "C:\\dev\\TRANCON-analysis\\helper-sg-2026-10-09\\cache\\adhoc\\extract\\3924bb15\\3filter.llb-6697c625\\vi_BDHb.xml",
+          "sha256": "3e68264a4f9b2ff6298f33c5183067effaf824c3827dd38be729e9080161fdc2"
+        },
+        {
+          "path": "C:\\dev\\TRANCON-analysis\\helper-sg-2026-10-09\\cache\\adhoc\\extract\\3924bb15\\3filter.llb-6697c625\\vi_FPHb.xml",
+          "sha256": "62fd4618cb399798102be498e00df305af3d239d67b75f8bcebfdb9585659d66"
+        },
+        {
+          "path": "C:\\dev\\TRANCON-analysis\\helper-sg-2026-10-09\\cache\\adhoc\\extract\\3924bb15\\3filter.llb-6697c625\\vi.xml",
+          "sha256": "edcb75917346de0c31c329c6406fc30528661503bcb70d54d6618cb129e535dc"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "read",
+      "label": "Get selected Experiment OD",
+      "source_id": "caller",
+      "uids": [
+        "139",
+        "1065",
+        "130"
+      ]
+    },
+    {
+      "id": "bounds",
+      "label": "Equal → lower+1; sort; n=max−min+1",
+      "source_id": "baseline",
+      "uids": [
+        "1579",
+        "1607",
+        "1778",
+        "1030",
+        "990",
+        "598",
+        "692"
+      ]
+    },
+    {
+      "id": "transpose",
+      "label": "Data [delay,wavelength] → [wavelength,delay]",
+      "source_id": "baseline",
+      "uids": [
+        "257"
+      ]
+    },
+    {
+      "id": "subset",
+      "label": "axis0=(0,rest); axis1=(min,n)",
+      "source_id": "baseline",
+      "uids": [
+        "43"
+      ]
+    },
+    {
+      "id": "average",
+      "label": "per wavelength Sum(subset)/requested n",
+      "source_id": "baseline",
+      "uids": [
+        "77",
+        "469",
+        "839"
+      ]
+    },
+    {
+      "id": "mode",
+      "label": "global enum Aver0 / Savitzky-Golay1",
+      "source_id": "baseline",
+      "uids": [
+        "807",
+        "1444"
+      ]
+    },
+    {
+      "id": "aver",
+      "label": "autoindex Data row and background scalar",
+      "source_id": "baseline",
+      "uids": [
+        "2207",
+        "2240"
+      ]
+    },
+    {
+      "id": "sg",
+      "label": "SG along wavelength; wired side/order",
+      "source_id": "baseline",
+      "uids": [
+        "800",
+        "829",
+        "424"
+      ]
+    },
+    {
+      "id": "sgsub",
+      "label": "Data row − full SG spectrum",
+      "source_id": "baseline",
+      "uids": [
+        "200",
+        "235"
+      ]
+    },
+    {
+      "id": "preview",
+      "label": "Redraw corrected graph before Change? guard",
+      "source_id": "caller",
+      "uids": [
+        "1008"
+      ]
+    },
+    {
+      "id": "commit",
+      "label": "Change? True: OD write; suffix; saved=False",
+      "source_id": "caller",
+      "uids": [
+        "2307",
+        "2806",
+        "8433",
+        "8204",
+        "8304",
+        "815",
+        "310",
+        "9"
+      ]
+    },
+    {
+      "id": "publish",
+      "label": "Update list/comment widgets; data representation",
+      "source_id": "caller",
+      "uids": [
+        "8401",
+        "2448",
+        "4264"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "read",
+      "to": "transpose",
+      "kind": "data_dependency",
+      "label": "OD SGL class storage → helper DBL",
+      "references": "caller130.2→8374.1; baseline Data→257"
+    },
+    {
+      "from": "transpose",
+      "to": "subset",
+      "kind": "data_dependency",
+      "label": "2D DBL",
+      "references": "257:259[0]→43:45[0]"
+    },
+    {
+      "from": "bounds",
+      "to": "subset",
+      "kind": "data_dependency",
+      "label": "min/n DBL→I32 subset pane",
+      "references": "43 input4;692:700[0]→43:60[5]"
+    },
+    {
+      "from": "subset",
+      "to": "average",
+      "kind": "data_dependency",
+      "label": "wavelength rows of selected delays",
+      "references": "43:48[1]→77:83[1]→86[2]"
+    },
+    {
+      "from": "bounds",
+      "to": "average",
+      "kind": "data_dependency",
+      "label": "requested n remains divisor",
+      "references": "692:700[0]→77:1487[3]→1484[4]→839:844[1]"
+    },
+    {
+      "from": "mode",
+      "to": "aver",
+      "kind": "guard",
+      "label": "Default includes Aver0",
+      "references": "case1444 Default;2207"
+    },
+    {
+      "from": "mode",
+      "to": "sg",
+      "kind": "guard",
+      "label": "Savitzky-Golay1",
+      "references": "case1444 frame1;424"
+    },
+    {
+      "from": "average",
+      "to": "aver",
+      "kind": "data_dependency",
+      "label": "b[j] indexed as b[i] by delay loop",
+      "references": "loop77 output898→case1444→2207:2380→2377"
+    },
+    {
+      "from": "read",
+      "to": "aver",
+      "kind": "data_dependency",
+      "label": "D[i,:] autoindexed row",
+      "references": "2207:2213→2216→2240:2248[2]=x"
+    },
+    {
+      "from": "average",
+      "to": "sg",
+      "kind": "data_dependency",
+      "label": "b[j]",
+      "references": "loop77→case1444→424 input11"
+    },
+    {
+      "from": "sg",
+      "to": "sgsub",
+      "kind": "data_dependency",
+      "label": "g[j] passed through, not indexed",
+      "references": "424:6714[3]→200:1321→601→235:240[1]=y"
+    },
+    {
+      "from": "read",
+      "to": "sgsub",
+      "kind": "data_dependency",
+      "label": "D[i,:] autoindexed row",
+      "references": "200:206→209→235:243[2]=x"
+    },
+    {
+      "from": "aver",
+      "to": "preview",
+      "kind": "data_dependency",
+      "label": "corrected map",
+      "references": "loop2207→case1444.out0→caller8374:8377[0]→1008:3608[6]"
+    },
+    {
+      "from": "sgsub",
+      "to": "preview",
+      "kind": "data_dependency",
+      "label": "corrected map",
+      "references": "loop200→case1444.out0→caller8374:8377[0]→1008:3608[6]"
+    },
+    {
+      "from": "preview",
+      "to": "commit",
+      "kind": "guard_and_error_sequence",
+      "label": "Change? True; preview completes before setter",
+      "references": "2307 selector;1008:3590[0]→2307:2489→2488→2806:2837[8]"
+    },
+    {
+      "from": "preview",
+      "to": "commit",
+      "kind": "data_dependency",
+      "label": "helper output enters True case OD setter",
+      "references": "8374:8377[0]→2307:2450→2447→2806:2843[10]"
+    },
+    {
+      "from": "commit",
+      "to": "publish",
+      "kind": "class_error_sequence",
+      "label": "Set selected Experiment then update representation",
+      "references": "310→9→4788→4958→8401→2448→4264"
+    }
+  ],
+  "evidence_csv": "static-evidence.csv",
+  "guards": [
+    {
+      "source_id": "caller",
+      "uid": "139",
+      "rule": "No Error enters chain; Error passthrough"
+    },
+    {
+      "source_id": "baseline",
+      "uid": "1607",
+      "rule": "lower==upper → lower+1, upper preserved"
+    },
+    {
+      "source_id": "baseline",
+      "uid": "1444",
+      "rule": "global807 enum Aver=0 goes Default; Savitzky-Golay=1 goes frame1"
+    },
+    {
+      "source_id": "caller",
+      "uid": "2307",
+      "rule": "False passthrough class/error after preview; True commits"
+    }
+  ],
+  "formulas": {
+    "axes_assumption": "D[delay,wavelength], b[wavelength]; orientation grounded in client class matrix contract",
+    "interval": "a=lower+(1 if lower==upper else0); b=upper; l=min(a,b); u=max(a,b); n=u−l+1",
+    "mean_valid_integral_inbounds": "background[j]=sum(D[l:u+1,j])/n; no NaN exclusion; divisor is requested n",
+    "Aver": "R[i,j]=D[i,j]−background[i]; loop iterations=min(Ndelay,Nwavelength) because both inputs autoindexed; no explicit N",
+    "SG": "g=SavitzkyGolay(background,side=global800,order=global829,Weight=unwired); R[i,j]=D[i,j]−g[j]; data rows autoindexed, g array passed through"
+  },
+  "sg_interface": {
+    "source_id": "sg",
+    "connector_pane": "4815",
+    "inputs": {
+      "11": {
+        "name": "X",
+        "type": "[DBL]",
+        "FP_uid": "490"
+      },
+      "10": {
+        "name": "side points",
+        "type": "I32",
+        "FP_uid": "162",
+        "saved_default": 6,
+        "caller_uid": "800",
+        "saved_default_overridden_by_wire": true
+      },
+      "9": {
+        "name": "polynomial order",
+        "type": "I32",
+        "FP_uid": "67",
+        "saved_default": 3,
+        "caller_uid": "829",
+        "saved_default_overridden_by_wire": true
+      },
+      "8": {
+        "name": "Weight",
+        "type": "[DBL]",
+        "FP_uid": "140",
+        "caller_wired": false,
+        "saved_payload": "not explicit; do not infer from lvkit None"
+      }
+    },
+    "outputs": {
+      "3": {
+        "name": "Filtered X",
+        "type": "[DBL]",
+        "FP_uid": "197"
+      },
+      "0": {
+        "name": "error",
+        "type": "I32",
+        "FP_uid": "471",
+        "caller_wired": false
+      }
+    },
+    "no_ports": [
+      "derivative",
+      "dt",
+      "error-in"
+    ],
+    "runtime_boundary": "extFunc43 SavitzkyGolayFiltH in lvanlys.*; coefficients, endpoint policy and invalid/short/NaN behavior opaque",
+    "window_static_formula": "raw Add296 takes side points twice; Increment341 →2*side+1; native icon itself not independently resolved",
+    "context_description_constraints": [
+      "window > polynomial order",
+      "Weight empty or length window"
+    ],
+    "dll": {
+      "node_uid": "43",
+      "function": "SavitzkyGolayFiltH",
+      "funcTD": "22",
+      "callType": "01",
+      "threadInfo": "01",
+      "LIbd_NEXF_library": "lvanlys.*",
+      "LIbd_NEXF_runtime_path": "<resource>/lvanlys.dll",
+      "connected_ports": [
+        {
+          "index": 5,
+          "terminal_uid": "54",
+          "name": "error return",
+          "type": "I32",
+          "direction": "output",
+          "raw_signal_uid": "482"
+        },
+        {
+          "index": 6,
+          "terminal_uid": "78",
+          "name": "xH",
+          "type": "[DBL]",
+          "direction": "input",
+          "raw_signal_uid": "35"
+        },
+        {
+          "index": 8,
+          "terminal_uid": "84",
+          "name": "polyOrder",
+          "type": "I32",
+          "direction": "input",
+          "raw_signal_uid": "69"
+        },
+        {
+          "index": 10,
+          "terminal_uid": "88",
+          "name": "frameSize",
+          "type": "I32",
+          "direction": "input",
+          "raw_signal_uid": "375"
+        },
+        {
+          "index": 12,
+          "terminal_uid": "92",
+          "name": "weight",
+          "type": "[DBL]",
+          "direction": "input",
+          "raw_signal_uid": "94"
+        },
+        {
+          "index": 15,
+          "terminal_uid": "97",
+          "name": "yH",
+          "type": "[DBL]",
+          "direction": "output",
+          "raw_signal_uid": "334"
+        }
+      ],
+      "unwired_mate_ports": [
+        {
+          "index": 4,
+          "terminal_uid": "51",
+          "role": "mate of return54"
+        },
+        {
+          "index": 7,
+          "terminal_uid": "79",
+          "role": "mate of input78"
+        },
+        {
+          "index": 9,
+          "terminal_uid": "85",
+          "role": "mate of input84"
+        },
+        {
+          "index": 11,
+          "terminal_uid": "89",
+          "role": "mate of input88"
+        },
+        {
+          "index": 13,
+          "terminal_uid": "93",
+          "role": "mate of input92"
+        },
+        {
+          "index": 14,
+          "terminal_uid": "96",
+          "role": "mate of output97"
+        }
+      ],
+      "permanent_unwired_ports": [
+        {
+          "index": 0,
+          "terminal_uid": "270",
+          "role": "path-in"
+        },
+        {
+          "index": 1,
+          "terminal_uid": "273",
+          "role": "path-out"
+        },
+        {
+          "index": 2,
+          "terminal_uid": "276",
+          "role": "error-in cluster"
+        },
+        {
+          "index": 3,
+          "terminal_uid": "279",
+          "role": "error-out cluster"
+        }
+      ],
+      "paired_terminals_are_not_additional_parameters": true
+    },
+    "arithmetic_raw_evidence": {
+      "Add296": {
+        "class": "prim",
+        "primResID": 1050,
+        "primIndex": 103,
+        "input325_signal": "5",
+        "input328_signal": "5",
+        "all_terminal_inversion_flags": false
+      },
+      "Increment341": {
+        "class": "prim",
+        "primResID": 1057,
+        "primIndex": 34,
+        "input368_signal": "336",
+        "all_terminal_inversion_flags": false
+      },
+      "frameSize": "2*side points+1",
+      "negate_node_found": false,
+      "native_inner_icon_independently_resolved": false
+    }
+  },
+  "caller_commit": {
+    "preview_uid": "1008",
+    "commit_guard_uid": "2307",
+    "OD_write_uid": "2806",
+    "comments": "get516 → String Subset8433(offset0,length=StringLength8447−1) → append '-BG'8204 → setter307",
+    "name": "get8515 → append '-BG'8304 → setter815",
+    "saved": "False →310",
+    "selected_object": "Set sel exp9",
+    "new_experiment_created": false,
+    "RAW_sources_merged": false,
+    "axis_setters_found_in_this_wrapper": false
+  },
+  "comparison": {
+    "upstream_HEAD": "46c492d1571d8d0581ca04435a9f74cdc8dd82ea",
+    "upstream_version": "0.8.7",
+    "frozen_oct4_HEAD": "d8058677e15c47094e725439bd72417fe9527754",
+    "body_equal_to_oct2_after_removing_lv_type": {
+      "baseline": true,
+      "caller": true
+    },
+    "new_surface": "verbose JSON adds per-terminal structured lv_type; relevant UIDs/wires/case selectors/tunnel modes preserved",
+    "broken_before_patch": "node43 emits _lv.array_subset(transposed_data,axis0_start,delay_min,None,requested_n), while runtime accepts3 arguments",
+    "fixed_after_patch": "node43 emits _lv.array_subset_nd(transposed_data,[(axis0_start,None),(delay_min,requested_n)])",
+    "full_VI_generate_performed": false,
+    "numeric_equivalence_to_LabVIEW_verified": false
+  },
+  "isolated_subset_fix": {
+    "converter_root": "C:\\dev\\TRANCON-analysis\\converter\\upstream-2026-10-09-46c492d",
+    "files": [
+      {
+        "path": "src/lvkit/codegen/nodes/primitive.py",
+        "sha256": "80c79aa2ccd18274a1ab439d4d9b2a7f82f3c4ab1706f12e8b2b374ead82fb1e"
+      },
+      {
+        "path": "src/lvkit/runtime/lv.py",
+        "sha256": "6100af90405b7c25f4003240dfa812e351b4c877bc43cda8c21895b12a994b0f"
+      },
+      {
+        "path": "src/lvkit/codegen/nodes/array_subset_node.py",
+        "sha256": "a71b26e6a76985607e7dc1c73448e5df528c91c83d68613cabb0ef01bad0f5a6"
+      },
+      {
+        "path": "tests/test_array_subset_codegen.py",
+        "sha256": "18ecfbeca0bb3c8058bc2d967ecb6b6315dc46445527eb9e2748612a0439045e"
+      }
+    ],
+    "patch": "static-subset-fix.patch",
+    "patch_sha256": "9b0cac72d0f7205f281d14150ec7047bf23eef27b94e5ef736e2d5f72f46a0ca",
+    "before_log": "static-subset-emission.log",
+    "after_log": "static-subset-emission-after.log",
+    "test_log": "static-subset-tests.log",
+    "test_result": "4 passed in 0.12s",
+    "test_names": [
+      "test_rectangular_two_axis_ranges_are_independent",
+      "test_unwired_lengths_retain_each_axis",
+      "test_one_dimensional_subset_retains_interval_contract",
+      "test_unknown_pane_is_rejected_before_emission"
+    ],
+    "qualified_domain": "rectangular nested lists; integral nonnegative inbounds boundaries; unwired lengths retain corresponding axis",
+    "test_runner": "Python3.13 .venv-lvkit; pytest9.1.1 in task-specific cache only",
+    "portable_patch_verification": {
+      "log": "static-subset-patch-check.log",
+      "base_HEAD": "46c492d1571d8d0581ca04435a9f74cdc8dd82ea",
+      "temporary_checkout": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+      "reverse_check_against_working_source": true,
+      "forward_check_against_exact_base": true,
+      "reverse_check_after_replay": true,
+      "normalized_LF_replay_matches_all_4_files": true,
+      "working_source_modified": false,
+      "new_tests_run": false
+    }
+  },
+  "native_evidence": [
+    {
+      "path": "native/BG_correction_Change_false.jpg",
+      "sha256": "824af4884bcbab9081d3257351f3fd01d6d4a3fd1d358a38640250a8a3e53b2b",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_correction_Change_true.jpg",
+      "sha256": "5978cf113082d44531e344099aad7a3366a3fc3c3f4516b26eb680a85c79ac0d",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_corrSD_Aver_background_indexing.jpg",
+      "sha256": "e813886c4aa77ac3989d33eccb825133db73098de7d93448501b1bc79fe2e0a5",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_corrSD_Aver_full.jpg",
+      "sha256": "02be4487fdfe4e82dd02eb8821946468fbc5d620c752ffde885d2328807a19c7",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_corrSD_Aver_visible.jpg",
+      "sha256": "016e67ca0ed396fbccd26d5e3e40e7c8205c2bac18bcd13cbc638f3dc9211775",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_corrSD_SG_background_passthrough.jpg",
+      "sha256": "8d599a522928891941b8f914e1dc5baee33b3edf389342daea276497231c3a46",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_corrSD_SG_dependency_panel.jpg",
+      "sha256": "7206344e7dd75532e40e00bcd0765d63cb08d6362f5fad144437a34d13e13392",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/BG_corrSD_SG_visible.jpg",
+      "sha256": "9b7a5177ab4d4a55f43b6f549cde2a87aeac8347fd33bc06424dd0c187e0d79b",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/SG_DBL_dependency_panel.jpg",
+      "sha256": "5272077f31ad61082879c960d0ab70eb417800b7d52512f92d2d180bf2bcfeed",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    },
+    {
+      "path": "native/SG_DBL_dependency_wires.jpg",
+      "sha256": "bea27d0fa26bc2130bf84fd4619e14e553ff1bdbe6171a5adc72a9a5f1f6258a",
+      "confirmation_scope": "diagram/menu only; no Run/Save"
+    }
+  ],
+  "boundaries": [
+    "Numeric original VI execution not performed; diagram screenshots do not qualify numerical edge behavior",
+    "Aver indexing/truncation is source wiring, native context-menu confirmed; silently changing to full spectrum subtraction changes source contract",
+    "DBL pixel bounds feed I32 subset slots; fractional/negative/clipped conversions remain unqualified. Requested n divisor may differ from available subset length",
+    "SG DLL coefficients, boundary treatment, short arrays, NaN/Inf and error outputs remain unqualified",
+    "Wrapper does not update delay/wavelength axes when Aver reduces row count; shape-safe Web result policy still needed",
+    "Preview/commit sequence is not an atomic transformation; Change=False still displays computed graph; original Source class storage SGL differs from helper DBL"
+  ],
+  "provenance": {
+    "source_VI_modifications": false,
+    "native_numeric_execution": false,
+    "UI_owned_by": "root",
+    "static_helper_analysis": "processing analyst; bounded read-only actual SG source and raw ports/defaults",
+    "application_runtime_or_web_source_edits": false,
+    "isolated_converter_modifications": true
+  }
+}

@@ -1,0 +1,324 @@
+.vd2-alignment-controls {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vd2-alignment-instruments {
+  min-width: 0;
+  background: var(--desk-panel, #242a31);
+  border: 1px solid var(--desk-rule, #48515b);
+  border-radius: 6px;
+}
+.vd2-page .vd2-acquisition-sidebar .vd2-alignment-instruments .vd2-paired-instruments.vd2-protocol-settings {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 12px;
+  padding: 9px;
+  border: 0;
+}
+.vd2-alignment-instruments h2 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--desk-accent, #ffd35a);
+  margin: 0 0 6px;
+}
+.vd2-alignment-instruments .vd2-desk-icon { width: 16px; height: 16px; color: var(--desk-cyan, currentColor); }
+.vd2-alignment-instruments .vd2-paired-instruments label {
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  margin: 0;
+  text-align: left;
+}
+.vd2-alignment-instruments .vd2-paired-instruments :is(input, select) { min-height: 29px; font-size: 13px; }
+.vd2-alignment-instruments .vd2-paired-instruments .vd2-paired-camera { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vd2-alignment-instruments .vd2-paired-instruments .vd2-paired-delays { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (max-width: 515px) {
+  .vd2-alignment-instruments .vd2-paired-instruments .vd2-paired-camera { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vd2-alignment-instruments .vd2-paired-instruments .vd2-paired-delays { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+}
+@container vd2-controls (max-width: 430px) {
+  .vd2-personal .vd2-acquisition-sidebar .vd2-alignment-instruments .vd2-paired-instruments.vd2-protocol-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vd2-alignment-instruments h2 { margin: 0; }
+}
+.vd2-page.vd2-personal.vd2-light .vd2-alignment-controls .vd2-alignment-search > .vd2-search-actions:first-child button:first-child {
+  color: #fff;
+  background: #114c91;
+}
+.vd2-alignment-controls > .vd2-alignment-search { min-width: 0; margin-bottom: 0; }
+.vd2-alignment-controls > .vd2-alignment-search .vd2-restore-review { overflow-x: auto; }
+.vd2-alignment-controls > .vd2-alignment-search > small { display: inline-block; margin-right: 12px; }
+.vd2-alignment-controls > .vd2-alignment-search > .vd2-saved-return-points { display: inline-block; }
+.vd2-alignment-controls > .vd2-alignment-search > .vd2-saved-return-points[open] { display: block; }
+
+.vd2-elyse-magnets {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #48515b;
+  background: #242a31;
+  color: #eef6ff;
+}
+
+.vd2-elyse-magnets h2 {
+  margin: 0 0 7px;
+  color: #f1c84b;
+  font-size: 13px;
+}
+
+.vd2-elyse-magnets > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.vd2-elyse-magnets > header h2 {
+  margin: 0;
+}
+
+.vd2-elyse-zero {
+  padding: 4px 8px;
+  border: 1px solid #657587;
+  background: #344353;
+  color: inherit;
+  font: inherit;
+}
+
+.vd2-alignment-controls .itest-client .itest-connection-name.is-connected { color: #50c679; }
+.vd2-alignment-controls .itest-client .itest-connection-name.is-disconnected { color: #ff8a86; }
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-client .itest-connection-name.is-connected { color: #096b30; }
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-client .itest-connection-name.is-disconnected { color: #a61c19; }
+
+.vd2-elyse-magnet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 5px;
+}
+
+.vd2-elyse-magnet {
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #485767;
+  border-radius: 6px;
+  background: #293340;
+}
+
+.vd2-elyse-magnet h3 {
+  margin: 0 0 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #485767;
+  color: #f1d177;
+  font-size: 11px;
+}
+
+.vd2-elyse-magnet-readings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.vd2-elyse-magnet-readings .sup-line__value,
+.vd2-elyse-magnet-readings .sup-line__value output {
+  color: inherit;
+}
+
+.vd2-elyse-magnet-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.vd2-elyse-magnet-buttons button {
+  min-height: 25px;
+  padding: 2px;
+  border: 1px solid #657587;
+  background: #344353;
+  color: inherit;
+  font-size: 11px;
+}
+
+.vd2-elyse-magnet-buttons button:nth-child(-n + 2) {
+  grid-column: span 2;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) {
+  color-scheme: light;
+  color: #000;
+  font-size: 16px;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) :is(.vd2-alignment-magnets, .vd2-elyse-magnets, .vd2-elyse-magnet,
+    .vd2-alignment-search, .vd2-restore-review, .itest-client.is-compact:not(.itest-beamline),
+    .itest-client.is-compact .slot-card, .itest-client.is-compact .slot-card .itest-step-menu) {
+  color-scheme: light;
+  border-color: #727272;
+  background: #fff;
+  color: #000;
+  font-size: inherit;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) :is(.vd2-elyse-magnets h2, .vd2-alignment-magnets h2,
+    .itest-client.is-compact:not(.itest-beamline) .client-header h2) {
+  color: #000;
+  font-size: 18px;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) :is(.vd2-elyse-magnet-grid, .itest-client.is-compact .slots-grid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) :is(.vd2-elyse-magnet h3, .itest-client.is-compact .slot-header h4,
+    .itest-client.is-compact .reading, .itest-client.is-compact .reading .label,
+    .itest-client.is-compact .reading .value, .sup-line__value small, .sup-line__value output, .sup-line__value > span,
+    .slot-limits small, .vd2-search-settings label, .vd2-alignment-search p, .vd2-alignment-search small,
+    .vd2-alignment-search table, .vd2-alignment-search [role="alert"]) {
+  color: #000;
+  font-size: 15px;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .vd2-search-settings {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) :is(.vd2-elyse-magnet-buttons button, .vd2-alignment-search button,
+    .vd2-search-settings input, .vd2-restore-review select, .vd2-elyse-zero) {
+  min-height: 40px;
+  border-color: #595959;
+  background: #fff;
+  color: #000;
+  font-size: 15px;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-client.is-compact .itest-current-editor .slot-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: stretch;
+  height: auto;
+  min-height: 47px;
+  gap: 5px;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-client.is-compact .slot-card :is(.current-input, .btn-set-current, .itest-current-arrows button) {
+  box-sizing: border-box;
+  border-color: #595959;
+  background: #fff;
+  color: #000;
+  font-size: 15px;
+  line-height: 1.15;
+}
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-client.is-compact .slot-card .current-input { width: 100%; }
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-current-arrows { grid-template-rows: repeat(2, minmax(22px, 1fr)); gap: 3px; }
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .itest-current-arrows button { min-width: 27px; }
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .slot-card .slot-limits { border-top: 0; padding-top: 4px; }
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) .slot-card .itest-step-trigger { text-decoration: none; }
+
+:is(.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets) :is(.vd2-elyse-magnet-buttons button, .vd2-alignment-search button,
+    .itest-client.is-compact .slot-card .itest-current-editor button):is(:enabled:hover, [aria-pressed="true"]) {
+  background: #e6eef7;
+  color: #000;
+}
+
+
+/* One toolbar and one set of dimensions for the two VD2 magnet lists. */
+.vd2-alignment-controls .alignment-channel-scope {
+  flex-wrap:wrap; gap:5px; justify-content:flex-start;
+}
+.vd2-alignment-controls .alignment-channel-scope strong { margin-right:auto; }
+.vd2-alignment-controls .alignment-channel-scope .vd2-search-actions { margin:0; gap:5px; display:contents; }
+.vd2-alignment-controls .alignment-channel-scope button { font-size:12px; padding:4px 7px; min-height:30px; }
+.vd2-alignment-controls.is-light .alignment-channel-scope button { font-size:14px; }
+.vd2-page .vd2-alignment-controls .alignment-channel-scope .vd2-search-actions > button:first-child {
+  background:var(--desk-accent,#ffcc68); color:#172334; font-weight:650;
+}
+.vd2-page .vd2-alignment-controls.is-light .alignment-channel-scope .vd2-search-actions > button:first-child {
+  background:#114c91; color:white;
+}
+.vd2-alignment-controls .vd2-magnet-header {
+  display:flex; align-items:center; justify-content:space-between; gap:5px; margin:0 0 5px;
+}
+.vd2-alignment-controls .vd2-magnet-header .connection-status { gap:4px; }
+.vd2-alignment-controls .vd2-magnet-header button { display:inline-grid; place-content:center; min-width:30px; min-height:30px; }
+.vd2-alignment-controls .elyse-current-editor { display:grid; grid-template-columns:minmax(0,1fr) 24px; align-items:stretch; gap:4px; min-width:0; }
+.vd2-alignment-controls .elyse-current-editor label { min-width:0; }
+.vd2-alignment-controls .elyse-current-arrows { display:grid; grid-template-rows:1fr 1fr; gap:2px; }
+.vd2-alignment-controls .elyse-current-arrows button {
+  display:grid; place-content:center; padding:0; min-height:0; border-radius:3px; border:1px solid #657687; line-height:1;
+}
+.vd2-personal .vd2-alignment-controls, .pp-modern .pp-magnet-pair {
+  --magnet-height:34px; --magnet-font:13px;
+  --magnet-columns:minmax(0,1fr) 74px 98px;
+}
+.vd2-personal .vd2-alignment-controls.is-light, .pp-modern.is-light .pp-magnet-pair {
+  --magnet-height:40px; --magnet-font:15px;
+  --magnet-columns:minmax(0,1fr) 80px 103px;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.vd2-alignment-magnets,.vd2-elyse-magnets) {
+  padding:7px; border:1px solid var(--desk-rule); border-radius:7px; background:var(--desk-panel);
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .itest-client.is-compact.is-minimal:not(.itest-beamline) {
+  padding:0; margin:0; border:0; box-shadow:none; background:none; max-width:none;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .vd2-magnet-header {
+  height:var(--magnet-height); margin:0 0 4px; padding:0; flex-wrap:nowrap; border:0;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .vd2-magnet-header h2 {
+  margin:0; font:650 var(--magnet-font)/1.15 "Segoe UI",sans-serif; display:flex; align-items:center; gap:4px;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .vd2-magnet-header button {
+  height:var(--magnet-height); font:600 var(--magnet-font)/1 "Segoe UI",sans-serif; border-radius:5px; padding:0 6px;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .vd2-magnet-header h2.itest-connection-name.is-connected { color:var(--desk-good); }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .vd2-magnet-header h2.itest-connection-name.is-disconnected { color:#ef8f86; }
+.vd2-page.vd2-light .vd2-alignment-controls.is-light .vd2-magnet-header h2.itest-connection-name.is-disconnected { color:#a61c19; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .itest-slot-summary { margin:0 0 4px; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.magnet-columns,.elyse-row,.itest-client.is-minimal .slot-card) {
+  display:grid; grid-template-columns:var(--magnet-columns); padding:4px 5px; gap:4px; box-sizing:border-box;
+  align-items:center; min-width:0; margin:0; border:1px solid var(--desk-rule);
+  font:600 var(--magnet-font)/1.15 "Segoe UI",sans-serif; box-shadow:none;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .magnet-columns {
+  border-color:transparent; color:var(--desk-secondary); padding-block:2px; text-align:left;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .magnet-columns span:nth-child(2) { text-align:right; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .magnet-columns span:last-child { padding:0; text-align:center; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.elyse-compact,.itest-client.is-minimal .slots-grid) { gap:4px; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.itest-readout,.itest-measured,.elyse-measured) {
+  min-width:0; font:600 var(--magnet-font)/1.1 "Courier New",monospace; text-align:right;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .itest-client.is-minimal .slot-header { gap:2px; margin:0; padding:0; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.slot-header h4,.elyse-row button.elyse-name) {
+  font:650 var(--magnet-font)/1.1 "Segoe UI",sans-serif; padding:0; background:transparent; border:0;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) .itest-client.is-minimal .itest-current-editor { grid-column:auto; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.elyse-current-editor,.itest-client.is-minimal .itest-current-editor .slot-control) {
+  display:grid; grid-template-columns:minmax(0,1fr) 25px; width:100%; min-width:0; gap:4px; height:var(--magnet-height); min-height:0;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.elyse-current-editor label,.slot-control) { margin:0; padding:0; }
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.elyse-current-editor label input[type=number],.itest-client.is-minimal .slot-card .itest-current-editor .current-input) {
+  height:var(--magnet-height); min-height:0; min-width:0; width:100%; margin:0; padding:0 3px;
+  box-sizing:border-box; font:var(--magnet-font)/1 "Courier New",monospace; border-radius:4px; text-align:right;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.elyse-current-arrows,.itest-client.is-minimal .itest-current-arrows) {
+  display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); width:25px; gap:2px;
+}
+:is(.vd2-page.vd2-personal .vd2-alignment-controls,.pp-page .pp-modern .pp-magnet-pair) :is(.elyse-current-arrows,.itest-client.is-minimal .slot-card .itest-current-arrows) button {
+  display:grid; place-content:center; box-sizing:border-box; min-height:0; min-width:0; height:auto; width:100%; padding:0; font:var(--magnet-font)/1 Arial,sans-serif;
+  color:var(--desk-text); background:var(--desk-raised); border:1px solid var(--desk-rule); border-radius:3px;
+}
+.vd2-alignment-controls .elyse-current-arrows button:disabled { opacity:.5; }
+@container vd2-controls (max-width: 555px) {
+  .vd2-personal .vd2-alignment-controls { grid-template-columns:minmax(0,1fr); }
+  .vd2-page.vd2-personal .vd2-alignment-controls > .vd2-elyse-magnets { grid-column:1; }
+}

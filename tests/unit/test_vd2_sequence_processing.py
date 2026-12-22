@@ -32,7 +32,8 @@ def request_file(tmp_path, phase="BRUIT", frames=3):
 
 
 @pytest.mark.parametrize(
-    "phase,stored", [("BRUIT", "NOISE"), ("BASE", "BASE"), ("ABSORPTION", "ABS")]
+    "phase,stored", [("BRUIT", "NOISE"), ("BASE", "BASE"), ("ABSORPTION", "ABS"),
+                     ("FLUORESCENCE", "FLUORESCENCE")]
 )
 def test_verified_h5_replaces_his_without_losing_raw_frames_or_source_provenance(tmp_path, phase, stored):
     request = request_file(tmp_path, phase)
@@ -46,6 +47,10 @@ def test_verified_h5_replaces_his_without_losing_raw_frames_or_source_provenance
     with h5py.File(output, "r") as handle:
         assert handle["raw_data"].shape == (3, 2, 3)
         assert handle["metadata"].attrs["phase"] == stored
+        assert handle["metadata"].attrs["measurement_type"] == ("fluorescence" if phase == "FLUORESCENCE" else "absorption")
+        if phase == "FLUORESCENCE":
+            assert result["treatment_status"] == "failed"
+            assert not list(tmp_path.glob("*.dat"))
         assert handle["metadata"].attrs["lossless_verified"]
         assert handle["metadata"].attrs["source_his_sha256"] == before.hex()
         assert np.asarray(handle["map_selection/included"]).all()

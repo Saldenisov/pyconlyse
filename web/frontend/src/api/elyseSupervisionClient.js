@@ -1,16 +1,16 @@
 import { fetchWithCsrfToken, fetchWithHardwareApproval } from './csrfRequest';
-import { rememberAcquisitionApproval, prepareAcquisitionApproval, usesLocalAcquisitionApproval } from './acqLocalApproval';
+import { rememberAcquisitionApproval, prepareAcquisitionApproval, usesLocalAcquisitionApproval, usesInlineSupervisionApproval } from './acqLocalApproval';
 
 const ROOT = '/api/elyse/supervision';
 
-async function controlRequest(path, options, command) {
+async function controlRequest(path, options, command, inline = false) {
   const abort = new AbortController();
   const cancel = () => abort.abort();
   options?.signal?.addEventListener('abort', cancel);
   if (options?.signal?.aborted) abort.abort();
   const timeout = setTimeout(cancel, 10000);
   try {
-    const exchange = path === '/commands' ? fetchWithHardwareApproval : fetchWithCsrfToken;
+    const exchange = path === '/commands' && !inline ? fetchWithHardwareApproval : fetchWithCsrfToken;
     const response = await exchange(`/api/elyse/acquisition/control${path}`, {
       credentials: 'include', ...options, signal: abort.signal,
     });
@@ -72,8 +72,10 @@ export const elyseSupervisionClient = {
       if (refused) return refused;
       if (abort.signal.aborted) throw new Error('Confirmation interrompue avant envoi.');
     }
-    return controlRequest('/commands', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command) }, command);
+    const inline = usesInlineSupervisionApproval();
+    const headers = { 'Content-Type': 'application/json' };
+    if (inline) headers['X-PYCONLYSE-SUPERVISION-INTENT'] = 'confirm';
+    return controlRequest('/commands', { method: 'POST', headers, body: JSON.stringify(command) }, command, inline);
   },
   history: (minutes, signal) => request(`${ROOT}/workspace/history?minutes=${encodeURIComponent(minutes)}`, { signal }),
   errorJournal: ({ day = '', cursor = '' } = {}, signal) => request(

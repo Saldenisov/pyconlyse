@@ -63,8 +63,12 @@ def test_illuminated_capture_refreshes_lease_and_releases_after_capture():
 
 def test_illuminated_capture_requires_glow():
     uno = FakeUno(glow=False)
-    with pytest.raises(LampGateError, match="lost glow"), gate(uno).capture(illuminated=True):
+    controller = gate(uno)
+    with pytest.raises(LampGateError, match="lost glow"), controller.capture(illuminated=True):
         pytest.fail("Capture entered without glow")
+    assert "Arduino did not confirm simmer" in controller.faults[-1]["message"]
+    assert "D2" not in controller.faults[-1]["message"].split()
+    assert controller.faults[-1]["at"]
     assert uno.commands[-1] == "BLOCK"
 
 

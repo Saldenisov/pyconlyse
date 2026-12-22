@@ -116,3 +116,24 @@ test('manifest chooser lists server JSON files and returns a clean absolute path
   expect(global.fetch.mock.calls[0][0]).toContain('kind=manifest');
   expect(global.fetch.mock.calls[0][0]).not.toContain('%22');
 });
+
+test.each([
+  ['v0', 'Folder', '/data/folder', 'path'],
+  ['vd2', 'Everest folder', '/protocol/folders', 'folder'],
+])('%s asks before creating the typed folder', async (experiment, label, createRoute, key) => {
+  const choose = jest.fn();
+  const folder = 'E:\\DATA\\new series';
+  global.fetch.mockImplementation(async (_url, options) => options.method === 'POST'
+    ? ok({ [key]: folder })
+    : { ok: false, status: 404, json: async () => ({ success: false, code: 'FOLDER_MISSING', folder }) });
+  render(<VD2FolderPicker experiment={experiment} value={folder} onChange={jest.fn()} onChoose={choose} />);
+  fireEvent.keyDown(screen.getByRole('textbox', { name: label }), { key: 'Enter' });
+  const create = await screen.findByRole('button', { name: 'Create folder' });
+  expect(global.fetch.mock.calls).toHaveLength(1);
+  expect(choose).not.toHaveBeenCalled();
+  fireEvent.click(create);
+  await waitFor(() => expect(choose).toHaveBeenCalledWith(folder));
+  const [url, options] = global.fetch.mock.calls[1];
+  expect(url).toContain(createRoute);
+  expect(JSON.parse(options.body)).toEqual({ [key]: folder });
+});

@@ -1,0 +1,78 @@
+{
+  "date": "2026-10-09",
+  "sources": [
+    {
+      "path": "C:\\dev\\TRANCON\\dependecies\\BG_corrSD.vi",
+      "sha256": "fd598d757b70af95e25020ccb759d963e7dee0a35e887c51a4bc9ed027b73e39",
+      "matches_preinspection_source": true
+    },
+    {
+      "path": "C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\BG correction.vi",
+      "sha256": "4147f59abe781cd41f3e70e3f1fee7dc4c50a81fe616c25906d4f9d6bc46f67e",
+      "matches_preinspection_source": true
+    },
+    {
+      "path": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\vi.lib\\Analysis\\3filter.llb\\Savitzky-Golay Filter (DBL).vi",
+      "sha256": "8bf46ea080f91ff1aae9d3b7c67bfb26c3ce1fd59b5393f1665f7b857752a487",
+      "matches_preinspection_source": true
+    }
+  ],
+  "source_mismatches": 0,
+  "selected_graph_uid_checks": [
+    {
+      "source": "C:\\dev\\TRANCON\\dependecies\\BG_corrSD.vi",
+      "export": "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\upstream-baseline.json",
+      "export_sha256": "9b8a6f083c88c4abde3631aedb226c55063ecc78d883ef8a7c82e5a69342471d",
+      "uids": [
+        257,
+        1579,
+        1607,
+        1778,
+        990,
+        43,
+        77,
+        1444,
+        2207,
+        200
+      ],
+      "missing": []
+    },
+    {
+      "source": "C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\BG correction.vi",
+      "export": "C:\\dev\\TRANCON-analysis\\reports\\client-corpus\\Classes__Control__Control-Client__BG_correction.vi.json",
+      "export_sha256": "e11c5f2c8c0989fa87e08196942565703991b922330f2e75547648ced3142a35",
+      "uids": [
+        8374,
+        1008,
+        2307,
+        2806,
+        815,
+        8204,
+        8304,
+        310
+      ],
+      "missing": []
+    }
+  ],
+  "native_screenshots": 10,
+  "native_image_changes": 0,
+  "native_wire_confirmed": {
+    "Aver_background_indexing": true,
+    "SG_background_passthrough": true,
+    "preview_before_change_guard": true,
+    "OD_setter_in_True_only": true
+  },
+  "native_numeric_execution": false,
+  "numeric_equivalence": false,
+  "hardware_io": false,
+  "VI_saved": false,
+  "parser_warnings_retained": "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\static-baseline-parser.log",
+  "focused_subset_tests_passed": 4,
+  "test_log_sha256": "499cf559149b1782cb454ebd021e501fbd07843eca0cda0f6c48386cb1f59ba8",
+  "subset_patch_sha256": "9b0cac72d0f7205f281d14150ec7047bf23eef27b94e5ef736e2d5f72f46a0ca",
+  "subset_patch_replay_receipt_sha256": "98eb96ff3663806a12c9f5e7b97b9a325b1deb9549326e4b927f0204234d2b16",
+  "static_contract_sha256": "ce1e781fafea0ee5275aa1d27ba4b15e6aa15b9268d642a1f78bd8ee41f0d655",
+  "static_evidence_sha256": "3844ad1f444fca305355dc08954c66659df75c509815265e684917787b3531d9",
+  "full_VI_codegen_qualified": false,
+  "Web_V0_baseline_qualified": false
+}

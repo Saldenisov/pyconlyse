@@ -54,6 +54,28 @@
 .electronics-delay-readbacks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
 .electronics-delay-readbacks div { display: flex; justify-content: space-between; gap: 8px; padding: 7px; border-radius: 4px; background: #202933; font-family: Consolas, monospace; font-size: .78rem; }
 .electronics-upgrade-note { color: #d7bd7e; font-size: .8rem; }
+.electronics-controller-embedded { margin: 0 0 8px; padding: 8px 10px; max-width: 1060px; font-size: 13px; }
+.electronics-controller-embedded .electronics-controller-header { align-items: center; flex-wrap: wrap; gap: 7px; }
+.electronics-controller-embedded .electronics-controller-header h2 { font-size: 16px; }
+.electronics-controller-embedded .electronics-compact-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.electronics-controller-embedded button {
+  padding: 4px 8px; background: #303b48; color: #edf2f7; border: 1px solid #637186;
+  border-radius: 4px; font: inherit; cursor: pointer;
+}
+.electronics-controller-embedded button:disabled { opacity: .48; cursor: default; }
+.electronics-controller-embedded button.is-on { background: #19533b; border-color: #69b388; }
+.electronics-controller-embedded button.electronics-output.is-off { background: #59303a; border-color: #a26878; }
+.electronics-controller-embedded .electronics-control-grid { margin-top: 6px; gap: 6px; }
+.electronics-controller-embedded .electronics-panel { padding: 7px; }
+.electronics-controller-embedded .electronics-panel h3 { margin: 0 0 5px; font-size: 13px; }
+.electronics-controller-embedded .electronics-delay-panel p { margin: 0 0 5px; }
+.electronics-controller-embedded .electronics-field { padding: 4px 0; gap: 4px; }
+.electronics-controller-embedded .electronics-field input,
+.electronics-controller-embedded .electronics-field select,
+.electronics-controller-embedded .electronics-delay-form input,
+.electronics-controller-embedded .electronics-delay-form select { padding: 3px 4px; font: inherit; }
+.electronics-controller-embedded .electronics-delay-readbacks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+.electronics-controller-embedded .electronics-delay-readbacks div { padding: 4px 5px; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .electronics-control-grid { grid-template-columns: 1fr; }
   .electronics-field { grid-template-columns: minmax(110px, 1fr) 1fr auto; }
@@ -68,3 +90,6 @@
   .electronics-delay-form { grid-template-columns: 1fr; }
   .electronics-delay-readbacks { grid-template-columns: repeat(2, 1fr); }
 }
+.electronics-delay-table { display: grid; gap: 5px; }
+.electronics-delay-row { display: grid; grid-template-columns: 2ch minmax(3.5rem, .45fr) minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.electronics-delay-row input { min-width: 0; }

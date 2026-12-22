@@ -5,7 +5,7 @@ def test_build_preparation_url_defaults_to_local_web_server(monkeypatch):
     monkeypatch.delenv("PYCONLYSE_WEB_URL", raising=False)
 
     assert build_preparation_url("v0") == (
-        "http://127.0.0.1:5000/experiment-preparation?experiment=V0&autostart=1"
+        "https://127.0.0.1:5443/experiment-preparation?experiment=V0&autostart=1"
     )
 
 

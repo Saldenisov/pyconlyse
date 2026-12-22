@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 PIXELS = 512
-STAGE_MIN_MM = -900.0
+STAGE_MIN_MM = -700.0
 STAGE_MAX_MM = 100.0
 MM_PER_PS = 0.0749481145
 STAGE_SPEED_MM_PER_SEC = 1.0

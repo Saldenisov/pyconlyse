@@ -53,7 +53,7 @@ try:
     )
     from DeviceServers.control.laser_pointing.learned_response import (
         learned_response_search, ResponseParameters, InvalidBeamMeasurement, LearnedSearchCancelled,
-        ApertureResidualUnidentified, symmetry_refinement_search, OpticalReturnUnconfirmed,
+        ApertureResidualUnidentified, symmetry_refinement_search,
         verified_gaussian_clearance,
     )
 except ModuleNotFoundError:
@@ -67,87 +67,29 @@ except ModuleNotFoundError:
     from DeviceServers.control.laser_pointing.confirmed_search import confirmed_centering_search, CenteringSearchCancelled
     from DeviceServers.control.laser_pointing.aperture_capture import find_capture_window
     from DeviceServers.control.laser_pointing.aperture_geometry import aperture_image_residual, ApertureGeometryUnavailable
-    from DeviceServers.control.laser_pointing.learned_response import learned_response_search, ResponseParameters, InvalidBeamMeasurement, LearnedSearchCancelled, ApertureResidualUnidentified, verified_gaussian_clearance, symmetry_refinement_search, OpticalReturnUnconfirmed
+    from DeviceServers.control.laser_pointing.learned_response import (
+        ApertureResidualUnidentified, InvalidBeamMeasurement, LearnedSearchCancelled, ResponseParameters,
+        learned_response_search, symmetry_refinement_search, verified_gaussian_clearance,
+    )
 
 
-SOURCE_ALIGNMENT_STEPS_PCT = (20.0, 9.0, 9.0, 9.0)
-CAPTURE_SEARCH_MODES = ("capture_staged", "source_staged")
-
-
-DEFAULT_SEARCH_CONFIG = {
-    # Staged, explicit opt-in: existing deployed defaults remain unchanged.
-    "alignment_objective": "roundness",
-    # Explicit opt-in only. Physical response calibration has not been verified.
-    "centering_strategy": "pattern",
-    "centre_model": "gaussian_2d",
-    "shape_metric": "none",
-    "symmetry_minimum_improvement_pct": 0.0,
-    "response_probe_step": 1.0,
-    "response_maximum_condition": 50.0,
-    "centering_tolerance_px": 1.0,
-    "centering_minimum_improvement_px": 0.1,
-    "measurement_repetitions": 3,
-    "fast_alignment": False,
-    "response_measurement_noise_px": 0.5,
-    "confirmation_noise_multiplier": 2.0,
-    "ellipticity_tolerance_pct": 7.0,
-    "centering_check_aperture_pair": True,
-    # Set once at search startup, then preserve through numbered point changes.
-    # None retains the operator's current source-aperture setting.
-    "source_aperture_role": "MainLaserDiaphragm1",
-    "source_aperture_target_pct": None,
-    "mode": "sensitive",
-    "initial_step": 10.0,
-    "minimum_step": 2.0,
-    "step_schedule": [10.0, 6.0, 2.0],
-    "radius": 30.0,
-    "tolerance_px": 2.0,
-    "roundness_tolerance_pct": 7.0,
-    "minimum_improvement_px": 0.1,
-    "unchanged_response_tolerance_px": 0.25,
-    "probe_repetitions": 3,
-    "max_evaluations": 16,
-    "max_cycles": 2,
-    "samples": 3,
-    "invalid_frame_retries": 5,
-    "sample_interval_s": 0.2,
-    "camera_frame_wait_s": 0.25,
-    "motion_timeout_s": 180.0,
-    "motion_poll_s": 0.2,
-    "position_tolerance": 0.05,
-    "position_stable_reads": 2,
-    "groups": [],
-    "point_pairs": {},
-    "camera_verified_roles": [],
-    "restore_point": "",
-    "adaptive_learning": True,
-    "adaptive_min_step": 0.125,
-    "adaptive_backoff": 0.5,
-    "adaptive_growth": 1.15,
-    "point_step_limits": {},
-    "point_probe_repetitions": {},
-    "aperture_sweep_enabled": True,
-    "aperture_sweep_positions": 4,
-    "aperture_cycle_count": 2,
-    "aperture_samples": 1,
-    "aperture_drift_weight": 0.5,
-    "group_plateau_probe_limit": 5,
-    "group_plateau_min_improvement_pct": 5.0,
-    "stagnation_pass_limit": 5,
-    "stagnation_min_improvement_pct": 5.0,
-}
-
-
-class SearchCancelled(RuntimeError):
-    """Raised internally when cancellation occurs during a measurement."""
-
-
-class AxisStopUnconfirmed(RuntimeError):
-    """An OWIS stop failed or the stage did not settle."""
-
-
-class LaserNotVisible(RuntimeError):
-    """Raised when Basler has no valid laser centroid."""
+from DeviceServers.control.laser_pointing.search_configuration import (
+    CAPTURE_SEARCH_MODES,
+    DEFAULT_SEARCH_CONFIG,
+    SOURCE_ALIGNMENT_STEPS_PCT as SOURCE_ALIGNMENT_STEPS_PCT,
+    normalise_search_config,
+)
+from DeviceServers.control.laser_pointing.search_lifecycle import (
+    AxisStopUnconfirmed,
+    LaserNotVisible,
+    SearchCancelled,
+    cancel_keep_current,
+    pause_search,
+    resume_search,
+    run_automatic_search,
+    start_search,
+    stop_and_restore,
+)
 
 
 class DS_LaserPointing(DS_ControlPosition):
@@ -478,199 +420,27 @@ class DS_LaserPointing(DS_ControlPosition):
     )
     def start_automatic_search(self, configuration=""):
         """Start a serialized worker and return immediately."""
-        with self._search_lock:
-            self._require_confirmed_axis_stop()
-            if self._search_is_running():
-                return -1
-            if self._alignment_pending_reference:
-                raise RuntimeError(
-                    "accept the completed alignment or cancel and restore it "
-                    "before starting another search"
-                )
-            if self._point_application_is_running():
-                raise RuntimeError(
-                    "cannot start automatic search while applying an optical point"
-                )
-            try:
-                config = dict(self._search_config)
-                if str(configuration).strip():
-                    override = json.loads(str(configuration))
-                    if not isinstance(override, dict):
-                        raise ValueError("search command input must be a JSON object")
-                    config.update(override)
-                config = self._normalise_search_config(config)
-                self._validate_shape_alignment_layout(config)
-            except (TypeError, ValueError, json.JSONDecodeError) as error:
-                self._search_status = f"error: {error}"
-                self.error(self._search_status)
-                return -1
-
-            self._search_stop.clear()
-            self._search_pause.clear()
-            self.cgc = True
-            self._search_status = "running"
-            self._search_history = []
-            self._source_alignment_stages = []
-            self._search_started_at = monotonic()
-            self._search_session_id = str(uuid4())
-            self._search_initial_state = {}
-            self._restore_on_cancel = True
-            self._pause_active = False
-            self._progress_before_pause = {}
-            self._search_progress = {
-                "phase": "starting",
-                "config": config,
-                "session_id": self._search_session_id,
-                "accepted_reference_revision": len(
-                    self._alignment_reference_history
-                ),
-            }
-            self._search_thread = Thread(
-                target=self._automatic_search_worker,
-                args=(config,),
-                name=f"{self.device_name}-automatic-search",
-                daemon=True,
-            )
-            self._record_alignment_event("search_start_requested")
-            self._search_thread.start()
-        return 0
+        return start_search(self, configuration, thread_factory=Thread)
 
     @command(dtype_out=int)
     def pause_automatic_search(self):
         """Pause at the next safe checkpoint without losing search state."""
-
-        if not self._search_is_running() or self._search_status != "running":
-            return -1
-        if self._search_pause.is_set():
-            return 0
-        self._search_pause.set()
-        self._search_status = "pausing"
-        self._record_alignment_event("pause_requested")
-        return 0
+        return pause_search(self)
 
     @command(dtype_out=int)
     def resume_automatic_search(self):
         """Continue the same worker, objective state, and convergence history."""
-
-        if (
-            not self._search_is_running()
-            or self._search_status not in ("pausing", "paused")
-            or not self._search_pause.is_set()
-        ):
-            return -1
-        self._search_pause.clear()
-        self._search_status = "running"
-        self._record_alignment_event("resume_requested")
-        return 0
+        return resume_search(self)
 
     @command(dtype_out=int)
     def stop_automatic_search(self):
         """Cancel the search and asynchronously restore its captured baseline."""
-
-        self._require_confirmed_axis_stop()
-        if self._search_status in ("cancelling", "restoring", "cancelling; keeping current"):
-            return -1
-        self._restore_on_cancel = True
-        if self._alignment_pending_reference:
-            candidate = dict(self._alignment_pending_reference)
-            baseline = candidate.get("initial_state") or self._search_initial_state
-            restore_config = dict(
-                candidate.get("search_config") or self._search_config
-            )
-            self._search_session_id = str(candidate.get("session_id", ""))
-            self._search_stop.clear()
-            self._search_pause.clear()
-            self._search_status = "restoring"
-            self._search_thread = Thread(
-                target=self._restore_completed_alignment_worker,
-                args=(baseline, restore_config),
-                name=f"{self.device_name}-restore-alignment",
-                daemon=True,
-            )
-            self._record_alignment_event("completed_alignment_rejected")
-            self._search_thread.start()
-            return 0
-        self._search_stop.set()
-        self._search_pause.clear()
-        self.cgc = False
-        if self._search_is_running():
-            self._search_status = "cancelling"
-            self._record_alignment_event("cancel_and_restore_requested")
-        return 0
+        return stop_and_restore(self, thread_factory=Thread)
 
     @command(dtype_out=int)
     def cancel_automatic_search(self):
         """Stop the current search or point application at its current position."""
-
-        if self._search_status in (
-            "cancelling",
-            "restoring",
-            "cancelling; keeping current",
-        ):
-            return -1
-        if getattr(self, "_unconfirmed_axis_stop", None):
-            if self._search_is_running() or self._point_application_is_running():
-                return -1
-            self._search_status = "cancelling; keeping current"
-            self._search_progress = {
-                **self._search_progress,
-                "phase": "cancelling_keep_current",
-                "message": "Retrying the OWIS stop and checking position readback",
-            }
-            self._point_application_thread = Thread(
-                target=self._retry_axis_stop, name=f"{self.device_name}-stop-axis", daemon=True,
-            )
-            self._point_application_thread.start()
-            return 0
-
-        self._restore_on_cancel = False
-        if self._alignment_pending_reference:
-            retained_point = str(
-                self._alignment_pending_reference.get("active_point", "")
-            )
-            self._clear_pending_reference()
-            if retained_point in self.controller_rules:
-                self._active_point = retained_point
-                self._actuator_initialization_status = {
-                    "phase": "manual_point_selected",
-                    "group": optical_point_group(retained_point),
-                    "point": retained_point,
-                    "message": (
-                        f"Kept {retained_point} after cancelling without restore"
-                    ),
-                }
-            self._search_status = "cancelled; current alignment kept"
-            self._search_progress = {
-                **self._search_progress,
-                "phase": "cancelled_keep_current",
-                "session_id": self._search_session_id,
-                "message": (
-                    "Stopped without restoring; current alignment is kept"
-                ),
-            }
-            self._record_alignment_event(
-                "completed_alignment_kept_without_reference"
-            )
-            return 0
-        if not (self._search_is_running() or self._point_application_is_running()):
-            return -1
-        self.cgc = False
-        self._search_status = "cancelling; keeping current"
-        self._search_progress = {
-            **self._search_progress,
-            "phase": "cancelling_keep_current",
-            "message": "Stopping the current optical operation",
-        }
-        self._search_stop.set()
-        self._search_pause.clear()
-        if self._search_is_running():
-            self._record_alignment_event("cancel_keep_current_requested")
-        else:
-            self._record_alignment_event(
-                "point_cancel_requested", source="manual", session_id=str(uuid4()),
-                point=self._search_progress.get("point", ""),
-            )
-        return 0
+        return cancel_keep_current(self, thread_factory=Thread)
 
     @command(
         dtype_in=str,
@@ -848,7 +618,7 @@ class DS_LaserPointing(DS_ControlPosition):
 
         This is the browser-safe equivalent of clicking a point in the Qt
         composite widget: the controller owns all child-device coordination
-        and publishes the point only after actual motor readback.  The Tango
+        and selects its mirror pair after the optics have settled. The Tango
         command returns immediately so long optical movements do not occupy
         the device serialization monitor and time out browser clients.
         """
@@ -930,7 +700,7 @@ class DS_LaserPointing(DS_ControlPosition):
 
     def _point_application_worker(self, point_name: str, config: Dict):
         try:
-            self._apply_point(point_name, {**config, '_manual_point_application': True})
+            aperture_warnings = self._apply_point(point_name, {**config, '_manual_point_application': True})
         except AxisStopUnconfirmed as error:
             self._publish_axis_stop_error(error)
         except SearchCancelled:
@@ -960,6 +730,14 @@ class DS_LaserPointing(DS_ControlPosition):
             }
             self.error(self._search_progress["message"])
         else:
+            if aperture_warnings:
+                self._search_progress = {
+                    "phase": "manual_point_error",
+                    "point": point_name,
+                    "aperture_warnings": aperture_warnings,
+                    "message": f"{point_name}: mirror controls enabled. " + "; ".join(aperture_warnings),
+                }
+                return
             self._search_progress = {
                 "phase": "manual_point_complete",
                 "point": point_name,
@@ -1052,7 +830,7 @@ class DS_LaserPointing(DS_ControlPosition):
         """Move one mount axis only when its optical point owns the pair.
 
         This is the authoritative interlock used by the web client.  A manual
-        move is refused until a numbered point has been applied successfully,
+        move is refused until a numbered point has been selected,
         and roles from the inactive X/Y pair are never accepted.
         """
 
@@ -1527,211 +1305,7 @@ class DS_LaserPointing(DS_ControlPosition):
 
     @staticmethod
     def _normalise_search_config(value) -> Dict:
-        if isinstance(value, str):
-            value = json.loads(value)
-        if not isinstance(value, dict):
-            raise ValueError("automatic search configuration must be a JSON object")
-        config = dict(DEFAULT_SEARCH_CONFIG)
-        config.update(value)
-
-        mode = str(config["mode"]).lower().strip()
-        if mode not in ("medium", "sensitive", "staged", *CAPTURE_SEARCH_MODES):
-            raise ValueError("mode must be medium, sensitive, staged, capture_staged, or source_staged")
-        config["mode"] = mode
-        if mode == "source_staged":
-            if config["source_aperture_target_pct"] is not None or config["restore_point"]:
-                raise ValueError("source_staged sets its own DM steps and retains the final optical state")
-            if config["point_pairs"] or config["source_aperture_role"] != "MainLaserDiaphragm1":
-                raise ValueError("source_staged requires the registered Pointing 1 points and main diaphragm")
-            config.update(alignment_objective="centering", centering_strategy="learned_response",
-                          centering_check_aperture_pair=True, fast_alignment=True,
-                          centre_model="gaussian_2d")
-        if config["centre_model"] not in ("gaussian_2d", "gaussian_radial"):
-            raise ValueError("centre_model must be gaussian_2d or gaussian_radial")
-        if not isinstance(config["fast_alignment"], bool):
-            raise ValueError("fast_alignment must be boolean")
-        config["response_measurement_noise_px"] = finite_nonnegative(
-            config["response_measurement_noise_px"], "response_measurement_noise_px")
-
-        config["alignment_objective"] = str(config["alignment_objective"]).strip().lower()
-        if config["alignment_objective"] not in ("roundness", "centering"):
-            raise ValueError("alignment_objective must be roundness or centering")
-        for name in ("centering_tolerance_px", "centering_minimum_improvement_px",
-                     "confirmation_noise_multiplier", "ellipticity_tolerance_pct"):
-            config[name] = finite_nonnegative(config[name], name)
-        repeats = config["measurement_repetitions"]
-        if isinstance(repeats, bool) or int(repeats) != float(repeats) or not 3 <= int(repeats) <= 5:
-            raise ValueError("measurement_repetitions must be an integer between 3 and 5")
-        config["measurement_repetitions"] = int(repeats)
-        if not isinstance(config["centering_check_aperture_pair"], bool):
-            raise ValueError("centering_check_aperture_pair must be boolean")
-        source_role = str(config["source_aperture_role"]).strip()
-        if not source_role.lower().startswith("mainlaserdiaphragm"):
-            raise ValueError("source_aperture_role must name a main laser diaphragm")
-        config["source_aperture_role"] = source_role
-        source_target = config["source_aperture_target_pct"]
-        if source_target is not None:
-            if isinstance(source_target, bool):
-                raise ValueError("source_aperture_target_pct must be between 0 and 100 (excluding 0)")
-            source_target = float(source_target)
-            if not isfinite(source_target) or not 0 < source_target <= 100:
-                raise ValueError("source_aperture_target_pct must be between 0 and 100 (excluding 0)")
-            config["source_aperture_target_pct"] = source_target
-
-        strategy = str(config["centering_strategy"]).strip().lower()
-        if strategy not in ("pattern", "learned_response"):
-            raise ValueError("centering_strategy must be pattern or learned_response")
-        if strategy == "learned_response" and config["alignment_objective"] != "centering":
-            raise ValueError("learned_response requires centering objective")
-        if strategy == "learned_response" and mode in ("medium", "sensitive", "staged"):
-            config.update(fast_alignment=True, centering_check_aperture_pair=True, centre_model="gaussian_2d")
-        config["centering_strategy"] = strategy
-        if config['shape_metric'] not in ('none','elliptical_intensity'):
-            raise ValueError('shape_metric must be none or elliptical_intensity')
-        config['symmetry_minimum_improvement_pct'] = finite_nonnegative(
-            config['symmetry_minimum_improvement_pct'], 'symmetry_minimum_improvement_pct')
-        if config['shape_metric'] == 'elliptical_intensity':
-            if strategy != 'learned_response' or config['alignment_objective'] != 'centering':
-                raise ValueError('elliptical_intensity requires learned Gaussian centering')
-            config.update(fast_alignment=True,centre_model='gaussian_2d',centering_check_aperture_pair=True)
-        for name in ("response_probe_step", "response_maximum_condition"):
-            if isinstance(config[name], bool) or not isfinite(float(config[name])) or float(config[name]) <= 0:
-                raise ValueError(f"{name} must be positive and finite")
-            config[name] = float(config[name])
-        for name in (
-            "initial_step",
-            "minimum_step",
-            "radius",
-            "tolerance_px",
-            "roundness_tolerance_pct",
-            "minimum_improvement_px",
-            "unchanged_response_tolerance_px",
-            "sample_interval_s",
-            "camera_frame_wait_s",
-            "motion_timeout_s",
-            "motion_poll_s",
-            "position_tolerance",
-            "adaptive_min_step",
-            "adaptive_backoff",
-            "adaptive_growth",
-            "aperture_drift_weight",
-            "group_plateau_min_improvement_pct",
-            "stagnation_min_improvement_pct",
-        ):
-            config[name] = float(config[name])
-        for name in (
-            "probe_repetitions",
-            "max_evaluations",
-            "max_cycles",
-            "samples",
-            "invalid_frame_retries",
-            "position_stable_reads",
-            "aperture_sweep_positions",
-            "aperture_cycle_count",
-            "aperture_samples",
-            "group_plateau_probe_limit",
-            "stagnation_pass_limit",
-        ):
-            config[name] = int(config[name])
-
-        if not isinstance(config["step_schedule"], (list, tuple)):
-            raise ValueError("step_schedule must be a JSON list")
-        config["step_schedule"] = [float(step) for step in config["step_schedule"]]
-        if not config["step_schedule"]:
-            raise ValueError("step_schedule cannot be empty")
-        config["initial_step"] = config["step_schedule"][0]
-        config["minimum_step"] = config["step_schedule"][-1]
-
-        SearchParameters(
-            initial_step=config["initial_step"],
-            minimum_step=config["minimum_step"],
-            tolerance_px=config["roundness_tolerance_pct"],
-            max_evaluations=config["max_evaluations"],
-            minimum_improvement_px=config["minimum_improvement_px"],
-            step_schedule=tuple(config["step_schedule"]),
-            probe_repetitions=config["probe_repetitions"],
-            unchanged_response_tolerance_px=config[
-                "unchanged_response_tolerance_px"
-            ],
-        ).validate()
-        if config["radius"] <= 0:
-            raise ValueError("radius must be positive")
-        if config["max_cycles"] < 1:
-            raise ValueError("max_cycles must be at least 1")
-        if config["samples"] < 1 or config["samples"] > 5:
-            raise ValueError("samples must be between 1 and 5")
-        if config['shape_metric'] == 'elliptical_intensity' and config['samples'] < 3:
-            raise ValueError('elliptical_intensity requires at least three fresh samples')
-        if config["invalid_frame_retries"] < 0:
-            raise ValueError("invalid_frame_retries cannot be negative")
-        if config["sample_interval_s"] < 0 or config["camera_frame_wait_s"] < 0:
-            raise ValueError("camera measurement times cannot be negative")
-        if config["motion_timeout_s"] <= 0 or config["motion_poll_s"] <= 0:
-            raise ValueError("motion timeout and poll interval must be positive")
-        if config["position_tolerance"] < 0:
-            raise ValueError("position_tolerance cannot be negative")
-        if config["position_stable_reads"] < 1:
-            raise ValueError("position_stable_reads must be at least 1")
-        if not isinstance(config["groups"], list):
-            raise ValueError("groups must be a JSON list")
-        if not isinstance(config["point_pairs"], dict):
-            raise ValueError("point_pairs must be a JSON object")
-        config["adaptive_learning"] = bool(config["adaptive_learning"])
-        config["aperture_sweep_enabled"] = bool(
-            config["aperture_sweep_enabled"]
-        )
-        if config["adaptive_min_step"] <= 0:
-            raise ValueError("adaptive_min_step must be positive")
-        if not 0 < config["adaptive_backoff"] < 1:
-            raise ValueError("adaptive_backoff must be between zero and one")
-        if config["adaptive_growth"] < 1:
-            raise ValueError("adaptive_growth must be at least one")
-        if not isinstance(config["point_step_limits"], dict):
-            raise ValueError("point_step_limits must be a JSON object")
-        config["point_step_limits"] = {
-            str(point).strip().lower(): float(limit)
-            for point, limit in config["point_step_limits"].items()
-        }
-        if any(limit <= 0 for limit in config["point_step_limits"].values()):
-            raise ValueError("point_step_limits values must be positive")
-        if not isinstance(config["point_probe_repetitions"], dict):
-            raise ValueError("point_probe_repetitions must be a JSON object")
-        config["point_probe_repetitions"] = {
-            str(point).strip().lower(): int(repetitions)
-            for point, repetitions in config["point_probe_repetitions"].items()
-        }
-        if any(
-            repetitions < 1
-            for repetitions in config["point_probe_repetitions"].values()
-        ):
-            raise ValueError(
-                "point_probe_repetitions values must be at least one"
-            )
-        if config["aperture_sweep_positions"] < 2:
-            raise ValueError("aperture_sweep_positions must be at least two")
-        if config["aperture_cycle_count"] < 1:
-            raise ValueError("aperture_cycle_count must be at least one")
-        if not 1 <= config["aperture_samples"] <= 3:
-            raise ValueError("aperture_samples must be between one and three")
-        if config["aperture_drift_weight"] < 0:
-            raise ValueError("aperture_drift_weight cannot be negative")
-        if config["group_plateau_probe_limit"] < 1:
-            raise ValueError("group_plateau_probe_limit must be at least one")
-        if config["group_plateau_min_improvement_pct"] < 0:
-            raise ValueError(
-                "group_plateau_min_improvement_pct cannot be negative"
-            )
-        if config["stagnation_pass_limit"] < 2:
-            raise ValueError("stagnation_pass_limit must be at least two")
-        if config["stagnation_min_improvement_pct"] < 0:
-            raise ValueError(
-                "stagnation_min_improvement_pct cannot be negative"
-            )
-        # Flippers are not part of optical-point application, so legacy
-        # camera-verified flipper entries from the Tango database are ignored.
-        config["camera_verified_roles"] = []
-        config["restore_point"] = str(config["restore_point"]).strip()
-        return config
+        return normalise_search_config(value)
 
     def _prepare_search_axes(self, stages):
         """Prepare the selected controller's X/Y mounts in worker order.
@@ -1838,409 +1412,7 @@ class DS_LaserPointing(DS_ControlPosition):
         return True
 
     def _automatic_search_worker(self, config: Dict):
-        results = []
-        verification = []
-        journal_started = monotonic()
-        self._write_alignment_journal('search_started', config=config)
-        source_staged = config.get("mode") == "source_staged"
-        capture_mode = (config.get("mode") in CAPTURE_SEARCH_MODES
-                        or (config.get('alignment_objective') == 'centering'
-                            and config.get('centering_strategy') == 'learned_response'))
-        self._source_alignment_stages = []
-        try:
-            self._validate_shape_alignment_layout(config)
-            self._alignment_frame_hashes = deque(maxlen=64)
-            self._capture_stage_active = False
-            self._coarse_aperture_specs = {}
-            self._aperture_capture_trace = {}
-            self._search_context_id = None
-            self._learned_context_baseline = None
-            stages = self._point_stages(config)
-            self._validate_camera_verified_roles(config, stages)
-            config["_camera_verified_roles_validated"] = True
-            self._prepare_search_axes(stages)
-            self._search_initial_state = self._capture_alignment_state()
-            self._search_progress = {
-                **self._search_progress,
-                "phase": "baseline_captured",
-                "initial_state": self._search_initial_state,
-                "message": "Captured pre-search state; starting alignment",
-            }
-            self._record_alignment_event(
-                "search_started", initial_state=self._search_initial_state
-            )
-            self._prepare_source_aperture(config)
-            if capture_mode and not source_staged:
-                camera_profile = self._fresh_camera_values(
-                    self.devices[self.ds_dict["Camera"]], "width", "height", "offsetX", "offsetY",
-                    "exposure_time", "gain", "center_gravity_threshold",
-                )
-                source = self._fresh_position_and_state(
-                    self._device_for_role(config["source_aperture_role"])
-                )[0]
-                fingerprint = {"camera": camera_profile, "source": source,
-                               "rules": self.controller_rules, "objective": config["alignment_objective"],
-                               "shape_metric": config.get('shape_metric','none')}
-                if config.get("centering_strategy") == "learned_response":
-                    # The old scalar roundness/pattern heuristic is not a
-                    # calibration of a signed image-response residual.
-                    fingerprint.update(strategy="learned_response", centre_model=config["centre_model"],
-                                       residual=RADIAL_CENTRE_VERSION if config["centre_model"] == "gaussian_radial" else "gaussian_2d_v1")
-                if config.get('shape_metric') == 'elliptical_intensity':
-                    from DeviceServers.control.laser_pointing.beam_elliptical_symmetry import ELLIPTICAL_SYMMETRY_VERSION
-                    fingerprint['shape_metric_version'] = ELLIPTICAL_SYMMETRY_VERSION
-                self._search_context_id = hashlib.sha256(json.dumps(
-                    fingerprint, sort_keys=True,
-                ).encode()).hexdigest()[:16]
-                if config.get("centering_strategy") == "learned_response":
-                    self._learned_context_baseline = self._current_response_environment(config)
-            # Route S1/S2 and apply the first optical state before testing beam
-            # visibility. A dark camera on the other screen is not a prerequisite
-            # for pressing Start; the worker must select its registered route.
-            self._apply_point(stages[0][1][0][1][0], config)
-            camera = self.devices[self.ds_dict["Camera"]]
-            try:
-                if not bool(camera.isgrabbing):
-                    camera.start_grabbing()
-            except Exception as error:
-                raise RuntimeError(f"could not start camera acquisition: {error}")
-
-            converged = False
-            stopped_for_stagnation = False
-            completed_passes = 0
-            stagnant_passes = 0
-            best_verification_error = float("inf")
-            search_origins = {}
-            # Keep the best measured position across motor-step passes. A
-            # finer pass can be noisier than a coarse pass; it must not leave
-            # the hardware at a demonstrably worse position merely because
-            # each bounded search has its own local result object.
-            self._search_stage_bests = {}
-            stage_plan = [[stage] for stage in stages] if capture_mode else [stages]
-            previous_source = None
-            base_config = config
-            for stage_index, active_stages in enumerate(stage_plan):
-                config = base_config
-                if capture_mode and config.get('fast_alignment'):
-                    schedule = base_config['step_schedule']
-                    stage_name = active_stages[0][0]
-                    cap_index = {'coarse_check': 0, 'capture': 0, 'medium': 1, 'sensitive': 2}.get(
-                        stage_name, stage_index - (1 if source_staged else 0))
-                    cap = schedule[min(max(cap_index, 0), len(schedule)-1)]
-                    config = {**base_config, 'step_schedule': [cap]}
-                if source_staged and stage_index == 0:
-                    config = {**config, 'centering_tolerance_px': 10.0}
-                if source_staged or self._coupled_fast_alignment(config):
-                    stage_name = active_stages[0][0]
-                    preliminary = (stage_name != 'sensitive' if stage_name in ('coarse_check','capture','medium','sensitive')
-                                   else stage_index < len(stage_plan)-1)
-                    config = {**config, "_allow_aperture_clearance": preliminary}
-                converged = False
-                stopped_for_stagnation = False
-                completed_passes = stagnant_passes = 0
-                best_verification_error = float("inf")
-                self._capture_stage_active = capture_mode
-                if self._capture_stage_active:
-                    self._aperture_capture_trace["stage"] = active_stages[0][0]
-                    config["aperture_samples"] = config["samples"]
-                if source_staged:
-                    stage_name, pairs = active_stages[0]
-                    stage = {"stage": stage_name, "purpose": "alignment",
-                             "target_pct": SOURCE_ALIGNMENT_STEPS_PCT[stage_index],
-                             "motor_step_limit": config['step_schedule'][0],
-                             "centering_tolerance_px": config['centering_tolerance_px'],
-                             "status": "checking_beam"}
-                    self._source_alignment_stages.append(stage)
-                    if not self._begin_source_stage(stage, pairs[0][1][-1], config, previous_source):
-                        self._search_status = "stopped; beam unavailable at source step"
-                        message = f"No usable spot at DM {stage['target_pct']:g}%: {stage['error']}"
-                        if stage.get("recovered"):
-                            message += f". Spot confirmed again at DM {stage['restored_pct']:g}%"
-                        self._search_progress = {
-                            "phase": "stopped_source_beam_unavailable", "converged": False,
-                            "verification": verification, "results": results, "acceptance_required": False,
-                            "message": message,
-                        }
-                        self._record_alignment_event("source_stage_beam_unavailable", source_stage=stage)
-                        return
-                for cycle in range(1, config["max_cycles"] + 1):
-                    for motor_step in config["step_schedule"]:
-                        for stage_name, point_pairs in active_stages:
-                            if source_staged:
-                                stage["status"] = "aligning"
-                            for group_name, point_pair in point_pairs:
-                                self._raise_if_cancelled()
-                                if capture_mode:
-                                    self._prepare_capture_interval(group_name, point_pair, config, stage_name)
-                                result = self._optimise_group(
-                                    group_name,
-                                    point_pair,
-                                    stage_name,
-                                    cycle,
-                                    float(motor_step),
-                                    config,
-                                    search_origins,
-                                )
-                                results.append(result)
-                        # The second mount can affect the first optical plane.
-                        # Revisit every sensitive point after the whole pass;
-                        # previously good scores cannot prove convergence.
-                        verification = self._verify_search_pairs(active_stages[-1][1], config)
-                        self._search_progress = {
-                            "phase": "verifying",
-                            "cycle": cycle,
-                            "motor_step": motor_step,
-                            "points": verification,
-                            "results": results,
-                        }
-                        if verification and all(
-                            (item["centering_passed"]
-                             if config.get("alignment_objective") == "centering"
-                             else item["roundness_error_pct"] <= config["roundness_tolerance_pct"])
-                            for item in verification
-                        ) and ((source_staged and stage_index < len(stage_plan)-1)
-                               or all(item.get("capture_target_reached", True) for item in verification)):
-                            converged = True
-                            break
-                        if verification:
-                            completed_passes += 1
-                            verification_error = max(
-                                float(item["centering_worst_px"] if config.get("alignment_objective") == "centering"
-                                      else item["roundness_error_pct"])
-                                for item in verification
-                            )
-                            minimum_improvement = float(
-                                config["centering_minimum_improvement_px"]
-                                if config.get("alignment_objective") == "centering"
-                                else config.get("stagnation_min_improvement_pct", 5.0))
-                            if (
-                                verification_error
-                                < best_verification_error - minimum_improvement
-                            ):
-                                best_verification_error = verification_error
-                                # The improving pass begins a new plateau series.
-                                stagnant_passes = 1
-                            else:
-                                stagnant_passes += 1
-                            self._search_progress.update({
-                                "completed_passes": completed_passes,
-                                "stagnant_passes": stagnant_passes,
-                                "stagnation_pass_limit": int(config.get(
-                                    "stagnation_pass_limit", 5
-                                )),
-                                "verification_error_pct": verification_error,
-                                "best_verification_error_pct": (
-                                    best_verification_error
-                                ),
-                            })
-                            if stagnant_passes >= int(config.get(
-                                "stagnation_pass_limit", 5
-                            )):
-                                stopped_for_stagnation = True
-                                break
-                    if converged or stopped_for_stagnation:
-                        break
-
-                if source_staged:
-                    # Verify at each measured clipping edge. The preset is a
-                    # scan floor, which can extinguish even a centred beam.
-                    stage.update(status="verified" if converged else "not_converged",
-                                 verification=verification)
-                    previous_source = stage["actual_pct"]
-                # Both planes must pass before tightening the next stage.
-                if not converged:
-                    break
-
-            if stopped_for_stagnation:
-                self._search_status = ("finished; no centering improvement" if config.get("alignment_objective") == "centering"
-                                       else "finished; no roundness improvement")
-                self._search_progress = {
-                    **self._search_progress,
-                    "phase": "stopped_no_improvement",
-                    "converged": False,
-                    "verification": verification,
-                    "results": results,
-                    "session_id": self._search_session_id,
-                    "acceptance_required": False,
-                    "current_alignment_kept": True,
-                    "message": (
-                        "Stopped after "
-                        f"{stagnant_passes} complete near/far passes without "
-                        f"meaningful {config['alignment_objective']} improvement; current best "
-                        "alignment is kept"
-                    ),
-                }
-                self._record_alignment_event(
-                    "search_stopped_no_improvement",
-                    converged=False,
-                    completed_passes=completed_passes,
-                    stagnant_passes=stagnant_passes,
-                    best_verification_error_pct=best_verification_error,
-                )
-                return
-
-            restore_point = config["restore_point"]
-            if restore_point:
-                if restore_point not in self.controller_rules:
-                    raise ValueError(f"unknown restore_point {restore_point!r}")
-                self._apply_point(restore_point, config)
-
-            centering_verified = converged
-            symmetry_review = any(item.get('score_metric') == 'symmetry_error_pct' for item in results)
-            if symmetry_review:
-                # A local intensity plateau/budget is not a universal optical
-                # quality target. Preserve measured centre verification but
-                # leave this experimental result for operator review.
-                converged = False
-
-            self._search_progress = {
-                "phase": "finished" if converged else "not_converged",
-                "alignment_objective": config.get("alignment_objective", "roundness"),
-                "centering_converged": centering_verified if config.get("alignment_objective") == "centering" else None,
-                "symmetry_result_requires_review": symmetry_review,
-                "ellipticity_passed": (all(v["ellipticity_passed"] for v in verification)
-                                       if config.get("alignment_objective") == "centering" and verification else None),
-                "converged": converged,
-                "verification": verification,
-                "results": results,
-                "session_id": self._search_session_id,
-                "acceptance_required": True,
-            }
-            self._raise_if_cancelled()
-            candidate = self._capture_alignment_state()
-            if self._coupled_fast_alignment(config) and centering_verified:
-                self._assert_verified_alignment_mirrors(self._verified_mirror_pose, config, candidate)
-                candidate['verified_mirrors'] = dict(self._verified_mirror_pose)
-            self._raise_if_cancelled()
-            candidate.update({
-                "session_id": self._search_session_id,
-                "completed_at_utc": self._utc_now(),
-                "converged": converged,
-                "centering_verified": centering_verified,
-                "symmetry_result_requires_review": symmetry_review,
-                "verification": verification,
-                "initial_state": self._search_initial_state,
-                "search_config": {k:v for k,v in base_config.items() if not k.startswith('_')},
-                "final_effective_config": dict(config),
-            })
-            if source_staged:
-                candidate["source_stages"] = self._source_alignment_stages
-            self._store_pending_reference(candidate)
-            if converged:
-                revision = self._accept_pending_alignment_reference({
-                    "client": "automatic-search",
-                    "automatic": True,
-                })
-                self._search_status = "finished"
-                self._search_progress = {
-                    **self._search_progress,
-                    "phase": "finished",
-                    "acceptance_required": False,
-                    "accepted_reference_revision": revision,
-                    "message": (
-                        f"Reference r{revision} saved automatically"
-                    ),
-                }
-                self._record_alignment_event(
-                    "search_completed",
-                    converged=True,
-                    acceptance_required=False,
-                    reference_revision=revision,
-                )
-            else:
-                self._search_status = ("local symmetry result; awaiting operator decision" if symmetry_review
-                                       else "not converged; awaiting operator decision")
-                self._record_alignment_event(
-                    "search_completed",
-                    converged=False,
-                    acceptance_required=True,
-                )
-        except SearchCancelled:
-            if self._restore_on_cancel and not self._search_initial_state:
-                self._search_status = "cancelled before optical motion"
-                self._search_progress = {
-                    "phase": "cancelled_before_motion",
-                    "message": "Startup preparation cancelled before optical motion",
-                }
-                self._record_alignment_event("search_cancelled_before_motion")
-            elif self._restore_on_cancel:
-                try:
-                    self._restore_alignment_state(self._search_initial_state, config)
-                except AxisStopUnconfirmed as error:
-                    self._publish_axis_stop_error(error)
-                except Exception as restore_error:
-                    self._search_progress = {
-                        "phase": "restore_failed",
-                        "message": str(restore_error),
-                        "results": results,
-                        "session_id": self._search_session_id,
-                    }
-                    self._search_status = f"restore failed: {restore_error}"
-                    self._record_alignment_event(
-                        "restore_failed", error=str(restore_error)
-                    )
-                    self.error(
-                        f"Automatic laser-pointing cancellation could not restore "
-                        f"its initial state: {restore_error}"
-                    )
-            else:
-                self._active_point = ""
-                self._actuator_initialization_status = {
-                    "phase": "point_application_cancelled",
-                    "group": 0,
-                    "message": "Search stopped; select an optical point to use the mounts",
-                }
-                self._search_progress = {
-                    "phase": "cancelled_keep_current",
-                    "results": results,
-                    "session_id": self._search_session_id,
-                    "message": (
-                        "Automatic search stopped at the current positions"
-                    ),
-                }
-                self._search_status = "cancelled; current alignment kept"
-                self._record_alignment_event("search_cancelled_keep_current")
-        except AxisStopUnconfirmed as error:
-            self._publish_axis_stop_error(error)
-        except ApertureResidualUnidentified as error:
-            self._search_progress = {
-                "phase": "geometry_not_identifiable", "beam_visible": True,
-                "message": str(error), "results": results,
-            }
-            self._search_status = f"geometry not identifiable: {error}"
-            self._record_alignment_event("geometry_not_identifiable", error=str(error), beam_visible=True)
-            self.warn(f"Automatic search stopped without a geometrically identifiable aperture residual: {error}", True)
-        except LaserNotVisible as error:
-            self._search_progress = {
-                "phase": "laser_not_visible",
-                "message": str(error),
-                "results": results,
-            }
-            self._search_status = f"laser not visible: {error}"
-            self._record_alignment_event(
-                "laser_not_visible", error=str(error)
-            )
-            self.warn(f"Automatic laser-pointing search stopped: {error}", True)
-        except Exception as error:
-            self._search_progress = {
-                "phase": "error",
-                "message": str(error),
-                "results": results,
-            }
-            self._search_status = f"error: {error}"
-            self._record_alignment_event("search_failed", error=str(error))
-            self.error(f"Automatic laser-pointing search failed: {error}")
-        finally:
-            if self._source_alignment_stages:
-                last_stage = self._source_alignment_stages[-1]
-                if last_stage["status"] in ("checking_beam", "aligning", "verifying", "observing"):
-                    last_stage.update(status="interrupted", end_phase=self._search_progress.get("phase"))
-            self.cgc = False
-            self._search_pause.clear()
-            self._pause_active = False
-            self._write_alignment_journal('search_finished', outcome=self._search_status,
-                duration_s=monotonic() - journal_started, observations=len(getattr(self, '_search_history', [])),
-                verification=verification)
+        run_automatic_search(self, config)
 
     def _point_stages(self, config: Dict):
         sensitive_pairs = []
@@ -2609,8 +1781,11 @@ class DS_LaserPointing(DS_ControlPosition):
         # mirror or partial-aperture positioning tolerances.
         move_config = config
         if float(target) == 100.0:
-            move_config = {**config, "position_tolerance": max(1.0, float(config["position_tolerance"]))}
-        self._move_single_axis(device, float(target), move_config)
+            move_config = {**config, "position_tolerance": max(1.0, float(config["position_tolerance"])),
+                           "_allow_nominal_aperture_open": True}
+        warning = self._move_single_axis(device, float(target), move_config)
+        if warning:
+            self.warn(f"Diagnostic aperture: {warning}", True)
 
     def _prepare_capture_interval(self, group_name, point_pair, config, stage_name="capture"):
         """Locate clipping using iris motion only, before allowing mirror probes."""
@@ -3960,6 +3135,11 @@ class DS_LaserPointing(DS_ControlPosition):
                 and "MOVING" not in state
             ):
                 if endpoint_required and not self._calibrate_full_open_endpoint(device, target, config):
+                    if self._seek_registered_full_open_endpoint(device, config):
+                        return
+                    if (config.get("_allow_nominal_aperture_open") and state == "ON"
+                            and self._fresh_endpoint_state(device) == "BETWEEN"):
+                        return f"Aperture at {last_actual:g}%; full-open switch not confirmed"
                     raise RuntimeError("Configured full-open endpoint is not confirmed")
                 return
             # Mono-axis move_axis_abs returns only after the child command has
@@ -4069,6 +3249,26 @@ class DS_LaserPointing(DS_ControlPosition):
                 **record,
             )
         return True
+
+    def _seek_registered_full_open_endpoint(self, device, config):
+        definition = self._full_open_endpoint_definition(device, working=config.get('_working_point', False))
+        if (definition is None or definition['endpoint'] != 'RIGHT'
+                or str(self.ds_dict[definition['role']]).lower() != 'manip/v0/dv01'):
+            return False
+        seek = getattr(device, 'seek_full_open_iris_endpoint', None)
+        if seek is None or self._fresh_endpoint_state(device) != 'BETWEEN':
+            return False
+        self._raise_if_cancelled()
+        try:
+            reply = json.loads(str(seek()))
+        except Exception as error:
+            if 'Iris stop could not be verified' in str(error):
+                raise AxisStopUnconfirmed(str(error)) from error
+            self.warn(f"{definition['role']}: {error}", True)
+            return False
+        if not reply.get('confirmed'):
+            return False
+        return self._calibrate_full_open_endpoint(device, 100., config)
 
     @staticmethod
     def _fresh_position_and_state(device) -> Tuple[float, str]:
@@ -4437,6 +3637,7 @@ class DS_LaserPointing(DS_ControlPosition):
         self._raise_if_cancelled()
         working_point = str(point_name).strip().lower() == "working"
         manual_point = bool(config.get('_manual_point_application'))
+        aperture_warnings = []
         # Validate every flipper target before preparing or moving any optic.
         route_targets = self._route_flipper_targets(point_name, force_down=working_point)
         # Route the selected camera before changing apertures or propagation
@@ -4495,11 +3696,11 @@ class DS_LaserPointing(DS_ControlPosition):
             self._command_route_flippers(point_name, force_down=True)
         else:
             self._command_route_flippers(point_name)
-            self._move_numbered_point_optics(point_name, targets, config)
-        # Publish the point only after every child has reached its readback.
-        # Both clients use this as the source of truth for the mount interlock.
+            aperture_warnings = self._move_numbered_point_optics(point_name, targets, config)
+        # A manual point selects the routed pair even if an aperture missed its target.
         self._raise_if_cancelled()
         self._publish_active_point(point_name)
+        return aperture_warnings
 
     def _move_point_optic(self, role, device, value, config):
         self._raise_if_cancelled()
@@ -4511,7 +3712,7 @@ class DS_LaserPointing(DS_ControlPosition):
             config = {**config, "position_tolerance": max(
                 float(config.get("position_tolerance", 0.05)), 1.0
             )}
-        self._move_single_axis(device, target, config)
+        return self._move_single_axis(device, target, config)
 
     def _move_working_optics(self, targets, config):
         by_device = {}
@@ -4558,7 +3759,8 @@ class DS_LaserPointing(DS_ControlPosition):
             role = item[0].lower()
             return 0 if "diaphragm" in role else 1 if "translation" in role else 2
 
-        deferred_errors = []
+        warnings, deferred_errors = [], []
+        move_config = {**config, "_allow_nominal_aperture_open": True}
         for role, value in sorted(targets, key=priority):
             self._raise_if_cancelled()
             if getattr(self, "cgc", False):
@@ -4576,7 +3778,9 @@ class DS_LaserPointing(DS_ControlPosition):
                 )
                 continue
             try:
-                self._move_point_optic(role, self._device_for_role(role), value, config)
+                warning = self._move_point_optic(role, self._device_for_role(role), value, move_config)
+                if warning:
+                    warnings.append(f"{role}: {warning}")
             except (SearchCancelled, AxisStopUnconfirmed):
                 raise
             except Exception as error:
@@ -4586,11 +3790,15 @@ class DS_LaserPointing(DS_ControlPosition):
                 raise RuntimeError(
                     f"could not apply controller point {point_name}: {role}: {error}"
                 ) from error
-        if deferred_errors:
+        if deferred_errors and not config.get("_manual_point_application"):
             raise RuntimeError(
                 f"could not fully apply {point_name} after attempting all diaphragms: "
                 + "; ".join(deferred_errors)
             )
+        warnings.extend(deferred_errors)
+        if warnings:
+            self.warn(f"{point_name}: " + "; ".join(warnings), True)
+        return warnings
 
     def _publish_active_point(self, point_name: str):
         self._active_point = point_name

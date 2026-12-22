@@ -226,7 +226,8 @@ def test_numbered_point_excludes_flipper_and_moves_dl():
     assert controller._active_point == "point1"
 
 
-def test_numbered_point_attempts_all_diaphragms_before_reporting_failure():
+@pytest.mark.parametrize('manual', [False, True])
+def test_numbered_point_attempts_all_diaphragms_before_reporting_failure(manual):
     controller = object.__new__(DS_LaserPointing)
     controller.controller_rules = {
         "point3": {
@@ -238,6 +239,8 @@ def test_numbered_point_attempts_all_diaphragms_before_reporting_failure():
     controller._actuator_initialization_status = {}
     controller._raise_if_cancelled = lambda: None
     controller._device_for_role = lambda role: role
+    controller._ensure_point_optics_ready = lambda *_: None
+    controller.warn = lambda *_: None
     events = []
 
     def move(device, target, _config):
@@ -247,8 +250,15 @@ def test_numbered_point_attempts_all_diaphragms_before_reporting_failure():
 
     controller._move_single_axis = move
 
-    with pytest.raises(RuntimeError, match="after attempting all diaphragms"):
-        DS_LaserPointing._apply_point(controller, "point3", {})
+    if manual:
+        controller._point_application_worker('point3', {})
+        assert controller._active_point == 'point3'
+        assert controller._actuator_initialization_status['group'] == 1
+        assert controller._search_progress['aperture_warnings'] == ['CrimpingDiaphragm1: jammed']
+    else:
+        with pytest.raises(RuntimeError, match="after attempting all diaphragms"):
+            DS_LaserPointing._apply_point(controller, "point3", {})
+        assert controller._active_point == ''
 
     assert events == [
         ("CrimpingDiaphragm1", 10.0),
@@ -1566,7 +1576,7 @@ def test_automatic_worker_revisits_both_points_before_declaring_convergence():
     assert ("optimise", "near", 1.0) in calls
 
 
-def test_automatic_worker_stops_after_five_complete_stagnant_passes():
+def test_automatic_worker_stops_after_four_stagnant_passes_following_baseline():
     controller = object.__new__(DS_LaserPointing)
     controller.devices = {"camera": type("Camera", (), {"isgrabbing": True})()}
     controller.ds_dict = {"Camera": "camera"}
@@ -1625,7 +1635,7 @@ def test_automatic_worker_stops_after_five_complete_stagnant_passes():
         "step_schedule": [6.0, 5.0, 4.0, 3.0, 2.0, 1.0],
         "max_cycles": 2,
         "roundness_tolerance_pct": 7.0,
-        "stagnation_pass_limit": 5,
+        "stagnation_pass_limit": 4,
         "stagnation_min_improvement_pct": 5.0,
     })
 
@@ -1636,7 +1646,9 @@ def test_automatic_worker_stops_after_five_complete_stagnant_passes():
     assert controller._search_status == "finished; no roundness improvement"
     assert controller._search_progress["phase"] == "stopped_no_improvement"
     assert controller._search_progress["completed_passes"] == 5
-    assert controller._search_progress["stagnant_passes"] == 5
+    assert controller._search_progress["stagnant_passes"] == 4
+    assert controller._search_progress["verification_metric"] == "roundness_error_pct"
+    assert controller._search_progress["plateau_reference_error"] == 10.0
     assert controller._search_progress["current_alignment_kept"] is True
     assert controller._search_progress["acceptance_required"] is False
     assert controller.cgc is False

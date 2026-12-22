@@ -9,6 +9,9 @@ def configure_local_environment(environ=None):
     environ = os.environ if environ is None else environ
     environ.setdefault("PYCONLYSE_VD2_CAMERA_ONLY", "1")
     environ.setdefault("PYCONLYSE_VD2_TANGO_COORDINATOR", "vd2/experiment/controller")
+    v0_profile = Path(__file__).resolve().parent / "pump_probe" / "config" / "v0_tango_raw_profile_everest.json"
+    if v0_profile.is_file():
+        environ.setdefault("PYCONLYSE_V0_TANGO_PROFILE", str(v0_profile))
     local_data = Path(environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     supervision_data = local_data / "Pyconlyse" / "SuperVisionVI"
     environ.setdefault("PYCONLYSE_AUDIT_DB_PATH", str(local_data / "Pyconlyse" / "web-activity.sqlite3"))
@@ -23,24 +26,22 @@ def configure_local_environment(environ=None):
         "PYCONLYSE_ENFORCE_DEVICE_AUTH": "false",
         "PYCONLYSE_REQUIRE_WEB_LOGIN": "true",
         "PYCONLYSE_WEB_ACCOUNT_ADMIN": "true",
-        "PYCONLYSE_JWT_COOKIE_SECURE": "false",
+        "PYCONLYSE_JWT_COOKIE_SECURE": "true",
         "PYCONLYSE_JWT_COOKIE_CSRF_PROTECT": "false",
         "PYCONLYSE_JWT_COOKIE_SAMESITE": "Lax",
-        "PYCONLYSE_WEB_HOST": "0.0.0.0",
-        "PYCONLYSE_WEB_PORT": "5000",
+        "PYCONLYSE_WEB_HOST": "127.0.0.1",
+        "PYCONLYSE_WEB_PORT": "5443",
         "PYCONLYSE_WEB_DEBUG": "false",
         "PYCONLYSE_TREATMENT_CACHE_DIR": "D:/Pyconlyse/treatment_cache",
         "ACQ_LOCAL_CONSOLE_ENABLED": "true",
-        "ACQ_LOCAL_CONSOLE_ORIGIN": "http://127.0.0.1:5000",
+        "ACQ_LOCAL_CONSOLE_ORIGIN": "https://127.0.0.1:5443",
         "ACQ_LOCAL_CONSOLE_KEY_FILE": str(supervision_data / "local-console.key"),
         "ACQ_LOCAL_CONSOLE_DB_FILE": str(supervision_data / "local-approvals.sqlite3"),
-        "PYCONLYSE_CORS_ORIGINS": (
-            "http://127.0.0.1:5000,http://localhost:5000,"
-            "http://10.20.30.202:5000,http://129.175.100.128:5000,"
-            "http://127.0.0.1:3000,http://localhost:3000"
-        ),
+        "ELYSE_SUPERVISION_VI_REMOTE_ORIGIN": "https://10.20.30.202:5443",
     })
-    environ.setdefault("ELYSE_SUPERVISION_VI_REMOTE_ORIGIN", "http://10.20.30.202:5000")
+    from pyconlyse_https import ORIGINS, directory
+    environ["PYCONLYSE_HTTPS_DIR"] = str(directory(environ))
+    environ["PYCONLYSE_CORS_ORIGINS"] = ",".join(ORIGINS)
     environ.setdefault("ELYSE_SUPERVISION_VI_LAB_NETWORK", "10.20.30.0/24")
 
 

@@ -5,7 +5,6 @@ const API = '/api/pump-probe-vd2/live/rolling-average';
 
 export default function VD2LiveAverage({ disabled = false, children, onReadError, onReadback }) {
   const [current, setCurrent] = useState(null);
-  const [enabled, setEnabled] = useState(false);
   const [frames, setFrames] = useState('');
   const [pending, setPending] = useState(false);
   const [readError, setReadError] = useState('');
@@ -20,7 +19,7 @@ export default function VD2LiveAverage({ disabled = false, children, onReadError
   const applyReadback = useCallback(payload => {
     setCurrent(payload);
     onReadback?.(payload);
-    if (!dirty.current) { setEnabled(payload.enabled); setFrames(String(payload.frames)); }
+    if (!dirty.current) setFrames(String(payload.enabled ? payload.frames : 1));
     setReadError('');
     onReadError?.('');
   }, [onReadError, onReadback]);
@@ -51,11 +50,14 @@ export default function VD2LiveAverage({ disabled = false, children, onReadError
     return () => { alive.current = false; window.clearInterval(timer); window.clearTimeout(editTimer.current); };
   // Fluctuating Live status must not cancel an operator's pending frame edit.
   }, [refresh, disabled]);
-  const save = async (nextEnabled = enabled, nextFrames = frames) => {
+  const save = async (nextFrames = frames) => {
     window.clearTimeout(editTimer.current);
     if (disabled || writing.current || !current) return;
-    const count = Number(nextFrames);
-    if (!Number.isInteger(count) || count < 2 || count > 255) { setActionError('Choose 2–255 frames.'); return; }
+    const requested = Number(nextFrames);
+    if (!Number.isInteger(requested) || requested < 1 || requested > 255) { setActionError('Choose 1–255 frames.'); return; }
+    const nextEnabled = requested > 1;
+    // HPD-TA requires a 2–255 window even with its filter off. Preserve that register at 1.
+    const count = nextEnabled ? requested : current.frames;
     if (current.enabled === nextEnabled && current.frames === count) {
       dirty.current = false; setActionError(''); return;
     }
@@ -81,18 +83,17 @@ export default function VD2LiveAverage({ disabled = false, children, onReadError
     }
   };
   return <form className="vd2-live-average" aria-label="Live rolling average" onSubmit={event => { event.preventDefault(); save(); }}>
-    <label><input type="checkbox" checked={enabled} disabled={disabled || pending || !current}
-      onChange={event => { const next = event.target.checked; dirty.current = true; editVersion.current += 1; setEnabled(next); save(next); }} />Rolling average</label>
-    <label>Frames<input aria-label="Rolling average frames" type="number" min="2" max="255" step="1"
-      value={frames} title="Applies automatically" disabled={disabled || pending || !current}
+    <label>Rolling average<input aria-label="Rolling average frames" type="number" min="1" max="255" step="1"
+      value={frames} title="1 = no averaging. Higher values apply automatically." disabled={disabled || pending || !current}
       onChange={event => {
         const next = event.target.value;
         dirty.current = true; editVersion.current += 1; setFrames(next);
         window.clearTimeout(editTimer.current);
-        editTimer.current = window.setTimeout(() => save(enabled, next), 400);
+        editTimer.current = window.setTimeout(() => save(next), 400);
       }} /></label>
     {children}
-    <output aria-live="polite">{pending ? 'Applying…' : current ? `Current: ${current.enabled ? 'On' : 'Off'} · ${current.frames} frames` : 'Unavailable'}</output>
+    <output aria-live="polite">{pending ? 'Applying…' : !current ? 'Unavailable'
+      : current.enabled ? `Current: On · ${current.frames} frames` : 'Current: Off · 1 frame'}</output>
     {dirty.current && !pending && <small>Not applied</small>}
     {readError && <span role="alert">{readError}</span>}{actionError && <span role="alert">{actionError}</span>}
   </form>;

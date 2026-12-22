@@ -1,0 +1,142 @@
+--- a/elyse_agent/supervision_vi_commands.py
++++ b/elyse_agent/supervision_vi_commands.py
+@@ -4,6 +4,8 @@
+ DISPATCHED means an event was generated. It is not equipment acknowledgement.
+ """
+ import copy
++import json
++import sqlite3
+ import threading
+ import time
+ import uuid
+@@ -32,6 +34,7 @@
+     ('modulator_impulse.start', ('Page HT', 'Marche pulse MOD')),
+     ('modulator_impulse.stop', ('Page HT', 'Arrêt pulse MOD')),
+ ))
++RECEIPT_WINDOW = 256
+ TERMINAL = frozenset(('DISPATCHED', 'REJECTED', 'UNKNOWN'))
+ 
+ 
+@@ -40,18 +43,18 @@
+ 
+ 
+ class VICommandBridge(object):
+-    """Bounded, RAM-only admission/receipt ledger for one native VI binding.
++    """Session-scoped admission/receipt ledger for one native VI binding.
+ 
+     Transport probe/signal is supplied by the native integration. A lost reply
+     latches UNKNOWN and prohibits a second action until explicit local reset.
+     Records are never evicted to make an old command ID executable again.
+     """
+     validate_request = staticmethod(validate_request)
+-    def __init__(self, transport, enabled=False, identity=None, clock=None, capacity=256,
++    def __init__(self, transport, enabled=False, identity=None, clock=None, capacity=None,
+                  operations=None, auto_arm=False):
+         if (type(enabled) is not bool or type(auto_arm) is not bool
+-                or type(capacity) is not int or not 1 <= capacity <= 4096):
+-            raise ValueError('Explicit bridge policy and bounded ledger required')
++                or (capacity is not None and (type(capacity) is not int or not 1 <= capacity <= 4096))):
++            raise ValueError('Invalid bridge policy or explicit capacity')
+         self.transport = transport
+         self.enabled = enabled
+         self.clock = clock or time.monotonic
+@@ -63,6 +66,9 @@
+             raise ValueError('Unknown configured VI command')
+         self.lock = threading.RLock()
+         self.records = OrderedDict()
++        self._archive = None
++        self._archived = 0
++        self._archive_failed = False
+         self.leases = {}
+         self.revision = 0
+         self._binding = None
+@@ -128,7 +134,9 @@
+         if (operation is not None and COMMANDS[operation]['requires_idle']
+                 and self._last_probe.get('dps_busy') is not False):
+             return 'LEGACY_DPS_BUSY_OR_UNKNOWN'
+-        if len(self.records) >= self.capacity: return 'VI_COMMAND_LEDGER_FULL'
++        if self._archive_failed: return 'VI_COMMAND_HISTORY_UNAVAILABLE'
++        if self.capacity is not None and self._archived + len(self.records) >= self.capacity:
++            return 'VI_COMMAND_LEDGER_FULL'
+         return ''
+ 
+     def issue_lease_nonblocking(self, session_id=None, expected_revision=None,
+@@ -161,16 +169,57 @@
+                 lease_seconds=2.0 if lease else 0,vi_epoch=self._binding,
+                 vi_current=self._current(),armed=self._armed,unknown=self._unknown,
+                 active_command=self._active,capabilities=capabilities,
++                ledger_size=self._archived + len(self.records),ledger_capacity=self.capacity,
++                receipt_window=RECEIPT_WINDOW,
+                 results=[copy.deepcopy(x['result']) for x in self.records.values()],
+                 automatic_command_retry=False,hardware_acknowledged=False,
+                 interpretation='DISPATCHED confirms a VI event, not equipment state')
+ 
++    # All access is under self.lock. Only completed records leave memory.
++    # An empty SQLite filename creates a private temporary database, removed
++    # on close. A new process uses a new session and rejects old envelopes.
++    def _history_error(self):
++        self._archive_failed = True
++        self.leases.clear()
++        raise RuntimeError('VI_COMMAND_HISTORY_UNAVAILABLE')
++
++    def _previous(self, key):
++        recent = self.records.get(key)
++        if recent is not None or self._archive is None:
++            return recent
++        if self._archive_failed:
++            self._history_error()
++        try:
++            row = self._archive.execute('SELECT entry FROM receipts WHERE id=?', (key,)).fetchone()
++            return json.loads(row[0]) if row is not None else None
++        except (sqlite3.Error, TypeError, ValueError):
++            self._history_error()
++
++    def _make_room(self):
++        if len(self.records) < RECEIPT_WINDOW:
++            return
++        key = next(iter(self.records))
++        record = self.records[key]
++        if record['result']['outcome'] not in TERMINAL:
++            self._history_error()
++        try:
++            if self._archive is None:
++                self._archive = sqlite3.connect('', check_same_thread=False, isolation_level=None)
++                self._archive.execute('PRAGMA cache_size=-1024')
++                self._archive.execute('CREATE TABLE receipts (id TEXT PRIMARY KEY, entry TEXT NOT NULL)')
++            entry = json.dumps(record, separators=(',', ':'), allow_nan=False)
++            self._archive.execute('INSERT INTO receipts VALUES (?,?)', (key, entry))
++        except (sqlite3.Error, TypeError, ValueError):
++            self._history_error()
++        del self.records[key]
++        self._archived += 1
++
+     def submit(self, request, lease):
+         request=validate_request(request)
+         with self.lock:
+             if request['session_id']!=self.session_id: raise RuntimeError('BRIDGE_SESSION_CHANGED')
+             key=request['command_id']
+-            old=self.records.get(key)
++            old=self._previous(key)
+             if old is not None:
+                 if old['request']!=request: raise ValueError('COMMAND_ID_REUSED_WITH_DIFFERENT_REQUEST')
+                 return dict(copy.deepcopy(old['result']),duplicate=True)
+@@ -182,6 +231,10 @@
+             if (record is None or self.clock()>=record['until']
+                     or record['revision']!=self.revision or request['expected_revision']!=self.revision
+                     or record['vi_epoch']!=self._binding):
++                raise RuntimeError('VI_COMMAND_LEASE_EXPIRED_OR_CONTEXT_CHANGED')
++            self._make_room()
++            # A slow filesystem must never extend the admission lease.
++            if self.clock() >= record['until'] or not self._current():
+                 raise RuntimeError('VI_COMMAND_LEASE_EXPIRED_OR_CONTEXT_CHANGED')
+             binding=self._binding
+             page,field=BUTTONS[request['operation']]
+@@ -223,5 +276,8 @@
+         with self.lock:
+             if self._active: raise RuntimeError('NATIVE_VI_COMMAND_STILL_OWNED')
+             self._closed=True
++            if self._archive is not None:
++                self._archive.close()
++                self._archive = None
+             self._armed=False
+             self.leases.clear()

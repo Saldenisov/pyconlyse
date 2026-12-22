@@ -5,10 +5,7 @@ import { MIN_TREE_WIDTH } from "./TabsControl.PROFILE_PRESETS";
 import { MAX_TREE_WIDTH } from "./TabsControl.PROFILE_PRESETS";
 import { ParametersZone } from "./TabsControl.PROFILE_PRESETS";
 import { pathName } from "./TabsControl.PROFILE_PRESETS";
-import { formatFileSize } from "./TabsControl.PROFILE_PRESETS";
-import { formatWavelengthRange } from "./TabsControl.PROFILE_PRESETS";
-import { formatTimeRange } from "./TabsControl.PROFILE_PRESETS";
-import { formatFrameCount } from "./TabsControl.PROFILE_PRESETS";
+import TreatmentFileDetails from './components/TreatmentFileDetails';
 import { AssignedPaths } from "./TabsControl.roleSelectionStatus";
 import { CleaningKineticsPreview } from "./TabsControl.roleSelectionStatus";
 import { StitchHeatmap } from "./TabsControl.roleSelectionStatus";
@@ -16,7 +13,7 @@ import { StitchProfilePlot } from "./TabsControl.roleSelectionStatus";
 
 export function renderTreatmentWorkspace({
   preview, treeFirst, treatmentProfile, treatmentLayoutMode, isStudioLayout, activeTab,
-  setActiveTab, treatment, filesLayoutRef, filesLayout, detailFile, setDetailFile,
+  setActiveTab, treatment, filesLayoutRef, filesLayout, detailFile, setDetailFile, treatmentSessionId,
   draftSaveFolder, setDraftSaveFolder, draftSaveFileName, setDraftSaveFileName,
   draftKineticsRanges, setDraftKineticsRanges, draftSpectraRanges, setDraftSpectraRanges,
   cleaningAngleThreshold, cleaningSurfaceThreshold, error, operationMessage,
@@ -77,22 +74,18 @@ export function renderTreatmentWorkspace({
           onLostPointerCapture={finishTreeResize} onKeyDown={handleTreeResizeKey} />
         {preview}
       </div>}
-      {detailFile && <div className="treatment-dialog-backdrop">
-        <section role="dialog" aria-modal="true" aria-label="File details" className="treatment-manifest-dialog"
-          onKeyDown={event => { if (event.key === 'Escape') setDetailFile(null); }}>
-          <header><h2>{detailFile.name}</h2><button type="button" autoFocus aria-label="Close file details" onClick={() => setDetailFile(null)}>×</button></header>
-          <dl className="treatment-file-details">
-            <dt>Path</dt><dd>{detailFile.path}</dd>
-            <dt>Size</dt><dd>{formatFileSize(detailFile.size_bytes)}</dd>
-            {detailSummary && !detailSummary.loading && !detailSummary.error && <>
-              <dt>Frames</dt><dd>{formatFrameCount(detailSummary)}</dd>
-              <dt>Time</dt><dd>{formatTimeRange(detailSummary)}</dd>
-              <dt>Wavelength</dt><dd>{formatWavelengthRange(detailSummary)}</dd>
-            </>}
-          </dl>
-          {detailSummary?.loading && <p role="status">Reading file details…</p>}
-          {detailSummary?.error && <TreatmentError message={detailSummary.error} />}
-        </section>
+      {detailFile && <TreatmentFileDetails key={detailFile.path} file={detailFile} summary={detailSummary}
+        sessionId={treatmentSessionId} onClose={() => setDetailFile(null)} busy={isBusy || treatmentQueue?.running} />}
+      {isV0Profile && <div className="tabs">
+        <button type="button" onClick={handleCalcAbs}
+          disabled={isBusy || !/\.h(?:5|df5)$/i.test(session.v0_preview?.source || '')}>
+          Calculate OD
+        </button>
+        <button type="button" className={activeTab === 'skana' ? 'is-active' : ''}
+          onClick={() => setActiveTab(activeTab === 'skana' ? 'files' : 'skana')}
+          aria-pressed={activeTab === 'skana'} disabled={isBusy}>
+          SK-Ana
+        </button>
       </div>}
       {!isV0Profile && (
         <div className="tabs">
@@ -166,13 +159,13 @@ export function renderTreatmentWorkspace({
         <AssignedPaths session={session} />
       </details>}
       <TreatmentError message={error} />
-      {treeFirst && treatmentQueue?.running && <p className="treatment-tree-status" role="status">
+      {treeFirst && !isV0Profile && treatmentQueue?.running && <p className="treatment-tree-status" role="status">
         {activeQueueJob?.label || 'Processing folders'} · {activeQueueJob?.phase || 'running'}
       </p>}
-      {treeFirst && lastFolderJob?.status === 'failed' && (
+      {treeFirst && !isV0Profile && lastFolderJob?.status === 'failed' && (
         <TreatmentError message={`${lastFolderJob.label}: ${lastFolderJob.error || lastFolderJob.message}`} />
       )}
-      {treeFirst && !treatmentQueue?.running && lastFolderJob?.status === 'completed' && (
+      {treeFirst && !isV0Profile && !treatmentQueue?.running && lastFolderJob?.status === 'completed' && (
         <p className="treatment-tree-status" role="status">{lastFolderJob.label} · completed</p>
       )}
                   {operationMessage && (

@@ -12,6 +12,10 @@ MUTATION_ROUTES = (
     ("/api/treatment/session/reset", "treatment_api.reset_session"),
     ("/api/pump-probe-vd2/command/Connect", "pump_probe_vd2_api.command"),
     ("/api/pump-probe-v0/reset", "pump_probe_v0_api.pump_probe_reset"),
+    ("/api/pump-probe-v0/real-zero/start", "pump_probe_v0_api.start"),
+    ("/api/pump-probe-v0/real-zero/advance", "pump_probe_v0_api.advance"),
+    ("/api/pump-probe-v0/real-zero/stop", "pump_probe_v0_api.stop"),
+    ("/api/pump-probe-v0/real-zero/save", "pump_probe_v0_api.save"),
 )
 
 

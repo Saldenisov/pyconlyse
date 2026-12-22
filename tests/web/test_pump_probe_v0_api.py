@@ -213,3 +213,47 @@ def test_emulator_run_publishes_h5_dat_and_manifest(monkeypatch, tmp_path):
         assert payload["kind"] == "h5"
         assert len(payload["channels"]) == 6
         assert payload["raw_trace_count"] == 1
+
+        sample_folder = tmp_path / "sample"
+        sample_folder.mkdir()
+        recording = Path(artifacts["h5"])
+        saved = recording.rename(sample_folder / recording.name)
+        (sample_folder / "v0_running.h5.partial").write_bytes(b"Still recording")
+        (sample_folder / "vd2_sample.h5").write_bytes(b"Other experiment")
+        listed = client.get("/api/pump-probe-v0/data/recordings", query_string={"output_dir": str(sample_folder)})
+        assert listed.get_json() == {"path": str(tmp_path), "entries": [{
+            "path": str(saved), "file_name": saved.name, "folder": "sample",
+            "sample_name": "emulator-test", "status": "completed",
+        }]}
+        outside = client.get("/api/pump-probe-v0/data/recordings", query_string={"path": str(tmp_path.parent)})
+        assert outside.status_code == 400
+
+
+def test_v0_resolves_and_creates_typed_project_folders(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYCONLYSE_PUMP_PROBE_DATA_ROOT", str(tmp_path))
+    app = Flask(__name__)
+    app.register_blueprint(v0_api_module.pump_probe_v0_api)
+    client = app.test_client()
+    list_url = "/api/pump-probe-v0/data/list"
+    create_url = "/api/pump-probe-v0/data/folder"
+    target = tmp_path / "new project" / "nested"
+    missing = client.get(list_url, query_string={"path": "new project/nested"})
+    assert missing.status_code == 404 and missing.json["code"] == "FOLDER_MISSING"
+    assert not target.exists()
+    assert client.post(create_url, json={"path": "new project/nested"}).json["path"] == str(target)
+    assert client.get(list_url, query_string={"path": f'"{target}"'}).json["path"] == str(target)
+    assert client.post(create_url, json={"path": "../outside"}).status_code == 400
+
+
+def test_v0_accepts_the_native_path_for_its_mapped_share(monkeypatch, tmp_path):
+    share = "smb://everest/e/DATA_VD"
+    monkeypatch.setenv("PYCONLYSE_PUMP_PROBE_DATA_ROOT", share)
+    monkeypatch.setenv("PYCONLYSE_SMB_LOCAL_MAP", f"{share}={tmp_path}")
+    folder = tmp_path / "2026" / "new project"
+    folder.mkdir(parents=True)
+    app = Flask(__name__)
+    app.register_blueprint(v0_api_module.pump_probe_v0_api)
+    with app.test_client() as client:
+        response = client.get("/api/pump-probe-v0/data/list", query_string={"path": str(folder)})
+    assert response.status_code == 200
+    assert response.json["path"] == f"{share}/2026/new%20project"

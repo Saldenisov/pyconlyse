@@ -107,8 +107,8 @@ export function useTreatmentWorkspace({
   const [isBusy, setIsBusy] = useState(false);
   const [busyStartedAt, setBusyStartedAt] = useState(null);
   const [busyNow, setBusyNow] = useState(Date.now());
-  const profilePreset = PROFILE_PRESETS[treatmentProfile] || PROFILE_PRESETS.VD2;
   const isV0Profile = treatmentProfile === 'V0';
+  const profilePreset = isV0Profile ? null : PROFILE_PRESETS.VD2;
 
   useEffect(() => {
     try {
@@ -311,7 +311,7 @@ export function useTreatmentWorkspace({
   }, [isOperationRunning]);
 
   useEffect(() => {
-    if (activeTab === 'selection' || (isV0Profile && activeTab !== 'files')) {
+    if (activeTab === 'selection' || (isV0Profile && !['files', 'skana'].includes(activeTab))) {
       setActiveTab('files');
     }
   }, [activeTab, isV0Profile]);

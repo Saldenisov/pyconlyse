@@ -1,0 +1,16 @@
+{
+  "graph_count": 9,
+  "edge_count": 92,
+  "edge_evidence_rows": 111,
+  "source_and_export_hashes_verified": 25,
+  "all_listed_uids_present": true,
+  "fresh_read_det_body_matches_historical": true,
+  "fresh_read_det_json_sha256": "eee30b80504bfabe224dc667b7165589f0984e27dc8a6d7cee2aa103db838ead",
+  "builder_sha256": "a48a81ca29594a154875af90ca33410bb9331d8424c5c0905f3f7f25d2102ebf",
+  "converter_root": "C:/dev/TRANCON-analysis/converter/replay-cleaning-2026-10-04/src",
+  "capture_command": "lvkit describe <source.vi> --format json --load-mode none --no-auto-vilib",
+  "native_blocker_last_observed": "window (disabled)",
+  "native_verified": false,
+  "runtime_verified": false,
+  "note": "Fresh parser emitted LIvi/VICD/LIfp/LIbd/VITS and unresolved-control-label warnings; health flags do not establish native compilation. Edge presence is not semantic or hardware proof."
+}

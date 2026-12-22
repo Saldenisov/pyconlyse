@@ -54,6 +54,17 @@ def test_completed_search_retains_parent_and_statistics_and_older_best(tmp_path)
         repo.preflight(intent("before_restore", parent_id="missing"))
 
 
+def test_before_zero_is_a_return_point_and_preserves_the_saved_best(tmp_path):
+    repo = AlignmentSnapshots(tmp_path / "db")
+    best = repo.capture(intent("manual_best", 0.4), channels(0.4))
+    before_zero = repo.capture(intent("before_zero", 0.2), channels(0.2))
+    history = repo.history(DEVICE)
+    assert history["before_zero"] == before_zero
+    assert history["recommended"] == best
+    assert [item["id"] for item in repo.saved_presets(DEVICE)["presets"]] == [best["id"]]
+    assert repo.preflight(intent("before_restore", parent_id=before_zero["id"])) is None
+
+
 def test_idempotent_save_returns_one_record_and_conflicting_replay_is_rejected(tmp_path):
     repo = AlignmentSnapshots(tmp_path / "db")
     request = intent()

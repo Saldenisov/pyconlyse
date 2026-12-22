@@ -1,0 +1,124 @@
+.alignment-channel-scope {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 8px; background: #252e38; color: #ffd35a; border: 1px solid #526173;
+  font: 14px/1.3 system-ui;
+}
+.alignment-channel-scope button {
+  cursor: pointer; border: 1px solid #8195ac; border-radius: 3px; padding: 4px 12px;
+  color: #fff; background: #35485c; font: inherit; white-space: nowrap;
+}
+.alignment-channel-scope button[aria-expanded=true] { border-color: #ffce48; }
+.alignment-line-title { display: block; padding: 8px 0 5px; font-size: 15px; }
+.is-light .alignment-channel-scope, .is-light .alignment-channel-scope button {
+  background: white; color: #111; border-color: #555; font-size: 16px;
+}
+.is-light .alignment-line-title { color: #111; }
+.itest-slot-summary { margin: 4px 0 7px; font-size: 13px; font-weight: 600; text-align: left; }
+.itest-slot-id { margin-left: auto; font-size: 12px; white-space: nowrap; }
+.itest-client.is-compact .slot-header { flex-wrap: wrap; }
+.itest-client.is-compact .slot-header .toggle-switch { margin-left: 3px; }
+
+/* Keep the plot and camera palettes independent of the operator's control theme. */
+:is(.vd2-alignment-controls, .pp-alignment).is-light :is(.itest-slot-summary, .itest-slot-id) {
+  color: #000; font-size: 15px;
+}
+.vd2-alignment-controls.is-light, .pp-alignment.is-light .pp-alignment-magnets {
+  color-scheme: light; background: #fff; color: #000; padding: 6px; font-size: 16px;
+}
+:is(.vd2-alignment-controls, .pp-alignment).is-light :is(.vd2-alignment-magnets, .vd2-elyse-magnets,
+    .pp-alignment-magnets, .alignment-channel-scope) :is(header, .client-header, .connection-status,
+    .slot-header, .slot-readings, .reading, .slot-limits, .slot-control, .itest-current-editor,
+    .itest-current-arrows, .itest-step-menu, .slots-grid, .vd2-elyse-magnet-grid, .sup-line__value,
+    .vd2-search-actions, .vd2-saved-return-points, summary, table, td, th, .pp-alignment-vi,
+    .pp-alignment-vi-control, .pp-alignment-settings, .standa-client-single, .motor-card,
+    .position-display, .motor-header, .motor-actions) {
+  background: #fff; color: #000; border-color: #8e9ba8; box-shadow: none;
+}
+:is(.vd2-alignment-controls, .pp-alignment).is-light :is(.vd2-alignment-magnets, .vd2-elyse-magnets,
+    .pp-alignment-magnets, .alignment-channel-scope) :is(button, input:not([type=checkbox]), select, option) {
+  color-scheme: light; background: #fff; color: #000; border-color: #69798a; text-shadow: none;
+}
+:is(.vd2-alignment-controls, .pp-alignment).is-light :is(.vd2-alignment-magnets, .vd2-elyse-magnets,
+    .pp-alignment-magnets) button:is(:enabled:hover, [aria-pressed=true]) {
+  background: #e5f1ff; color: #000;
+}
+.pp-alignment.is-light .pp-alignment-magnets :is(.pp-alignment-vi, .pp-alignment-settings, .standa-client-single) {
+  color-scheme: light; font-size: 15px;
+}
+.pp-alignment.is-light .pp-alignment-magnets :is(.pp-alignment-vi, .pp-alignment-settings, .standa-client-single)
+    :is(h3, h4, p, small, output, label, span, .position-value, .sup-line__value) { color: #000; }
+.pp-alignment.is-light .pp-alignment-vi-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+}
+.is-light .itest-client.is-compact .connection-status { flex-wrap: wrap; }
+.is-light .itest-client.is-compact .connection-status .monitor-btn { background: #fff; color: #000; }
+.elyse-target { margin:4px 0 6px; min-width:0; color:inherit; }
+.elyse-target label, .elyse-target .elyse-follow {
+  display:flex; gap:4px; align-items:center; justify-content:space-between; margin:0;
+  font:500 12px/1.3 "Segoe UI",sans-serif; color:inherit;
+}
+.elyse-target label input[type=number] {
+  box-sizing:border-box; width:calc(6ch + 14px); min-width:0; max-width:100%; margin-left:auto;
+  font:600 14px/1.2 monospace; color:#e7f5ff; background:#101a25; border:1px solid #678099;
+  border-radius:4px; padding:4px; text-align:right; appearance:textfield;
+}
+.elyse-target input::-webkit-inner-spin-button,.elyse-target input::-webkit-outer-spin-button { appearance:none; margin:0; }
+.elyse-target label input:focus { outline:2px solid #58abd1; outline-offset:1px; }
+.elyse-target label input:disabled { opacity:.65; }
+.elyse-target .elyse-follow { margin-top:4px; flex-wrap:wrap; color:#83d6ff; font-variant-numeric:tabular-nums; }
+.elyse-target .elyse-follow button { background:#673330; border:1px solid #d4877c; color:white; cursor:pointer; padding:3px 6px; }
+.elyse-target small[role=alert] { display:block; font-size:12px; color:#ffb6a4; overflow-wrap:anywhere; }
+.is-light .elyse-target :is(label,.elyse-follow,label input[type=number]) { font-size:15px; color:#000; }
+.is-light .elyse-target small[role=alert] { color:#981e0c; }
+
+/* Keep the actual reading and requested value in fixed columns across both lines. */
+.elyse-compact {
+  --elyse-columns:minmax(0,1fr) 8.5ch 76px;
+  --elyse-panel:#202c3b; --elyse-line:#405167; --elyse-text:#eef6ff;
+  --elyse-label:#ffcc68; --elyse-hint:#bccbdd;
+  display:grid; gap:4px; min-width:0; font:13px/1.2 "Segoe UI",sans-serif;
+}
+.is-light .elyse-compact {
+  --elyse-columns:minmax(0,1fr) 8.5ch 82px;
+  --elyse-panel:#fff; --elyse-line:#777; --elyse-text:#000;
+  --elyse-label:#104993; --elyse-hint:#213142; font-size:15px;
+}
+.elyse-compact :is(.elyse-columns,.elyse-row) {
+  display:grid; grid-template-columns:var(--elyse-columns); gap:5px; align-items:center;
+  text-align:left; min-width:0; padding:4px 6px; border:1px solid var(--elyse-line);
+  border-radius:6px; color:var(--elyse-text); background:var(--elyse-panel);
+}
+.elyse-compact .elyse-columns {
+  border-color:transparent; color:var(--elyse-hint); background:none; padding-block:2px;
+  font-weight:600;
+}
+.elyse-columns span:not(:first-child) { text-align:right; }
+.elyse-columns span:last-child { padding-right:6px; }
+:is(.vd2-alignment-controls,.pp-alignment-magnets) .elyse-compact .elyse-row button.elyse-name {
+  min-width:0; min-height:0; margin:0; padding:0; border:0; background:none; text-align:left;
+  font:inherit; font-weight:650; color:var(--elyse-label); cursor:pointer; overflow-wrap:anywhere; white-space:normal;
+}
+.elyse-row .elyse-name:is(:hover,[aria-expanded=true]) { text-decoration:underline; }
+.elyse-compact .elyse-measured { text-align:right; white-space:nowrap; font:600 1em monospace; color:var(--elyse-text); }
+.elyse-compact .elyse-target { display:contents; }
+.elyse-compact .elyse-hf1 { grid-column:1/-1; }
+.elyse-compact .elyse-hf1 .sup-line__value { display:flex; align-items:baseline; gap:4px; color:inherit; }
+.elyse-compact .elyse-target label { position:relative; }
+.elyse-compact .elyse-target label input[type=number] {
+  width:100%; min-width:0; height:30px; font:14px "Courier New",monospace; padding:0 6px;
+}
+.is-light .elyse-compact .elyse-target label input[type=number] {height:40px; font-size:16px;}
+.elyse-compact :is(.elyse-follow,small[role=alert],.vd2-elyse-magnet-buttons,.pp-alignment-vi-buttons,.elyse-step-menu) {
+  grid-column:1/-1;
+}
+.elyse-compact .elyse-follow {margin:0; justify-content:flex-end; gap:10px;}
+.elyse-compact .elyse-step-menu {
+  padding:6px; border-top:1px solid var(--elyse-line); display:grid; gap:6px;
+}
+.elyse-step-menu > div {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;}
+.elyse-step-menu > label {justify-content:flex-start; cursor:pointer;}
+.elyse-step-menu input[type=checkbox] {width:15px; height:15px; margin:0;}
+.elyse-step-menu button {border:1px solid var(--elyse-line); background:#344353; color:#fff; border-radius:4px; padding:5px;}
+.elyse-step-menu button:disabled {opacity:.5;}
+.elyse-step-menu button[aria-pressed=true] {outline:2px solid #469bc5; outline-offset:-2px;}
+

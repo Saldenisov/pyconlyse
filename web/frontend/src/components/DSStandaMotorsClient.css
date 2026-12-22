@@ -499,3 +499,16 @@
     text-align: center;
   }
 }
+
+.standa-client.standa-client-single {
+  box-sizing: border-box;
+  width: min(100%, 268px);
+  min-height: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.standa-client-single .motors-grid { display:block; margin:0; }
+.standa-client-single .motion-card > header strong { font-variant-numeric:tabular-nums; }
+.standa-client-single .error-alert { gap: 4px; padding: 4px; margin: 0 0 4px; font-size: 10px; overflow-wrap: anywhere; }

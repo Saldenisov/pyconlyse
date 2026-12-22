@@ -1,0 +1,19 @@
+.pp-help-tooltip {
+  position: fixed;
+  z-index: 11000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 8px 11px;
+  border: 1px solid #657687;
+  border-radius: 5px;
+  background: #101923;
+  color: #eef4fa;
+  box-shadow: 0 4px 14px #0008;
+  font: 13px/1.45 'Segoe UI', sans-serif;
+  pointer-events: none;
+}
+
+.pp-help-tooltip-above {
+  transform: translateY(-100%);
+}

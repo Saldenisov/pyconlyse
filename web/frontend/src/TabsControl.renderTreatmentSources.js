@@ -1,4 +1,5 @@
 import { isProjectManifest } from "./TabsControl.PROFILE_PRESETS";
+import { fluorescenceDatPath } from './serverPaths';
 import { pathName } from "./TabsControl.PROFILE_PRESETS";
 
 export function renderTreatmentSources({
@@ -8,10 +9,10 @@ export function renderTreatmentSources({
   isSelectingFolderRoot, draftAllowedRoot, setDraftAllowedRoot, setError, treatmentQueue,
   isQueueLoading, isBusy, isV0Profile, session, assignableDataTypes, queueJobs,
   handleQueueStandardFolder, handleLoadFolderInputs, loadFileSummary,
-  handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
+  handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewFile,
   handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
   handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFolderContextMenu, handleTreeFolderClick,
-  renderFolderTreeFiles, renderFolderTreeRows, explorerRoot, explorerRootListing,
+  renderFolderTreeFiles, renderFolderTreeRows, explorerRoot, explorerRootListing, datLinks,
   refreshVisibleFolders,
 }) {
   const dataLocation = (
@@ -40,6 +41,7 @@ export function renderTreatmentSources({
         <code className="treatment-selected-folder" title={explorerRoot}>{explorerRoot || 'No folder selected'}</code>
         {dataLocation}
       </>}
+      {treeFirst && isV0Profile && dataLocation}
       <div className="folder-selection-header">
         <button type="button" onClick={handleFolderTreeOpen}
           disabled={!explorerRoot || (treeFirst && folderNavigationBusy)}
@@ -50,7 +52,7 @@ export function renderTreatmentSources({
           disabled={!parentFolder || folderNavigationBusy} onClick={handleFolderTreeUp}>↑ Up</button>}
         {treeFirst && <button type="button" aria-label="Refresh tree" title="Refresh tree"
           onClick={() => refreshVisibleFolders().catch(cause => setError(cause.message))}>↻</button>}
-        {treeFirst && selectedFolders.length > 0 && (
+        {treeFirst && !isV0Profile && selectedFolders.length > 0 && (
           <button type="button" aria-label={`Run selected folders (${selectedFolders.length})`}
             title="Calculate and save the selected measurement folders"
             disabled={isBusy || isQueueLoading || treatmentQueue?.running}
@@ -73,7 +75,7 @@ export function renderTreatmentSources({
       </div>}
       {isFolderTreeOpen && (
       <div className="explorer-panel">
-        <div className="explorer-tree" role="tree" aria-label="Files" onKeyDown={treeFirst ? event => {
+        <div className="explorer-tree" role="tree" aria-label="Files" onKeyDown={treeFirst && !isV0Profile ? event => {
           if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
             event.preventDefault();
             setSelectedFolders(explorerRootListing.folders.map(folder => folder.path));
@@ -82,7 +84,7 @@ export function renderTreatmentSources({
           <div
             className={`explorer-tree-row ${
                   (treeFirst ? selectedFolders.includes(explorerRoot) : session.folder_path === explorerRoot) ? 'is-selected' : ''
-            }`}
+            }${datLinks.folderClass(explorerRoot)}`}
             onContextMenu={
               isV0Profile
                 ? undefined
@@ -118,23 +120,29 @@ export function renderTreatmentSources({
         </div>
       </div>
       )}
+      {isV0Profile && fileContextMenu && <div className="file-context-menu"
+        style={{ left: fileContextMenu.x, top: fileContextMenu.y }}>
+        <button type="button" onClick={() => handlePreviewFile(fileContextMenu.file.path)}>Open in Preview</button>
+      </div>}
       {!isV0Profile && fileContextMenu && (
         <div
           className="file-context-menu"
           style={{ left: fileContextMenu.x, top: fileContextMenu.y }}
           onClick={(event) => event.stopPropagation()}
         >
-          {treeFirst && <button type="button" onClick={() => {
+          {(treeFirst || /\.h(?:5|df5)$/i.test(fileContextMenu.file.path)) && <button type="button" onClick={() => {
             const file = fileContextMenu.file;
             setDetailFile(file);
             setFileContextMenu(null);
             loadFileSummary(file);
           }}>Details</button>}
-          {isProjectManifest(fileContextMenu.file) ? <button type="button" onClick={() => {
+          {fluorescenceDatPath(fileContextMenu.file.path) ? <button type="button"
+            onClick={() => handlePreviewFile(fluorescenceDatPath(fileContextMenu.file.path))}>Open fluorescence DAT</button>
+          : isProjectManifest(fileContextMenu.file) ? <button type="button" onClick={() => {
             treatmentContext?.onOpenManifest?.(fileContextMenu.file.path); setFileContextMenu(null);
           }}>Calculate according to manifest…</button> : fileContextMenu.file.supported && <>
           {String(fileContextMenu.file.suffix).toLowerCase() === '.dat' && <button type="button"
-            onClick={() => handlePreviewDat(fileContextMenu.file.path)}>Open in Preview</button>}
+            onClick={() => handlePreviewFile(fileContextMenu.file.path)}>Open in Preview</button>}
           {(treeFirst ? assignableDataTypes : ['ABS', 'BASE', 'NOISE']).map((dataType) => (
             <button
               key={dataType}

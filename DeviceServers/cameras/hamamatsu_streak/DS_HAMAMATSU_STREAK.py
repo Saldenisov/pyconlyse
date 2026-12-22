@@ -347,9 +347,16 @@ class DS_HAMAMATSU_STREAK(DS_General):
 
     write_streak_trig_mode = _streak_camera_methods_power_dependency_ready_state["write_streak_trig_mode"]
 
-    @attribute(label="streak trigger status", dtype=str, access=AttrWriteType.READ)
+    @attribute(label="streak trigger status", dtype=str, access=AttrWriteType.READ_WRITE)
     def streak_trigger_status(self):
         return str(self.current_streak_trigger_status_value)
+
+    def write_streak_trigger_status(self, value):
+        if value != "Do Reset":
+            raise ValueError("Choose Do Reset to rearm the streak trigger")
+        controller = self._require_controller()
+        controller.set_device_parameter("TD", "Trigger status", value)
+        self.current_streak_trigger_status_value = controller.get_device_parameter("TD", "Trigger status")
 
     @attribute(label="focus time over", dtype=str, access=AttrWriteType.READ_WRITE)
     def focus_time_over(self):

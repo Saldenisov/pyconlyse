@@ -1,0 +1,21 @@
+{
+  "source_sha256": "fd598d757b70af95e25020ccb759d963e7dee0a35e887c51a4bc9ed027b73e39",
+  "generated_original_sha256": "9f3b7c0dc37e46f0fec477c9ff029117b2c51a29759e254955d3897da33218cb",
+  "fixed_mode": "Aver",
+  "mode_value": 0,
+  "global_read_uid": "807",
+  "virtual_input_terminal_uid": "814",
+  "excluded_sg_node_uids": [
+    "1548",
+    "200",
+    "235",
+    "2555",
+    "2576",
+    "424",
+    "800",
+    "829"
+  ],
+  "numeric_tunnels_changed": false,
+  "plot_global_side_effects_replayed": false,
+  "native_screenshot_verified": false
+}

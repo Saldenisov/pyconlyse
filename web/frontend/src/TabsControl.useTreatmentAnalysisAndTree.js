@@ -1,6 +1,8 @@
+import useTreatmentDatLinks from "./useTreatmentDatLinks";
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { fetchFolderListing, postTreatment, updateSelectionConfig } from './api/treatmentClient';
-import { isProjectManifest } from "./TabsControl.PROFILE_PRESETS";
+import { isProjectManifest, isV0ScanFile } from "./TabsControl.PROFILE_PRESETS";
+import { fluorescenceDatPath } from './serverPaths';
 import { getPathParent } from "./TabsControl.PROFILE_PRESETS";
 import { joinPath } from "./TabsControl.PROFILE_PRESETS";
 import { pathName } from "./TabsControl.PROFILE_PRESETS";
@@ -31,7 +33,7 @@ export function useTreatmentAnalysisAndTree({
   stitchRegions, setStitchRegions, stitchPreview, setStitchPreview, setStitchSummary,
   isBusy, setIsBusy, isV0Profile, session, sourceFolder, cleaningActiveDataType,
   cleaningSourcePath, canApplyCleaningPreview, refreshCleaningView, cacheFolderListing,
-  refreshFolderListing, handlePreviewDat, handleFolderTreeToggle, handleFileContextMenu,
+  refreshFolderListing, handlePreviewFile, handleFolderTreeToggle, handleFileContextMenu, setDetailFile, loadFileSummary, loadFolderTreeNode,
   handleFolderContextMenu, handleTreeFolderClick, toggleBatchFolder, formatExportRanges,
 }) {
   const handleSelectionExport = async (userType) => {
@@ -459,30 +461,52 @@ export function useTreatmentAnalysisAndTree({
     return cropHeatmapMap(stitchPreview.stitched, stitchPreview.overlap_range, delayRange);
   }, [activeStitchRegion, stitchPreview]);
 
+  const datLinks = useTreatmentDatLinks({
+    initialDat: isV0Profile ? '' : treatmentContext?.initialDat,
+    cache: folderTreeCache, root: sourceFolder, loadFolderTreeNode, setError,
+  });
+
   const renderFolderTreeFiles = (files, level = 1) =>
     (files || []).map((file) => {
       const summary = fileSummaryCache[file.path] || {};
       const frames = formatFrameCount(summary);
       const timeRange = formatTimeRange(summary);
       const wavelengths = formatWavelengthRange(summary);
+      const dat = !isV0Profile && (file.fluorescence_dat || fluorescenceDatPath(file.path));
+      const canPreview = isV0Profile ? isV0ScanFile(file) : Boolean(dat) || String(file.suffix).toLowerCase() === '.dat';
+      const isSampleFile = !isV0Profile && /\.h(?:5|df5)$/i.test(file.path);
+      const selectDat = () => {
+        if (!isV0Profile && /\.dat$/i.test(file.path)) datLinks.select(file.path);
+      };
+      const openFile = () => {
+        selectDat();
+        if (isSampleFile) {
+          setDetailFile(file);
+          loadFileSummary(file);
+        }
+        if (canPreview) handlePreviewFile(dat || file.path);
+        else if (!isV0Profile && isProjectManifest(file)) treatmentContext?.onOpenManifest?.(file.path);
+      };
       return (
         <div
           key={file.path}
-          className={`explorer-tree-file-row ${file.supported || isProjectManifest(file) ? '' : 'is-disabled'}`}
+          className={`explorer-tree-file-row ${(isV0Profile ? canPreview : file.supported || isProjectManifest(file)) ? '' : 'is-disabled'}${datLinks.fileClass(file.path)}`}
           style={{ paddingLeft: `${treeFirst ? level * 10 + 13 : level * 14 + 28}px` }}
-          onContextMenu={isV0Profile ? undefined : (event) => handleFileContextMenu(event, file)}
+          onContextMenu={!isV0Profile || canPreview ? (event) => {
+            selectDat();
+            handleFileContextMenu(event, file);
+          } : undefined}
           title={treeFirst ? file.name : file.path}
         >
           <button
             className="explorer-tree-file-name"
-            onDoubleClick={() => {
-              if (String(file.suffix).toLowerCase() === '.dat') handlePreviewDat(file.path);
-              else if (isProjectManifest(file)) treatmentContext?.onOpenManifest?.(file.path);
-            }}
+            onClick={selectDat}
+            onDoubleClick={openFile}
             onKeyDown={treeFirst ? event => {
+              if (event.key === 'Enter') openFile();
               if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) handleFileContextMenu(event, file);
             } : undefined}
-            disabled={(!treeFirst && !file.supported && !isProjectManifest(file)) || isBusy}
+            disabled={(isV0Profile ? !canPreview : !treeFirst && !file.supported && !isProjectManifest(file)) || isBusy}
           >
             {file.name}
           </button>
@@ -505,7 +529,7 @@ export function useTreatmentAnalysisAndTree({
 
   const renderFolderTreeRows = (folders, level = 1) =>
     (folders || []).map((folder) => {
-      const isExpanded = expandedFolders.has(folder.path);
+      const isExpanded = expandedFolders.has(folder.path) || datLinks.autoOpen(folder.path);
       const cachedListing = folderTreeCache[folder.path];
       const isSelected = treeFirst ? selectedFolders.includes(folder.path) : session.folder_path === folder.path;
       const folderName = folder.name || pathName(folder.path);
@@ -513,18 +537,24 @@ export function useTreatmentAnalysisAndTree({
       return (
         <React.Fragment key={folder.path}>
           <div
-            className={`explorer-tree-row ${treeFirst ? 'with-folder-selection ' : ''}${isSelected ? 'is-selected' : ''}`}
+            className={`explorer-tree-row ${treeFirst ? 'with-folder-selection ' : ''}${isSelected ? 'is-selected' : ''}${datLinks.folderClass(folder.path)}`}
             style={{ paddingLeft: `${level * (treeFirst ? 10 : 14)}px` }}
             onContextMenu={isV0Profile ? undefined : (event) => handleFolderContextMenu(event, folder)}
           >
             <button
               className="explorer-tree-toggle"
-              onClick={() => handleFolderTreeToggle(folder.path)}
+              onClick={() => {
+                if (datLinks.autoOpen(folder.path)) {
+                  datLinks.collapse(folder.path);
+                  if (!expandedFolders.has(folder.path)) return;
+                }
+                handleFolderTreeToggle(folder.path);
+              }}
               aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
             >
               {isExpanded ? 'v' : '>'}
             </button>
-            {treeFirst && <input type="checkbox" className="explorer-folder-checkbox"
+            {treeFirst && !isV0Profile && <input type="checkbox" className="explorer-folder-checkbox"
               aria-label={`Select ${folderName} for batch`} checked={isSelected}
               disabled={isBusy || isQueueLoading || treatmentQueue?.running}
               onChange={() => toggleBatchFolder(folder.path)} />}
@@ -630,6 +660,6 @@ export function useTreatmentAnalysisAndTree({
     refreshStitchPreview, handleRevertStitchFit, handleAddStitchRegion,
     handleRemoveStitchRegion, handleStitchOd, stitchOutputFolder, stitchOutputPath,
     stitchZoneMap, renderFolderTreeFiles, renderFolderTreeRows, explorerRoot,
-    explorerRootListing, refreshVisibleFolders, stitchDatFiles,
+    explorerRootListing, refreshVisibleFolders, stitchDatFiles, datLinks,
   };
 }

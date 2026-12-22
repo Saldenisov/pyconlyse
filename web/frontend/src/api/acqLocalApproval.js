@@ -6,10 +6,13 @@ import { CIRCULATION_CONFIRMATION, validCirculationConfirmationValue } from '../
 let mode = 'JWT_APPROVAL';
 
 export function rememberAcquisitionApproval(view) {
-  mode = view?.approval_mode === 'LOCAL_CONSOLE' ? 'LOCAL_CONSOLE' : 'JWT_APPROVAL';
+  if (view?.approval_mode !== 'LOCAL_CONSOLE') mode = 'JWT_APPROVAL';
+  else mode = view.source_mode === 'LABVIEW_VI' && view.supervision_access?.inline_approval === true
+    ? 'SUPERVISION_INLINE' : 'LOCAL_CONSOLE';
 }
 
 export function usesLocalAcquisitionApproval() { return mode === 'LOCAL_CONSOLE'; }
+export function usesInlineSupervisionApproval() { return mode === 'SUPERVISION_INLINE'; }
 
 // Called only by the explicit command-confirmation path. Polling never arms it.
 export async function prepareAcquisitionApproval(command, signal) {

@@ -1,8 +1,9 @@
 // ITestPSUClient.js - Specialized client for iTest PSU devices
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import io from 'socket.io-client';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import './ITestPSUClient.css';
+import './ITestMinimal.css';
 
 const CURRENT_STEPS = [0.001, 0.01, 0.1, 1];
 const DEFAULT_CURRENT_STEP = 0.1;
@@ -74,6 +75,12 @@ function normalizeItestSlotData(data) {
   return { ids, names, states, setpoints, measuredCurrents, limits };
 }
 
+function hasItestReadback(measuredCurrents, state) {
+  const readyState = state?.split('.').pop();
+  return (!readyState || ['ON', 'STANDBY', 'RUNNING', 'MOVING'].includes(readyState))
+    && measuredCurrents.some(Number.isFinite);
+}
+
 function normalizeTabConfigs(rawConfigs) {
   const defaults = {
     V0: { slots: [], defaults: {}, enabled: true },
@@ -117,15 +124,20 @@ function normalizeTabConfigs(rawConfigs) {
   return normalized;
 }
 
-function SlotCurrentControl({ name, setpoint, limits, canStep, storageKey, onApply, readOnly, beamline }) {
+function SlotCurrentControl({ name, setpoint, measured, limits, canStep, storageKey, onApply, readOnly, beamline, minimal }) {
   const [draft, setDraft] = useState(null);
+  const [wheelEdit, setWheelEdit] = useState(null);
   const [saving, setSaving] = useState(false);
   const [currentStep, setCurrentStep] = useState(() => readCurrentStep(storageKey));
   const [stepMenuOpen, setStepMenuOpen] = useState(false);
   const requestActive = useRef(false);
   const editor = useRef(null);
+  const currentInput = useRef(null);
   const stepButton = useRef(null);
-  const inputValue = draft ?? (Number.isFinite(setpoint) ? setpoint.toFixed(3) : '');
+  const inputValue = wheelEdit?.value.toFixed(3) ?? draft ?? (Number.isFinite(setpoint) ? setpoint.toFixed(3) : '');
+  const wheelPending = Boolean(wheelEdit?.pending.length);
+  const busy = saving || wheelPending;
+  const following = minimal && wheelEdit !== null;
 
   useEffect(() => {
     const syncStep = (event) => {
@@ -138,6 +150,28 @@ function SlotCurrentControl({ name, setpoint, limits, canStep, storageKey, onApp
   }, [storageKey]);
 
   useEffect(() => {
+    const input = currentInput.current;
+    const adjustCurrent = (event) => {
+      if (input.ownerDocument.activeElement !== input || input.readOnly || event.ctrlKey || !event.deltaY) return;
+      event.preventDefault();
+      if (!canStep) return;
+
+      const increment = -Math.sign(event.deltaY) * currentStep;
+      setWheelEdit((previous) => {
+        const base = previous?.value ?? (draft?.trim() ? Number(draft) : setpoint);
+        const target = Number((base + increment).toFixed(3));
+        if (!Number.isFinite(target) || target < limits.min || target > limits.max) return previous;
+        // The compact operator panel submits every wheel step, in order, even when
+        // the supply is still confirming the previous step. Other clients coalesce.
+        return { value: target, pending: minimal ? [...(previous?.pending ?? []), target] : [target] };
+      });
+    };
+    // Override the browser's own number-input wheel step.
+    input.addEventListener('wheel', adjustCurrent, { passive: false });
+    return () => input.removeEventListener('wheel', adjustCurrent);
+  }, [canStep, currentStep, draft, limits.min, limits.max, setpoint, minimal]);
+
+  useEffect(() => {
     if (!stepMenuOpen) return undefined;
     editor.current?.querySelector('.itest-step-menu [aria-pressed="true"]')?.focus();
     const closeOutside = (event) => {
@@ -147,6 +181,11 @@ function SlotCurrentControl({ name, setpoint, limits, canStep, storageKey, onApp
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, [stepMenuOpen]);
 
+  const openStepMenu = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setStepMenuOpen(true);
+  };
   const chooseStep = (step) => {
     setCurrentStep(step);
     try {
@@ -155,53 +194,100 @@ function SlotCurrentControl({ name, setpoint, limits, canStep, storageKey, onApp
       // The selected step is still available for this view.
     }
     setStepMenuOpen(false);
-    stepButton.current?.focus();
+    (stepButton.current || currentInput.current)?.focus();
   };
 
-  const apply = async (value) => {
+  const apply = useCallback(async (value, fromWheel = false) => {
     if (readOnly || requestActive.current) return;
     requestActive.current = true;
     setSaving(true);
     try {
-      if (await onApply(value)) setDraft(null);
+      const applied = await onApply(value);
+      if (applied || fromWheel) setDraft(null);
+      if (fromWheel) {
+        const input = currentInput.current;
+        const focused = input && input.ownerDocument.activeElement === input;
+        setWheelEdit((latest) => {
+          if (!applied || latest === null) return null;
+          if (latest.pending[0] !== value) return latest;
+          if (latest.pending.length > 1) return { ...latest, pending: latest.pending.slice(1) };
+          // Keep the requested value while the power supply approaches it.
+          return focused ? { value, pending: [] } : null;
+        });
+      } else if (applied) {
+        setWheelEdit(null);
+      }
     } finally {
       requestActive.current = false;
       setSaving(false);
     }
-  };
+  }, [onApply, readOnly]);
+
+  useEffect(() => {
+    if (wheelEdit === null) return;
+    if (readOnly || !canStep || wheelEdit.value < limits.min || wheelEdit.value > limits.max
+      || wheelEdit.pending.some(value => value < limits.min || value > limits.max)) {
+      setWheelEdit(null);
+      return;
+    }
+    if (wheelEdit.pending.length && !saving) apply(wheelEdit.pending[0], true);
+    if (minimal && !wheelEdit.pending.length && !saving && Number.isFinite(measured)
+      && Math.abs(setpoint - wheelEdit.value) <= 0.0005
+      && Math.abs(measured - setpoint) <= Math.min(0.01, currentStep / 2)) {
+      // Resume following confirmed setpoints even if focus stays in this input.
+      setWheelEdit(current => current === wheelEdit ? null : current);
+    }
+  }, [apply, canStep, limits.min, limits.max, readOnly, saving, wheelEdit, measured, setpoint, currentStep, minimal]);
 
   const nudge = (direction) => Number((setpoint + direction * currentStep).toFixed(3));
 
-  return (
-    <div className="itest-current-editor" ref={editor} onKeyDown={(event) => {
+  return <>
+    {minimal && <div className="itest-readout" data-following={following || undefined}>
+      <output className="itest-measured" title="Measured current" aria-label={`${name} measured current`}>
+        {Number.isFinite(measured) ? `${(Math.abs(measured) < 0.0005 ? 0 : measured).toFixed(3)} A` : '—'}
+      </output>
+      {following && <small>{wheelPending && Number.isFinite(setpoint)
+        ? `Set ${setpoint.toFixed(3)}` : Number.isFinite(measured) ? 'Tracking' : 'No reading'}</small>}
+    </div>}
+    <div className="itest-current-editor" data-following={following || undefined} ref={editor} onKeyDown={(event) => {
       if (event.key === 'Escape' && stepMenuOpen) {
         event.stopPropagation();
         setStepMenuOpen(false);
-        stepButton.current?.focus();
+        (stepButton.current || currentInput.current)?.focus();
       }
     }}>
       <div className="slot-control">
         <input
+          ref={currentInput}
           type="number"
           step="0.001"
           min={limits.min}
           max={limits.max}
           value={inputValue}
-          readOnly={saving || readOnly}
+          readOnly={readOnly || (saving && !wheelPending)}
           aria-label={beamline ? `${name} · consigne à régler (A)` : `${name} current (A)`}
-          className="current-input"
-          onChange={(event) => setDraft(event.target.value)}
+          title={beamline ? `Molette : réglage direct par pas de ${currentStep} A` : `Mouse wheel: apply ${currentStep} A steps immediately` +
+            (minimal ? ' · Right-click to change step' : '')}
+          onContextMenu={minimal ? openStepMenu : undefined}
+          className={minimal && inputValue.length > 6 ? 'current-input is-wide' : 'current-input'}
+          onBlur={() => setWheelEdit((latest) => !minimal && latest?.pending.length ? latest : null)}
+          onChange={(event) => {
+            if (busy) return;
+            setWheelEdit(null);
+            setDraft(event.target.value);
+          }}
           onKeyDown={(event) => {
+            if (minimal && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+              openStepMenu(event);
+              return;
+            }
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
             event.preventDefault();
             event.stopPropagation();
-            if (!event.repeat) apply(inputValue);
+            if (!event.repeat && !busy) apply(inputValue);
           }}
         />
-        <div className="itest-current-arrows" onContextMenu={(event) => {
-          event.preventDefault();
-          setStepMenuOpen(true);
-        }}>
+        <div className="itest-current-arrows" onContextMenu={openStepMenu}>
           {[1, -1].map((direction) => {
             const target = nudge(direction);
             const action = direction === 1 ? 'Increase' : 'Decrease';
@@ -211,24 +297,26 @@ function SlotCurrentControl({ name, setpoint, limits, canStep, storageKey, onApp
               <button key={direction} type="button"
                 aria-label={label}
                 title={beamline ? `${label} (${currentStep} A)` : `${action} by ${currentStep} A · right-click to change step`}
-                disabled={readOnly || saving || !canStep || target < limits.min || target > limits.max}
+                disabled={readOnly || busy || !canStep || target < limits.min || target > limits.max}
                 onClick={() => { setStepMenuOpen(false); apply(target); }}>
                 {direction === 1 ? (beamline ? '>' : '▴') : (beamline ? '<' : '▾')}
               </button>
             );
           })}
         </div>
-        <button type="button" className="btn-set-current" disabled={saving || readOnly} onClick={() => apply(inputValue)}>
+        {!minimal && <button type="button" className="btn-set-current" disabled={busy || readOnly} onClick={() => apply(inputValue)}>
           {beamline ? 'Régler' : 'Set'}
-        </button>
+        </button>}
       </div>
-      <div className="slot-limits">
-        <small>{beamline ? 'Limites' : 'Limits'}: {limits.verified || !beamline ? `${limits.min}…${limits.max} A` : '—'}</small>
-        <button ref={stepButton} type="button" className="itest-step-trigger"
-          aria-label={beamline ? `${name} · pas : ${currentStep} A` : `${name} current step: ${currentStep} A`}
-          aria-expanded={stepMenuOpen} onClick={() => setStepMenuOpen(!stepMenuOpen)}>
-          {beamline ? 'Pas' : 'Step'} {currentStep} A
-        </button>
+      <div className={minimal ? 'itest-menu-anchor' : 'slot-limits'}>
+        {!minimal && <>
+          <small>{beamline ? 'Limites' : 'Limits'}: {limits.verified || !beamline ? `${limits.min}…${limits.max} A` : '—'}</small>
+          <button ref={stepButton} type="button" className="itest-step-trigger"
+            aria-label={beamline ? `${name} · pas : ${currentStep} A` : `${name} current step: ${currentStep} A`}
+            aria-expanded={stepMenuOpen} onClick={() => setStepMenuOpen(!stepMenuOpen)}>
+            {beamline ? 'Pas' : 'Step'} {currentStep} A
+          </button>
+        </>}
         {stepMenuOpen && (
           <div className="itest-step-menu" role="group" aria-label={`${name} current step options`}>
             {CURRENT_STEPS.map((step) => (
@@ -240,10 +328,13 @@ function SlotCurrentControl({ name, setpoint, limits, canStep, storageKey, onApp
         )}
       </div>
     </div>
-  );
+  </>;
 }
 
-const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly = false, beamline = false }) => {
+const canonicalSlotName = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly = false, beamline = false,
+  extraSlotNames = {}, onSetpointsChange, vd2Actions, alignmentTitle, showAllSlots = false, minimal = false }) => {
   // Tab configuration
   const [selectedTab, setActiveTab] = useState('V0');
   const activeTab = fixedTab || selectedTab;
@@ -258,14 +349,15 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
   const [slotNames, setSlotNames] = useState([]);
   const [configuredNames, setConfiguredNames] = useState({});
   const [hardwareAvailable, setHardwareAvailable] = useState(false);
-  const commandsLocked = readOnly || (beamline && !hardwareAvailable);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectError, setReconnectError] = useState('');
+  const commandsLocked = readOnly || reconnecting || !hardwareAvailable;
   const [slotIds, setSlotIds] = useState([]);
   const [slotStates, setSlotStates] = useState([]);
   const [slotSetpoints, setSlotSetpoints] = useState({});
   const [slotMeasuredCurrents, setSlotMeasuredCurrents] = useState([]);
   const [slotLimits, setSlotLimits] = useState({}); // slot_id -> {min, max}
   
-  const [connected, setConnected] = useState(false);
   const [monitoring, setMonitoring] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -275,6 +367,27 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
   const [dropTarget, setDropTarget] = useState(null);
   
   const socketRef = useRef(null);
+  const reconnectActive = useRef(false);
+
+  const applySlotData = useCallback((data) => {
+    const { ids, names, states, setpoints, measuredCurrents, limits } = normalizeItestSlotData(data);
+    const available = data.hardware_available !== false && hasItestReadback(measuredCurrents, data.hardware_state);
+    setHardwareAvailable(available);
+    setSlotIds(ids);
+    setSlotNames(names);
+    setSlotStates(states);
+    setSlotSetpoints(setpoints);
+    setSlotMeasuredCurrents(measuredCurrents);
+    setSlotLimits(limits);
+    return available;
+  }, []);
+
+  useEffect(() => {
+    if (!onSetpointsChange) return;
+    const available = hardwareAvailable && !reconnecting;
+    onSetpointsChange(available ? Object.fromEntries(slotIds.flatMap((id, index) =>
+      Number.isFinite(slotSetpoints[id]) && slotNames[index] ? [[slotNames[index], slotSetpoints[id]]] : [])) : {});
+  }, [hardwareAvailable, reconnecting, onSetpointsChange, slotIds, slotNames, slotSetpoints]);
 
   useEffect(() => {
     if (!beamline || !deviceName) return undefined;
@@ -295,16 +408,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
     const readSlots = async () => {
       try {
         const data = await fetchItestSlotData(deviceName, true, controller.signal);
-        if (!controller.signal.aborted) {
-          const normalized = normalizeItestSlotData(data);
-          setHardwareAvailable(data.hardware_available === true);
-          setSlotIds(normalized.ids);
-          setSlotNames(normalized.names);
-          setSlotStates(normalized.states);
-          setSlotSetpoints(normalized.setpoints);
-          setSlotMeasuredCurrents(normalized.measuredCurrents);
-          setSlotLimits(normalized.limits);
-        }
+        if (!controller.signal.aborted) applySlotData(data);
       } catch {
         if (!controller.signal.aborted) setHardwareAvailable(false);
       } finally {
@@ -314,7 +418,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
     loadConfig();
     readSlots();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [deviceName, beamline]);
+  }, [deviceName, beamline, applySlotData]);
 
   useEffect(() => {
     if (beamline) return undefined;
@@ -338,16 +442,11 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
         }
 
         setTabConfigs((current) => normalizeTabConfigs(configData.tab_configs || current));
-        const normalized = normalizeItestSlotData(slotData);
-        setSlotIds(normalized.ids);
-        setSlotNames(normalized.names);
-        setSlotStates(normalized.states);
-        setSlotSetpoints(normalized.setpoints);
-        setSlotMeasuredCurrents(normalized.measuredCurrents);
-        setSlotLimits(normalized.limits);
+        applySlotData(slotData);
         setError(null);
       } catch (err) {
         if (!disposed) {
+          setHardwareAvailable(false);
           setError(err.message);
         }
       } finally {
@@ -372,7 +471,6 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
 
       socket.on('connect', () => {
         if (disposed || socketRef.current !== socket) return;
-        setConnected(true);
         socket.emit('subscribe_device', { device: deviceName });
       });
 
@@ -383,14 +481,14 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
 
       socket.on('disconnect', () => {
         if (disposed || socketRef.current !== socket) return;
-        setConnected(false);
         setMonitoring(false);
+        setHardwareAvailable(false);
       });
 
       socket.on('connect_error', (err) => {
         if (disposed || socketRef.current !== socket) return;
-        setConnected(false);
         setMonitoring(false);
+        setHardwareAvailable(false);
         setError(err.message);
       });
 
@@ -405,16 +503,18 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
         setSlotNames(data.slots.map((slot) => slot.name));
         setSlotStates(data.slots.map((slot) => (slot.state ? 1 : 0)));
         setSlotSetpoints(Object.fromEntries(data.slots.map((slot) => [slot.id, slot.current_setpoint])));
-        setSlotMeasuredCurrents(data.slots.map((slot) => slot.current_measured));
+        const measuredCurrents = data.slots.map((slot) => slot.current_measured);
+        setSlotMeasuredCurrents(measuredCurrents);
+        setHardwareAvailable(hasItestReadback(measuredCurrents, data.state));
       });
 
       socket.on('device_error', (data) => {
         if (!disposed && socketRef.current === socket && data.device === deviceName) {
+          setHardwareAvailable(false);
           setError(data.error);
         }
       });
     } else {
-      setConnected(false);
       setMonitoring(false);
     }
 
@@ -425,24 +525,43 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
         socketRef.current = null;
       }
     };
-  }, [deviceName, beamline]);
+  }, [deviceName, beamline, applySlotData]);
 
   const fetchSlotData = async () => {
     try {
       setLoading(true);
       const data = await fetchItestSlotData(deviceName);
-      const normalized = normalizeItestSlotData(data);
-      setSlotIds(normalized.ids);
-      setSlotNames(normalized.names);
-      setSlotStates(normalized.states);
-      setSlotSetpoints(normalized.setpoints);
-      setSlotMeasuredCurrents(normalized.measuredCurrents);
-      setSlotLimits(normalized.limits);
+      applySlotData(data);
       setError(null);
     } catch (err) {
+      setHardwareAvailable(false);
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const reconnect = async () => {
+    if (readOnly || reconnectActive.current) return;
+    reconnectActive.current = true;
+    setReconnecting(true);
+    setReconnectError('');
+    try {
+      const response = await fetchWithHardwareApproval(`/api/device/${deviceName}/command/reload_connection`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ args: null }),
+      });
+      const result = await response.json();
+      if (!response.ok || result?.success !== true) throw new Error(result?.error || 'iTest reconnect failed');
+      if (!applySlotData(await fetchItestSlotData(deviceName, true))) {
+        throw new Error('iTest reconnect returned no valid current readback');
+      }
+      setError(null);
+    } catch (err) {
+      setReconnectError(err.message);
+    } finally {
+      reconnectActive.current = false;
+      setReconnecting(false);
     }
   };
 
@@ -522,6 +641,9 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
     if (socketRef.current === socket) {
       setSlotSetpoints((previous) => ({ ...previous, [slotId]: data.current_setpoint }));
     }
+    if (minimal && Math.abs(data.current_setpoint - value) > 0.0005) {
+      throw new Error('iTest did not confirm the requested setpoint. Check the current before continuing.');
+    }
   };
   
   const handleSlotCurrentChange = async (slotId, inputValue) => {
@@ -541,8 +663,14 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
   }
 
   const currentTabConfig = tabConfigs[activeTab] || { slots: [], defaults: {}, enabled: true };
-  const orderedSlots = beamline ? [...new Set([...slotOrder, ...currentTabConfig.slots])] : currentTabConfig.slots;
-  const currentSlots = orderedSlots.filter(id => currentTabConfig.slots.includes(id) && (beamline || slotIds.includes(id)));
+  const primarySlots = [...currentTabConfig.slots, ...slotIds.filter((_id, index) =>
+    Object.hasOwn(extraSlotNames, canonicalSlotName(slotNames[index])))];
+  const otherTab = activeTab === 'VD2' ? 'V0' : activeTab === 'V0' ? 'VD2' : null;
+  const requestedSlots = [...new Set(showAllSlots
+    ? (otherTab ? [...primarySlots, ...tabConfigs[otherTab].slots, ...slotIds] : slotIds)
+    : primarySlots)];
+  const orderedSlots = beamline ? [...new Set([...slotOrder, ...requestedSlots])] : requestedSlots;
+  const currentSlots = orderedSlots.filter(id => requestedSlots.includes(id) && (beamline || slotIds.includes(id)));
   const moveSlot = (source, target) => {
     const from = orderedSlots.indexOf(source);
     const to = orderedSlots.indexOf(target);
@@ -565,23 +693,34 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
     });
 
   return (
-    <div className={`itest-client${compact ? ' is-compact' : ''}${beamline ? ' itest-beamline' : ''}`}>
-      <div className="client-header">
-        <h2>{beamline ? `iTest · ${activeTab}` : `iTest PSU: ${deviceName}`}</h2>
-        {beamline ? <div className="connection-status" role="status">
-          {hardwareAvailable ? 'Télémétrie iTest active' : 'Télémétrie iTest indisponible'}
-        </div> : <div className="connection-status">
-          <span className={`status ${connected ? 'connected' : 'disconnected'}`}>
-            {connected ? '🟢 Connected' : '🔴 Disconnected'}
-          </span>
-          <span
-            className={`monitor-btn ${monitoring ? 'active' : ''}`}
-            role="status"
-            aria-live="polite"
-          >
-            {monitoring ? 'Monitoring automatically' : 'Waiting for monitoring'}
-          </span>
-        </div>}
+    <div className={`itest-client${compact ? ' is-compact' : ''}${beamline ? ' itest-beamline' : ''}${minimal ? ' is-minimal' : ''}`}>
+      <div className={alignmentTitle ? "vd2-magnet-header" : "client-header"}>
+        {(vd2Actions || alignmentTitle) ? <h2 className={`itest-connection-name ${hardwareAvailable ? 'is-connected' : 'is-disconnected'}`}
+          role="status" aria-label={hardwareAvailable ? 'iTest PSU connected' : 'iTest PSU disconnected'}
+          title={hardwareAvailable ? `${deviceName} · Connected` : `${deviceName} · Readback unavailable`}>{alignmentTitle || 'iTest PSU'}</h2>
+          : <h2>{beamline ? `iTest · ${activeTab}` : `iTest PSU: ${deviceName}`}</h2>}
+        <div className="connection-status">
+          {!vd2Actions && !alignmentTitle && (beamline ? <span role="status">
+            {hardwareAvailable ? 'Télémétrie iTest active' : 'Télémétrie iTest indisponible'}
+          </span> : <>
+            <span className={`status ${hardwareAvailable ? 'connected' : 'disconnected'}`}>
+              {hardwareAvailable ? 'iTest connected' : 'iTest readback unavailable'}
+            </span>
+            <span className={`monitor-btn ${monitoring ? 'active' : ''}`} role="status" aria-live="polite">
+              {monitoring ? 'Monitoring automatically' : 'Waiting for monitoring'}
+            </span>
+          </>)}
+          {vd2Actions && <button type="button" className="itest-reconnect" disabled={commandsLocked || !vd2Actions.canZero}
+            title="Zero all iTest and ELYSE magnets" onClick={vd2Actions.zeroAll}>Zero</button>}
+          <button type="button" className="itest-reconnect" disabled={readOnly || reconnecting}
+            aria-label={reconnecting ? 'Reconnecting iTest…' : 'Reconnect iTest'}
+            title={reconnecting ? 'Reconnecting iTest…' : 'Reconnect iTest'} onClick={reconnect}>
+            {(vd2Actions || alignmentTitle) ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M19 16a8 8 0 0 1-15-3" />
+            </svg> : reconnecting ? 'Reconnecting iTest…' : 'Reconnect iTest'}
+          </button>
+        </div>
       </div>
 
       {/* Tab navigation */}
@@ -600,7 +739,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
       {/* Tab controls */}
       {!compact && <div className="tab-controls">
         <button 
-          className="btn-load-defaults" disabled={readOnly}
+          className="btn-load-defaults" disabled={commandsLocked}
           onClick={() => loadTabDefaults(activeTab)}
         >
           Load Defaults
@@ -608,7 +747,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
         <label className="toggle-all">
           <input 
             type="checkbox"
-            checked={allCurrentSlotsEnabled} disabled={readOnly}
+            checked={allCurrentSlotsEnabled} disabled={commandsLocked}
             onChange={(e) => toggleTabOutputs(activeTab, e.target.checked)}
           />
           <span>Enable All Slots</span>
@@ -621,19 +760,27 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
           {!beamline && <button onClick={fetchSlotData}>Retry</button>}
         </div>
       )}
+      {reconnectError && <div className="error-alert" role="alert">{reconnectError}</div>}
 
+      {compact && !beamline && fixedTab && (minimal || (!vd2Actions && hardwareAvailable)) &&
+        <div className="itest-slot-summary" role="status">
+          {minimal ? <div className="itest-headings magnet-columns"><span>Name</span>
+            <span>Measured</span><span>Target</span></div>
+            : <>{showAllSlots ? 'All iTest channels' : 'iTest channels'} · {currentSlots.length}/{slotIds.length}</>}
+        </div>}
       {/* Slot controls grid */}
       <div className={beamline ? 'sup-line__grid itest-beamline__grid' : 'slots-grid'}>
         {currentSlots.map(slotId => {
           const idx = slotIds.indexOf(slotId);
-          const hasReading = !beamline || (hardwareAvailable && idx >= 0);
-          const name = (beamline && configuredNames[slotId]) || (hasReading && slotNames[idx]) || `Slot ${slotId}`;
+          const hasReading = hardwareAvailable && idx >= 0;
+          const nativeName = (beamline && configuredNames[slotId]) || slotNames[idx];
+          const name = extraSlotNames[canonicalSlotName(nativeName)] || nativeName || `Slot ${slotId}`;
           const state = hasReading ? slotStates[idx] : undefined;
-          const setpoint = (hasReading ? slotSetpoints[slotId] : null) ?? (beamline ? null : 0.0);
-          const measured = (hasReading ? slotMeasuredCurrents[idx] : null) ?? (beamline ? null : 0.0);
+          const setpoint = hasReading ? slotSetpoints[slotId] : null;
+          const measured = hasReading ? slotMeasuredCurrents[idx] : null;
           const limits = (hasReading && slotLimits[slotId]) || { min: -5.0, max: 15.0 };
-          const editor = <SlotCurrentControl key={`${deviceName}:${slotId}`} name={name} setpoint={setpoint} limits={limits}
-            readOnly={commandsLocked || (beamline && !limits.verified)} beamline={beamline}
+          const editor = <SlotCurrentControl key={`${deviceName}:${slotId}`} name={name} setpoint={setpoint} measured={measured} limits={limits}
+            readOnly={commandsLocked || (beamline && !limits.verified)} beamline={beamline} minimal={minimal}
             canStep={Number.isFinite(slotSetpoints[slotId]) && slotLimits[slotId]?.verified}
             storageKey={`pyconlyse.itest.current-step.${deviceName.toLowerCase()}.${slotId}`}
             onApply={(value) => handleSlotCurrentChange(slotId, value)} />;
@@ -693,28 +840,29 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
           return (
             <div key={slotId} className="slot-card">
               <div className="slot-header">
-                <h4>{name}</h4>
+                <h4 title={minimal ? `Slot ${slotId}` : undefined}>{name}</h4>
+                {showAllSlots && !minimal && <span className="itest-slot-id">Slot {slotId}</span>}
                 <label className="toggle-switch">
                   <input
                     type="checkbox"
-                    checked={state === 1} disabled={readOnly} aria-label={`${name} output`}
+                    checked={state === 1} disabled={commandsLocked} aria-label={`${name} output`}
                     onChange={(e) => setSlotOutputState(slotId, e.target.checked ? 1 : 0)}
                   />
                   <span className="toggle-slider"></span>
                 </label>
               </div>
               
-              <div className="slot-readings">
+              {!minimal && <div className="slot-readings">
                 <div className="reading">
                   <span className="label">Setpoint:</span>
-                  <span className="value">{setpoint.toFixed(3)} A</span>
+                  <span className="value">{Number.isFinite(setpoint) ? `${setpoint.toFixed(3)} A` : '—'}</span>
                 </div>
                 <div className="reading">
                   <span className="label">Measured:</span>
-                  <span className="value">{measured.toFixed(3)} A</span>
+                  <span className="value">{Number.isFinite(measured) ? `${measured.toFixed(3)} A` : '—'}</span>
                 </div>
-              </div>
-              
+              </div>}
+
               {editor}
             </div>
           );

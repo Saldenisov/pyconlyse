@@ -88,7 +88,9 @@ def handler(monkeypatch):
     if str(backend) not in sys.path:
         sys.path.insert(0, str(backend))
     flask_module = types.ModuleType("flask")
-    flask_module.current_app = SimpleNamespace(config={})
+    flask_module.current_app = SimpleNamespace(config={}, extensions={})
+    flask_module.g = SimpleNamespace()
+    flask_module.has_request_context = lambda: False
     flask_module.request = SimpleNamespace(sid=None, cookies={})
     flask_module.jsonify = lambda payload: payload
     socketio_module = types.ModuleType("flask_socketio")
@@ -99,9 +101,13 @@ def handler(monkeypatch):
     jwt_module = types.ModuleType("flask_jwt_extended")
     jwt_module.decode_token = lambda token: {"token": token}
     jwt_module.get_jwt_identity = lambda: "alice"
+    jwt_module.get_jwt = lambda: {}
     monkeypatch.setitem(sys.modules, "flask", flask_module)
     monkeypatch.setitem(sys.modules, "flask_socketio", socketio_module)
     monkeypatch.setitem(sys.modules, "flask_jwt_extended", jwt_module)
+    # Load the audit helpers with this fixture's Flask bindings only.
+    monkeypatch.setitem(sys.modules, "audit_log", None)
+    monkeypatch.delitem(sys.modules, "audit_log")
     monkeypatch.delitem(sys.modules, "web.backend.websocket_handler", raising=False)
     monkeypatch.delitem(sys.modules, "hardware_authorization", raising=False)
     module = importlib.import_module("web.backend.websocket_handler")

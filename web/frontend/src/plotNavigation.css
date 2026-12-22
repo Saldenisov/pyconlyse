@@ -1,0 +1,36 @@
+.plot-navigation {
+  position: absolute;
+  z-index: 8;
+  top: 5px;
+  right: 6px;
+  display: flex;
+  gap: 3px;
+}
+
+.plot-navigation button {
+  border: 1px solid #53677d;
+  border-radius: 4px;
+  padding: 3px 7px;
+  background: #102033e6;
+  color: #e0eaf4;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.plot-navigation button[aria-pressed=true] {
+  background: #155677;
+  border-color: #72d2ff;
+}
+
+.plot-pan-active * { pointer-events: none !important; }
+
+.vd2-image-stage { overflow: hidden; }
+.vd2-image-stage > .vd2-preview-canvas,
+.vd2-image-stage > .vd2-roi-overlay {
+  transform-origin: 0 0;
+  transform: var(--image-transform);
+}
+.vd2-image-stage.is-panning { cursor: grab; touch-action: none; }
+.vd2-image-stage.is-panning > .vd2-roi-overlay,
+.vd2-image-stage.is-panning > .vd2-roi-overlay * { pointer-events: none; }
+.vd2-image-stage .plot-navigation { top: auto; bottom: 8px; right: 8px; }

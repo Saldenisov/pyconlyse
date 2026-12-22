@@ -5,6 +5,7 @@ from tango.server import Device, command
 
 from DeviceServers.cameras.hamamatsu_streak.c13410_usb import (
     C13410Usb,
+    apply_head_control,
     configure_synchronized_sweep,
     set_mcp_gain,
     set_streak_shutter,
@@ -34,6 +35,26 @@ class DS_HAMAMATSU_C13410(Device):
         try:
             sweep, _ = configure_synchronized_sweep(head, time_range, accept_open=True)
             return sweep
+        finally:
+            head.close()
+
+    @command(dtype_in=(str,), dtype_out=str)
+    def ConfigureManualSweep(self, settings):
+        time_range, gate, trigger = settings
+        head = C13410Usb()
+        try:
+            sweep, _ = configure_synchronized_sweep(head, time_range, accept_open=True, gate=gate, trigger=trigger)
+            return sweep
+        finally:
+            head.close()
+
+    @command(dtype_in=(str,), dtype_out=str)
+    def ApplyHeadControl(self, settings):
+        field, value = settings
+        head = C13410Usb()
+        try:
+            head.read("ALL")
+            return apply_head_control(head, field, value)
         finally:
             head.close()
 

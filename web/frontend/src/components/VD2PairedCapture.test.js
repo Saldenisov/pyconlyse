@@ -1,12 +1,18 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import PairedCapturePanel from './VD2PairedCapture';
 import { fetchVd2 } from '../PumpProbeVD2.API_BASE';
 import { DEFAULT_PAIRED_CORRECTION, pairedSpectralRegion } from '../vd2RoiMath';
+import { confirmExperimentFolder } from '../experimentFolders';
 
 jest.mock('../PumpProbeVD2.API_BASE', () => ({
   ...jest.requireActual('../PumpProbeVD2.API_BASE'), fetchVd2: jest.fn(),
 }));
+jest.mock('../experimentFolders', () => ({
+  confirmExperimentFolder: jest.fn(),
+}));
+
+beforeEach(() => confirmExperimentFolder.mockImplementation(async (_experiment, path) => path));
 
 const band = { center_nm: 510, half_width_nm: 60, monitor_rows: 5 };
 const props = {
@@ -24,6 +30,26 @@ function VD2PairedCapture(props) {
   const [mode, setMode] = useState('fixed');
   return <PairedCapturePanel {...props} mode={mode} onModeChange={setMode} />;
 }
+
+test('paired acquisition shows only the requested camera controls and A, E and G in µs', () => {
+  const onApply = jest.fn();
+  render(<VD2PairedCapture {...props} instrumentSettings={{ onApply, values: {
+    mcp_gain: 10, time_range: '1 us', gate_mode: 'Normal', streak_trigger_mode: 'Single',
+    delay_a: 0.021887123456, delay_b: 0.021889123456, delay_e: 0.022, delay_g: 0.023,
+  } }} />);
+  const controls = within(screen.getByRole('group', { name: 'Paired instrument settings' }));
+  for (const label of ['II-Gain', 'Gate mode', 'Time range', 'Mode', 'Delay A', 'Delay E', 'Delay G']) {
+    expect(controls.getByLabelText(label)).toBeVisible();
+  }
+  for (const label of ['Trig. mode', 'Trigger status', 'Delay B']) expect(controls.queryByLabelText(label)).toBeNull();
+  const b = controls.getByLabelText('Delay E');
+  expect(b).toHaveValue(22000);
+  fireEvent.focus(b);
+  fireEvent.change(b, { target: { value: '21890.123456' } });
+  fireEvent.blur(b);
+  expect(onApply.mock.calls[0][0]).toBe('delay_e');
+  expect(Number(onApply.mock.calls[0][1])).toBeCloseTo(0.021890123456, 12);
+});
 
 test('precision mode sends the wavelength band and operator phase', async () => {
   fetchVd2.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, paired: { active: true } }) });
@@ -88,7 +114,7 @@ test('live paired capture explains why the spectral reference box is missing', (
   const view = render(<VD2PairedCapture {...props} directTango live referenceConfirmed={false}
     correctionRange={{}} preview={preview} />);
   expect(screen.getByRole('alert')).toHaveTextContent(preview.calibration_error);
-  expect(screen.queryByText('Start Live on the water reference.')).not.toBeInTheDocument();
+  expect(screen.queryByText('Start Live to inspect the pre-pulse reference.')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Fix reference' })).toBeDisabled();
 
   view.rerender(<VD2PairedCapture {...props} directTango live referenceConfirmed={false} canConfirmReference />);
@@ -202,12 +228,42 @@ test('the bulb beside Live can toggle the lamp during Live and locks during pair
   }
 });
 
-test('Do Measurement fills one progress bar across Bruit, Faraday confirmation, warm-up, capture and saving', () => {
+test('Do Measurement stays separate from operator-controlled spectral reference setup', async () => {
+  fetchVd2.mockClear();
+  fetchVd2.mockResolvedValueOnce({ ok: true, json: async () => ({ success: true }) });
+  const guided = { ...props, directTango: true, automaticReference: <button>Find reference automatically</button> };
+  const view = render(<VD2PairedCapture {...guided} referenceConfirmed={false} referenceCalibrationKey={null} />);
+  const start = screen.getByRole('button', { name: 'Do Measurement' });
+  expect(start).toBeDisabled();
+  expect(screen.getByText('Set a spectral reference in Live before starting measurement.')).toBeVisible();
+  fireEvent.click(start);
+  expect(fetchVd2).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Manual reference' }));
+  expect(screen.getByRole('button', { name: 'Fix reference' })).toBeVisible();
+  view.rerender(<VD2PairedCapture {...guided} />);
+  fireEvent.click(start);
+  await waitFor(() => expect(fetchVd2).toHaveBeenCalledTimes(1));
+  expect(fetchVd2.mock.calls[0][0]).toMatch(/measurement\/start$/);
+  expect(JSON.parse(fetchVd2.mock.calls[0][1].body).reference_calibration_key).toBe(props.referenceCalibrationKey);
+});
+
+test('Do Measurement fills one progress bar from Bruit through saving', () => {
   const measurement = { job_id: 'workflow', bruit_job_id: 'dark', status: 'bruit', bruit_frames: 100 };
   const guided = { ...props, directTango: true, run: { active: true, mode: 'fixed', status: 'acquiring',
     stage: 'Recording 10 Hz pairs', pair_limit: 200, pairs_recorded: 60, first_map_with_electrons: true,
     trigger_source: 'external_rising', warmup_frames: 100, band } };
-  const view = render(<VD2PairedCapture {...guided} protocol={{
+  const view = render(<VD2PairedCapture {...guided} run={null}
+    referenceRun={{ stage: 'position', pending: 'move' }} />);
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  for (const [lamp_step, label] of [['blocking_light', 'Moving lamp mirror to dark position'],
+    ['restoring_light', 'Restoring continuous lamp']]) {
+    view.rerender(<VD2PairedCapture {...guided} run={null} protocol={{
+      paired_measurement: measurement, job_id: 'dark', status: 'preparing', lamp_step,
+    }} />);
+    expect(screen.getByRole('progressbar', { name: label })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Block light for Bruit' })).not.toBeInTheDocument();
+  }
+  view.rerender(<VD2PairedCapture {...guided} protocol={{
     paired_measurement: measurement, job_id: 'dark', status: 'acquiring', frames_recorded: 50,
   }} />);
   const action = screen.getByRole('button', { name: 'Do Measurement' }).parentElement;
@@ -226,7 +282,7 @@ test('Do Measurement fills one progress bar across Bruit, Faraday confirmation, 
     protocol={paired} run={{ ...guided.run, stage: 'Warming lamp at 10 Hz', warmup_frames_recorded: 40 }} />);
   expect(screen.getByRole('progressbar', { name: 'Warming lamp' })).toHaveAttribute('value', '31');
   view.rerender(<VD2PairedCapture {...guided} protocol={paired} />);
-  const pairs = screen.getByRole('progressbar', { name: 'ABS/BASE pairs recorded' });
+  const pairs = screen.getByRole('progressbar', { name: 'Recording ABS/BASE pairs' });
   expect(action).toContainElement(pairs);
   expect(Number(pairs.value)).toBeCloseTo(56.5);
   expect(pairs.max).toBe(100);
@@ -271,4 +327,20 @@ test('direct 10 Hz reference fits the full default band within the CCD span', ()
   const narrow = pairedSpectralRegion({ wavelengths: [400, 420, 440, 460, 480, 500], height: 40,
     center_wavelength_nm: 470 }, DEFAULT_PAIRED_CORRECTION, true);
   expect(narrow).toMatchObject({ center: '450', bandwidth: '100', referenceBounds: { x0: 0, x1: 5, y0: 0, y1: 29 } });
+});
+
+test('only the current Bruit job can be stopped before saving', () => {
+  const onStop = jest.fn();
+  const panel = (id,status) => <VD2PairedCapture {...props} directTango onStop={onStop} protocol={{
+    paired_measurement:{job_id:'workflow',bruit_job_id:'dark',status:'bruit',bruit_frames:10},
+    phase_stop_available:true,job_id:id,status,acquisition_active:true,
+  }} />;
+  const view=render(panel('old','acquiring'));
+  const stop=screen.getByRole('button',{name:'Stop Bruit'});
+  expect(stop).toBeDisabled();
+  view.rerender(panel('dark','acquiring'));
+  fireEvent.click(stop);
+  expect(onStop).toHaveBeenCalledTimes(1);
+  view.rerender(panel('dark','saving'));
+  expect(stop).toBeDisabled();
 });

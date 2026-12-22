@@ -74,7 +74,7 @@ const TabsControl = ({ preview = null }) => {
   });
 
   const {
-    handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
+    handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewFile,
     handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
     handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFileContextMenu, handleFolderContextMenu,
     handleTreeFolderClick, toggleBatchFolder, handleAverageNoise, handleCalcAbs,
@@ -99,7 +99,7 @@ const TabsControl = ({ preview = null }) => {
     refreshStitchPreview, handleRevertStitchFit, handleAddStitchRegion,
     handleRemoveStitchRegion, handleStitchOd, stitchOutputFolder, stitchOutputPath,
     stitchZoneMap, renderFolderTreeFiles, renderFolderTreeRows, explorerRoot,
-    explorerRootListing, refreshVisibleFolders, stitchDatFiles,
+    explorerRootListing, refreshVisibleFolders, stitchDatFiles, datLinks,
   } = useTreatmentAnalysisAndTree({
     treeFirst, treatmentContext, treatmentSessionId, requestSelectionRefresh, activeTab,
     setTreatment, stitchAutoPreviewAttemptKeyRef, skipNextStitchCoefficientRefreshRef,
@@ -118,7 +118,8 @@ const TabsControl = ({ preview = null }) => {
     stitchRegions, setStitchRegions, stitchPreview, setStitchPreview, setStitchSummary,
     isBusy, setIsBusy, isV0Profile, session, sourceFolder, cleaningActiveDataType,
     cleaningSourcePath, canApplyCleaningPreview, refreshCleaningView, cacheFolderListing,
-    refreshFolderListing, handlePreviewDat, handleFolderTreeToggle, handleFileContextMenu,
+    refreshFolderListing, handlePreviewFile, handleFolderTreeToggle, handleFileContextMenu,
+    setDetailFile, loadFileSummary, loadFolderTreeNode,
     handleFolderContextMenu, handleTreeFolderClick, toggleBatchFolder, formatExportRanges,
   });
 
@@ -140,16 +141,16 @@ const TabsControl = ({ preview = null }) => {
     isSelectingFolderRoot, draftAllowedRoot, setDraftAllowedRoot, setError, treatmentQueue,
     isQueueLoading, isBusy, isV0Profile, session, assignableDataTypes, queueJobs,
     handleQueueStandardFolder, handleLoadFolderInputs, loadFileSummary,
-    handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
+    handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewFile,
     handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
     handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFolderContextMenu, handleTreeFolderClick,
-    renderFolderTreeFiles, renderFolderTreeRows, explorerRoot, explorerRootListing,
+    renderFolderTreeFiles, renderFolderTreeRows, explorerRoot, explorerRootListing, datLinks,
     refreshVisibleFolders,
   });
 
   return renderTreatmentWorkspace({
     preview, treeFirst, treatmentProfile, treatmentLayoutMode, isStudioLayout, activeTab,
-    setActiveTab, treatment, filesLayoutRef, filesLayout, detailFile, setDetailFile,
+    setActiveTab, treatment, filesLayoutRef, filesLayout, detailFile, setDetailFile, treatmentSessionId,
     draftSaveFolder, setDraftSaveFolder, draftSaveFileName, setDraftSaveFileName,
     draftKineticsRanges, setDraftKineticsRanges, draftSpectraRanges, setDraftSpectraRanges,
     cleaningAngleThreshold, cleaningSurfaceThreshold, error, operationMessage,

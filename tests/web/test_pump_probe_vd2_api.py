@@ -24,6 +24,29 @@ import pump_probe_vd2_api as vd2_api_module
 from vd2_measurement_protocol import Vd2MeasurementProtocol
 
 
+@pytest.mark.parametrize("backend,expected", [("dcam", "vd2/camera/dcam"), ("lima", "vd2/camera/lima")])
+def test_direct_recorder_uses_selected_coordinator_camera(monkeypatch, backend, expected):
+    import json
+    from types import SimpleNamespace
+
+    calls = []
+
+    def proxy(name):
+        calls.append(name)
+        return SimpleNamespace(name=name, set_timeout_millis=lambda _: None,
+                               command_inout=lambda _: json.dumps({"camera_backend": backend}))
+
+    monkeypatch.setattr(vd2_api_module, "VD2_COORDINATOR_DEVICE", "controller")
+    monkeypatch.setattr(vd2_api_module, "DeviceProxy", proxy)
+    monkeypatch.setattr(vd2_api_module, "record_direct_phase",
+                        lambda request, coordinator, ccd, *args, **kwargs: ccd.name)
+    assert vd2_api_module._coordinator_ccd() == expected
+    calls.clear()
+    request = SimpleNamespace(park_lamp_for_bruit=False)
+    assert vd2_api_module._record_vd2_direct(request, None, None, None) == expected
+    assert calls == ["controller", expected]
+
+
 class FakeProxy:
     def __init__(self):
         self.commands = []
@@ -216,6 +239,38 @@ class RecoverableDG645Proxy:
         return None
 
 
+def test_direct_stop_only_signals_current_capture(monkeypatch, tmp_path):
+    import threading
+    ready, resume = threading.Event(), threading.Event()
+
+    def capture(request, update, *_):
+        update(status="acquiring")
+        ready.set()
+        assert resume.wait(6)
+        update.checkpoint()
+        return request, {}
+
+    protocol = Vd2MeasurementProtocol(lambda: None, direct_recording=capture)
+    monkeypatch.setattr(vd2_api_module, "_measurement_protocol", protocol)
+    monkeypatch.setattr(vd2_api_module, "VD2_COORDINATOR_DEVICE", "test/fake/controller")
+    app = Flask(__name__)
+    app.register_blueprint(vd2_api_module.pump_probe_vd2_api)
+    job = protocol.start(phase="BRUIT", frames_per_his=10, run_name="PS", output_root=str(tmp_path))
+    url = "/api/pump-probe-vd2/protocol/stop"
+    try:
+        assert ready.wait(3)
+        with app.test_client() as client:
+            assert client.post(url, json={"job_id":"0"*32}).status_code == 409
+            assert not protocol.status()["stop_requested"]
+            response = client.post(url, json={"job_id":job["job_id"]})
+            assert response.status_code == 202, response.get_json()
+            assert response.get_json()["stop_requested"]
+    finally:
+        resume.set()
+        protocol.wait(3)
+    assert protocol.status()["status"] == "stopped"
+
+
 def test_protocol_routes_start_one_bruit_his(monkeypatch):
     protocol = Vd2MeasurementProtocol(FakeProxy)
     monkeypatch.setattr(vd2_api_module, "_measurement_protocol", protocol)
@@ -288,7 +343,7 @@ def test_deinitialize_route_returns_shutdown_result(monkeypatch):
     app.register_blueprint(vd2_api_module.pump_probe_vd2_api)
 
     with app.test_client() as client:
-        response = client.post("/api/pump-probe-vd2/deinitialize")
+        response = client.post("/api/pump-probe-vd2/deinitialize", headers={"X-VD2-Zero-Voltage-Confirmed": "true"})
 
     assert response.status_code == 200
     assert response.get_json()["steps"][0]["status"] == "disabled"

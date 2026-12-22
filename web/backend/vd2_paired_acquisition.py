@@ -55,6 +55,7 @@ class PairedRequest:
     precision_axis: str = "kinetics"
     guided: bool = False
     reference_calibration_key: str | None = None
+    sample_voice: dict | None = None
 
     @classmethod
     def from_payload(cls, payload, allowed_root):
@@ -74,7 +75,7 @@ class PairedRequest:
             raise ValueError("Select a project folder and sample name")
         root = allowed_root(payload["output_root"])
         run = Vd2MeasurementProtocol._build_request("ABSORPTION", 2 * (limit or 1), root, payload["sample_name"],
-                                                   payload.get("sample_description", ""))
+                                                   payload.get("sample_description", ""), sample_voice=payload.get("sample_voice"))
         folder = Path(run.output_root).resolve()
         if not folder.is_dir() or not (folder / run.run_name).resolve().is_relative_to(folder):
             raise ValueError("Sample path must be inside an existing project folder")
@@ -107,14 +108,15 @@ class PairedRequest:
             raise ValueError("Select a calibrated spectral band or a camera ROI")
         threshold = target_error(payload["target_mod"]) if mode == "precision" else None
         return cls(str(folder), run.run_name, noise, mode, first, limit, threshold, source, roi,
-                   band, method, float(surface), mode == "fixed", run.sample_description, delay, axis)
+                   band, method, float(surface), mode == "fixed", run.sample_description, delay, axis, sample_voice=run.sample_voice)
 
 
 def _profile_analysis(request, dark, calibrated_columns=None):
     restrict_reference = request.reference_calibration_key is not None
     if request.method == SPECTRAL_METHOD:
         return SpectralPairAnalysis(dark.image, dark.wavelengths, dark.timedelays, request.band,
-                                    request.delay_range, request.precision_axis, calibrated_columns, restrict_reference)
+                                    request.delay_range, request.precision_axis, calibrated_columns, restrict_reference,
+                                    roi=request.roi)
     return KineticAnalysis(dark.image, dark.wavelengths, dark.timedelays, request.band,
                            request.method, request.sam_surface_percent, dark.roi_blocks, restrict_reference)
 
@@ -181,6 +183,7 @@ class PairedAcquisition:
         self._state = {"status": "idle", "active": False}
         self._audit = None
         self._preview = None
+        self._preview_bruit = None
 
     def status(self):
         with self._lock:
@@ -193,6 +196,10 @@ class PairedAcquisition:
             return self._preview or {"success": True, "frame_available": False,
                                      "stream_state": self._state["status"]}
 
+    def preview_bruit(self):
+        with self._lock:
+            return self._preview_bruit if self._state["active"] else None
+
     def _update(self, **fields):
         with self._lock:
             self._state.update(fields)
@@ -200,6 +207,8 @@ class PairedAcquisition:
             final = self._state.copy() if audit is not None else None
             if audit is not None:
                 self._audit = None
+            if fields.get("active") is False:
+                self._preview_bruit = None
         if audit is not None:
             audit("VD2 paired acquisition", final)
 
@@ -213,6 +222,7 @@ class PairedAcquisition:
             job = uuid4().hex
             self._stop = threading.Event()
             self._preview = None
+            self._preview_bruit = None
             self._audit = audit
             self._state = {
                 "job_id": job, "status": "preparing", "active": True, "stage": "Checking Bruit and camera",
@@ -392,7 +402,9 @@ class PairedAcquisition:
                 if summary["frames_recorded"]:
                     try:
                         result["manifest_path"] = self._project_writer(
-                            root, request.sample_name, Path(summary["h5_path"]), {**summary, **result})
+                            root, request.sample_name, Path(summary["h5_path"]),
+                            {**summary, **result, **getattr(recording, "note_info", {}), "machine_before": recording.machine_before,
+                             "machine_after": recording.machine_after})
                     except (OSError, ValueError, KeyError) as exc:
                         result["manifest_warning"] = f"Paired H5 saved; project history unavailable: {exc}"
         # Publish capture completion first so the Faraday prompt is independent of DAT processing.
@@ -410,7 +422,9 @@ class PairedAcquisition:
     def _run_direct(self, api, request, job):
         from contextlib import ExitStack
 
-        from vd2_direct_recording import _machine, _sequence_frames, recording_axes, verify_reference_calibration
+        from vd2_direct_recording import (
+            _machine, _sequence_frames, recording_axes, require_paired_operate, verify_reference_calibration,
+        )
 
         root = Path(request.output_root)
         recording = analysis = kinetics = coordinator = machine = None
@@ -419,21 +433,25 @@ class PairedAcquisition:
         retain_lamp = False
         flash_lamp = getattr(api, "_flash_lamp", None)
         capture_verified = False
+        arm_attempted = False
         try:
             if self._stop.is_set():
                 return
             coordinator = api.DeviceProxy(api.VD2_COORDINATOR_DEVICE)
-            ccd = api.DeviceProxy(api.VD2_COORDINATOR_CCD)
             coordinator.set_timeout_millis(30_000)
-            ccd.set_timeout_millis(5_000)
             if self._stop.is_set():
                 return
-            flash = uses_flash_lamp(json.loads(coordinator.GetState())["time_range"])
+            state = json.loads(coordinator.GetState())
+            require_paired_operate(state)
+            ccd = api.DeviceProxy(api.VD2_COORDINATOR_CCD)
+            ccd.set_timeout_millis(5_000)
+            flash = uses_flash_lamp(state["time_range"])
             lamp = lamp_scope.enter_context(flash_lamp.recording(
                 **({"keep_warm": lambda: retain_lamp} if request.guided else {})
             )) if flash and flash_lamp else None
             if request.guided and flash and lamp is None:
                 raise ValueError("10 Hz flash-lamp acquisition requires the verified flash-lamp interlock")
+            arm_attempted = True
             configuration = json.loads(coordinator.ArmPaired(TRIGGER_SOURCES[request.trigger_source]))
             if uses_flash_lamp(configuration["time_range"]) != flash:
                 raise ValueError("The sweep changed lamp mode while preparing the recording")
@@ -494,6 +512,8 @@ class PairedAcquisition:
                         "calibration_key": request.reference_calibration_key,
                     }
             analysis = PairedAnalysis(dark.image, None if request.band else request.roi, dark.roi_blocks)
+            with self._lock:
+                self._preview_bruit = dark.image.T
             folder = (root / request.sample_name).resolve()
             if not folder.is_relative_to(root):
                 raise ValueError("Sample path is outside the project folder")
@@ -535,8 +555,11 @@ class PairedAcquisition:
             frames = _sequence_frames(ccd, axes)
             stop_reason = self._read_pairs(ccd, request, recording, analysis, kinetics,
                                            read_frame=read_frame, skip_frames=warmup_frames)
-            if json.loads(coordinator.PairedConfiguration()) != configuration:
+            final_configuration = json.loads(coordinator.PairedConfiguration())
+            if final_configuration != configuration:
                 raise ValueError("VD2 settings changed during paired recording")
+            recording.machine_after = _machine(final_configuration, axes)
+            recording.machine_after["illumination_source"] = machine["illumination_source"]
             if lamp is not None:
                 lamp.check(refresh=True)
             capture_verified = recording.frame_count > 0
@@ -558,7 +581,7 @@ class PairedAcquisition:
                 lamp_scope.close()
             except Exception as exc:
                 errors.append(f"Flash lamp: {exc}")
-            if coordinator is not None:
+            if arm_attempted and coordinator is not None:
                 try:
                     coordinator.StopPaired()
                 except Exception as exc:

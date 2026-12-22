@@ -8,6 +8,7 @@ import copy
 import math
 import os
 import sqlite3
+import time
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
@@ -34,6 +35,7 @@ from legacy.xp_acq_control.elyse_agent.supervision_vi_catalog import (
 MAX_BYTES = 2 * 1024 * 1024
 SUPERVISION_OPERATORS = frozenset({"admin", "jplarbre", "saldenisov"})
 SUPERVISION_ACCESS_REQUIRED = "SUPERVISION_OPERATOR_REQUIRED"
+SUPERVISION_INTENT_HEADER = "X-PYCONLYSE-SUPERVISION-INTENT"
 api = Blueprint("acq_control_api", __name__, url_prefix="/api/elyse/acquisition/control")
 
 
@@ -353,8 +355,8 @@ def get_control():
             unlocked = session is not None
             public["supervision_access"] = dict(available=context is not None, unlocked=unlocked)
             if _vi_approval_subject(context, session):
-                # Keep the existing Web client contract for server-issued approvals.
                 public["approval_mode"] = "LOCAL_CONSOLE"
+                public["supervision_access"]["inline_approval"] = True
             if not unlocked:
                 public["execution_allowed"] = False
                 for item in public["capabilities"].values():
@@ -405,6 +407,7 @@ def local_approval():
 @api.post("/commands")
 def post_command():
     # Live machine commands require authentication even on a development LAN.
+    started = time.perf_counter()
     try:
         vi_mode = _uses_supervision_vi()
         context = _supervision_context() if vi_mode else None
@@ -430,6 +433,15 @@ def post_command():
                        receipt=_receipt(command, "REJECTED", dispatch_attempted=False, error=error)), 403
     try:
         nonce = request.headers.get('X-PYCONLYSE-HARDWARE-APPROVAL')
+        inline = request.headers.get(SUPERVISION_INTENT_HEADER)
+        if inline is not None:
+            if inline != "confirm" or not vi_mode or subject is None or nonce is not None:
+                raise LocalConsoleError(403, "supervision_inline_approval_forbidden",
+                                        "Authenticated SuperVision intent required")
+            # The explicit click and the connection-bound approval travel in
+            # one request. The current VI is checked before reserving dispatch.
+            nonce = issue_approval(_approval_intent(command), subject, _local_settings(),
+                                   supervision_remote=True)
         if subject is not None:
             consume_approval(_approval_intent(command), subject, nonce, _local_settings(),
                              supervision_remote=vi_mode)
@@ -444,6 +456,14 @@ def post_command():
         return jsonify(schema_version=1, error=error.message, code=error.code,
             automatic_retry=False, receipt=_receipt(command, 'REJECTED',
                 dispatch_attempted=False, error=error.message)), error.status_code
+    return dispatch_authorized_command(command, started)
+
+
+def dispatch_authorized_command(command, started=None):
+    """Dispatch an already authorized intent using the durable command journal."""
+    authorized = time.perf_counter()
+    started = authorized if started is None else started
+    vi_mode = _uses_supervision_vi()
     encoded = json.dumps(command, sort_keys=True, separators=(",", ":"))
     db = _database()
     try:
@@ -477,6 +497,7 @@ def post_command():
         receipt = _receipt(command, "INDETERMINATE", error="Dispatch reserved; check XP receipt, never retry automatically")
         db.execute("INSERT INTO commands VALUES (?,?,?)", (command["command_id"], encoded, json.dumps(receipt)))
         db.execute("COMMIT")
+        reserved = time.perf_counter()
         try:
             if view.get("source") == "supervision_vi_command_bridge":
                 result = proxy.submit(command, runtime)
@@ -494,7 +515,14 @@ def post_command():
         except Exception as error:
             receipt = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
         db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(receipt), command["command_id"]))
-        return jsonify(schema_version=1, receipt=receipt, duplicate=False)
+        response = jsonify(schema_version=1, receipt=receipt, duplicate=False)
+        if vi_mode:
+            finished = time.perf_counter()
+            timings = (("approval", authorized - started), ("reserve", reserved - authorized),
+                       ("vi", finished - reserved), ("command", finished - started))
+            response.headers["Server-Timing"] = ", ".join(
+                f"{name};dur={seconds * 1000:.2f}" for name, seconds in timings)
+        return response
     finally:
         db.close()
 

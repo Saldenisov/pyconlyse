@@ -1,0 +1,190 @@
+source_relative,source_sha256,raw_xml_absolute,raw_xml_sha256,uid,evidence_kind,interpretation,raw_xml_evidence
+Classes\Control\Control-Client\VD2_TRABS_Calc.vi,5d08f33410553bc3dd8104cf2d04a629d747d909fb406675a7bb2b679a84f580,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\VD2_TRABS_Calc_BDHb.xml,c5166fc1985282cc347f0a1b5a1f0a2bf8d3f977ebeae61962289c84b8e42923,759,primitive_terminals,Term 1540 has parmIndex=8; physical output location corresponds to replacement count. JSON terminal name offset is incorrect.,"<termList elements=""12"">
+                          <SL__arrayElement class=""term"" uid=""1519"">
+                            <objFlags>36864</objFlags>
+                            <dco class=""parm"" uid=""1520"">
+                              <objFlags>65536</objFlags>
+                              <typeDesc>TypeID(406)</typeDesc>
+                              <termBounds>(0, 0, 7, 7)</termBounds>
+                              <primIndex>454</primIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1522"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1523"">
+                              <typeDesc>TypeID(407)</typeDesc>
+                              <termBounds>(0, 7, 16, 13)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>1</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1525"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1526"">
+                              <typeDesc>TypeID(408)</typeDesc>
+                              <termBounds>(0, 13, 16, 19)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>2</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1528"">
+                            <objFlags>8392704</objFlags>
+                            <dco class=""parm"" uid=""1529"">
+                              <typeDesc>TypeID(409)</typeDesc>
+                              <termBounds>(0, 19, 16, 25)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>3</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1531"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1532"">
+                              <objFlags>1</objFlags>
+                              <typeDesc>TypeID(410)</typeDesc>
+                              <termBounds>(0, 25, 7, 32)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>4</parmIndex>
+                              <inplace>1</inplace>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1534"">
+                            <objFlags>36864</objFlags>
+                            <dco class=""parm"" uid=""1535"">
+                              <typeDesc>TypeID(411)</typeDesc>
+                              <termBounds>(7, 0, 13, 7)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>5</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1537"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1538"">
+                              <typeDesc>TypeID(412)</typeDesc>
+                              <termBounds>(13, 0, 19, 7)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>7</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1540"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1541"">
+                              <objFlags>1</objFlags>
+                              <typeDesc>TypeID(413)</typeDesc>
+                              <termBounds>(13, 25, 19, 32)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>8</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1543"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1544"">
+                              <typeDesc>TypeID(414)</typeDesc>
+                              <termBounds>(19, 0, 25, 7)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>9</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1546"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1547"">
+                              <objFlags>1</objFlags>
+                              <typeDesc>TypeID(415)</typeDesc>
+                              <termBounds>(19, 25, 25, 32)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>10</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1549"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1550"">
+                              <objFlags>65536</objFlags>
+                              <typeDesc>TypeID(416)</typeDesc>
+                              <termBounds>(25, 0, 32, 7)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>11</parmIndex>
+                              </dco>
+                            </SL__arrayElement>
+                          <SL__arrayElement class=""term"" uid=""1552"">
+                            <objFlags>4096</objFlags>
+                            <dco class=""parm"" uid=""1553"">
+                              <objFlags>1</objFlags>
+                              <typeDesc>TypeID(417)</typeDesc>
+                              <termBounds>(25, 25, 32, 32)</termBounds>
+                              <primIndex>454</primIndex>
+                              <parmIndex>15</parmIndex>
+                              <inplace>11</inplace>
+                              </dco>
+                            </SL__arrayElement>
+                          </termList>
+                        "
+Classes\Control\Control-Client\VD2_TRABS_Calc.vi,5d08f33410553bc3dd8104cf2d04a629d747d909fb406675a7bb2b679a84f580,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\VD2_TRABS_Calc_BDHb.xml,c5166fc1985282cc347f0a1b5a1f0a2bf8d3f977ebeae61962289c84b8e42923,2258,wire,Replacement-count output term 1540 connects to Not Equal To 0 input term 2250.,"<SL__arrayElement class=""signal"" uid=""2258"">
+                        <termList elements=""2"">
+                          <SL__arrayElement uid=""1540"" />
+                          <SL__arrayElement uid=""2250"" />
+                          </termList>
+                        <state>1</state>
+                        <compressedWireTable>0208</compressedWireTable>
+                        <lastSignalKind>259</lastSignalKind>
+                        </SL__arrayElement>
+                      "
+Classes\Detector\VIS-IR\Build Signals.vi,ff3dcd7a498ff901b36f8302bca709153f69bd5e9e321fbde61bc177ff947860,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Detector\VIS-IR\Build Signals_BDHb.xml,f973f09b0f9e0d4b90b9900a4a5699e10955b6166954a2aafce86eda13f67265,11,node_class,Call Parent Method; not a recursive self-call inferred from qualified JSON name.,"<SL__arrayElement class=""callParentDynIUse"" uid=""11"" />"
+Classes\Control\Control-Client\Aver merged.vi,d0bb42ed2c296ee8d4cee7e56182ded245d5a61dea1fd307faa46a605517cbf6,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\Aver merged_BDHb.xml,bc33bf37741632edd58f4d5c5aa6b78fd061cfd241ae1c2da59a1182c41a7ede,3379,containment,"Flat sequence is inside forLoop 2653, although JSON body hoists it.","<ancestry><node class=""flatSequence"" uid=""3379"" /><node class=""diag"" uid=""2688"" /><node class=""forLoop"" uid=""2653"" /><node class=""diag"" uid=""141"" /><node class=""select"" uid=""139"" /><node class=""diag"" uid=""126"" /><node class=""oHExt"" uid=""234"" /></ancestry>"
+Classes\Control\Control-Client\Aver merged.vi,d0bb42ed2c296ee8d4cee7e56182ded245d5a61dea1fd307faa46a605517cbf6,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\Aver merged_BDHb.xml,bc33bf37741632edd58f4d5c5aa6b78fd061cfd241ae1c2da59a1182c41a7ede,2812/2976,loop_stop_wire,Less? output term 2964 drives loop-test term 2867: stop when wavelength distance <0.05.,"<loop_test_evidence><loopTestDCO class=""lTst"" uid=""2868"">
+                                      <objFlags>65537</objFlags>
+                                      <termList elements=""1"">
+                                        <SL__arrayElement uid=""2867"" />
+                                        </termList>
+                                      <typeDesc>TypeID(176)</typeDesc>
+                                      <termBounds>(103, 232, 119, 248)</termBounds>
+                                      <termBMPs>192</termBMPs>
+                                      </loopTestDCO>
+                                    <SL__arrayElement class=""signal"" uid=""2976"">
+                                            <termList elements=""3"">
+                                              <SL__arrayElement uid=""2964"" />
+                                              <SL__arrayElement uid=""2896"" />
+                                              <SL__arrayElement uid=""2867"" />
+                                              </termList>
+                                            <state>1</state>
+                                            <compressedWireTable>0500080600030D0C230D</compressedWireTable>
+                                            <lastSignalKind>289</lastSignalKind>
+                                            </SL__arrayElement>
+                                          </loop_test_evidence>"
+Classes\Control\Control-Client\Aver merged.vi,d0bb42ed2c296ee8d4cee7e56182ded245d5a61dea1fd307faa46a605517cbf6,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\Aver merged_BDHb.xml,bc33bf37741632edd58f4d5c5aa6b78fd061cfd241ae1c2da59a1182c41a7ede,2653/3396,loop_stop_wire,Sequence output term 3355 drives outer-loop test term 2697.,"<loop_test_evidence><loopTestDCO class=""lTst"" uid=""2698"">
+                  <objFlags>65537</objFlags>
+                  <termList elements=""1"">
+                    <SL__arrayElement uid=""2697"" />
+                    </termList>
+                  <typeDesc>TypeID(197)</typeDesc>
+                  <termBounds>(215, 1083, 231, 1099)</termBounds>
+                  <termBMPs>192</termBMPs>
+                  </loopTestDCO>
+                <SL__arrayElement class=""signal"" uid=""3396"">
+                        <termList elements=""2"">
+                          <SL__arrayElement uid=""3355"" />
+                          <SL__arrayElement uid=""2697"" />
+                          </termList>
+                        <state>1</state>
+                        <compressedWireTable>0208</compressedWireTable>
+                        <lastSignalKind>289</lastSignalKind>
+                        </SL__arrayElement>
+                      </loop_test_evidence>"
+Classes\Control\Control-Client\Aver merged.vi,d0bb42ed2c296ee8d4cee7e56182ded245d5a61dea1fd307faa46a605517cbf6,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\Aver merged_BDHb.xml,bc33bf37741632edd58f4d5c5aa6b78fd061cfd241ae1c2da59a1182c41a7ede,3482,loop_limit_wire,"Outer for-loop N receives overlap Array Size output, term 3424 to 2655.","<SL__arrayElement class=""signal"" uid=""3482"">
+                <termList elements=""2"">
+                  <SL__arrayElement uid=""3424"" />
+                  <SL__arrayElement uid=""2655"" />
+                  </termList>
+                <state>1</state>
+                <compressedWireTable>040800005321</compressedWireTable>
+                <lastSignalKind>259</lastSignalKind>
+                </SL__arrayElement>
+              "
+Classes\Control\Control-Client\Aver merged.vi,d0bb42ed2c296ee8d4cee7e56182ded245d5a61dea1fd307faa46a605517cbf6,C:\Users\elyse\.lvkit\cache\projects\TRANCON-70d1b8c9\extract\c26eeec6\Classes\Control\Control-Client\Aver merged_BDHb.xml,bc33bf37741632edd58f4d5c5aa6b78fd061cfd241ae1c2da59a1182c41a7ede,3283,loop_limit_wire,"Inner for-loop N receives Increment output, term 3265 to 2818; N is remaining wavelength count +1, an unresolved boundary case.","<SL__arrayElement class=""signal"" uid=""3283"">
+                                    <termList elements=""2"">
+                                      <SL__arrayElement uid=""3265"" />
+                                      <SL__arrayElement uid=""2818"" />
+                                      </termList>
+                                    <state>1</state>
+                                    <compressedWireTable>03010001</compressedWireTable>
+                                    <lastSignalKind>259</lastSignalKind>
+                                    </SL__arrayElement>
+                                  "

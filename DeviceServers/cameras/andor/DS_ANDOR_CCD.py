@@ -3,6 +3,7 @@ import ast
 import json
 import sys
 from dataclasses import dataclass
+from itertools import count
 from pathlib import Path
 from threading import Thread
 from time import sleep, time, time_ns
@@ -20,8 +21,10 @@ from tango import DeviceProxy
 from DeviceServers.andor.pylablib_backend import get_andor_module
 from DeviceServers.andor.i2c_shamrock import I2CShamrockOwner, prepare_i2c_libraries
 from DeviceServers.base.camera import DS_CAMERA_CCD, OrderInfo
+from DeviceServers.base.hardware_lifecycle import HardwareConnectionState
 from DeviceServers.cameras.andor.poweroff_safety import begin_safe_poweroff, read_poweroff_safety
 from DeviceServers.cameras.andor.v0_orders import V0Orders, canonical_json, sdk_configuration_mutation
+from DeviceServers.cameras.andor.v0_live_triplets import LIVE_TRIPLET_ATTR, MAX_PACKET_BYTES, LiveTriplets
 
 
 @dataclass
@@ -59,6 +62,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         7: "ext_exp",
         9: "ext_fvb_em",
         10: "software",
+        12: "ext_charge_shift",
     }
     TRIGGER_MODE_MAP_INV = {value: key for key, value in TRIGGER_MODE_MAP.items()}
     READ_MODE_MAP = {
@@ -104,9 +108,16 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         return text if text else str(default)
 
     def init_device(self):
+        self._pdu_proxy = None
+        self._power_gap = None
+        self._power_samples = count(1)
+        self._last_power_sample = 0
+        self._configuration_error = None
         self._i2c_owner = None
         self._i2c_camera_dll = None
+        self._i2c_wavelengths = None
         self._v0_orders = V0Orders()
+        self._live_triplets = LiveTriplets()
         self._v0_armed_amplifier = None
         self._v0_wavelengths = np.array([], dtype=np.float64)
         self._v0_axis_source = "unavailable"
@@ -150,6 +161,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         self.wavelengths_axis_value = np.array([], dtype=np.float32)
 
         super().init_device()
+        self.set_change_event(LIVE_TRIPLET_ATTR, True, False)
         self.register_variables_for_archive()
         self._refresh_wavelengths_axis(expected_width=self.current_width)
 
@@ -169,9 +181,23 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         if self.camera:
             self._apply_acquisition_mode_settings()
 
-    @attribute(label="track count", dtype=int, access=AttrWriteType.READ)
+    @attribute(label="track count", dtype=int, access=AttrWriteType.READ_WRITE)
     def track_count(self):
         return int(self.track_count_value)
+
+    def write_track_count(self, value):
+        with self._get_lifecycle_lock():
+            camera = self._manual_settings_camera()
+            if camera.acquisition_in_progress():
+                raise RuntimeError("Stop Newton acquisition before changing tracks")
+            if camera.get_read_mode() != "multi_track":
+                raise RuntimeError("Track count is available in multi-track read mode")
+            _, height, offset = camera.get_multi_track_mode_parameters()
+            if not 1 <= value <= camera.get_detector_size()[1] // height:
+                raise ValueError("Track count does not fit the detector")
+            self._apply_read_mode(1, {"MultiTrack": (value, height, offset)})
+            self._live_triplets.reset()
+            self.last_image = None
 
     @attribute(
         label="wavelength axis",
@@ -187,15 +213,38 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         self._update_temperature_status()
         return float(self.temperature_value)
 
-    @attribute(label="temperature target", dtype=float, access=AttrWriteType.READ)
+    @attribute(label="temperature target", dtype=float, access=AttrWriteType.READ_WRITE)
     def temperature_target(self):
         self._update_temperature_status()
         return float(self.temperature_target_value)
 
-    @attribute(label="cooler on", dtype=bool, access=AttrWriteType.READ)
+    def write_temperature_target(self, value):
+        with self._get_lifecycle_lock():
+            camera = self._manual_settings_camera()
+            lower, upper = camera.get_temperature_range()
+            if not np.isfinite(value) or not lower <= value <= upper or not float(value).is_integer():
+                raise ValueError(f"Setpoint must be a whole number from {lower} to {upper} °C")
+            camera.set_temperature(int(value), enable_cooler=False)
+            self._update_temperature_status(camera)
+
+    @attribute(label="cooler on", dtype=bool, access=AttrWriteType.READ_WRITE)
     def cooler_on(self):
         self._update_temperature_status()
         return bool(self.cooler_on_value)
+
+    def write_cooler_on(self, value):
+        with self._get_lifecycle_lock():
+            camera = self._manual_settings_camera()
+            camera.set_cooler(bool(value))
+            self._update_temperature_status(camera)
+
+    def _manual_settings_camera(self):
+        if self.camera is None:
+            raise RuntimeError("Initialize Newton before changing its settings")
+        self._require_verified_power()
+        if self._v0_orders.has_active():
+            raise RuntimeError("Stop V0 acquisition before changing Newton settings")
+        return self.camera
 
     @attribute(label="temperature status", dtype=str, access=AttrWriteType.READ)
     def temperature_status(self):
@@ -271,11 +320,26 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
             if self._i2c_owner is None:
                 self._i2c_owner = I2CShamrockOwner(self.camera, self._i2c_andor_module, serial)
             request = json.loads(value)
-            if request.get('method') in {'set_wavelength', 'set_grating', 'set_slit_width', 'goto_zero_order'}:
+            method = request.get('method')
+            if method in {'set_wavelength', 'set_grating', 'set_slit_width', 'goto_zero_order'}:
                 if self.camera.acquisition_in_progress():
                     raise RuntimeError("Stop Newton acquisition before changing I2C optical settings")
+                if self._v0_orders.has_active():
+                    raise RuntimeError("Stop V0 acquisition before changing I2C optical settings")
                 self._v0_orders.invalidate("CONFIG_CHANGED", "I2C optical settings changed")
-            return json.dumps(self._i2c_owner.dispatch(request), allow_nan=False)
+            if method in {'set_wavelength', 'set_grating', 'goto_zero_order'}:
+                self._i2c_wavelengths = np.array([], dtype=np.float64)
+                self.last_image = None
+                self._live_triplets.reset()
+                self._refresh_wavelengths_axis(expected_width=self.current_width)
+            result = self._i2c_owner.dispatch(request)
+            if method == 'get_calibration' and self._i2c_wavelengths is not None:
+                axis = np.asarray(result, dtype=np.float64) * 1e9
+                if axis.shape != (self.current_width,) or not np.isfinite(axis).all():
+                    raise RuntimeError("Shamrock calibration does not match the Newton detector")
+                self._i2c_wavelengths = axis
+                self._refresh_wavelengths_axis(expected_width=self.current_width)
+            return json.dumps(result, allow_nan=False)
 
     def _with_temp_camera(self):
         camera = self._create_camera()
@@ -310,6 +374,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         self.kinetic_time_local = float(getattr(timings, "kinetic_cycle_time", 0.0))
         self.current_read_mode = str(camera.get_read_mode())
         self.current_acquisition_mode = str(camera.get_acquisition_mode())
+        self.trigger_mode_value = self._read_trigger_mode(camera)
         self._update_amp_mode_state(camera)
         self._update_temperature_status(camera)
         self._update_image_geometry_from_mode(camera)
@@ -383,6 +448,14 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
 
     def _refresh_wavelengths_axis(self, expected_width: Optional[int] = None) -> None:
         width = self._coerce_int(expected_width or self.current_width or self.width, 1064)
+        if getattr(self, "_i2c_wavelengths", None) is not None:
+            axis = self._i2c_wavelengths
+            valid = axis.shape == (width,) and np.isfinite(axis).all()
+            self.wavelengths_axis_value = (axis if valid else np.arange(width)).astype(np.float32)
+            self._v0_wavelengths = axis.copy()
+            self._v0_axis_source = "linked_spectrograph" if valid else "pixel_index"
+            self.current_width = width
+            return
         axis = np.array([], dtype=np.float32)
         axis64 = np.array([], dtype=np.float64)
         axis_source = "pixel_index"
@@ -605,22 +678,27 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         return str(self.current_read_mode)
 
     def turn_on_local(self) -> Union[int, str]:
-        if self.camera is not None:
+        if self.camera is not None and not self._configuration_error:
             self.set_state(DevState.ON)
             return 0
 
         try:
-            self.camera = self._create_camera()
+            if self.camera is None:
+                self.camera = self._create_camera()
             self.camera.setup_shutter("open")
             self._sync_from_camera(self.camera)
-            self._apply_parameters(self.parameters.get("Acquisition_Controls", {}))
+            result = self._apply_parameters(self.parameters.get("Acquisition_Controls", {}))
+            if result != 0:
+                raise RuntimeError(result)
             self._refresh_wavelengths_axis(expected_width=self.current_width)
+            self._configuration_error = None
             self.set_state(DevState.ON)
             return 0
         except Exception as exc:
-            self.camera = None
+            # Keep ownership for a verified warm-up or an explicit retry.
+            self._configuration_error = f"Could not turn on camera via pylablib: {exc}"
             self.set_state(DevState.FAULT)
-            return f"Could not turn on camera via pylablib: {exc}"
+            return self._configuration_error
 
     def turn_off_local(self) -> Union[int, str]:
         book = getattr(self, "_v0_orders", None)
@@ -640,6 +718,78 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
 
         self.set_state(DevState.OFF)
         return 0
+
+    def _power_dependency_proxy(self, device_name):
+        # Reuse the connection, never a power reading. Re-import after a failed read.
+        cached = getattr(self, "_pdu_proxy", None)
+        if cached is None or cached[0] != device_name:
+            cached = (device_name, super()._power_dependency_proxy(device_name))
+            self._pdu_proxy = cached
+        return cached[1]
+
+    def _observe_power_dependency(self, *, force=False, initial=False):
+        if not self._power_dependency_is_configured():
+            return super()._observe_power_dependency(force=force, initial=initial)
+        # A slow background poll must neither hold the SDK lock nor overwrite
+        # a later command's power check. Discard samples from before Tango Init.
+        samples = self._power_samples
+        sequence = next(samples)
+        state = self._read_power_dependency_state()
+        with self._get_lifecycle_lock():
+            if samples is not self._power_samples or sequence <= self._last_power_sample:
+                return self._power_dependency_state
+            self._last_power_sample = sequence
+            self._apply_power_dependency_state(state, initial=initial)
+            return state
+
+    def _apply_power_dependency_state(self, state, *, initial=False):
+        with self._get_lifecycle_lock():
+            if state.powered is None:
+                self._pdu_proxy = None
+            gap = getattr(self, "_power_gap", None)
+            if state.powered is None and not initial and (
+                self.camera is not None or self.get_state() in (DevState.OFF, DevState.STANDBY)
+            ):
+                # Missing NETIO telemetry does not establish a loss of CCD power.
+                # Retain the SDK, cooling, I2C owner and any running acquisition.
+                if gap is None:
+                    self._power_gap = (
+                        self._power_dependency_state.powered, self._hardware_connection_state,
+                        self._hardware_lifecycle_status,
+                    )
+                self._power_dependency_state = state
+                self._power_probe_pending = False
+                self._power_dependency_status = f"CCD power unverified: {state.detail}"
+                self.set_hardware_lifecycle(HardwareConnectionState.POWER_STATUS_UNAVAILABLE,
+                                            self._initialization_state, self._power_dependency_status)
+                if gap is None:
+                    self.warn(self._power_dependency_status, True)
+                return
+            self._power_gap = None
+            if gap is not None and state.powered is True and gap[0] is True:
+                # The operator may have closed a session while NETIO was unreachable.
+                # An ON -> unknown -> ON sample is not a new power-on edge.
+                self._power_dependency_state = state
+                self._power_dependency_status = state.detail
+                if self._hardware_connection_state == HardwareConnectionState.POWER_STATUS_UNAVAILABLE:
+                    if self.camera is None and self.get_state() == DevState.OFF:
+                        self.set_hardware_lifecycle(HardwareConnectionState.CONNECTED, "NOT_REQUESTED",
+                                                    "Power available. Camera session closed.")
+                    else:
+                        self.set_hardware_lifecycle(gap[1], self._initialization_state, gap[2])
+                return
+            super()._apply_power_dependency_state(state, initial=initial)
+
+    def _require_verified_power(self):
+        if self._power_dependency_is_configured():
+            state = getattr(self, "_power_dependency_state", None)
+            if state is None or state.powered is not True or getattr(self, "_power_probe_pending", False):
+                raise RuntimeError("Newton power is not confirmed")
+
+    def _require_acquisition_ready(self):
+        self._require_verified_power()
+        if self._configuration_error:
+            raise RuntimeError(self._configuration_error)
 
     def release_power_dependency_local(self) -> None:
         """Release a stale SDK handle without issuing camera configuration commands."""
@@ -683,7 +833,11 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
     def set_param_after_init_local(self) -> Union[int, str]:
         if not self.camera:
             return "Camera is not opened"
-        return self._apply_parameters(self.parameters.get("Acquisition_Controls", {}))
+        result = self._apply_parameters(self.parameters.get("Acquisition_Controls", {}))
+        if result != 0:
+            self._configuration_error = str(result)
+            self.set_state(DevState.FAULT)
+        return result
 
     @sdk_configuration_mutation
     def _apply_read_mode(self, read_mode_value, controls: Dict) -> None:
@@ -717,11 +871,33 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
 
         self._update_image_geometry_from_mode(self.camera)
 
-    @sdk_configuration_mutation
+    @classmethod
+    def _read_trigger_mode(cls, camera):
+        # PyLabLib reports the last successful SDK2 setting, not a sensor measurement.
+        mode = camera.get_trigger_mode()
+        if mode not in cls.TRIGGER_MODE_MAP_INV:
+            raise RuntimeError(f"Unverified Andor trigger mode: {mode!r}")
+        return cls.TRIGGER_MODE_MAP_INV[mode]
+
     def _apply_trigger_mode(self, mode_value) -> None:
-        self.trigger_mode_value = int(mode_value)
-        trigger_mode = self.TRIGGER_MODE_MAP.get(self.trigger_mode_value, "ext")
-        self.camera.set_trigger_mode(trigger_mode)
+        if isinstance(mode_value, str) and mode_value.strip().isdigit():
+            mode_value = int(mode_value)
+        if (isinstance(mode_value, bool) or not isinstance(mode_value, (int, np.integer))
+                or mode_value not in self.TRIGGER_MODE_MAP):
+            raise ValueError(f"Unsupported Andor trigger mode: {mode_value!r}")
+        if self.camera is None:
+            raise RuntimeError("Initialize Newton before changing its trigger mode")
+        self._write_verified_trigger(int(mode_value))
+
+    @sdk_configuration_mutation
+    def _write_verified_trigger(self, code):
+        requested = self.TRIGGER_MODE_MAP[code]
+        self.camera.set_trigger_mode(requested)
+        self.trigger_mode_value = None
+        actual = self._read_trigger_mode(self.camera)
+        self.trigger_mode_value = actual
+        if actual != code:
+            raise RuntimeError(f"Andor trigger mode mismatch: requested {code}, got {actual}")
 
     @sdk_configuration_mutation
     def _apply_amp_mode_from_controls(self, controls: Dict) -> None:
@@ -824,14 +1000,14 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
     def get_image(self):
         if self.last_image is not None:
             return
+        if not self.camera:
+            return
+        self._require_acquisition_ready()
         book = getattr(self, "_v0_orders", None)
         if book is not None and book.has_active():
             # A snap can restart/reconfigure acquisition and cannot share an
             # indexed order. The worker owns all reads until that order ends.
             return
-        if not self.camera:
-            return
-
         try:
             frame = self.camera.snap()
             self.last_image = self._normalize_frame(frame)
@@ -842,7 +1018,10 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         """V0 admits only a fresh explicit DBL calibration; no pixel fallback."""
         linked = self._coerce_str(self.linked_spectrograph_ds, "").strip()
         calibration_file = self._coerce_str(self.wavelengths_file, "").strip()
-        if linked:
+        if getattr(self, "_i2c_wavelengths", None) is not None:
+            axis = self._i2c_wavelengths
+            source = "linked_spectrograph"
+        elif linked:
             axis = np.asarray(DeviceProxy(linked).read_attribute("calibration").value, dtype=np.float64).reshape(-1)
             source = "linked_spectrograph"
         elif calibration_file:
@@ -953,7 +1132,9 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
     @command(dtype_in=str, dtype_out=str)
     def V0BeginOrder(self, value):
         """Queue only: armed=False until the worker establishes a watermark."""
-        return canonical_json(self._v0_orders.begin(json.loads(value)))
+        with self._get_lifecycle_lock():
+            self._require_acquisition_ready()
+            return canonical_json(self._v0_orders.begin(json.loads(value)))
 
     @command(dtype_in=str, dtype_out=str)
     def V0OrderStatus(self, order_id):
@@ -975,14 +1156,42 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
     def V0ReleaseOrder(self, order_id):
         return canonical_json(self._v0_orders.release(order_id))
 
+    @attribute(dtype=(np.uint8,), max_dim_x=MAX_PACKET_BYTES, access=AttrWriteType.READ)
+    def v0_live_triplet(self):
+        return self._live_triplets.packet
+
+    def _read_live_triplets(self):
+        available = self.camera.get_new_images_range()
+        if available is None:
+            return
+        first, end = map(int, available)
+        # Bound work after a busy period. Live follows the newest SDK frames.
+        first = max(first, end - 12)
+        frames, actual = self.camera.read_multiple_images(
+            rng=(first, end), return_rng=True, missing_frame="skip"
+        )
+        if actual is None or frames is None or len(frames) != actual[1] - actual[0] or not len(frames):
+            return
+        normalized = [self._normalize_frame(frame) for frame in frames]
+        for frame in normalized:
+            self.last_image = frame
+            self._consume_frame_for_orders(frame)
+        packet = self._live_triplets.accept(int(actual[0]), normalized, self.wavelengths_axis_value)
+        if packet is not None:
+            self.push_change_event(LIVE_TRIPLET_ATTR, packet)
+
     def wait(self, timeout=0):
         while self.abort is not True and self.camera is not None:
             try:
                 if self._v0_orders.has_active():
+                    self._live_triplets.suspend()
                     self._v0_worker_tick()
                     sleep(0.005)
                     continue
                 self.camera.wait_for_frame(timeout=1.0, error_on_stopped=False)
+                if self.trigger_mode_value == 1 and self.current_read_mode == "multi_track" and self.current_height == 2:
+                    self._read_live_triplets()
+                    continue
                 frame = self.camera.read_newest_image()
                 if frame is None:
                     continue
@@ -997,6 +1206,9 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         if self.camera is None:
             self.set_state(DevState.OFF)
             return 0
+        if self._configuration_error:
+            self.set_state(DevState.FAULT)
+            return self._configuration_error
         if self.grabbing:
             self.set_state(DevState.RUNNING)
         else:
@@ -1006,11 +1218,15 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
     def start_grabbing_local(self):
         if not self.camera:
             return "Camera is not opened"
+        self._require_verified_power()
+        if self._configuration_error:
+            return self._configuration_error
 
         if self.grabbing_thread and self.grabbing_thread.is_alive():
             return 0
 
         self.abort = False
+        self._live_triplets.reset()
         self._apply_acquisition_mode_settings()
         self._v0_armed_amplifier = list(self.camera.get_amp_mode())
         self.camera.setup_acquisition(mode="sequence")
@@ -1033,20 +1249,23 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
                 pass
         if self.grabbing_thread and self.grabbing_thread.is_alive():
             self.grabbing_thread.join(timeout=1.0)
+        self._live_triplets.reset()
         self.set_state(DevState.ON if self.camera else DevState.OFF)
         return 0
 
     def grabbing_local(self):
         return bool(self.grabbing_thread and self.grabbing_thread.is_alive() and not self.abort)
 
-    @sdk_configuration_mutation
     def set_trigger_mode(self, state):
-        self.trigger_mode_value = int(state)
-        if self.camera:
+        with self._get_lifecycle_lock():
             self._apply_trigger_mode(state)
 
     def get_trigger_mode(self) -> int:
-        return int(self.trigger_mode_value)
+        with self._get_lifecycle_lock():
+            if self.camera is None:
+                raise RuntimeError("Initialize Newton before reading its trigger mode")
+            self.trigger_mode_value = self._read_trigger_mode(self.camera)
+            return self.trigger_mode_value
 
     @sdk_configuration_mutation
     def set_trigger_source(self, value):
@@ -1071,6 +1290,7 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
         )
 
     def register_order_local(self, name, value):
+        self._require_acquisition_ready()
         requested_frames = max(1, int(value[0]))
         self._refresh_wavelengths_axis(expected_width=self.current_width)
         self.orders[name] = FrameOrderState(
@@ -1149,14 +1369,16 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
 
     @command
     def TriggerSoftware(self):
-        if not self.camera:
-            raise RuntimeError("Camera is not opened")
+        with self._get_lifecycle_lock():
+            self._require_acquisition_ready()
+            if not self.camera:
+                raise RuntimeError("Camera is not opened")
 
-        for method_name in ("send_software_trigger", "TriggerSoftware"):
-            method = getattr(self.camera, method_name, None)
-            if callable(method):
-                method()
-                return
+            for method_name in ("send_software_trigger", "TriggerSoftware"):
+                method = getattr(self.camera, method_name, None)
+                if callable(method):
+                    method()
+                    return
 
         raise RuntimeError("Software trigger is not available for this camera")
 

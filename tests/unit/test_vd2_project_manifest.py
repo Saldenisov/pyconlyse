@@ -36,6 +36,74 @@ def measure(root, sample, phase, level, reuse="latest", target=None):
     return entry, result
 
 
+def test_fluorescence_keeps_own_bruit_and_never_completes_an_od_pair(tmp_path):
+    import h5py
+    from vd2_project_manifest import BRUIT_SETTINGS
+    entry, _ = measure(tmp_path, "water", "BRUIT", 2)
+    reference = entry["artifact_id"]
+    request = PhaseRequest("FLUORESCENCE", 4, str(tmp_path), "water",
+                           str(tmp_path / "water/FLUORESCENCE.his"), reuse_bruit=reference)
+    signal, result = measure(tmp_path, "water", "FLUORESCENCE", 32, target=request)
+    manifest = load_manifest(tmp_path / MANIFEST_NAME)
+    assert manifest["artifacts"][signal["artifact_id"]]["bruit_reference"] == reference
+    with h5py.File(result["h5_path"]) as handle:
+        assert handle["metadata"].attrs["bruit_reference"] == reference
+        assert handle["raw_data"].shape[0] == 4
+    assert not inspect_project(tmp_path / MANIFEST_NAME)["samples"][0]["ready"]
+    machine = {"streak_control": {"values": dict.fromkeys(BRUIT_SETTINGS, 1)}}
+    journal = Vd2ProjectManifest()
+    from dataclasses import replace
+    manifest["artifacts"][reference]["machine_before"] = machine
+    (tmp_path / MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+    journal.verify_bruit_settings(replace(request, frames_per_his=17), machine)
+    machine["streak_control"]["values"]["mcp_gain"] = 2
+    with pytest.raises(ValueError, match="mcp_gain"):
+        journal.verify_bruit_settings(request, machine)
+
+
+def test_fluorescence_reuses_reviewed_project_bruit_and_preserves_signal_reference(tmp_path):
+    import h5py
+    from dataclasses import replace
+    dark = PhaseRequest("BRUIT", 4, str(tmp_path), "first", str(tmp_path/"first/BRUIT.his"),
+                        fluorescence_bruit=True)
+    entry, _ = measure(tmp_path, "first", "BRUIT", 3, target=dark)
+    reference = entry["artifact_id"]
+    options = inspect_project(tmp_path / MANIFEST_NAME)["bruit_options"]
+    assert options[0]["id"] == reference and "fluorescence_settings" in options[0]
+    other, _ = measure(tmp_path, "abs", "BRUIT", 5)
+    request = PhaseRequest("FLUORESCENCE", 4, str(tmp_path), "second",
+                           str(tmp_path/"second/FLUORESCENCE.his"), reuse_bruit=reference)
+    with pytest.raises(ValueError, match="fluorescence Bruit"):
+        Vd2ProjectManifest().prepare(replace(request, reuse_bruit=other["artifact_id"]))
+    signal, result = measure(tmp_path, "second", "FLUORESCENCE", 17, target=request)
+    manifest = load_manifest(tmp_path / MANIFEST_NAME)
+    assert manifest["samples"]["second"]["bruit_reference"] == reference
+    assert manifest["artifacts"][signal["artifact_id"]]["bruit_reference"] == reference
+    with h5py.File(result["h5_path"]) as handle:
+        assert handle["metadata"].attrs["bruit_reference"] == reference
+    assert not (tmp_path/"second/BRUIT.h5").exists()
+
+
+def test_fluorescence_dat_preserves_negative_counts_and_existing_output(tmp_path):
+    import h5py
+    from vd2_fluorescence import export_map
+    entry, _ = measure(tmp_path, "water", "BRUIT", 32)
+    req = PhaseRequest("FLUORESCENCE", 4, str(tmp_path), "water",
+                       str(tmp_path / "water/FLUORESCENCE.his"), reuse_bruit=entry["artifact_id"])
+    _, result = measure(tmp_path, "water", "FLUORESCENCE", 2, target=req)
+    assert result["treatment_status"] == "completed", result
+    dat = tmp_path / "water_fluo.dat"
+    table = np.loadtxt(dat)
+    with h5py.File(result["h5_path"]) as handle:
+        assert np.all(table[1:, 1:] == -30)
+        assert np.allclose(table[0, 1:], handle["timedelays"][:] * 1e-3)
+    assert export_map(tmp_path, "water", result["h5_path"]) == str(dat)
+    dat.write_text("0 1\n400 17\n")
+    with pytest.raises(ValueError, match="already exists"):
+        export_map(tmp_path, "water", result["h5_path"])
+    assert dat.read_text() == "0 1\n400 17\n"
+
+
 def test_replacement_failure_keeps_current_data_and_success_selects_new_verified_h5(tmp_path):
     from vd2_phase_destination import PhaseDestinations
     from vd2_measurement_protocol import Vd2MeasurementProtocol
@@ -161,6 +229,7 @@ def two_samples(root):
 
 
 def test_project_records_machine_state_and_exact_reused_bruit(tmp_path):
+    import h5py
     noise = two_samples(tmp_path)
     path = tmp_path / MANIFEST_NAME
     data = load_manifest(path)
@@ -168,6 +237,13 @@ def test_project_records_machine_state_and_exact_reused_bruit(tmp_path):
     assert not (tmp_path / "sample 2/BRUIT.his").exists()
     artifact = data["artifacts"][noise["artifact_id"]]
     assert artifact["machine_before"]["exposure_ms"] == 10
+    assert artifact["measurement_type"] == "absorption"
+    # These imports have no explicit ID, like workers spawned by a running older Web.
+    for item in data["artifacts"].values():
+        with h5py.File(tmp_path / item["h5"]["path"]) as handle:
+            attrs = handle["metadata"].attrs
+            assert attrs["manifest_artifact_id"] == item["id"]
+            assert json.loads(attrs["machine_before"]) == item["machine_before"]
     assert artifact["h5"]["sha256"] == fingerprint(tmp_path / "sample 1/BRUIT.h5")["sha256"]
     plan = inspect_project(path)
     assert all(sample["ready"] for sample in plan["samples"])
@@ -176,6 +252,27 @@ def test_project_records_machine_state_and_exact_reused_bruit(tmp_path):
     assert len(list(tmp_path.rglob("*.his"))) == 0
     assert all(artifact['his']['retained'] is False for artifact in data['artifacts'].values())
     assert all('sha256' in artifact['his'] for artifact in data['artifacts'].values())
+
+
+def test_conversion_cannot_borrow_another_runs_snapshot(tmp_path):
+    from dataclasses import replace
+    from vd2_instrument_metadata import write_sequence_metadata
+    journal = Vd2ProjectManifest()
+    request = PhaseRequest("BRUIT", 10, str(tmp_path), "sample", str(tmp_path / "sample/BRUIT.his"),
+                           direct_rate_hz=10)
+    identity = journal.prepare(request)["artifact_id"]
+    snapshot = {"direct_tango": {"camera": {"mcp_gain": 25}, "optics": {"grating": 3}}}
+    journal.record(request, identity, "acquiring", machine_before=snapshot)
+    journal.record(request, identity, "saved", machine_after=snapshot)
+    journal.record(request, identity, "processing")
+    attrs = {}
+    write_sequence_metadata(attrs, request)
+    assert attrs["manifest_artifact_id"] == identity
+    assert json.loads(attrs["machine_before"]) == snapshot
+    for changed in (replace(request, manifest_artifact_id="another-id"),
+                    replace(request, his_path=str(tmp_path / "sample/.versions/BRUIT/2/BRUIT.his"))):
+        with pytest.raises(ValueError, match="Cannot identify"):
+            write_sequence_metadata({}, changed)
 
 
 def test_existing_reference_does_not_drift_when_new_bruit_is_acquired(tmp_path):

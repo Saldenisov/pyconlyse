@@ -159,38 +159,63 @@ def _text(value):
     return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
 
+def _read_recording_arrays(handle):
+    required = {"od", "wavelength_nm", "delay_ps", "raw_data", "raw_group_names", "frame_counts"}
+    if not required.issubset(handle.keys()):
+        raise ValueError("H5 file is not a V0 pump-probe run with frame counts")
+    wavelengths = np.asarray(handle["wavelength_nm"], dtype=np.float64)
+    delays = np.asarray(handle["delay_ps"], dtype=np.float64)
+    od = handle["od"]
+    raw = handle["raw_data"]
+    groups = tuple(_text(value) for value in handle["raw_group_names"])
+    counts = np.asarray(handle["frame_counts"])
+    if (wavelengths.ndim != 1 or delays.ndim != 1
+            or od.shape != (len(wavelengths), len(delays))
+            or raw.ndim != 4 or raw.shape[:2] != (len(delays), len(groups))
+            or raw.shape[3] != len(wavelengths) or counts.shape != delays.shape
+            or not np.isfinite(counts).all() or (counts < 0).any()
+            or (counts > raw.shape[2]).any() or (counts != np.floor(counts)).any()):
+        raise ValueError("H5 RAW dimensions or frame counts are invalid")
+    inferred = V0_LAYOUT if groups == V0_RAW_GROUPS else TRANCON_LAYOUT if groups == TRANCON_GROUPS else None
+    declared = _text(handle["metadata/raw_layout"][()]) if "metadata/raw_layout" in handle else inferred
+    if declared == TRANCON_FLOAT_LAYOUT and groups == TRANCON_GROUPS:
+        if raw.dtype != np.dtype("float32"):
+            raise ValueError("H5 float32 RAW layout requires float32 storage")
+        inferred = declared
+    if declared != inferred:
+        raise ValueError("H5 declared RAW layout disagrees with group names")
+    algorithm = _text(handle["metadata/od_algorithm"][()]) if "metadata/od_algorithm" in handle else "stored-od-unspecified"
+    return wavelengths, delays, od, raw, counts, groups, inferred, algorithm
+
+
+def _acquired_blocks(raw, counts):
+    # NaN padding is storage, not a shot mask.
+    for index, count in enumerate(counts):
+        yield np.asarray(raw[index, :, :int(count), :])
+
+
 def _read_h5(payload):
     with h5py.File(BytesIO(payload), "r") as handle:
-        required = {"od", "wavelength_nm", "delay_ps", "raw_data", "raw_group_names", "frame_counts"}
-        if not required.issubset(handle.keys()):
-            raise ValueError("H5 file is not a V0 pump-probe run with frame counts")
-        wavelengths = np.asarray(handle["wavelength_nm"], dtype=np.float64)
-        delays = np.asarray(handle["delay_ps"], dtype=np.float64)
-        od = np.asarray(handle["od"], dtype=np.float64).T
-        raw = handle["raw_data"]
-        groups = tuple(_text(value) for value in handle["raw_group_names"])
-        counts = np.asarray(handle["frame_counts"])
-        if (wavelengths.ndim != 1 or delays.ndim != 1
-                or od.shape != (len(delays), len(wavelengths))
-                or raw.ndim != 4 or raw.shape[:2] != (len(delays), len(groups))
-                or raw.shape[3] != len(wavelengths) or counts.shape != delays.shape
-                or not np.isfinite(counts).all() or (counts < 0).any()
-                or (counts > raw.shape[2]).any() or (counts != np.floor(counts)).any()):
-            raise ValueError("H5 RAW dimensions or frame counts are invalid")
-        # Slice actual acquired counts: NaN padding is storage, not a shot mask.
-        blocks = [np.asarray(raw[index, :, :int(count), :])
-                  for index, count in enumerate(counts)]
-        inferred = V0_LAYOUT if groups == V0_RAW_GROUPS else TRANCON_LAYOUT if groups == TRANCON_GROUPS else None
-        declared = _text(handle["metadata/raw_layout"][()]) if "metadata/raw_layout" in handle else inferred
-        if declared == TRANCON_FLOAT_LAYOUT and groups == TRANCON_GROUPS:
-            if raw.dtype != np.dtype("float32"):
-                raise ValueError("H5 float32 RAW layout requires float32 storage")
-            inferred = declared
-        if declared != inferred:
-            raise ValueError("H5 declared RAW layout disagrees with group names")
-        algorithm = _text(handle["metadata/od_algorithm"][()]) if "metadata/od_algorithm" in handle else "stored-od-unspecified"
+        wavelengths, delays, od, raw, counts, groups, inferred, algorithm = _read_recording_arrays(handle)
+        blocks = list(_acquired_blocks(raw, counts))
+        od = np.asarray(od, dtype=np.float64).T
     # Stored precalculation has priority, including older log-of-means files.
     return V0Dataset(wavelengths, delays, od, blocks, groups, inferred, algorithm=algorithm)
+
+
+def read_recording_od(path, *, recalculate=False):
+    """Return the wavelength-by-delay OD without loading RAW transport into memory."""
+    with h5py.File(path, "r") as handle:
+        wavelengths, delays, od, raw, counts, _groups, layout, _algorithm = _read_recording_arrays(handle)
+        if (not wavelengths.size or not delays.size or not np.isfinite(wavelengths).all()
+                or not np.isfinite(delays).all() or not (counts > 0).any()):
+            raise ValueError("The V0 recording has no valid acquired delays or wavelength axis")
+        if recalculate:
+            if layout is None:
+                raise ValueError("The recording does not identify its RAW detector channels")
+            calculated, _, _ = calculate_raw_od(_acquired_blocks(raw, counts), layout)
+            return wavelengths, delays, calculated.T
+        return wavelengths, delays, np.asarray(od, dtype=float)
 
 
 def read_dataset(path, payload):

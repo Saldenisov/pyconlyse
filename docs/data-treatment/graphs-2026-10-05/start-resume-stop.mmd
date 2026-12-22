@@ -1,0 +1,21 @@
+flowchart TD
+    B["Start Meas input<br/>No Error · case 139"]
+    L["Запись latch · 238 / field 72"]
+    T["True: selected → measured<br/>meas_start_stop(True) · 997"]
+    K["k=0? · case 1295"]
+    D["Dialog · case 1927"]
+    FIRST["delays[0] → Move 1969"]
+    CONT["Continue: target k+1<br/>при k < last; запись k не найдена"]
+    OVER["Overwrite: k=0<br/>OD / RAW / WCM ← пусто"]
+    CANCEL["Cancel: skip Move<br/>сброс latch не найден"]
+    STOP["False: meas_start_stop(False) · 333"]
+    B -->|"до диалога"| L
+    L -->|"true"| T
+    L -->|"false"| STOP
+    T -->|"текущий point index"| K
+    K -->|"да"| FIRST
+    K -->|"нет"| D
+    D -.->|"Default"| CONT
+    D -->|"Center"| OVER
+    OVER -->|"после очистки"| FIRST
+    D -.->|"Right"| CANCEL

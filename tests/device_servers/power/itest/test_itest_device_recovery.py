@@ -1,5 +1,7 @@
 """Recovery contracts for the iTest Tango adapter without network access."""
 
+import math
+
 from tango import DevState
 
 from DeviceServers.base.general import DS_General
@@ -102,3 +104,28 @@ def test_read_failure_discards_transport_and_records_disconnect():
             "hardware status read failed: transport lost",
         )
     ]
+
+
+def test_failed_batch_with_nan_currents_cannot_report_healthy():
+    transport = BrokenSCPI()
+    transport.read_all_states = lambda _ids: [0]
+    transport.measure_all_currents = lambda _ids: [math.nan]
+    device = FakeDevice(transport)
+
+    assert call_status(device) == 1
+    assert transport.closed
+    assert device._scpi is None
+    assert math.isnan(device._currents_meas[0])
+    assert device.states == [DevState.FAULT]
+    assert 'No valid current readback' in device.errors[-1]
+
+
+def test_zero_current_with_output_off_is_a_valid_readback():
+    transport = BrokenSCPI()
+    transport.read_all_states = lambda _ids: [0]
+    transport.measure_all_currents = lambda _ids: [0.0]
+    device = FakeDevice(transport)
+
+    assert call_status(device) == 0
+    assert device._scpi is transport
+    assert device.states == [DevState.ON]

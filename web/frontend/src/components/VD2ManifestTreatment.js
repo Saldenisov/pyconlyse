@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchTreatmentQueue, postTreatment } from '../api/treatmentClient';
 import { namespaceToken } from '../browserWorkspaceIdentity';
-import { cleanServerPath } from '../serverPaths';
+import { cleanServerPath, sampleFluorescenceUrl } from '../serverPaths';
 import VD2FolderPicker from './VD2FolderPicker';
 import { spectralSum, spectralIndividual, vd2OdLabels } from '../treatmentOdModes';
 import { SelectionHeatmap } from '../TopSection';
@@ -136,6 +136,9 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
         {plan.samples.map(sample => {
           const id = sampleKey(sample);
           const label = sample.label || sample.name;
+          const fluorescence = sampleFluorescenceUrl(sample);
+          if (fluorescence && !sample.ready) return <div key={id}><strong>{label}</strong>
+            <a href={fluorescence} target="_blank" rel="noopener noreferrer">Open fluorescence DAT ↗</a></div>;
           const reference = references[id] || sample.recorded_reference;
           return <div key={id}><label>
             <input type="checkbox" disabled={busy || !sample.ready} checked={selected.includes(id)}

@@ -433,6 +433,7 @@ def test_actual_device_hook_uses_indexed_nonblocking_reads_under_sdk_guard():
     device = SimpleNamespace(camera=camera, abort=False, _v0_orders=book,
                              _v0_wavelengths=np.array(configuration()["wavelengths"]),
                              _v0_axis_source="configured_calibration", _get_lifecycle_lock=lambda: lock,
+                             _require_acquisition_ready=lambda: None,
                              _v0_refresh_calibration=lambda width: None,
                              _consume_frame_for_orders=lambda f: None)
     device._v0_configuration = lambda: methods["_v0_configuration"](device)

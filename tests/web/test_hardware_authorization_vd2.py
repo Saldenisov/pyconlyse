@@ -69,20 +69,60 @@ def test_manual_dg645_output_checks_approval_before_contacting_coordinator(monke
     }]
 
 
-def test_alignment_burst_requires_boolean_and_approval_before_contacting_coordinator(monkeypatch):
+@pytest.mark.parametrize(("parameter", "command"), [
+    ("alignment_burst", "SetAlignmentBurst"),
+    ("dg645_burst", "SetDg645Burst"),
+])
+def test_burst_requires_boolean_and_approval_before_contacting_coordinator(monkeypatch, parameter, command):
     device = "vd2/experiment/controller"
     monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
     monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
     calls = []
     _deny(monkeypatch, calls)
 
-    url = "/api/pump-probe-vd2/parameter/alignment_burst"
+    url = f"/api/pump-probe-vd2/parameter/{parameter}"
     assert _client().post(url, json={"value": "false"}).status_code == 400
     assert _client().post(url, json={"value": False}).status_code == 428
     assert calls == [{
-        "action": "coordinator.SetAlignmentBurst",
-        "targets": [{"device": device, "command": "SetAlignmentBurst"}],
+        "action": f"coordinator.{command}",
+        "targets": [{"device": device, "command": command}],
         "args": {"value": False},
+        "route_id": "vd2.coordinator",
+        "wrapper_fields": {"value"},
+    }]
+
+
+def test_camera_server_approval_precedes_tango_and_only_accepts_named_backends(monkeypatch):
+    device = "vd2/experiment/controller"
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
+    calls = []
+    _deny(monkeypatch, calls)
+    url = "/api/pump-probe-vd2/parameter/camera_backend"
+    for value in ("vd2/camera/lima", "unlisted", False, None, {}):
+        assert _client().post(url, json={"value": value}).status_code == 400
+    assert _client().post(url, json={"value": "lima"}).status_code == 428
+    assert calls == [{
+        "action": "coordinator.SetCameraBackend",
+        "targets": [{"device": device, "command": "SetCameraBackend"}],
+        "args": {"value": "lima"}, "route_id": "vd2.coordinator", "wrapper_fields": {"value"},
+    }]
+
+
+def test_dg645_trigger_source_requires_known_mode_and_exact_hardware_approval(monkeypatch):
+    device = "vd2/experiment/controller"
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", device)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("approval must precede a Tango proxy"))
+    calls = []
+    _deny(monkeypatch, calls)
+
+    url = "/api/pump-probe-vd2/parameter/dg645_trigger_source"
+    assert _client().post(url, json={"value": "Standby"}).status_code == 400
+    assert _client().post(url, json={"value": "Ext. falling"}).status_code == 428
+    assert calls == [{
+        "action": "coordinator.SetDg645TriggerSource",
+        "targets": [{"device": device, "command": "SetDg645TriggerSource"}],
+        "args": {"value": "Ext. falling"},
         "route_id": "vd2.coordinator",
         "wrapper_fields": {"value"},
     }]
@@ -101,6 +141,66 @@ def test_flash_lamp_requires_approval_before_opening_usb(monkeypatch):
     response = _client().post("/api/pump-probe-vd2/flash-lamp", json={"enabled": True})
     assert response.status_code == 428
     assert calls[0]["targets"] == [{"device": "serial:COM3", "command": "ARM"}]
+
+
+def test_simmer_approval_precedes_proxy_and_arduino(monkeypatch):
+    from vd2_flash_lamp import FlashLamp
+
+    lamp = FlashLamp("", ethernet_host="unused")
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", "vd2/experiment/controller")
+    monkeypatch.setattr(vd2, "_flash_lamp", lamp)
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: pytest.fail("unexpected Tango access"))
+    monkeypatch.setattr(lamp, "ignite_simmer", lambda: pytest.fail("unexpected Arduino access"))
+    calls = []
+    _deny(monkeypatch, calls)
+    url = "/api/pump-probe-vd2/arduino/simmer"
+    for data in ({}, {"action": "arm"}, {"action": "ignite", "repeat": 3}):
+        assert _client().post(url, json=data).status_code == 400
+    assert _client().post(url, json={"action": "ignite"}).status_code == 428
+    assert calls == [{
+        "action": "flash_lamp.ignite_simmer",
+        "targets": [{"device": lamp.target, "command": name} for name in ("BLOCK", "IGNITE", "BLOCK")],
+        "args": {"action": "ignite"}, "route_id": "vd2.simmer", "wrapper_fields": {"action"},
+    }]
+
+
+@pytest.mark.parametrize("mode", ["standard", "v0", "continuous", "dark", "unprepared", "busy", "fault", "timeout", "warming"])
+def test_simmer_separate_from_flash_permission(monkeypatch, mode):
+    import json
+    import pump_probe_v0_api
+    from vd2_flash_lamp import FlashLamp, LampGateError
+
+    calls = []
+
+    class Coordinator:
+        def set_timeout_millis(self, timeout):
+            pass
+
+        def command_inout(self, name):
+            assert name == "GetState"
+            return json.dumps({"prepared": mode != "unprepared", "dark_checkout": mode == "dark",
+                               "phase": "warming" if mode == "warming" else "idle",
+                               "state": "FAULT" if mode == "fault" else "ON",
+                               "time_range": "10 us" if mode == "continuous" else "1 us"})
+
+    def ignite():
+        calls.append("ignite")
+        if mode == "timeout":
+            raise LampGateError("Ignition unverified")
+
+    lamp = FlashLamp("", ethernet_host="unused")
+    monkeypatch.setattr(vd2, "_flash_lamp", lamp)
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", "vd2/experiment/controller")
+    monkeypatch.setattr(vd2, "_protocol_hardware_phase", lambda: "acquiring" if mode == "busy" else "idle")
+    monkeypatch.setattr(pump_probe_v0_api, "v0_uses_dg645", lambda _: mode == "v0")
+    monkeypatch.setattr(vd2, "DeviceProxy", lambda _: Coordinator())
+    monkeypatch.setattr(lamp, "ignite_simmer", ignite)
+    monkeypatch.setattr(lamp, "set_manual", lambda *_: pytest.fail("must not enable the flash relay"))
+    response = _client().post("/api/pump-probe-vd2/arduino/simmer", json={"action": "ignite"})
+    assert response.status_code == {"standard": 200, "timeout": 503}.get(mode, 409)
+    assert calls == (["ignite"] if mode in {"standard", "timeout"} else [])
+    if mode == "standard":
+        assert response.json == {"success": True, "simmer_confirmed": True, "relay_requested": False}
 
 
 def test_protocol_denial_precedes_worker_and_binds_canonical_his_path(monkeypatch):
@@ -150,7 +250,8 @@ def test_initialize_and_deinitialize_denial_precedes_experiment_helpers(monkeypa
 
     client = _client()
     assert client.post("/api/pump-probe-vd2/initialize").status_code == 428
-    assert client.post("/api/pump-probe-vd2/deinitialize").status_code == 428
+    assert client.post("/api/pump-probe-vd2/deinitialize",
+                       headers={"X-VD2-Zero-Voltage-Confirmed": "true"}).status_code == 428
 
     assert [call["action"] for call in calls] == ["initialize", "deinitialize"]
     initialize_targets = calls[0]["targets"]
@@ -179,6 +280,21 @@ def test_initialize_and_deinitialize_denial_precedes_experiment_helpers(monkeypa
     assert {"device": vd2.ZABER_PDU_DEVICE, "output_id": 3, "reason": "Zaber always-on supply"} in calls[1]["args"]["retained_power"]
     assert {"device": vd2.ZABER_PDU_DEVICE, "output_id": 2, "reason": "Xe lamp cooling; physical lamp-off required"} in calls[1]["args"]["retained_power"]
     assert calls[1]["args"]["streak_mode"] == "Focus"
+
+
+@pytest.mark.parametrize("coordinator", ["", "vd2/experiment/controller"])
+@pytest.mark.parametrize("confirmation", [None, "false", "1"])
+def test_vd2_shutdown_rejects_missing_or_invalid_voltage_confirmation(monkeypatch, coordinator, confirmation):
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", coordinator)
+    monkeypatch.setattr(vd2, "_deinitialize_experiment", lambda: pytest.fail("Shutdown must not start"))
+    monkeypatch.setattr(vd2, "_start_lifecycle", lambda *args, **kwargs: pytest.fail("Worker must not start"))
+    monkeypatch.setattr(vd2, "require_http_hardware", lambda **kwargs: pytest.fail("Authorization must not run"))
+    headers = {} if confirmation is None else {"X-VD2-Zero-Voltage-Confirmed": confirmation}
+
+    response = _client().post("/api/pump-probe-vd2/deinitialize?background=1", headers=headers)
+
+    assert response.status_code == 428
+    assert response.get_json()["code"] == "vd2_zero_voltage_confirmation_required"
 
 
 def test_runtime_parameter_and_command_denial_precedes_proxy(monkeypatch):
@@ -257,7 +373,8 @@ def test_strict_envelopes_reject_untrusted_or_ambiguous_json_before_guard_or_pro
     monkeypatch.setattr(vd2, "_deinitialize_experiment", lambda: (_ for _ in ()).throw(AssertionError("deinitialize must not run")))
     monkeypatch.setattr(vd2._measurement_protocol, "start", lambda **_: (_ for _ in ()).throw(AssertionError("worker must not start")))
 
-    response = _client().post(path, data=body, content_type="application/json")
+    response = _client().post(path, data=body, content_type="application/json",
+                              headers={"X-VD2-Zero-Voltage-Confirmed": "true"})
 
     assert response.status_code == 409
     assert response.get_json()["code"] == "hardware_approval_invalid"
@@ -292,7 +409,7 @@ def test_enforced_lifecycle_requires_exact_plan_before_guard_or_helper(_enforced
     monkeypatch.setattr(vd2, "_initialize_authorization", lambda: (_ for _ in ()).throw(AssertionError("plan helper must not run")))
     monkeypatch.setattr(vd2, "_deinitialize_authorization", lambda: (_ for _ in ()).throw(AssertionError("plan helper must not run")))
 
-    response = _enforced_client.post(path, json={})
+    response = _enforced_client.post(path, json={}, headers={"X-VD2-Zero-Voltage-Confirmed": "true"})
 
     assert response.status_code == 403
     assert response.get_json() == {

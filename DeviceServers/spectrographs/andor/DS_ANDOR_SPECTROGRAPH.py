@@ -17,6 +17,7 @@ sys.path.append(str(app_folder))
 from DeviceServers.andor.pylablib_backend import get_andor_module
 from DeviceServers.andor.i2c_shamrock import CameraI2CSpectrograph
 from DeviceServers.base.general import DS_General
+from DeviceServers.base.hardware_lifecycle import HardwareConnectionState, InitializationState
 
 
 class DS_ANDOR_SPECTROGRAPH(DS_General):
@@ -339,23 +340,53 @@ class DS_ANDOR_SPECTROGRAPH(DS_General):
     def get_controller_status_local(self) -> Union[int, str]:
         if self.spectrograph is None:
             self.set_state(DevState.OFF)
-        else:
-            self.set_state(DevState.ON)
+            return 0
+        if self._is_usb_kymera():
+            try:
+                self._verify_kymera()
+            except Exception as exc:
+                return self._disconnect_kymera(exc)
+        self.set_state(DevState.ON)
         return 0
+
+    def _is_usb_kymera(self):
+        return not self.i2c_camera_ds and str(self.spectrograph_serial).upper().startswith("KY-")
+
+    def _verify_kymera(self):
+        # A cached wavelength or an existing SDK object survives USB removal.
+        if self.spectrograph.get_shutter() not in {"closed", "opened", "bnc"}:
+            raise RuntimeError("Unknown Kymera shutter state")
+        power = getattr(self, "_power_dependency_state", None)
+        if power is not None and power.powered is True:
+            self._power_dependency_status = power.detail
+        self.set_hardware_lifecycle(HardwareConnectionState.READY, InitializationState.SUCCEEDED,
+                                    "Kymera USB shutter readback verified")
+
+    def _disconnect_kymera(self, exc):
+        self.release_power_dependency_local()
+        message = f"Kymera USB read failed. Reconnect USB and select Reconnect. {exc}"
+        self.set_hardware_lifecycle(HardwareConnectionState.DISCONNECTED, InitializationState.FAILED, message)
+        self.set_state(DevState.FAULT)
+        return message
 
     def turn_on_local(self) -> Union[int, str]:
         self._spectral_revision = uuid4().hex
-        if self.spectrograph is not None:
+        if self.spectrograph is not None and not self._is_usb_kymera():
             self.set_state(DevState.ON)
             return 0
 
         try:
-            self.spectrograph = self._create_spectrograph()
+            if self.spectrograph is None:
+                self.spectrograph = self._create_spectrograph()
+            if self._is_usb_kymera():
+                self._verify_kymera()
             self._setup_calibration_geometry()
             self._sync_from_spectrograph(self.spectrograph)
             self.set_state(DevState.ON)
             return 0
         except Exception as exc:
+            if self._is_usb_kymera():
+                return self._disconnect_kymera(exc)
             self.spectrograph = None
             self.set_state(DevState.FAULT)
             return f"Could not turn on spectrograph via pylablib: {exc}"

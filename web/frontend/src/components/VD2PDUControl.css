@@ -13,3 +13,52 @@
 .vd2-pdu-output input { width: 1.2rem; height: 1.2rem; cursor: pointer; }
 .vd2-pdu-output input:disabled { cursor: not-allowed; }
 .vd2-pdu-error { color: #ffb4b4; overflow-wrap: anywhere; }
+
+.vd2-pdu-panel-compact { width: fit-content; max-width: 100%; margin: 0; }
+.vd2-pdu-panel-compact > header { gap: 6px; }
+.vd2-pdu-panel-compact > header button { margin-left: 0; }
+.vd2-pdu-panel-compact .vd2-pdu-grid,
+.vd2-pdu-panel-compact .vd2-pdu-outlets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+.vd2-pdu-panel-compact .vd2-pdu-grid { margin-top: 4px; }
+.vd2-pdu-panel-compact .vd2-pdu-card { min-width: 0; max-width: 100%; padding: 4px; border-radius: 4px; }
+.vd2-pdu-panel-compact .vd2-pdu-card h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 3px;
+  font-size: 12px;
+}
+.vd2-pdu-panel-compact .vd2-restart-hint { display: none; }
+.vd2-pdu-panel-compact .vd2-pdu-output {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto;
+  gap: 3px;
+  box-sizing: border-box;
+  width: 66px;
+  height: 66px;
+  padding: 4px;
+  border: 1px solid #536172;
+  border-radius: 4px;
+  background: #232e3b;
+  font-size: 11px;
+  line-height: 1.15;
+}
+.vd2-pdu-panel-compact .vd2-pdu-output-name {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  align-self: start;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.vd2-pdu-panel-compact .vd2-pdu-output-state { white-space: nowrap; color: #c4cfdb; }
+.vd2-pdu-panel-compact .vd2-pdu-output:has(input:checked) .vd2-pdu-output-state { color: #a7eabb; }
+.vd2-pdu-panel-compact .vd2-pdu-output input { width: 14px; height: 14px; margin: 0; }

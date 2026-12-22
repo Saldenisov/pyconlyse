@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { fetchWithHardwareApproval } from './api/csrfRequest';
 import VD2PrepareChoice from './components/VD2PrepareChoice';
+import ElyseStop from './components/ElyseStop';
+import ElyseStart from './components/ElyseStart';
 import ExperimentStageProgress from './components/ExperimentStageProgress';
 import { preparationElapsed, preparationPhase } from './experimentPreparationProgress';
 import './css/ExperimentPreparation.css';
@@ -12,7 +14,6 @@ const EXPERIMENTS = {
   VD2: { controlPath: '/pump-probe-vd2' },
 };
 const isExperiment = value => Object.prototype.hasOwnProperty.call(EXPERIMENTS, value);
-const XENON_SHUTDOWN_NOTICE = 'Xe lamp cooling power (VD2 PDU output 2) is never switched off by Unprepare. Switch the Xe lamp off manually; leave PDU power ON for cooling.';
 
 async function readJson(response, fallback) {
   let payload;
@@ -84,10 +85,16 @@ export async function prepareVD2(updateStep) {
   return { checks: preparation.steps || [] };
 }
 
-export async function shutdownVD2(updateStep) {
+function vd2ShutdownHeaders(zeroVoltageConfirmed) {
+  if (zeroVoltageConfirmed !== true) throw new Error('Confirm 0 V on the VD2 flash lamp power supply before Unprepare.');
+  return { 'X-VD2-Zero-Voltage-Confirmed': 'true' };
+}
+
+export async function shutdownVD2(updateStep, zeroVoltageConfirmed) {
+  const headers = vd2ShutdownHeaders(zeroVoltageConfirmed);
   updateStep(0, 'running', 'Stopping acquisition, closing shutters and verifying Focus before software closure and power-off.');
   const response = await fetchWithHardwareApproval('/api/pump-probe-vd2/deinitialize', {
-    method: 'POST', credentials: 'include',
+    method: 'POST', credentials: 'include', headers,
   });
   const result = await readJson(response, 'VD2 safe shutdown failed');
   updateStep(0, 'complete', result.readout_backend === 'tango' ? 'Acquisition stopped. Focus verified and DCAM released.'
@@ -116,19 +123,22 @@ export async function readVD2Lifecycle(experiment = 'VD2') {
   return { ...job, experiment };
 }
 
-export async function startVD2Lifecycle(operation, experiment = 'VD2', restoreChoice) {
+export async function startVD2Lifecycle(operation, experiment = 'VD2', { restoreChoice, zeroVoltageConfirmed } = {}) {
   const action = operation === 'shutdown' ? 'deinitialize'
     : experiment === 'V0' ? 'hardware/initialize' : 'initialize';
+  const options = operation === 'shutdown' && experiment === 'VD2'
+    ? { headers: vd2ShutdownHeaders(zeroVoltageConfirmed) }
+    : restoreChoice ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(restoreChoice) } : {};
   const response = await fetchWithHardwareApproval(`/api/pump-probe-${experiment.toLowerCase()}/${action}?background=1`, {
     method: 'POST', credentials: 'include',
-    ...(restoreChoice ? {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(restoreChoice)} : {}),
+    ...options,
   });
   const payload = await readJson(response, `Cannot start ${experiment} operation`);
   if (!payload.job) throw new Error('Backend does not support durable preparation. Update the web server before retrying.');
   return { ...payload.job, experiment };
 }
 
-function ShutdownConfirmation({ experiment = 'VD2', onCancel, onConfirm }) {
+function V0ShutdownConfirmation({ onCancel, onConfirm }) {
   const okButton = useRef(null);
   const cancelButton = useRef(null);
   useEffect(() => {
@@ -157,18 +167,64 @@ function ShutdownConfirmation({ experiment = 'VD2', onCancel, onConfirm }) {
   return createPortal(
     <div className="experiment-confirmation-backdrop">
       <section className="experiment-shutdown-confirmation" role="alertdialog" aria-modal="true"
-        aria-labelledby="experiment-shutdown-confirmation-title" aria-describedby="experiment-shutdown-confirmation-description experiment-shutdown-xenon-warning"
+        aria-labelledby="experiment-shutdown-confirmation-title" aria-describedby="experiment-shutdown-confirmation-description"
         onKeyDown={handleKeyDown}>
-        <h2 id="experiment-shutdown-confirmation-title">Unprepare {experiment}?</h2>
-        <p id="experiment-shutdown-confirmation-description">Are you sure you want to safely switch off the {experiment} experiment?</p>
-        {experiment === 'VD2'
-          ? <p>Shutters will close, the streak camera will switch to Focus with verified readback, then HPD-TA / RemoteEx will stop and the flashlamp / camera / trigger supplies will switch off in the verified safe order. Zaber power is never switched off by Unprepare. Shared OWIS power and control supplies remain ON. Tango servers remain running; any active Kymera SDK is deinitialized.</p>
-          : <p>Only Andor / UV-vis (SD1 output 1), DG645 (SD2 output 2), Power_current (SD2 output 4) and Power_control (SD2 output 3) will switch off. Acquisition and triggers stop first; V0 TranslationStage1 (OWIS axis 3) then returns to 0 mm with position verification, without homing or redefining coordinates. Andor power is retained until CCD warm-up and SDK release are verified. An unavailable camera server blocks camera power-off and is reported as a failure, not a completed shutdown. Shutdown is blocked while VD2 uses shared supplies. STANDA / Elysium2, other OWIS axes and shared OWIS power remain unchanged; Tango servers remain running.</p>}
-        <p id="experiment-shutdown-xenon-warning" role="note">{XENON_SHUTDOWN_NOTICE}</p>
+        <h2 id="experiment-shutdown-confirmation-title">Unprepare V0?</h2>
+        <p id="experiment-shutdown-confirmation-description">Are you sure you want to safely switch off the V0 experiment?</p>
+        <p>Only Andor / UV-vis (SD1 output 1), DG645 (SD2 output 2), Power_current (SD2 output 4) and Power_control (SD2 output 3) will switch off. Acquisition and triggers stop first; V0 TranslationStage1 (OWIS axis 3) then returns to 0 mm with position verification, without homing or redefining coordinates. Andor power is retained until CCD warm-up and SDK release are verified. An unavailable camera server blocks camera power-off and is reported as a failure, not a completed shutdown. Shutdown is blocked while another experiment uses the shared supplies. STANDA / Elysium2, other OWIS axes and shared OWIS power remain unchanged; Tango servers remain running.</p>
         <p className="experiment-confirmation-hint">Click OK or press Enter to begin. Cancel or Escape leaves equipment unchanged.</p>
         <div className="experiment-confirmation-actions">
           <button ref={cancelButton} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
           <button ref={okButton} type="button" className="experiment-shutdown-button" onClick={onConfirm}>OK</button>
+        </div>
+      </section>
+    </div>, document.body
+  );
+}
+
+function VD2ShutdownConfirmation({ onCancel, onConfirm }) {
+  const [zeroVoltageConfirmed, setZeroVoltageConfirmed] = useState(false);
+  const cancelButton = useRef(null);
+  const checkbox = useRef(null);
+  const confirmButton = useRef(null);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    cancelButton.current?.focus();
+    return () => { previousFocus?.focus(); };
+  }, []);
+
+  const handleKeyDown = event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onCancel();
+    } else if (event.key === 'Tab') {
+      const last = zeroVoltageConfirmed ? confirmButton.current : cancelButton.current;
+      if (event.shiftKey && document.activeElement === checkbox.current) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        checkbox.current?.focus();
+      }
+    }
+  };
+
+  return createPortal(
+    <div className="experiment-confirmation-backdrop">
+      <section className="experiment-shutdown-confirmation vd2-voltage-confirmation" role="alertdialog" aria-modal="true"
+        aria-labelledby="vd2-zero-voltage-title" aria-describedby="vd2-zero-voltage-instruction" onKeyDown={handleKeyDown}>
+        <h2 id="vd2-zero-voltage-title">Set the VD2 flash lamp supply to 0 V</h2>
+        <p id="vd2-zero-voltage-instruction">Reduce the voltage on the flash lamp power supply manually. Verify that its display reads <strong>0 V</strong> before continuing.</p>
+        <label className="vd2-zero-voltage-check">
+          <input ref={checkbox} type="checkbox" checked={zeroVoltageConfirmed}
+            onChange={event => setZeroVoltageConfirmed(event.target.checked)} />
+          I verified 0 V on the power supply.
+        </label>
+        <div className="experiment-confirmation-actions">
+          <button ref={cancelButton} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
+          <button ref={confirmButton} type="button" className="experiment-shutdown-button" disabled={!zeroVoltageConfirmed}
+            onClick={() => zeroVoltageConfirmed && onConfirm(zeroVoltageConfirmed)}>Confirm and Unprepare VD2</button>
         </div>
       </section>
     </div>, document.body
@@ -190,12 +246,14 @@ const ExperimentPreparation = () => {
   const [now, setNow] = useState(Date.now());
   const [shutdownConfirmation, setShutdownConfirmation] = useState(false);
   const [prepareChoice, setPrepareChoice] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const requestActive = useRef(false);
   const latestJob = useRef(null);
   const autoStarted = useRef(false);
   const running = Boolean(starting) || job?.status === 'running';
   const operation = starting || job?.operation || 'prepare';
-  const locked = restoring || running || shutdownConfirmation || prepareChoice || !available;
+  const locked = restoring || running || shutdownConfirmation || prepareChoice || stopOpen || startOpen || !available;
 
   const applyJob = useCallback((next, fromPoll = false) => {
     const previous = latestJob.current;
@@ -265,7 +323,7 @@ const ExperimentPreparation = () => {
     return () => clearInterval(timer);
   }, [running]);
 
-  const run = useCallback(async (action, restoreChoice) => {
+  const run = useCallback(async (action, options) => {
     if (requestActive.current || !available || latestJob.current?.status === 'running') return;
     requestActive.current = true;
     setStarting(action);
@@ -273,7 +331,7 @@ const ExperimentPreparation = () => {
     setConnectionError('');
     setRestored(false);
     try {
-      applyJob(await startVD2Lifecycle(action, experiment, restoreChoice));
+      applyJob(await startVD2Lifecycle(action, experiment, options));
     } catch (failure) {
       if(failure.job?.status==='running'&&(!failure.job.experiment||failure.job.experiment===experiment)) {
         applyJob({...failure.job,experiment});
@@ -294,11 +352,11 @@ const ExperimentPreparation = () => {
   }, [applyJob, available, experiment]);
 
   useEffect(() => {
-    if (restoring || !available || running || searchParams.get('autostart') !== '1' || autoStarted.current) return;
+    if (startOpen || stopOpen || restoring || !available || running || searchParams.get('autostart') !== '1' || autoStarted.current) return;
     autoStarted.current = true;
     if (experiment === 'VD2') setPrepareChoice(true);
     else run('prepare');
-  }, [available, restoring, run, running, searchParams, experiment]);
+  }, [available, restoring, run, running, searchParams, experiment, stopOpen, startOpen]);
 
   const selectExperiment = next => {
     if (!isExperiment(next) || locked) return;
@@ -342,13 +400,22 @@ const ExperimentPreparation = () => {
             {running && operation === 'prepare' ? `Preparing ${experiment}...` : `Prepare ${experiment}`}
           </button>
           <button type="button" className="experiment-shutdown-button" disabled={locked}
-            onClick={() => experiment === 'V0' ? setShutdownConfirmation(true) : run('shutdown')}>
+            onClick={() => setShutdownConfirmation(true)}>
             {running && operation === 'shutdown' ? `Unpreparing ${experiment}...` : `Unprepare ${experiment}`}
           </button>
           {experiment === 'VD2' && <Link className="experiment-control-link" to="/pump-probe-vd2?readout=dcam">DCAM dark readout</Link>}
           <Link className="experiment-control-link" to={EXPERIMENTS[experiment].controlPath + (experiment === 'VD2' && job?.status === 'completed' && job.result?.restored
             ? `?tab=${job.result.restored.ui?.tab === 'alignment' ? 'alignment' : 'acquisition'}&restore_job=${encodeURIComponent(job.job_id)}` : '')}>Open {experiment} controls</Link>
         </div>
+        <div className="elyse-stop-entry">
+          <button type="button" className="experiment-prepare-button" disabled={locked}
+            onClick={() => setStartOpen(true)}>START ELYSE</button>
+          <button type="button" className="experiment-shutdown-button" disabled={running || restoring || prepareChoice || shutdownConfirmation || startOpen}
+            onClick={() => setStopOpen(true)}>STOP ELYSE</button>
+          <span>Accelerator controls · SuperVision operators only</span>
+        </div>
+        {startOpen && <ElyseStart onClose={() => setStartOpen(false)} />}
+        {stopOpen && <ElyseStop onClose={() => setStopOpen(false)} />}
         {previousFailure ? (
           <details className="experiment-current-action is-warning" key={job.job_id}>
             <summary>
@@ -371,10 +438,13 @@ const ExperimentPreparation = () => {
           {stageProgress}
         </>}
       </section>
-      {shutdownConfirmation && <ShutdownConfirmation experiment={experiment} onCancel={() => setShutdownConfirmation(false)}
-        onConfirm={() => { setShutdownConfirmation(false); run('shutdown'); }} />}
+      {shutdownConfirmation && (experiment === 'VD2'
+        ? <VD2ShutdownConfirmation onCancel={() => setShutdownConfirmation(false)}
+          onConfirm={zeroVoltageConfirmed => { setShutdownConfirmation(false); run('shutdown', { zeroVoltageConfirmed }); }} />
+        : <V0ShutdownConfirmation onCancel={() => setShutdownConfirmation(false)}
+          onConfirm={() => { setShutdownConfirmation(false); run('shutdown'); }} />)}
       {prepareChoice && <VD2PrepareChoice onCancel={() => setPrepareChoice(false)}
-        onConfirm={choice => {setPrepareChoice(false); run('prepare', choice);}} />}
+        onConfirm={restoreChoice => {setPrepareChoice(false); run('prepare', { restoreChoice });}} />}
     </main>
   );
 };

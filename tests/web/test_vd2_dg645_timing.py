@@ -8,7 +8,8 @@ from flask import Flask, jsonify
 import pytest
 
 from tests.web.test_pump_probe_vd2_api import vd2_api_module as api
-from vd2_dg645_timing import CONFIG_PATH, apply_timing, timing_for_range, verify_timing
+from DeviceServers.instruments.dg645.vd2_timing import CONFIG_PATH
+from vd2_dg645_timing import apply_timing, timing_for_range, verify_timing
 from vd2_measurement_protocol import Vd2MeasurementProtocol
 
 
@@ -82,7 +83,7 @@ class Generator:
 @pytest.mark.parametrize("label,expected_e", CALIBRATION)
 def test_every_supplied_value_uses_ms_without_rounding_and_preserves_gates(label, expected_e):
     profile = timing_for_range(label)
-    assert profile.delay_a_ms == Decimal("2.0417")
+    assert profile.as_dict()["delay_a"] == "manual"
     assert profile.delay_e_ms == Decimal(expected_e)
     generator = Generator()
     gates = {channel: generator.delays[channel] for channel in (3, 7)}
@@ -90,7 +91,7 @@ def test_every_supplied_value_uses_ms_without_rounding_and_preserves_gates(label
     assert generator.delays[2] == (0, Decimal("0.0020417"))
     assert generator.delays[6] == (0, Decimal(expected_e) / 1000)
     assert {channel: generator.delays[channel] for channel in (3, 7)} == gates
-    assert [value for command, value in generator.commands if command == "scpi_write"] == list(profile.commands)
+    assert [value for command, value in generator.commands if command == "scpi_write"] == [profile.command]
     assert not any("*SAV" in str(value) or "BURM" in str(value) for _, value in generator.commands)
 
 
@@ -115,14 +116,22 @@ def test_wrong_reference_precision_or_malformed_readback_is_not_verified(raw):
     assert all(command == "scpi_query" for command, _ in generator.commands)
 
 
-@pytest.mark.parametrize("index", [0, 1])
-def test_uncertain_timing_write_is_not_replayed_or_saved(index):
+def test_uncertain_timing_write_is_not_replayed_or_saved():
     generator = Generator()
     profile = timing_for_range("1 ns")
-    generator.fail_command = profile.commands[index]
+    generator.fail_command = profile.command
     with pytest.raises(TimeoutError):
         apply_timing(generator, profile)
-    assert generator.commands == [("scpi_write", command) for command in profile.commands[:index + 1]]
+    assert generator.commands == [("scpi_write", profile.command)]
+
+
+def test_operator_delay_a_is_preserved_and_verified():
+    generator = Generator()
+    generator.delays[2] = (0, Decimal("0.0021887"))
+    apply_timing(generator, timing_for_range("2 us"))
+    assert generator.delays[2] == (0, Decimal("0.0021887"))
+    assert ("scpi_query", "DLAY? 2") in generator.commands
+    assert generator.delays[6] == (0, Decimal("0.0022054"))
 
 
 @pytest.fixture
@@ -170,7 +179,7 @@ def timing_rig(monkeypatch):
                            values=values, events=events, range_override=range_override)
 
 
-def test_time_range_change_applies_matching_a_e_after_native_readback(timing_rig):
+def test_time_range_change_applies_matching_e_after_native_readback(timing_rig):
     response = timing_rig.client.post("/api/pump-probe-vd2/parameter/time_range", json={"value": "1 µs"})
     assert response.status_code == 200
     assert ("time_range", "1 us") in timing_rig.events
@@ -186,7 +195,7 @@ def test_time_range_authorization_includes_exact_dg645_commands_before_any_write
     monkeypatch.setattr(api, "require_http_hardware", deny)
     response = timing_rig.client.post("/api/pump-probe-vd2/parameter/time_range", json={"value": "2 ms"})
     assert response.status_code == 428
-    assert calls[0]["args"]["dg645_timing"]["commands"] == ["DLAY 2,0,0.0020417", "DLAY 6,0,0.000"]
+    assert calls[0]["args"]["dg645_timing"]["commands"] == ["DLAY 6,0,0.000"]
     assert {"device": api.DG645_DEVICE, "command": "scpi_write"} in calls[0]["targets"]
     assert timing_rig.events == timing_rig.generator.commands == []
 
@@ -206,7 +215,7 @@ def test_mismatched_camera_range_does_not_apply_wrong_dg645_profile(timing_rig):
 
 
 def test_acquisition_is_blocked_after_partial_failed_timing_change(timing_rig):
-    timing_rig.generator.fail_command = timing_for_range("1 ns").commands[1]
+    timing_rig.generator.fail_command = timing_for_range("1 ns").command
     response = timing_rig.client.post("/api/pump-probe-vd2/parameter/time_range", json={"value": "1 ns"})
     assert response.status_code == 503
     timing_rig.events.clear()
@@ -252,14 +261,14 @@ def test_startup_applies_calibration_after_application_recall_can_overwrite_dela
     monkeypatch.setattr(api, "_prepare_kymera_for_vd2", lambda *_: None)
     steps = []
     api._start_vd2_optics(timing_rig.streak, steps)
-    assert timing_rig.generator.delays[2] == (0, Decimal("0.0020417"))
+    assert timing_rig.generator.delays[2] == (0, Decimal("0"))
     assert timing_rig.generator.delays[6] == (0, Decimal("0.0022065"))
     assert any(step["step"] == "DG645 calibrated timing" for step in steps)
 
 
 def test_startup_does_not_report_ready_with_unverified_timing(timing_rig, monkeypatch):
     monkeypatch.setattr(api, "_prepare_kymera_for_vd2", lambda *_: None)
-    timing_rig.generator.fail_command = timing_for_range("1 us").commands[1]
+    timing_rig.generator.fail_command = timing_for_range("1 us").command
     steps = []
     with pytest.raises(RuntimeError, match="timing unverified"):
         api._start_vd2_optics(timing_rig.streak, steps)

@@ -15,8 +15,9 @@ import uuid
 
 DEVICE = "ELYSE/pdu/iTest"
 CHANNELS = ("T1-1", "T1-2", "H1", "V1", "Dip1", "Dip2", "Bcd1", "Bcd2")
-KINDS = {"manual_best", "search_best", "before_search", "before_restore"}
+KINDS = {"manual_best", "search_best", "before_search", "before_restore", "before_zero"}
 BEST_KINDS = {"manual_best", "search_best"}
+ARCHIVE_PAGE_SIZE = 25
 
 
 def device_name(value):
@@ -58,7 +59,7 @@ def validate_channels(values, *, complete=False):
 
 
 def validate_intent(payload):
-    allowed = {"device", "kind", "expected", "context", "quality", "parent_id", "operation_id"}
+    allowed = {"device", "kind", "expected", "context", "quality", "parent_id", "operation_id", "include_elyse"}
     if not isinstance(payload, dict) or set(payload) - allowed:
         raise ValueError("Invalid Alignment snapshot fields")
     device = device_name(payload.get("device"))
@@ -89,8 +90,14 @@ def validate_intent(payload):
             raise ValueError("Quality requires at least three samples and nonnegative SD")
     if kind == "search_best" and quality is None:
         raise ValueError("Completed search statistics are required")
-    return {"device": device, "kind": kind, "operation_id": op, "parent_id": parent,
-            "expected": validate_channels(payload.get("expected")), "context": context, "quality": quality}
+    include_elyse = payload.get("include_elyse", False)
+    if type(include_elyse) is not bool:
+        raise ValueError("include_elyse must be a Boolean")
+    intent = {"device": device, "kind": kind, "operation_id": op, "parent_id": parent,
+              "expected": validate_channels(payload.get("expected")), "context": context, "quality": quality}
+    if include_elyse:
+        intent["include_elyse"] = True
+    return intent
 
 
 def intent_hash(intent):
@@ -133,11 +140,13 @@ class AlignmentSnapshots:
     def _parent(connection, intent):
         if not intent["parent_id"]:
             return
-        row = connection.execute("SELECT device,kind FROM vd2_alignment_snapshots WHERE id=?", (intent["parent_id"],)).fetchone()
+        row = connection.execute("SELECT device,kind,snapshot_json FROM vd2_alignment_snapshots WHERE id=?",
+                                 (intent["parent_id"],)).fetchone()
         if not row or row[0] != intent["device"]:
             raise ValueError("Source snapshot is missing or belongs to another device")
         if intent["kind"] == "search_best" and row[1] != "before_search":
             raise ValueError("Search best must refer to its before-search return point")
+        return json.loads(row[2])
 
     def preflight(self, intent):
         with self._connection() as connection:
@@ -145,8 +154,10 @@ class AlignmentSnapshots:
             self._parent(connection, intent)
             return existing
 
-    def capture(self, intent, channels):
+    def capture(self, intent, channels, *, elyse=None, elyse_channels=None):
         channels = validate_channels(channels, complete=True)
+        if intent.get("include_elyse") and (elyse is None or elyse_channels is None):
+            raise ValueError("Complete Elyse setpoints are required")
         for expected, actual in zip(intent["expected"], channels):
             if expected["id"] != actual["id"] or abs(expected["value"] - actual["value"]) > 0.0005:
                 raise SnapshotConflict("iTest currents changed after review; no snapshot saved")
@@ -155,10 +166,28 @@ class AlignmentSnapshots:
             existing = self._existing(connection, intent)
             if existing:
                 return existing
-            self._parent(connection, intent)
+            parent = self._parent(connection, intent)
             snapshot = {"id": uuid.uuid4().hex, "device": intent["device"], "kind": intent["kind"],
                         "created_at": datetime.now(timezone.utc).isoformat(), "channels": channels,
                         "parent_id": intent["parent_id"], "context": intent["context"], "quality": intent["quality"]}
+            if intent.get("include_elyse"):
+                # Zero now changes Focale only. A return point inherits the exact
+                # scope of its parent, including legacy points without Focale.
+                shared = (parent.get("elyse_shared") is True if intent["kind"] == "before_restore"
+                          else intent["kind"] != "before_zero")
+                focus_only = (parent.get("elyse_focale_only") is True if intent["kind"] == "before_restore"
+                              else intent["kind"] == "before_zero")
+                if focus_only:
+                    snapshot["elyse_focale_only"] = True
+                if shared or focus_only:
+                    fields = ((1, "Focale", "A"), (2, "Phase HF / Laser", "°"))
+                    for index, name, unit in fields[:1] if focus_only else fields:
+                        matches = [row for row in elyse_channels if row["line"] == "direct" and row["id"] == index]
+                        if (len(matches) != 1 or matches[0]["name"] != name or matches[0]["unit"] != unit
+                                or matches[0]["consigne"]["quality"] != "FRESH"):
+                            raise ValueError(f"{name} Elyse setpoint is unavailable or stale")
+                        number(matches[0]["consigne"]["value"])
+                snapshot.update(elyse=elyse, elyse_shared=shared, elyse_channels=elyse_channels)
             connection.execute("INSERT INTO vd2_alignment_snapshots(id,device,kind,operation_id,request_hash,snapshot_json) VALUES(?,?,?,?,?,?)",
                                (snapshot["id"], snapshot["device"], snapshot["kind"], intent["operation_id"], intent_hash(intent),
                                 json.dumps(snapshot, allow_nan=False)))
@@ -175,6 +204,28 @@ class AlignmentSnapshots:
             best = latest(("manual_best", "search_best"))
             previous = latest(("before_search",))
             before_restore = latest(("before_restore",))
+            before_zero = latest(("before_zero",))
             rows = connection.execute("SELECT snapshot_json FROM vd2_alignment_snapshots WHERE device=? ORDER BY seq DESC LIMIT 20", (device,)).fetchall()
-            return {"best": best, "previous": previous, "before_restore": before_restore,
+            return {"best": best, "previous": previous, "before_restore": before_restore, "before_zero": before_zero,
                     "recommended": best or previous, "history": [json.loads(row[0]) for row in rows]}
+
+    def saved_presets(self, device, before=None):
+        device = device_name(device)
+        filters = "device=? AND kind IN ('manual_best', 'search_best')"
+        parameters = [device]
+        if before is not None:
+            filters += " AND seq < ?"
+            parameters.append(before)
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"SELECT seq,snapshot_json FROM vd2_alignment_snapshots WHERE {filters} ORDER BY seq DESC LIMIT ?",
+                (*parameters, ARCHIVE_PAGE_SIZE + 1),
+            ).fetchall()
+        page = rows[:ARCHIVE_PAGE_SIZE]
+        presets = []
+        for _, raw in page:
+            snapshot = json.loads(raw)
+            presets.append({key: snapshot[key] for key in ("id", "kind", "created_at", "channels", "elyse",
+                                                          "elyse_shared", "elyse_focale_only", "elyse_channels")
+                            if key in snapshot})
+        return {"presets": presets, "next_before": str(page[-1][0]) if len(rows) > ARCHIVE_PAGE_SIZE else None}

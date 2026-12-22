@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import VD2ServerActions from './VD2ServerActions';
+import SampleLayoutDialog from './VD2SampleLayoutDialog';
+import { sampleFields, travelError } from './vd2SamplePositions';
+import useStageJog from './useStageJog';
 import './VD2TranslationStages.css';
 
 const API = '/api/pump-probe-vd2/stages/state';
@@ -9,7 +12,16 @@ const OWIS = 'manip/general/DS_OWIS_PS90_IP';
 const SAMPLE_AXIS = 2;
 const ZABER_OUT_MM = 0;
 const ZABER_IN_MM = 50;
+const ZABER_BRUIT_MM = 25;
 const ZABER_PRESET_TOLERANCE_MM = 0.05;
+
+export function zaberLampSource(stage) {
+  if (stage?.state !== 'ON' || stage.error || !Number.isFinite(stage.position_mm)) return null;
+  if (Math.abs(stage.position_mm - ZABER_OUT_MM) <= ZABER_PRESET_TOLERANCE_MM) return 'Flash lamp';
+  if (Math.abs(stage.position_mm - ZABER_IN_MM) <= ZABER_PRESET_TOLERANCE_MM) return 'Continuous lamp';
+  if (Math.abs(stage.position_mm - ZABER_BRUIT_MM) <= ZABER_PRESET_TOLERANCE_MM) return 'Off';
+  return null;
+}
 
 async function jsonResponse(response, fallback) {
   let payload;
@@ -40,8 +52,10 @@ function useStageReadings() {
         setStages(payload);
         setError('');
       }
+      return payload;
     } catch (cause) {
       if (active.current) setError(cause.message);
+      return {error:cause.message};
     } finally {
       loading.current = false;
     }
@@ -90,15 +104,19 @@ function Position({ value }) {
   return <strong>{Number.isFinite(value) ? `${value.toFixed(4)} mm` : 'Unavailable'}</strong>;
 }
 
-function ZaberControl({ stage, refresh }) {
+function ZaberControl({ stage, refresh, workspace, locked, compact, sweepLamp }) {
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const ready = stage?.state === 'ON';
+  const ready = stage?.state === 'ON' && !locked && !stage.error;
   const moving = stage?.state === 'MOVING';
-  const position = stage?.position_mm;
-  const atOut = ready && Number.isFinite(position) && Math.abs(position - ZABER_OUT_MM) <= ZABER_PRESET_TOLERANCE_MM;
-  const atIn = ready && Number.isFinite(position) && Math.abs(position - ZABER_IN_MM) <= ZABER_PRESET_TOLERANCE_MM;
+  const source = zaberLampSource(stage);
+  const atOut = source === 'Flash lamp';
+  const atIn = source === 'Continuous lamp';
+  const atBruit = source === 'Off';
+  const presets = [
+    ['Flash', ZABER_OUT_MM, atOut], ['Bruit', ZABER_BRUIT_MM, atBruit], ['Continuous', ZABER_IN_MM, atIn],
+  ];
 
   const send = async (name, args) => {
     setBusy(true);
@@ -122,9 +140,45 @@ function ZaberControl({ stage, refresh }) {
     }
   };
 
+  const jog = useStageJog({axis:'vd2-zaber',label:'lamp mirror',position:stage?.position_mm,
+    min:stage?.minimum_mm,max:stage?.maximum_mm,ready:ready && !busy,
+    move:mm=>{setTarget(String(mm));send('MoveAbsoluteMm',validTarget(mm,stage));}});
+
+  if (compact) {
+    const choices = [['Flash lamp', ZABER_OUT_MM], ['Continuous lamp', ZABER_IN_MM], ['Off', ZABER_BRUIT_MM]];
+    const allowed = mm => !(mm < (stage?.minimum_mm ?? -Infinity) || mm > (stage?.maximum_mm ?? Infinity));
+    const status = busy || moving ? 'Moving…' : source || (ready ? 'Between presets' : 'Unavailable');
+    return <div className="vd2-mirror-selector">
+      <label>Mirror ({Number.isFinite(stage?.position_mm) && !stage.error ? stage.position_mm.toFixed(4) + ' mm' : '—'})<select aria-label="Lamp mirror" value={status} disabled={!ready || busy}
+        title="Off moves the mirror to the 25 mm Bruit position. Lamp power is unchanged."
+        onChange={event => {
+          const choice = choices.find(([name]) => name === event.target.value);
+          if (ready && !busy && choice && allowed(choice[1]) && choice[0] !== source) {
+            send('MoveAbsoluteMm', validTarget(choice[1], stage));
+          }
+        }}>
+        {!choices.some(([name]) => name === status) && <option disabled>{status}</option>}
+        {choices.map(([name, mm]) => <option key={name} value={name} disabled={!allowed(mm)}>{name}</option>)}
+      </select></label>
+      {source && source !== 'Off' && sweepLamp && sweepLamp !== source && <small role="status">Timing: {sweepLamp}</small>}
+      {error && <span role="alert" className="vd2-stage-error">{error}</span>}
+    </div>;
+  }
+
   return (
-    <VD2ServerActions className="vd2-translation-stage" ariaLabel="Zaber mirror translation stage"
+    <VD2ServerActions className="vd2-translation-stage motion-card" ariaLabel="Zaber mirror translation stage"
       label="Zaber mirror" servers={[{ name: 'DS_Zaber/1_Zaber' }]} onRestart={refresh}>
+      {workspace ? <>
+        <header>Lamp mirror · {stage?.state || 'Unknown'} <Position value={stage?.position_mm} /></header>
+        <div className="vd2-zaber-presets" role="group" aria-label="Light source positions">
+          {presets.map(([label, mm, atPosition]) => <button key={label} type="button" aria-pressed={atPosition}
+            disabled={!ready || busy || (Number.isFinite(stage?.minimum_mm) && mm < stage.minimum_mm)
+              || (Number.isFinite(stage?.maximum_mm) && mm > stage.maximum_mm)}
+            onClick={() => send('MoveAbsoluteMm', validTarget(mm, stage))}>
+            <strong>{label}</strong><span>{mm} mm</span>
+          </button>)}
+        </div>
+      </> : <>
       <h3>Zaber mirror</h3>
       <p>Source-selection mirror. Out selects the flash lamp; In selects the continuous lamp.</p>
       <div className="vd2-stage-readings">
@@ -134,10 +188,11 @@ function ZaberControl({ stage, refresh }) {
         <span>Travel: {Number.isFinite(stage?.minimum_mm) && Number.isFinite(stage?.maximum_mm)
           ? `${stage.minimum_mm.toFixed(3)}–${stage.maximum_mm.toFixed(3)} mm` : 'Unavailable'}</span>
       </div>
-      {stage?.status && <p className="vd2-stage-status">{stage.status}</p>}
+      </>}
+      {stage?.status && (!workspace || !ready || moving) && <p className="vd2-stage-status">{stage.status}</p>}
       {stage?.error && <p className="vd2-stage-error" role="alert">{stage.error}</p>}
       {error && <p className="vd2-stage-error" role="alert">{error}</p>}
-      <div className="vd2-zaber-presets" role="group" aria-label="Light source positions">
+      {!workspace && <div className="vd2-zaber-presets" role="group" aria-label="Light source positions">
         <button type="button" className={atOut ? 'is-selected' : ''} aria-pressed={atOut}
           disabled={!ready || busy} onClick={() => send('MoveAbsoluteMm', ZABER_OUT_MM)}>
           <strong>Flash lamp</strong><span>Out · 0 mm</span>
@@ -146,49 +201,91 @@ function ZaberControl({ stage, refresh }) {
           disabled={!ready || busy} onClick={() => send('MoveAbsoluteMm', ZABER_IN_MM)}>
           <strong>Continuous lamp</strong><span>In · 50 mm</span>
         </button>
-      </div>
-      <form onSubmit={move} className="vd2-zaber-manual">
-        <div className="vd2-zaber-manual-row">
-          <label>
-            Absolute target (mm)
-            <input type="number" step="any" value={target} onChange={(event) => setTarget(event.target.value)}
-              min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined} />
-          </label>
-          <button type="submit" disabled={!ready || busy}>Move</button>
-        </div>
+      </div>}
+      <form onSubmit={move} className="motion-row" onContextMenu={jog.open}>
+        <input aria-label="Absolute target (mm)" placeholder="Target" type="number" step="any"
+          value={target} onChange={event=>setTarget(event.target.value)}
+          min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined}/>
+        {jog.controls}
+        <button type="submit" disabled={!ready || busy}>Move</button>
+        <button type="button" className="motion-stop" disabled={!moving && !busy} onClick={() => send('Stop', null)}>Stop</button>
       </form>
+      <details><summary>Controller</summary>
       <div className="vd2-zaber-utility-actions">
-        <button type="button" disabled={!moving} onClick={() => send('Stop', null)}>Stop</button>
-        <button type="button" disabled={!ready || busy} onClick={() => {
-          if (window.confirm('Home the Zaber stage? The mirror will move to its home switch.')) send('Home', null);
-        }}>Home</button>
-        <button type="button" disabled={moving || busy} onClick={() => send('Reconnect', null)}>Reconnect</button>
+        <button type="button" disabled={moving || busy || locked} onClick={() => send('Reconnect', null)}>Reconnect</button>
       </div>
-      <small>After a controller power cycle, use Home before relying on absolute positions.</small>
+      <small>After a controller power cycle, use Home before relying on absolute positions.</small></details>
     </VD2ServerActions>
   );
 }
 
-function OwisSampleControl({ stage, refresh, compact = false, disabled = false, readError = '' }) {
+// Match the VD2 automatic-reference position tolerance. A command acknowledgement
+// does not prove that the sample has arrived.
+async function waitForSample(refresh, target, tolerance = 0.02) {
+  const end=Date.now()+30000;
+  while (Date.now()<end) {
+    const state=await refresh();
+    const axis=state?.owis_sample;
+    if (state?.error || axis?.error || ['OFF','FAULT'].includes(axis?.axis_state))
+      throw new Error(state?.error || axis?.error || 'Check OWIS sample stage.');
+    if (axis?.state==='ON' && axis.axis_state==='ON' && Number.isFinite(axis.position_mm)
+        && Math.abs(axis.position_mm-target)<=tolerance) return;
+    await new Promise(resolve=>setTimeout(resolve,750));
+  }
+  throw new Error('Sample position unconfirmed. Verify the stage before recording.');
+}
+
+function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measurement = false, disabled = false, readError = '', workspace = false }) {
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ready = !disabled && !readError && !stage?.error && stage?.state === 'ON' && stage?.axis_state === 'ON';
   const moving = stage?.axis_state === 'MOVING';
+  const [dialog,setDialog]=useState(null);
+  const [notice,setNotice]=useState('');
+  const inputRef=useRef(null);
+  const pending=useRef(false);
+  const mapLocked=disabled || busy || sampleMap?.locked;
+  const openLayout=mode=>{
+    if(!mapLocked && sampleMap) setDialog({mode,folder:sampleMap.folder});
+  };
+  const closeLayout=(message='')=>{setDialog(null);setNotice(message);};
 
-  const move = async (event) => {
-    event.preventDefault();
-    if (!ready || busy) return;
+  const move = async (event,item=null,jogTarget=null) => {
+    event?.preventDefault();
+    if (!ready || mapLocked || pending.current || item?.kind==='gap') return;
+    const destination=item?String(item.mm):jogTarget===null?target:String(jogTarget);
+    if(jogTarget!==null)setTarget(destination);
+    const mapped=measurement && sampleMap;
+    if(item) {closeLayout();setTarget(destination);}
+    setNotice('');
+    let sent=false;
     try {
-      const millimetres = validTarget(target, stage);
+      const millimetres = validTarget(destination, stage);
+      if (item && travelError(stage,millimetres)) throw new Error(travelError(stage,millimetres));
+      pending.current=true;
       setBusy(true);
+      mapped?.setMoving?.(true);
       setError('');
       const result = await command(OWIS, 'move_axis', [SAMPLE_AXIS, millimetres]);
       if (String(result.result) !== '0') throw new Error(String(result.result || 'OWIS move failed'));
-      await refresh();
+      sent=true;
+      if(mapped){
+        // A 0.01 mm jog must not accept the previous position as its own readback.
+        const tolerance=jogTarget===null ? 0.02 : Math.min(0.02,Math.abs(millimetres-stage.position_mm)/2);
+        await waitForSample(refresh,millimetres,tolerance);
+        const fields=sampleFields(item);
+        if(!mapped.voiceEnabled) fields.sampleVoice=null;
+        mapped.onSelection(mapped.folder,fields);
+        setNotice(fields.runName ? fields.runName+' · '+millimetres+' mm'
+          : (item?'LANEX':'Manual position')+' · Enter sample name');
+      }else await refresh();
     } catch (cause) {
+      if(mapped && sent) mapped.onSelection(mapped.folder,sampleFields(null));
       setError(cause.message);
     } finally {
+      pending.current=false;
+      mapped?.setMoving?.(false);
       setBusy(false);
     }
   };
@@ -204,65 +301,98 @@ function OwisSampleControl({ stage, refresh, compact = false, disabled = false, 
     }
   };
 
+  const jog=useStageJog({axis:'vd2-sample',label:'sample stage',position:stage?.position_mm,
+    min:stage?.minimum_mm,max:stage?.maximum_mm,ready:ready && !mapLocked,
+    move:mm=>move(null,null,mm),actions:sampleMap?[
+      ['Move to sample',()=>openLayout('pick'),mapLocked||!ready],
+      ['Define samples',()=>openLayout('edit'),mapLocked],
+    ]:[]});
   if (compact) {
     const unavailable = Boolean(readError || stage?.error);
-    return <form className="vd2-sample-target" aria-label="OWIS target" onSubmit={move}>
-      <label htmlFor="vd2-inline-sample-target">Enter OWIS target (mm)</label>
-      <input id="vd2-inline-sample-target" type="number" step="any" placeholder="Target"
+    return <><form className="vd2-sample-target motion-card" aria-label="OWIS target" onSubmit={move} onContextMenu={jog.open}>
+      <header>
+        <label htmlFor="vd2-inline-sample-target">{measurement
+          ? 'Sample stage (' + (!unavailable && Number.isFinite(stage?.position_mm) ? stage.position_mm.toFixed(4) + ' mm' : '—') + ')' + (moving ? ' · Moving' : '')
+          : 'Enter OWIS target (mm)'}</label>
+      </header>
+      <div className="motion-row">
+      <input ref={inputRef} id="vd2-inline-sample-target" type="number" step="any" placeholder="Target"
+        aria-label={measurement ? 'Sample stage target (mm)' : undefined}
+        title={sampleMap?'Right-click for samples and step. Enter a position in mm and press Enter.':undefined}
+        onContextMenu={jog.open} aria-haspopup="menu"
+        disabled={measurement && (!ready || mapLocked)} onKeyDown={event => {
+          jog.targetKeyDown(event);
+          if (measurement && event.key === 'Enter') {
+            event.preventDefault();
+            if (!event.repeat && !event.nativeEvent.isComposing && event.currentTarget.reportValidity()) move(event);
+          }
+        }}
+        data-help="Enter the assigned OWIS sample-holder position in millimetres."
         value={target} onChange={event => setTarget(event.target.value)}
         min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined} />
-      <div className="vd2-sample-move">
-        <button type="submit" disabled={!ready || busy}>Move to Position</button>
-        <output aria-label="OWIS current position" title={stage?.axis_state || 'UNKNOWN'}>
-          {!unavailable && Number.isFinite(stage?.position_mm) ? `${stage.position_mm.toFixed(4)} mm` : 'Unavailable'}
-          {!unavailable && moving ? ' · Moving' : ''}
-        </output>
+      {jog.controls}
+      {!measurement && <button type="submit" disabled={!ready || busy} aria-label="Move to Position">Move</button>}
+      <button type="button" className="motion-stop" disabled={!moving && !busy} onClick={stop}>Stop</button>
       </div>
+      {!measurement && <output aria-label="OWIS current position" title={stage?.axis_state || 'UNKNOWN'}>
+        {!unavailable && Number.isFinite(stage?.position_mm) ? stage.position_mm.toFixed(4)+' mm' : 'Unavailable'}
+        {!unavailable && moving ? ' · Moving' : ''}
+      </output>}
+      {sampleMap && (busy || notice) && <small role="status">{busy?'Verifying position…':notice}</small>}
       {(readError || stage?.error || error) && <span role="alert" className="vd2-stage-error">{readError || stage?.error || error}</span>}
-    </form>;
+    </form>
+    {dialog && sampleMap && dialog.folder===sampleMap.folder && <SampleLayoutDialog {...dialog}
+      account={sampleMap.account} voiceEnabled={sampleMap.voiceEnabled} stage={stage} ready={ready && !mapLocked}
+      close={closeLayout} onMove={item=>move(null,item)}
+      manual={()=>{closeLayout();inputRef.current?.focus();inputRef.current?.select();}}/>}
+    </>;
   }
 
   const content = <>
-      <h3>OWIS sample holder</h3>
-      <p>VD2 sample axis {SAMPLE_AXIS} of {OWIS}.</p>
-      <div className="vd2-stage-readings">
-        <span>Axis state: <strong>{stage?.axis_state || 'UNKNOWN'}</strong></span>
-        <span>Position: <Position value={stage?.position_mm} /></span>
-        <span>Travel: {Number.isFinite(stage?.minimum_mm) && Number.isFinite(stage?.maximum_mm)
-          ? `${stage.minimum_mm.toFixed(3)}–${stage.maximum_mm.toFixed(3)} mm` : 'Unavailable'}</span>
-      </div>
+      <header>OWIS sample holder · {stage?.axis_state || 'UNKNOWN'} <Position value={stage?.position_mm}/></header>
       {stage?.error && <p className="vd2-stage-error" role="alert">{stage.error}</p>}
       {error && <p className="vd2-stage-error" role="alert">{error}</p>}
-      <form onSubmit={move} className="vd2-stage-actions">
-        <label>
-          Absolute target (mm)
-          <input type="number" step="any" value={target} onChange={(event) => setTarget(event.target.value)}
-            min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined} />
-        </label>
-        <button type="submit" disabled={!ready || busy}>Move sample</button>
-        <button type="button" disabled={!moving} onClick={stop}>Stop sample</button>
+      <form onSubmit={move} className="motion-row" onContextMenu={jog.open}>
+        <input aria-label="Absolute target (mm)" placeholder="Target" type="number" step="any" value={target}
+          onChange={event=>setTarget(event.target.value)} min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined}/>
+        {jog.controls}
+        <button type="submit" disabled={!ready || busy} aria-label="Move sample">Move</button>
+        <button type="button" className="motion-stop" disabled={!moving && !busy} onClick={stop} aria-label="Stop sample">Stop</button>
       </form>
+      <details><summary>Travel and device</summary>
+        <small>VD2 sample axis {SAMPLE_AXIS} of {OWIS}. Travel: {Number.isFinite(stage?.minimum_mm) && Number.isFinite(stage?.maximum_mm)
+          ? stage.minimum_mm.toFixed(3)+'–'+stage.maximum_mm.toFixed(3)+' mm' : 'Unavailable'}</small>
+      </details>
     </>;
-  return <VD2ServerActions className="vd2-translation-stage" ariaLabel="OWIS sample translation stage"
+  return <VD2ServerActions className="vd2-translation-stage motion-card" ariaLabel="OWIS sample translation stage"
       label="OWIS sample holder" onRestart={refresh} servers={[
         { name: 'DS_OWIS_PS90/2_IP', label: 'OWIS axis controller' },
       ]}>{content}</VD2ServerActions>;
 }
 
-export function VD2SampleHolder({ disabled = false }) {
+export function VD2SampleHolder({ disabled = false, mirror = false, measurement = mirror, sweepLamp, sampleMap }) {
   const { stages, error, refresh } = useStageReadings();
-  return <OwisSampleControl stage={stages?.owis_sample} refresh={refresh} compact disabled={disabled} readError={error} />;
+  const sample = <OwisSampleControl sampleMap={sampleMap} stage={stages?.owis_sample} refresh={refresh} compact measurement={measurement} disabled={disabled} readError={error} />;
+  if (!mirror) return sample;
+  return <div className="vd2-measurement-stages">
+    <ZaberControl compact stage={error ? null : stages?.zaber_mirror} refresh={refresh}
+      locked={disabled || Boolean(error)} sweepLamp={sweepLamp} />
+    {sample}
+  </div>;
 }
 
-export default function VD2TranslationStages({ showOwis = true, showHeading = true }) {
+export default function VD2TranslationStages({ showOwis = true, showHeading = true, workspace = false, locked = false, children }) {
   const { stages, error, refresh } = useStageReadings();
   return (
     <section className="vd2-translation-stages" aria-label="VD2 translation stages">
       {showOwis && showHeading && <header><h2>Translation stages</h2><p>Mirror source selection and VD2 sample positioning.</p></header>}
       {error && <p className="vd2-stage-error" role="alert">{error}</p>}
       <div className="vd2-translation-grid">
-        <ZaberControl stage={stages?.zaber_mirror} refresh={refresh} />
-        {showOwis && <OwisSampleControl stage={stages?.owis_sample} refresh={refresh} />}
+        <ZaberControl stage={workspace && error ? null : stages?.zaber_mirror} refresh={refresh}
+          workspace={workspace} locked={locked || Boolean(error)} />
+        {showOwis && <OwisSampleControl stage={workspace && error ? null : stages?.owis_sample} refresh={refresh}
+          workspace={workspace} disabled={locked || Boolean(error)} />}
+        {children}
       </div>
     </section>
   );

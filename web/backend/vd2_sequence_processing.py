@@ -11,6 +11,7 @@ from time import monotonic
 from uuid import uuid4
 
 from vd2_measurement_protocol import PhaseRequest, Vd2ProtocolError
+from vd2_instrument_metadata import write_sequence_metadata
 from vd2_project_manifest import fingerprint
 
 
@@ -60,7 +61,7 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
     opener = HamamatsuFileOpener()
     original = opener.read_critical_info(source)
     if original.number_maps != request.frames_per_his:
-        raise Vd2ProtocolError("HIS frame count does not match the request; original retained")
+        raise Vd2ProtocolError(f"HIS contains {original.number_maps} frames; expected {request.frames_per_his}; original retained")
     if request.spectral_axis_nm is not None:
         if output.exists() and (original.scaling_xunit != 'nm'
                                 or not np.array_equal(original.wavelengths, request.spectral_axis_nm)):
@@ -126,6 +127,7 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
                 or handle["metadata"].attrs.get("trigger_rate_hz") != request.direct_rate_hz
             ):
                 raise Vd2ProtocolError("Converted frame timestamps differ from HIS; HIS retained")
+            total = np.zeros(raw.shape[1:], dtype=np.float64) if request.fluorescence else None
             for index in range(count):
                 measurement, error = opener.read_map(source, index)
                 if measurement is False or not np.array_equal(
@@ -135,15 +137,19 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
                         f"H5 frame {index + 1} verification failed: {error}; "
                         "HIS retained"
                     )
+                if total is not None:
+                    total += measurement.data
                 report(start_percent + (94 - start_percent) * (index + 1) // count)
+            return total / count if total is not None else None
     def verify_existing():
         try:
             identity = fingerprint(output)
             verify(output, 50)
             return identity
         except Exception as exc:
-            raise Vd2ProtocolError(f"Existing H5 does not match this HIS; both files retained: {output}: {exc}") from exc
+            raise Vd2ProtocolError(f"H5 already exists and does not match this HIS; both files retained: {output}: {exc}") from exc
 
+    treatment = {}
     if output.exists():
         verified_identity = verify_existing()
     else:
@@ -170,11 +176,27 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
                     timestamps.attrs["unit"] = "ms"
                     timestamps.attrs["source"] = "DCAM"
                     handle["metadata"].attrs["trigger_rate_hz"] = request.direct_rate_hz
-            verify(staged, 50)
+            mean = verify(staged, 50)
             with h5py.File(staged, "r+") as handle:
                 metadata = handle["metadata"].attrs
-                phases = {"BRUIT": "NOISE", "ABSORPTION": "ABS", "BASE": "BASE"}
+                phases = {"BRUIT": "NOISE", "ABSORPTION": "ABS", "BASE": "BASE", "FLUORESCENCE": "FLUORESCENCE"}
                 metadata["phase"] = phases[request.phase]
+                metadata["measurement_type"] = "fluorescence" if request.fluorescence else "absorption"
+                write_sequence_metadata(metadata, request)
+                from vd2_sample_notes import write_sample_notes
+                write_sample_notes(handle["metadata"], request.sample_description, getattr(request, "sample_voice", None))
+                if request.fluorescence:
+                    metadata["probe_flash"] = False
+                    metadata["burst"] = False
+                    if request.phase == "FLUORESCENCE":
+                        metadata["bruit_reference"] = request.reuse_bruit
+                        try:
+                            from vd2_fluorescence import embed_map
+                            embed_map(handle, Path(request.output_root), mean)
+                        except (OSError, KeyError, ValueError, TypeError) as exc:
+                            treatment.update(treatment_status="failed", treatment_warning=f"Fluorescence: {exc}")
+                    else:
+                        handle.create_dataset("bruit_mean", data=mean, compression="gzip", compression_opts=1)
                 metadata["frames_requested"] = request.frames_per_his
                 metadata["lossless_verified"] = True
                 metadata["source_his_name"] = source.name
@@ -188,8 +210,15 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
                 verified_identity = verify_existing()
     if fingerprint(source) != source_identity or fingerprint(output) != verified_identity:
         raise Vd2ProtocolError("HIS or published H5 changed during verification; HIS retained")
+    if request.phase == "FLUORESCENCE" and not treatment:
+        try:
+            from vd2_fluorescence import export_map
+            dat = export_map(request.output_root, request.run_name, output)
+            treatment.update(treatment_status="completed", dat_paths={"fluorescence": dat})
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            treatment.update(treatment_status="failed", treatment_warning=f"Fluorescence DAT: {exc}")
     report(100)
-    return {"h5_path": str(output), "frame_count": count,
+    return {**treatment, "h5_path": str(output), "frame_count": count,
             "lossless_verified": True, "source_his_retained": True,
             "source_his_cleanup_pending": True, "source_his_fingerprint": source_identity,
             "h5_fingerprint": verified_identity}

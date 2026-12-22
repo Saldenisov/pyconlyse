@@ -205,6 +205,27 @@ class TreatmentDataService(
         else:
             raise ValueError(f"Unsupported experiment type '{exp_type}'")
 
+        return self._store_od_result(session_id, data, info, source_path)
+
+    def load_v0_od(self, session_id, file_path, *, recalculate=False):
+        if file_path.suffix.lower() == ".dat":
+            if recalculate:
+                raise ValueError("Select a V0 H5 recording to recalculate OD from RAW")
+            recording = self._read_od_dat(file_path)
+            wavelengths, delays, data = (recording[key] for key in ("wavelengths", "timedelays", "data"))
+            time_unit = ""
+        else:
+            from pump_probe_v0_dataset import read_recording_od
+
+            wavelengths, delays, data = read_recording_od(file_path, recalculate=recalculate)
+            time_unit = "ps"
+        if not np.isfinite(data).any() or not np.isfinite(wavelengths).all() or not np.isfinite(delays).all():
+            raise ValueError("The V0 file has no valid OD map or axes")
+        info = SimpleNamespace(wavelengths=wavelengths, timedelays=delays, scaling_yunit=time_unit,
+                               number_maps=1, wavelengths_length=wavelengths.size, timedelays_length=delays.size)
+        return self._store_od_result(session_id, data, info, file_path)
+
+    def _store_od_result(self, session_id, data, info, source_path):
         with self._lock:
             runtime = self._runtimes.setdefault(session_id, self._empty_runtime())
             runtime["result"] = data

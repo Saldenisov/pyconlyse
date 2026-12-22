@@ -10,6 +10,14 @@
 
 .vd2-dg645-output small { flex-basis: 100%; }
 
+.vd2-card-timing > .vd2-dg645-output { padding: 6px; }
+
+.vd2-dg645-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .vd2-hardware-actions {
   flex-wrap: wrap;
   align-items: center;
@@ -25,17 +33,42 @@
 
 .vd2-flash-lamp small { flex-basis: 100%; }
 
-.vd2-arduino-status {
+.vd2-card-arduino > header,
+.vd2-arduino-status-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  border: 1px solid #536474;
-  border-radius: 4px;
-  padding: 4px 8px;
 }
 
-.vd2-arduino-status small { flex-basis: 100%; }
+.vd2-card-arduino > header { justify-content: space-between; }
+.vd2-card-arduino .vd2-table,
+.vd2-card-arduino dd { margin: 0; }
+.vd2-card-arduino dt { align-self: center; padding-inline: 8px; }
+.vd2-card-arduino .vd2-table-row { grid-template-columns: minmax(80px, 0.9fr) minmax(0, 1.1fr); }
+.vd2-arduino-status-actions { padding: 0 9px 9px; }
+.vd2-arduino-status-actions [role="alert"] { flex-basis: 100%; }
+
+.vd2-page .vd2-header-link { color: #a4d5ff; }
+
+.vd2-arduino-page {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+  margin: 20px auto;
+}
+
+.vd2-arduino-page .vd2-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.vd2-arduino-page .vd2-flash-lamp { padding: 12px; }
+
+@media (min-width: 1240px) {
+  .vd2-hardware-grid { grid-template-columns: repeat(3, minmax(240px, 1fr)) minmax(214px, 0.72fr); }
+}
 
 .vd2-timing-switches {
   display: flex;
@@ -62,7 +95,7 @@
   border-color: #dbb745;
 }
 
-.vd2-live-average .vd2-dg645-output .vd2-device-toggle {
+.vd2-dg645-output .vd2-labeled-toggle {
   border-radius: 4px;
   min-width: 46px;
   font-size: 11px;

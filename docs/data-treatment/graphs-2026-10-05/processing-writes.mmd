@@ -1,0 +1,26 @@
+flowchart TD
+    RAW["Исходный RAW"]
+    RB["RAW background / RAW → OD"]
+    OD["OD выбранного эксперимента"]
+    PS["BG / Scale<br/>preview → apply"]
+    KC["Kinetic Delete / Approx<br/>preview → apply / cancel"]
+    NF["NaNCorrect<br/>selected / current group"]
+    DW["OD write<br/>saved=False; RAW сохранён"]
+    DA["OD + delays write<br/>saved=False; RAW сохранён"]
+    NW["Immediate OD write<br/>dirty write не найден"]
+    DRV["Average / VD2 / Merge"]
+    NEW["Новый Experiment<br/>source RAW не объединяется"]
+    XY["Norm / Shift X"]
+    VIEW["Только XY Graph"]
+    RAW -->|"detector-layout"| RB
+    RB -->|"apply"| DW
+    OD -->|"карта"| PS
+    PS -->|"apply"| DW
+    OD -->|"карта + оси"| KC
+    KC -->|"apply"| DA
+    OD -->|"карта"| NF
+    NF -->|"без отдельного preview"| NW
+    OD -->|"несколько источников"| DRV
+    DRV -->|"новый объект / DVR"| NEW
+    OD -->|"кривая графика"| XY
+    XY -->|"нет OD write в этих VI"| VIEW

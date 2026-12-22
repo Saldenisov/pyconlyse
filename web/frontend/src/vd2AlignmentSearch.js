@@ -86,40 +86,100 @@ export function makeRestorePlan(snapshot,channels) {
   return {channels,start:channels.map(channel=>channel.value),targets,snapshot};
 }
 
-export async function restoreAlignmentSettings({plan,read,write,sleep,now,signal,onProgress=()=>{}}) {
-  let known=[...plan.start];
-  const checkpoint=()=>{if(signal?.aborted)throw new AlignmentSearchStopped('Restore stopped; currents kept at the last confirmed position.');};
-  const verify=async()=>{
-    checkpoint();const current=await read();checkpoint();
-    makeRestorePlan(plan.snapshot,current); // Validate every target before each write.
-    if(current.some((channel,index)=>channel.id!==plan.channels[index].id||Math.abs(channel.value-known[index])>0.0005))throw new Error('Currents changed outside this restore. No further writes.');
-    return current;
-  };
-  const settle=async()=>{
-    const start=now();
-    while(true) {
-      const current=await verify();
-      if(current.every((channel,index)=>Math.abs(channel.measured-known[index])<=0.01))return;
-      if(now()-start>=10000)throw new Error('Restored current readback did not settle within 10 s');
-      await sleep(200);
-    }
-  };
+export function zeroAlignmentCurrents(options) {
+  return applyAlignmentTargets(options, true);
+}
+
+export async function restoreAlignmentSettings(options) {
   try {
-    await settle();
-    for(let index=0;index<8;index+=1) {
-      while(Math.abs(plan.targets[index]-known[index])>0.0005) {
-        await verify();
-        const next=quantize(known[index]+Math.sign(plan.targets[index]-known[index])*Math.min(0.05,Math.abs(plan.targets[index]-known[index])));
-        onProgress({phase:`Restoring ${plan.channels[index].name}`,target:next});
-        try {await write(plan.channels[index].id,next);} catch(error) {error.uncertain=true;throw error;}
-        known[index]=next;await settle();
-      }
-    }
-    return {status:'restored',position:known,snapshot_id:plan.snapshot.id};
-  } catch(error) {
-    error.result={status:error instanceof AlignmentSearchStopped?'stopped':'failed',position:known,uncertain:Boolean(error.uncertain)};
+    return await applyAlignmentTargets(options, false);
+  } catch (error) {
+    error.result = {status:error instanceof AlignmentSearchStopped ? 'stopped' : 'failed', uncertain:Boolean(error.uncertain)};
     throw error;
   }
+}
+
+// iTest accepts a final target per slot and ramps internally. Start the VI
+// sequence once the targets are acknowledged, without waiting for the ramp.
+async function applyAlignmentTargets({plan,read,write,sleep,now,signal,onProgress=()=>{},duringRamp,stopBoth}, zero) {
+  if (zero && (plan.targets.length !== 8 || plan.targets.some(target => target !== 0))) {
+    throw new Error('Zero all requires eight zero targets.');
+  }
+  const checkpoint = () => {
+    if (signal?.aborted) throw new AlignmentSearchStopped('Stopped. Submitted iTest targets remain active.');
+  };
+  const verified = async expected => {
+    checkpoint();
+    const current = await read();
+    checkpoint();
+    const checked = makeRestorePlan(plan.snapshot, current);
+    if (!same(checked.targets, plan.targets)) throw new Error('iTest targets changed after review.');
+    const mismatches = current.flatMap((channel,i) =>
+      channel.id !== plan.channels[i].id || Math.abs(channel.value - expected[i]) > 0.0005
+        ? [channel.name + ' ' + channel.value.toFixed(3) + ' / ' + expected[i].toFixed(3) + ' A'] : []);
+    if (mismatches.length) {
+      const why = zero ? 'Unexpected iTest setpoint or channel change. Check all currents.'
+        : 'Currents changed outside this restore. No further writes.';
+      throw new Error(why + ' Actual / expected · ' + mismatches.join(', '));
+    }
+    return current;
+  };
+  const remaining = (channels, goals) => channels.filter((channel,i) => Math.abs(channel.measured - goals[i]) > 0.01);
+  let channels = await verified(plan.start);
+  if (!zero) {
+    const start = now();
+    while (remaining(channels, plan.start).length) {
+      if (now() - start >= 10000) throw new Error('Initial iTest readback did not settle within 10 s');
+      await sleep(200);
+      channels = await verified(plan.start);
+    }
+  }
+  const active = channels.map((channel,i) => ({...channel, goal:plan.targets[i]}))
+    .filter(channel => Math.abs(channel.value - channel.goal) > 0.0005);
+  if (active.length) {
+    onProgress({phase: (zero ? 'Zeroing ' : 'Restoring ') + active.length + ' iTest channels'});
+    checkpoint();
+    const results = await Promise.allSettled(active.map(async channel => {
+      checkpoint();
+      await write(channel.id, channel.goal);
+    }));
+    const failures = results.flatMap((result,i) => result.status === 'fulfilled' || result.reason instanceof AlignmentSearchStopped
+      ? [] : [active[i].name + ': ' + (result.reason?.message || result.reason)]);
+    if (failures.length) {
+      const error = new Error('iTest targets not confirmed. ' + failures.join(' · '));
+      error.uncertain = true;
+      throw error;
+    }
+  }
+  const accepted = await verified(plan.targets);
+  const settle = async () => {
+    const started = now();
+    let lastProgress = started, distance = Infinity, current = accepted;
+    while (true) {
+      const pending = remaining(current, plan.targets);
+      if (!pending.length) return;
+      const total = current.reduce((sum,c,i) => sum + Math.abs(c.measured - plan.targets[i]), 0);
+      if (distance - total >= 0.01) { distance = total; lastProgress = now(); }
+      if (now() - lastProgress >= 10000 || now() - started >= 120000) {
+        throw new Error('iTest did not settle. Check ' + pending.map(c => c.name).join(', '));
+      }
+      onProgress({phase:'Waiting for iTest · ' + (8 - pending.length) + '/8 at target'});
+      await sleep(500);
+      current = await verified(plan.targets);
+    }
+  };
+  if (duringRamp) {
+    checkpoint();
+    let failure;
+    const run = async task => {
+      try { await task(); }
+      catch (error) { if (!failure) { failure = error; stopBoth?.(); } }
+    };
+    await Promise.all([run(settle),run(duringRamp)]);
+    if (failure) throw failure;
+    if (remaining(await verified(plan.targets), plan.targets).length) throw new Error('iTest changed during Elyse adjustment.');
+  } else await settle();
+  return {status:zero ? 'zeroed' : 'restored', position:plan.targets, snapshot_id:plan.snapshot.id};
 }
 
 export async function runAlignmentSearch({plan,read,write,measure,checkSignal,sleep,now,signal,onProgress=()=>{}}) {

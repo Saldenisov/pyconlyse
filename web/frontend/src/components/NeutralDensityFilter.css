@@ -1,0 +1,46 @@
+.nd-page { max-width: 720px; margin: 3rem auto; padding: 18px; color: #e7eef6; background: #222931; }
+.nd-page h1 { font-size: 22px; color: #ffd35a; }
+.nd-filter { min-width: 0; padding: 9px; color: #f0f3f8; background: #242b34; border: 1px solid #536274; font: 14px/1.35 system-ui; }
+.nd-filter header, .nd-filter .nd-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nd-filter header { justify-content: space-between; margin-bottom: 6px; }
+.nd-filter header strong { color: #ffd65a; }
+.nd-filter header output { color: inherit; font: bold 18px monospace; }
+.nd-filter header span { font-size: .9em; }
+.nd-filter .nd-ready { color: #91e8b6; }
+.nd-filter .nd-controls { align-items: flex-end; }
+.nd-filter .nd-target { display: flex; align-items: flex-end; gap: 4px; }
+.nd-filter.nd-inline .nd-target { align-items: center; }
+.nd-filter.nd-inline .nd-controls .nd-target input { height: 28px; width: 7em; padding: 2px 5px; font-size: 14px; }
+.nd-filter .nd-controls label { display: grid; text-align: left; font-size: .88em; margin: 0; gap: 2px; color: inherit; }
+.nd-filter .nd-controls :is(button,input,select) { box-sizing: border-box; margin: 0; width: auto; min-width: 34px; padding: 4px 8px; height: 33px; border: 1px solid #77889e; border-radius: 3px; background: #334459; color: inherit; font: inherit; }
+.nd-filter .nd-controls input { width: 7em; background: #151e28; }
+.nd-filter .nd-controls button:enabled { cursor: pointer; }
+.nd-filter .nd-controls button:hover:enabled { border-color: #ffcf52; }
+.nd-filter .nd-controls :disabled { opacity: .48; }
+.nd-filter .nd-controls .nd-stop { background: #783531; color: white; }
+.nd-filter [role=alert] { margin-top: 6px; color: #ffa69c; overflow-wrap: anywhere; }
+.nd-filter.nd-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; padding: 5px 8px; }
+.nd-filter.nd-inline header { margin: 0; gap: 4px 10px; white-space: nowrap; }
+.nd-filter.nd-inline header a { color: #ffd65a; font-weight: 650; text-decoration: none; }
+.nd-filter.nd-inline header a:hover { text-decoration: underline; }
+.nd-filter.nd-inline header output { font-size: 1.1em; }
+.nd-filter.nd-inline .nd-controls { align-items: center; gap: 4px; }
+.nd-filter.nd-inline .nd-controls label { display: flex; align-items: center; gap: 4px; }
+.nd-filter.nd-inline .nd-controls :is(button,select) { height: 28px; min-width: 29px; padding: 2px 6px; font-size: 14px; }
+.nd-filter.nd-inline [role=alert] { margin: 0; }
+.nd-page.is-light, .is-light .nd-filter {
+  color-scheme: light; background: #fff; color: #000; border-color: #76899b; font-size: 16px;
+}
+.is-light .nd-filter :is(header, output, label, .nd-controls, small) {
+  background: #fff; color: #000; text-shadow: none;
+}
+.nd-page.is-light h1, .is-light .nd-filter header strong, .is-light .nd-filter.nd-inline header a {
+  color: #064aa3; font-weight: 700;
+}
+.is-light .nd-filter .nd-controls :is(input,select,button,option) {
+  color: #000; background: #fff; border-color: #627891; font-size: 16px;
+}
+.is-light .nd-filter .nd-controls button.nd-stop { border-color: #ba352d; }
+.is-light .nd-filter .nd-controls button:enabled:hover { background: #e5f1ff; }
+.is-light .nd-filter [role=alert] { color: #98211b; }
+

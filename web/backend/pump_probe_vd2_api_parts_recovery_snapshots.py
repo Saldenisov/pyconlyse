@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from vd2_elyse_presets import read_elyse_snapshot
+
 
 def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
     """Bind implementation to the owning module and its runtime state."""
@@ -86,10 +88,17 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
         if api.request.method == "GET":
             try:
                 device = api.alignment_device_name(api.request.args.get("device", api.ALIGNMENT_DEVICE))
+                archive = api.request.args.get("archive") == "1"
+                raw_cursor = api.request.args.get("before")
+                if raw_cursor is not None and (not archive or not raw_cursor.isascii()
+                        or not raw_cursor.isdecimal() or len(raw_cursor) > 19 or not 0 < int(raw_cursor) < 2**63):
+                    raise ValueError("Invalid Alignment archive cursor")
             except ValueError as exc:
                 return api.jsonify(success=False, error=str(exc)), 400
             try:
-                return api.jsonify(success=True, **api._alignment_snapshots().history(device))
+                repository = api._alignment_snapshots()
+                data = repository.saved_presets(device, int(raw_cursor) if raw_cursor is not None else None) if archive else repository.history(device)
+                return api.jsonify(success=True, elyse_snapshot_version=2, **data)
             except Exception as exc:
                 return api.jsonify(success=False, error=f"Alignment database unavailable: {exc}"), 503
         if (api.request.content_length or 0) > 32768:
@@ -107,7 +116,9 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
             if existing:
                 return api.jsonify(success=True, snapshot=existing)
             # Only attribute reads. Saving cannot set currents or enable outputs.
-            snapshot = repository.capture(intent, api._alignment_current_snapshot())
+            channels = api._alignment_current_snapshot()
+            elyse, elyse_channels = read_elyse_snapshot() if intent.get("include_elyse") else (None, None)
+            snapshot = repository.capture(intent, channels, elyse=elyse, elyse_channels=elyse_channels)
             return api.jsonify(success=True, snapshot=snapshot), 201
         except api.SnapshotConflict as exc:
             return api.jsonify(success=False, error=str(exc)), 409

@@ -43,32 +43,38 @@ test('retains the verified rolling average across temporary camera-lock contenti
 
     response = { success: true, enabled: false, frames: 3 };
     await act(async () => { jest.advanceTimersByTime(5000); });
-    expect(screen.getByText('Current: Off · 3 frames')).toBeInTheDocument();
+    expect(screen.getByText('Current: Off · 1 frame')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rolling average frames')).toHaveValue(1);
   } finally { view.unmount(); jest.useRealTimers(); }
 });
 
 test('active Live reads current averaging settings and permits explicit changes', async () => {
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, enabled: false, frames: 2 }) }));
   render(<VD2LiveAverage liveActive />);
-  await screen.findByText('Current: Off · 2 frames');
-  expect(screen.getByRole('checkbox', { name: 'Rolling average' })).toBeEnabled();
+  await screen.findByText('Current: Off · 1 frame');
+  expect(screen.queryByRole('checkbox', { name: 'Rolling average' })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Rolling average frames')).toHaveValue(1);
   expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
   expect(global.fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 
-test('checkbox applies immediately and frame edits apply without blur or Apply', async () => {
+test('frame count alone switches averaging on and off, keeping the camera register valid', async () => {
   global.fetch = jest.fn(async (_url, options) => ({ ok: true, json: async () => options.method === 'POST'
     ? { success: true, ...JSON.parse(options.body) } : { success: true, enabled: false, frames: 2 } }));
   render(<VD2LiveAverage />);
-  await screen.findByText('Current: Off · 2 frames');
+  await screen.findByText('Current: Off · 1 frame');
   expect(global.fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Rolling average' }));
+  fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '2' } });
   await screen.findByText('Current: On · 2 frames');
   fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '10' } });
   await screen.findByText('Current: On · 10 frames');
+  fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '1' } });
+  await screen.findByText('Current: Off · 1 frame');
+  expect(screen.getByLabelText('Rolling average frames')).toHaveValue(1);
   const writes = global.fetch.mock.calls.filter(([, options]) => options.method === 'POST');
-  expect(writes).toHaveLength(2);
-  expect(JSON.parse(writes[1][1].body)).toEqual({ enabled: true, frames: 10 });
+  expect(writes.map(([, options]) => JSON.parse(options.body))).toEqual([
+    { enabled: true, frames: 2 }, { enabled: true, frames: 10 }, { enabled: false, frames: 10 },
+  ]);
 });
 
 test('Enter during a pending setting change never sends concurrent writes', async () => {
@@ -101,22 +107,22 @@ test('failed setting change stays visible without claiming successful readback',
     ? { ok: false, json: async () => ({ success: false, error: 'Cannot verify Live RecurNumber2' }) }
     : { ok: true, json: async () => ({ success: true, enabled: false, frames: 2 }) });
   render(<VD2LiveAverage />);
-  await screen.findByText('Current: Off · 2 frames');
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Rolling average' }));
+  await screen.findByText('Current: Off · 1 frame');
+  fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '2' } });
   expect(await screen.findByRole('alert')).toHaveTextContent('Cannot verify Live RecurNumber2');
   expect(screen.getByText('Unavailable')).toBeInTheDocument();
 });
 
-test('typing then toggling applies the latest count once and cancels the delayed edit', async () => {
+test('typing a multi-digit count applies only the final value', async () => {
   jest.useFakeTimers();
   global.fetch = jest.fn(async (_url, options) => ({ ok: true, json: async () => options.method === 'POST'
     ? { success: true, ...JSON.parse(options.body) } : { success: true, enabled: false, frames: 2 } }));
   const view = render(<VD2LiveAverage />);
   try {
-    await screen.findByText('Current: Off · 2 frames');
+    await screen.findByText('Current: Off · 1 frame');
+    fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '10' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Rolling average' }));
     await screen.findByText('Current: On · 10 frames');
     await act(async () => { jest.advanceTimersByTime(500); });
     const writes = global.fetch.mock.calls.filter(([, options]) => options.method === 'POST');
@@ -130,7 +136,7 @@ test('leaving or disabling the control cancels a delayed frame edit', async () =
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ success: true, enabled: false, frames: 2 }) }));
   const view = render(<VD2LiveAverage />);
   try {
-    await screen.findByText('Current: Off · 2 frames');
+    await screen.findByText('Current: Off · 1 frame');
     fireEvent.change(screen.getByLabelText('Rolling average frames'), { target: { value: '10' } });
     view.rerender(<VD2LiveAverage disabled />);
     await act(async () => { jest.advanceTimersByTime(500); });

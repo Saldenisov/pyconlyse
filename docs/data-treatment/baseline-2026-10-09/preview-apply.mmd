@@ -1,0 +1,16 @@
+flowchart TD
+    E["Selected Experiment"]
+    C["BG_corrSD · call 8374"]
+    P["Redraw graphs · 1008<br/>preview corrected OD"]
+    G{"Change? · case 2307"}
+    N["False<br/>class / error passthrough"]
+    O["True<br/>OD write · 2806"]
+    L["Name + comments<br/>BG suffix · 815 / 8204 / 8304"]
+    U["saved = False · 310<br/>selection / list / graphs refresh"]
+    E --> C
+    C --> P
+    P --> G
+    G --> N
+    G --> O
+    O --> L
+    L --> U

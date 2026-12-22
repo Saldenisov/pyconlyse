@@ -5,7 +5,7 @@ if /I not "%~1"=="standalone" (
     exit /b 2
 )
 
-set "VD2_RELEASE=D:\dev\pyconlyse-releases\vd2-paired-dcam-20261118"
+set "VD2_RELEASE=D:\dev\pyconlyse-releases\vd2-lima-20261214"
 if not exist "%VD2_RELEASE%\DeviceServers\experiments\DS_VD2.py" (
     echo The VD2 device-server release is missing.
     exit /b 2

@@ -315,6 +315,13 @@ export function useTreatmentQueueAndRefresh({
           }
         }
 
+        if (!cancelled && treatmentContext?.initialDat && payload.session.folder_path === treatmentContext.initialFolder) {
+          try {
+            await postTreatment(treatmentSessionId, '/api/treatment/preview/dat', { file_path: treatmentContext.initialDat });
+          } catch (err) {
+            if (!cancelled) setError('Cannot open DAT: ' + err.message);
+          }
+        }
         if (!cancelled) {
           setTreatment(payload);
           if (requestSelectionRefresh) {
@@ -357,6 +364,7 @@ export function useTreatmentQueueAndRefresh({
     requestSelectionRefresh,
     treatmentSessionId,
     treatmentContext?.initialFolder,
+    treatmentContext?.initialDat,
   ]);
 
   useEffect(() => {

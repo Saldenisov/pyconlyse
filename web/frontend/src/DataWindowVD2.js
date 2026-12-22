@@ -19,7 +19,7 @@ export function buildTreatmentSessionId(profile, workspace = 'main', windowId = 
   return workspace === 'main' ? base : `${base}:workspace:${workspace}`;
 }
 
-const DataWindowVD2 = ({ profile = 'VD2', layoutMode = 'studio', workspace = 'main', initialFolder = '', windowId = '', manifestProjectFolder='', onOpenManifest }) => {
+const DataWindowVD2 = ({ profile = 'VD2', layoutMode = 'studio', workspace = 'main', initialFolder = '', initialDat = '', windowId = '', manifestProjectFolder='', onOpenManifest }) => {
   const treatmentProfile = String(profile || 'VD2').trim().toUpperCase();
   const treatmentSessionId = useMemo(
     () => buildTreatmentSessionId(treatmentProfile, workspace, windowId),
@@ -49,7 +49,7 @@ const DataWindowVD2 = ({ profile = 'VD2', layoutMode = 'studio', workspace = 'ma
   // State for experiment type
   const [expType, setExpType] = useState('ABS+BASE+BRUIT');
   const [selectionRefreshToken, setSelectionRefreshToken] = useState(0);
-  const [comparisonCurves, setComparisonCurves] = useState([]);
+  const [comparisonCurves, setComparisonCurves] = useState({ kinetics: [], spectrum: [] });
   const [referenceSession, setReferenceSession] = useState(null);
 
   const requestSelectionRefresh = useCallback(() => {
@@ -80,10 +80,11 @@ const DataWindowVD2 = ({ profile = 'VD2', layoutMode = 'studio', workspace = 'ma
     treatmentSessionId,
     treatmentLayoutMode: layoutMode,
     initialFolder,
+    initialDat,
     manifestProjectFolder,
     onOpenManifest,
   };
-  const treeFirst = layoutMode === 'studio' && treatmentProfile === 'VD2';
+  const treeFirst = layoutMode === 'studio';
   const preview = (
     <section className="treatment-preview-workspace" aria-labelledby="treatment-preview-title">
       <div className="workspace-section-heading"><h2 id="treatment-preview-title">Preview</h2></div>

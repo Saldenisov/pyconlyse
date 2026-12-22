@@ -25,6 +25,7 @@ Notes:
 from __future__ import annotations
 
 import json
+import math
 from typing import Dict, List, Tuple, Union as Union
 
 from tango import AttrWriteType, DevState, DispLevel
@@ -398,7 +399,8 @@ class DS_iTest_PSU(DS_General):
             # Initial refresh
             self._log_normal("Getting initial controller status...", True)
             self.get_controller_status()
-            self._log_min("find_device() completed successfully", True)
+            if self._scpi is not None:
+                self._log_min("find_device() completed successfully", True)
             
         except Exception as exc:
             self._scpi = None
@@ -481,6 +483,7 @@ class DS_iTest_PSU(DS_General):
             self._log_normal("No SCPI connection; attempting passive reconnect", True)
             self.find_device()
             if not self._scpi:
+                self._currents_meas = [float('nan')] * len(self._ids)
                 self.set_state(DevState.FAULT)
                 return 1  # Error code
             return 0  # find_device performs the initial status refresh
@@ -503,6 +506,8 @@ class DS_iTest_PSU(DS_General):
             self._log_max("Measuring all slot currents...", True)
             old_currents_meas = self._currents_meas.copy()
             self._currents_meas = self._scpi.measure_all_currents(self._ids)
+            if not any(math.isfinite(value) for value in self._currents_meas):
+                raise SCPIError("No valid current readback from iTest")
             self._log_max(f"Measured currents: {self._currents_meas}", True)
             
             # Push change event if measured currents changed
@@ -525,6 +530,7 @@ class DS_iTest_PSU(DS_General):
                 pass
             self._scpi = None
             self._device_id_internal = -1
+            self._currents_meas = [float('nan')] * len(self._ids)
             self.set_state(DevState.FAULT)
             self.set_hardware_lifecycle(
                 HardwareConnectionState.DISCONNECTED,
@@ -540,8 +546,7 @@ class DS_iTest_PSU(DS_General):
         state: 1 = ON, 0 = OFF
         """
         if not self._scpi:
-            self.error("Not connected")
-            return
+            raise RuntimeError("iTest is not connected")
         try:
             if len(args) < 2:
                 self.error("set_output_state expects [slotIndex, state]")
@@ -582,6 +587,7 @@ class DS_iTest_PSU(DS_General):
             self._log_normal("set_output_state() completed successfully", True)
         except Exception as exc:
             self.error(f"set_output_state failed: {exc}")
+            raise
 
     @command(dtype_in=[float])
     def set_current(self, args: List[float]):
@@ -591,8 +597,7 @@ class DS_iTest_PSU(DS_General):
         self.info(f"=== set_current() called with args: {args} (type: {type(args)}) ===", True)
         
         if not self._scpi:
-            self.error("Not connected")
-            return
+            raise RuntimeError("iTest is not connected")
             
         # Safe validation
         try:
@@ -650,6 +655,7 @@ class DS_iTest_PSU(DS_General):
             self._log_normal("set_current() completed successfully", True)
         except Exception as exc:
             self.error(f"set_current failed: {exc}")
+            raise
 
     @command
     def turn_on(self):
@@ -696,24 +702,22 @@ class DS_iTest_PSU(DS_General):
     @command
     def reload_connection(self):
         """Reload Host/Port/EOL from device properties and reconnect."""
-        # Close existing connection
-        try:
-            if self._scpi:
-                self._scpi.close()
-        except Exception:
-            pass
-        self._scpi = None
-        # Refresh properties
-        try:
+        with self._get_lifecycle_lock():
+            if not self._power_dependency_allows_hardware_operation(force=True):
+                raise RuntimeError("iTest power dependency is unavailable")
+            if self._scpi is not None:
+                try:
+                    self._scpi.close()
+                except Exception as exc:
+                    self._log_normal(f"Could not close the old iTest connection: {exc}")
+            self._scpi = None
+            self._currents_meas = [float('nan')] * len(self._ids)
             self._host = (getattr(self, "Host", "") or "").strip()
             self._port = int(getattr(self, "Port", 5025) or 5025)
             self._eol = str(getattr(self, "EOL", "\n") or "\n")
-            self.info(f"Reloaded properties: host={self._host}, port={self._port}, eol={repr(self._eol)}")
-        except Exception as exc:
-            self.error(f"Failed to reload properties: {exc}")
-            return
-        # Reconnect
-        self.find_device()
+            self.find_device()
+            if self._scpi is None or not any(math.isfinite(value) for value in self._currents_meas):
+                raise RuntimeError("iTest reconnect did not restore current readback")
 
 
 if __name__ == "__main__":

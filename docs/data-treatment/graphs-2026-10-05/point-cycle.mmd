@@ -1,0 +1,27 @@
+flowchart TD
+    S["Start Meas=True<br/>selected → measured"]
+    MV["Move Axis_G · 1969 / 2451"]
+    RP["DL:CLIENT:MoveAxis"]
+    ME["Measure_G · 3380<br/>scans на одну задержку"]
+    DET["DET:CLIENT:Read"]
+    OD["OD Insert(k) · 882"]
+    RAW["RAW append · 1364"]
+    WCM["WCM append · 1030"]
+    Q["k+1 < N? · case 627"]
+    NX["k ← k+1 · 323"]
+    ST["Start Meas=False · 2313"]
+    ERR["Moved / payload.error<br/>decode позднее · 10363 / 12154"]
+    AV["Extra:ADDROW · 1162"]
+    S -->|"первый target"| MV
+    MV -->|"reply"| RP
+    RP -->|"при Start Meas"| ME
+    ME -->|"CLIENT:DET:Read → reply"| DET
+    DET -->|"ReadDet_G · 455"| OD
+    OD -->|"class + error wire"| RAW
+    RAW -->|"class + error wire"| WCM
+    WCM -->|"оси / индекс"| Q
+    Q -->|"да"| NX
+    NX -->|"следующий target"| MV
+    Q -->|"нет"| ST
+    Q -->|"после ветви"| AV
+    RP -.->|"ранний read; поздний decode"| ERR

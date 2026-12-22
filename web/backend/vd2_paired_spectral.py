@@ -49,7 +49,7 @@ class SpectralPairAnalysis:
     """Accumulate two detector maps and keep only ROI traces for block SE."""
 
     def __init__(self, background, wavelengths, delays, band, delay_range=None,
-                 precision_axis="kinetics", calibrated_columns=None, restrict_reference=False):
+                 precision_axis="kinetics", calibrated_columns=None, restrict_reference=False, *, roi=None):
         if calibrated_columns is None:
             calibrated_columns = (0, len(wavelengths) - 1)
         first, last = sorted(calibrated_columns)
@@ -61,7 +61,6 @@ class SpectralPairAnalysis:
             raise ValueError("Spectral correction requires at least four monotonic calibrated wavelengths")
         self.columns = band.columns(wave)
         self.reference_columns = self.columns if restrict_reference else None
-        self.wavelengths = wave[self.columns]
         self.reference_rows = slice(band.monitor_start, band.monitor_rows)
         delays = np.asarray(delays, dtype=float)
         post_reference = delays[band.monitor_rows:]
@@ -73,6 +72,18 @@ class SpectralPairAnalysis:
             if low < post_reference.min() or high > post_reference.max():
                 raise ValueError("Select a delay range inside the camera time axis after the lamp-reference rows")
             self.rows &= (delays >= low) & (delays <= high)
+        if roi is not None:
+            if (roi.width, roi.height) != background.shape:
+                raise ValueError("Draw the OD region on a preview with the current camera geometry")
+            columns = np.arange(first, last + 1)
+            self.columns = (columns >= roi.x0) & (columns <= roi.x1)
+            if not self.columns.any():
+                raise ValueError("Select an OD region within the calibrated wavelength range")
+            rows = np.arange(len(delays))
+            self.rows &= (rows >= roi.y0) & (rows <= roi.y1)
+            if not self.rows.any():
+                raise ValueError("Select an OD region with rows after the spectral reference and within the delay range")
+        self.wavelengths = wave[self.columns]
         self.time = delays[self.rows]
         if not len(self.time):
             raise ValueError("Selected delay range contains no detector rows")

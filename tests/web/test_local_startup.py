@@ -22,7 +22,9 @@ def test_local_startup_overrides_inherited_production_settings(monkeypatch, tmp_
     assert environment["PYCONLYSE_ENFORCE_DEVICE_AUTH"] == "false"
     assert environment["PYCONLYSE_REQUIRE_WEB_LOGIN"] == "true"
     assert environment["PYCONLYSE_WEB_ACCOUNT_ADMIN"] == "true"
-    assert environment["PYCONLYSE_WEB_HOST"] == "0.0.0.0"
+    assert environment["PYCONLYSE_WEB_HOST"] == "127.0.0.1"
+    assert environment["PYCONLYSE_WEB_PORT"] == "5443"
+    assert environment["PYCONLYSE_JWT_COOKIE_SECURE"] == "true"
     assert environment["PYCONLYSE_WEB_DEBUG"] == "false"
     control_dir = tmp_path / "Pyconlyse" / "SuperVisionVI"
     key = control_dir / "local-console.key"
@@ -34,7 +36,5 @@ def test_local_startup_overrides_inherited_production_settings(monkeypatch, tmp_
     local.provision_local_console_key(environment)
     assert key.read_bytes() == first_key
     assert set(environment["PYCONLYSE_CORS_ORIGINS"].split(",")) == {
-        "http://127.0.0.1:5000", "http://localhost:5000",
-        "http://10.20.30.202:5000", "http://129.175.100.128:5000",
-        "http://127.0.0.1:3000", "http://localhost:3000",
+        "https://127.0.0.1:5443", "https://10.20.30.202:5443",
     }

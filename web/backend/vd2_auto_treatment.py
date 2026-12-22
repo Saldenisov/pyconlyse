@@ -9,6 +9,7 @@ import numpy as np
 
 from treatment_service import TreatmentDataService
 from treatment_spectral_od import SPECTRAL_SUM, default_reference, paired_reference
+from vd2_sample_notes import export_stem
 from vd2_project_manifest import inspect_project, record_project_treatment
 
 
@@ -72,6 +73,8 @@ def _process_default_results(project, sample, report):
     saved_paths, errors = {}, []
     try:
         _validate_axes(paths, paths[role])
+        with h5py.File(source, "r") as handle:
+            stem = export_stem(stem, handle)
         for mode, suffix in (("averaged", "average"), (SPECTRAL_SUM, "spectral")):
             existing = sample["result_paths"].get(mode)
             if existing and Path(existing).parent == destination:

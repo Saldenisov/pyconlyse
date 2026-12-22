@@ -27,6 +27,27 @@ test('telemetry uses the fixed read-only endpoint with no command body', async (
   expect(options.method).toBeUndefined();
   expect(options.body).toBeUndefined();
 });
+
+test('advertised SuperVision approval sends the confirmed intent in one request', async () => {
+  const command = { command_id: 'a'.repeat(32), session_id: 'b'.repeat(32), expected_revision: 7,
+    operation: 'cooling.canon.increase', operator_confirmed: true, value: null };
+  fetch.mockResolvedValueOnce(ok({ mode: 'XP_CONTROL', capabilities: {}, approval_mode: 'LOCAL_CONSOLE',
+    source_mode: 'LABVIEW_VI', supervision_access: { inline_approval: true } }))
+    .mockResolvedValueOnce(ok({ receipt: { ...command, outcome: 'DISPATCHED', hardware_acknowledged: false } }));
+  await client.controlState();
+  fetch.mockClear();
+  try {
+    await client.command(command);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = fetch.mock.calls[0];
+    expect(url).toBe('/api/elyse/acquisition/control/commands');
+    expect(options.headers['X-PYCONLYSE-SUPERVISION-INTENT']).toBe('confirm');
+    expect(JSON.parse(options.body)).toEqual(command);
+  } finally {
+    fetch.mockResolvedValueOnce(ok({ mode: 'XP_CONTROL', capabilities: {}, approval_mode: 'JWT_APPROVAL' }));
+    await client.controlState();
+  }
+});
 test('replay only targets the bounded API, includes CSRF and no hardware approval', async () => {
   document.cookie = 'csrf_access_token=csrf-test';
   fetch.mockResolvedValue(ok());

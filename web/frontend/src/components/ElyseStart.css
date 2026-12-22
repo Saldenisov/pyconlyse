@@ -1,0 +1,20 @@
+.elyse-stop-entry .experiment-prepare-button { background: #165741; border-color: #75c4a4; color: white; }
+.elyse-start-dialog {
+  box-sizing: border-box; width: min(540px,94vw); max-height: 92vh; overflow-y: auto;
+  border: 1px solid #61899b; border-radius: 10px; padding: 18px;
+  background: #18222f; color: #eef4fa; font: 14px/1.45 system-ui;
+}
+.elyse-start-dialog::backdrop { background: #080f19cf; }
+.elyse-start-dialog :is(header,footer,li>div) { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.elyse-start-dialog h2 { font-size: 19px; margin:0; }
+.elyse-start-dialog ol { list-style:none; margin:0; padding:0; background:#101923; border-radius:6px; }
+.elyse-start-dialog li>div { padding:7px 12px; border-bottom:1px solid #263648; }
+.elyse-start-dialog .elyse-start-check { padding-left:34px; color:#c0d0e0; }
+.elyse-start-dialog .is-current { background:#29425c; }
+.elyse-start-dialog .is-green { color:#82e2ad; }
+.elyse-start-dialog :is(.is-red,[role=alert]) { color:#ffac9e; }
+.elyse-start-dialog [role=status] { padding:9px 12px; background:#263749; border-radius:5px; }
+.elyse-start-dialog footer { justify-content:flex-end; margin-top:12px; }
+.elyse-start-dialog button { border-radius:5px; background:#253649; color:white; border:1px solid #627b90; padding:7px 12px; cursor:pointer; }
+.elyse-start-dialog footer button:last-child { background:#146552; border-color:#65a896; }
+.elyse-start-dialog button:disabled { opacity:.55; cursor:default; }

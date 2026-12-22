@@ -7,6 +7,8 @@
 .experiment-preparation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .experiment-prepare-button, .experiment-shutdown-button, .experiment-control-link { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border-radius: 4px; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; }
 .experiment-prepare-button { border: 1px solid #69afff; color: #fff; background: #2868af; }
+.experiment-restore-choice .vd2-camera-server { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.experiment-restore-choice .vd2-camera-server select { padding: 5px 8px; font: inherit; }
 .experiment-shutdown-button { border: 1px solid #d7906c; color: #fff; background: #744a3a; }
 .experiment-control-link { border: 1px solid #697789; color: #dce4ee; background: #303844; }
 .experiment-prepare-button:disabled, .experiment-shutdown-button:disabled { cursor: wait; opacity: .55; }
@@ -97,6 +99,13 @@ details.experiment-current-action > p { white-space: pre-wrap; }
   outline: 3px solid #76b8ff;
   outline-offset: 3px;
 }
+
+.vd2-voltage-confirmation { border-color: #ef777f; background: #391e27; }
+.vd2-voltage-confirmation h2 { color: #ffbcc1; }
+.vd2-voltage-confirmation p { color: #ffe3e5; }
+.vd2-zero-voltage-check { display: flex; align-items: baseline; gap: 8px; margin-top: 20px; font-weight: 700; }
+.vd2-voltage-confirmation .experiment-shutdown-button { min-height: 46px; background: #951f35; border-color: #ef777f; }
+.vd2-voltage-confirmation .experiment-shutdown-button:disabled { cursor: not-allowed; }
 
 .experiment-restore-choice { border-color: #76b8ff; }
 .experiment-restore-choice h2 { color: #d5e9ff; }

@@ -15,14 +15,17 @@ jest.mock('./pump-probe-v0/components', () => {
     HeatmapSelectorChart: ({ data }) => <pre data-testid="heatmap">{JSON.stringify({ x: data[0].x, y: data[0].y, z: data[0].z })}</pre>,
     PlotlyChart: Empty, SampleStageControl: Empty, DeviceConfigModal: Empty,
     HardwareModal: Empty, StageControl: Empty,
-    SettingsPanel: ({ onSettingChange }) => <div>
+    SettingsPanel: ({ onSettingChange, runControls }) => <div>{runControls}
       <button onClick={() => onSettingChange('pointCount', 7)}>Set seven points</button>
       <button onClick={() => onSettingChange('pointCount', 9)}>Set nine points</button>
     </div>,
-    DataBrowserWindow: ({ open, onLoadFile }) => open
-      ? <button onClick={() => onLoadFile('sample.dat')}>Load fixture</button> : null,
   };
 });
+jest.mock('./pump-probe-v0/RecordingBrowser', () => ({
+  __esModule: true,
+  useV0CompletionSound: () => ({}),
+  default: ({ onOpen }) => <button onClick={() => onOpen('sample.dat')}>Load fixture</button>,
+}));
 let mockLatePreview;
 jest.mock('./pump-probe-v0/TreatmentPanel', () => ({ source, onPreview }) => {
   mockLatePreview = onPreview;
@@ -34,7 +37,7 @@ jest.mock('./pump-probe-v0/TreatmentPanel', () => ({ source, onPreview }) => {
 });
 
 const live = {
-  running: false, control_mode: 'emulator', current_index: 0,
+  running: false, control_mode: 'tango', current_index: 0,
   wavelengths: [400, 500], delays: [-1, 1], heatmap: [[1, 2], [3, 4]],
   live_od: [1, 2], spectra: { signal: [1, 2], reference: [2, 3], background: [0, 0] },
 };
@@ -51,9 +54,22 @@ let runFailure;
 let serverState;
 function acceptRun() { serverState = runReply; return runReply; }
 
+function mockServer(handler) {
+  pumpProbeRequest.mockImplementation(async (path, options) => {
+    if (path !== '/run/plan') return handler(path, options);
+    const latest = pumpProbeRequest.mock.calls.filter(([route]) => route === '/config').pop();
+    const settings = JSON.parse(latest[1].body);
+    return {
+      commissioned: true, fingerprint: 'f'.repeat(64),
+      plan: { profile: { background_level: 10 }, scan_plan: {
+        delays_ps: Array.from({ length: settings.point_count }, (_, i) => -25 + i),
+        shots_per_point: 10, real_zero_ps: 465,
+      } },
+    };
+  });
+}
 function plot() { return JSON.parse(screen.getByTestId('heatmap').textContent); }
 async function loadFile() {
-  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Load fixture' }));
   await waitFor(() => expect(plot()).toEqual(filePlot));
   fireEvent.change(screen.getByRole('textbox', { name: 'Folder' }), { target: { value: 'run1' } });
@@ -71,7 +87,7 @@ beforeEach(() => {
   runFailure = null;
   serverState = live;
   pumpProbeRequest.mockReset();
-  pumpProbeRequest.mockImplementation(async (path) => {
+  mockServer(async (path) => {
     if (path === '/data/load') return file;
     if (path === '/run') {
       if (runFailure) throw runFailure;
@@ -81,10 +97,10 @@ beforeEach(() => {
   });
   global.fetch = jest.fn().mockResolvedValue({
     ok: true, status: 200,
-    json: async () => ({ root: 'C:\\data', path: 'C:\\data', entries: [] }),
+    json: async () => ({ success: true, root: 'C:\\data', path: 'C:\\data', entries: [] }),
   });
 });
-afterEach(() => { global.fetch = originalFetch; });
+afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
 
 test('explicit file/live switches keep unequal axes and heatmaps with their owner', async () => {
   render(<PumpProbeV0 />);
@@ -103,7 +119,7 @@ test('successful start selects live after acknowledgement and retains file previ
   await loadFile();
   const preview = await previewFile();
   let acknowledge;
-  pumpProbeRequest.mockImplementation(async (path) => {
+  mockServer(async (path) => {
     if (path === '/run') return new Promise((resolve) => { acknowledge = (state) => { serverState = state; resolve(state); }; });
     return serverState;
   });
@@ -143,12 +159,11 @@ test('a late file load cannot replace the live display or retained file after st
   render(<PumpProbeV0 />);
   await loadFile();
   let finishLoad;
-  pumpProbeRequest.mockImplementation(async (path) => {
+  mockServer(async (path) => {
     if (path === '/data/load') return new Promise((resolve) => { finishLoad = resolve; });
     if (path === '/run') return acceptRun();
     return serverState;
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   fireEvent.click(screen.getByRole('button', { name: 'Load fixture' }));
   await waitFor(() => expect(finishLoad).toEqual(expect.any(Function)));
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
@@ -182,10 +197,9 @@ test('a treatment callback captured before start cannot replace retained preview
 test('loading a RAW-only file leaves OD explicitly owned by live', async () => {
   render(<PumpProbeV0 />);
   await loadFile();
-  pumpProbeRequest.mockImplementation(async (path) => path === '/data/load'
+  mockServer(async (path) => path === '/data/load'
     ? { ...file, heatmap: undefined, channels: [{ key: 'raw', values: file.heatmap }] }
     : serverState);
-  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
   fireEvent.click(screen.getByRole('button', { name: 'Load fixture' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Live OD' })).toHaveAttribute('aria-pressed', 'true'));
   expect(screen.getByRole('button', { name: 'File OD' })).toBeDisabled();
@@ -195,7 +209,7 @@ test('loading a RAW-only file leaves OD explicitly owned by live', async () => {
 
 test('Start waits for the latest ACK across serialized in-flight config edits', async () => {
   const configurations = [];
-  pumpProbeRequest.mockImplementation(async (path, options) => {
+  mockServer(async (path, options) => {
     if (path === '/data/load') return file;
     if (path === '/config') return new Promise((resolve) => {
       configurations.push({ payload: JSON.parse(options.body), resolve });
@@ -221,6 +235,11 @@ test('Start waits for the latest ACK across serialized in-flight config edits', 
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
   expect(plot()).toEqual(filePlot);
   await act(async () => { configurations[2].resolve(live); });
+  // Start revalidates the last configuration after confirming the destination folder.
+  await waitFor(() => expect(configurations).toHaveLength(4));
+  expect(configurations[3].payload).toEqual(configurations[2].payload);
+  expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
+  await act(async () => { configurations[3].resolve(live); });
   await waitFor(() => expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(1));
   expect(plot()).toEqual(livePlot);
 });
@@ -230,7 +249,7 @@ test('configuration failure prevents Start and retains file preview; retry can r
   await loadFile();
   const preview = await previewFile();
   let rejectConfiguration = true;
-  pumpProbeRequest.mockImplementation(async (path) => {
+  mockServer(async (path) => {
     if (path === '/config' && rejectConfiguration) throw new Error('Configuration rejected');
     if (path === '/run') return acceptRun();
     return serverState;
@@ -252,20 +271,22 @@ test('Start rechecks settings edited while folder creation is in flight', async 
   render(<PumpProbeV0 />);
   await loadFile();
   let finishFolder;
-  global.fetch.mockImplementation(async (_url, options) => options?.method === 'POST'
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  global.fetch.mockImplementation(async (url, options) => options?.method === 'POST'
     ? new Promise((resolve) => { finishFolder = resolve; })
-    : { ok: true, json: async () => ({ root: 'C:\\data', path: 'C:\\data', entries: [] }) });
+    : String(url).includes('/data/list') ? { ok: false, status: 404, json: async () => ({ code: 'FOLDER_MISSING' }) }
+    : { ok: true, json: async () => ({ success: true, root: 'C:\\data', path: 'C:\\data', entries: [] }) });
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
   await waitFor(() => expect(finishFolder).toEqual(expect.any(Function)));
   let finishConfiguration;
-  pumpProbeRequest.mockImplementation(async (path) => {
+  mockServer(async (path) => {
     if (path === '/config') return new Promise((resolve) => { finishConfiguration = resolve; });
     if (path === '/run') return acceptRun();
     return serverState;
   });
   fireEvent.click(screen.getByRole('button', { name: 'Set nine points' }));
   await waitFor(() => expect(finishConfiguration).toEqual(expect.any(Function)));
-  await act(async () => { finishFolder({ ok: true, json: async () => ({ path: 'C:\\data\\run1' }) }); });
+  await act(async () => { finishFolder({ ok: true, json: async () => ({ success: true, path: 'C:\\data\\run1' }) }); });
   expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(0);
   await act(async () => { finishConfiguration(live); });
   await waitFor(() => expect(pumpProbeRequest.mock.calls.filter(([path]) => path === '/run')).toHaveLength(1));
@@ -276,7 +297,7 @@ test('pre-ACK state replies cannot undo a mutation; later state polls can report
   jest.useFakeTimers();
   let finishOldState;
   let holdNextState = false;
-  pumpProbeRequest.mockImplementation(async (path) => {
+  mockServer(async (path) => {
     if (path === '/data/load') return file;
     if (path === '/run') return acceptRun();
     if (path === '/state' && holdNextState) {

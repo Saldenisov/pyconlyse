@@ -72,6 +72,19 @@ export function useAcquisitionConnection() {
   return { view: control?.view, fresh: control?.fresh === true };
 }
 
+export function useSupervisionVICommand(operation, name) {
+  const control = useContext(Context);
+  const view = control?.view;
+  if (view?.source_mode !== 'LABVIEW_VI' || !control.fresh || control.pending || !currentNative(view)
+    || !hasCommandAccess(view) || !control.permitted(operation) || view.capabilities?.[operation]?.enabled !== true) return null;
+  return () => control.choose(operation, name, null, true);
+}
+
+export function useSupervisionVISequence() {
+  const control = useContext(Context);
+  return control?.supervisionSequence;
+}
+
 export function AcquisitionCommand({ operation, name, value = null, className, children, title, ...buttonMetadata }) {
   const control = useContext(Context);
   const capability = control?.view?.capabilities?.[operation];
@@ -92,7 +105,7 @@ export function AcquisitionCommand({ operation, name, value = null, className, c
     onClick={() => control.choose(operation, name.replace(/ · (commande )?désactivée?$/, ''), value)}>{children}</button>;
 }
 
-export default function AcquisitionCommands({ client, children }) {
+export default function AcquisitionCommands({ client, children, onVICommand }) {
   const historyNotices = useHistoryAcknowledgments();
   const [view, setView] = useState(null), [fresh, setFresh] = useState(false);
   const [pending, setPending] = useState(false), [confirmation, setConfirmation] = useState(null);
@@ -170,8 +183,9 @@ export default function AcquisitionCommands({ client, children }) {
     }, 250);
     return () => { mounted.current = false; refreshControl.current = null; abort.abort(); clearTimeout(timer); clearInterval(age); };
   }, [client, supported, invalidate, saveLedger]);
-  const choose = (operation, name, value) => {
+  const choose = (operation, name, value, requireVI = false) => {
     if (busy.current || !fresh || performance.now() - received.current >= 2000
+      || (requireVI && latest.current?.source_mode !== 'LABVIEW_VI')
       || !currentNative(latest.current) || !hasCommandAccess(latest.current)
       || !validForView(latest.current, operation, value) || !permitted(operation)
       || latest.current?.capabilities?.[operation]?.enabled !== true
@@ -183,7 +197,7 @@ export default function AcquisitionCommands({ client, children }) {
       expected_revision: latest.current.revision, capabilities: capabilityKey(latest.current), invalidated: false,
       ...(operation === CIRCULATION_CONFIRMATION ? { water_key: waterKey(latest.current),
         water_candidates: circulationConfirmationCandidates(latest.current) } : {}) };
-    if (choice.sourceMode === 'LABVIEW_VI') { execute(choice); return; }
+    if (choice.sourceMode === 'LABVIEW_VI') return execute(choice);
     selected.current = choice;
     setConfirmation(choice);
   };
@@ -206,6 +220,9 @@ export default function AcquisitionCommands({ client, children }) {
         || waterKey(current) !== choice.water_key))) {
       setMessage(changedMessage); return;
     }
+    return dispatchChoice(choice, current);
+  };
+  const dispatchChoice = async (choice, current) => {
     busy.current = true; setPending(true);
     const request = { command_id: id(), session_id: choice.session_id,
       expected_revision: choice.expected_revision, operation: choice.operation, operator_confirmed: true, value: choice.value };
@@ -223,6 +240,7 @@ export default function AcquisitionCommands({ client, children }) {
       busy.current = false; setPending(false);
       setMessage('Intention non enregistrée : aucune commande envoyée. Si un arrêt est nécessaire, utiliser la procédure locale qualifiée.'); return;
     }
+    if (choice.sourceMode === 'LABVIEW_VI') onVICommand?.();
     try {
       const result = await client.command(request);
       if (result.receipt.outcome !== 'INDETERMINATE') {
@@ -235,15 +253,49 @@ export default function AcquisitionCommands({ client, children }) {
           ? `${choice.name} : ${receipt.outcome}${receipt.error ? ` · ${receipt.error}` : ''} · vérifier la télémétrie.`
           : '');
       }
+      return result.receipt;
     } catch (error) {
       if (mounted.current) setMessage(`${error.message} · Résultat UNKNOWN. Aucun renvoi automatique. Vérifier le journal Acquisition.`);
     } finally {
       busy.current = false;
       if (mounted.current) {
         setPending(false); setFresh(false);
-        if (choice.sourceMode === 'LABVIEW_VI') refreshControl.current?.();
+        if (choice.sourceMode === 'LABVIEW_VI') {
+          onVICommand?.();
+          refreshControl.current?.();
+        }
       }
     }
+  };
+  const supervisionSequence = async (operations, sessionId, checkpoint) => {
+    if (busy.current || selected.current) throw new Error('Another SuperVision command is pending.');
+    const current = await client.controlState();
+    if (operations.some(op => current.capabilities?.[op]?.reason === 'VI_COMMAND_LEDGER_FULL')) {
+      throw new Error('SuperVision command history is full (VI_COMMAND_LEDGER_FULL). Ask the operator to start a new bridge session before restoring.');
+    }
+    if (busy.current || selected.current || current.source_mode !== 'LABVIEW_VI'
+      || !currentNative(current) || !hasCommandAccess(current)
+      || (sessionId && current.session_id !== sessionId)
+      || operations.some(operation => !permitted(operation) || current.capabilities?.[operation]?.enabled !== true
+        || !validForView(current, operation, null))) {
+      throw new Error('SuperVision commands unavailable or session changed.');
+    }
+    if (!sessionId) return current.session_id;
+    if (operations.length !== 1) throw new Error('One SuperVision command is required.');
+    const [operation] = operations;
+    checkpoint?.();
+    const receipt = await dispatchChoice({ operation, name: operation, sourceMode: current.source_mode, value: null,
+      session_id: sessionId, expected_revision: current.revision }, current);
+    if (receipt?.outcome !== 'DISPATCHED' || receipt.error) {
+      const error = new Error(receipt?.error || 'SuperVision command outcome is unknown. Check the current setpoint.');
+      error.uncertain = !receipt || !['REJECTED', 'DISPATCHED'].includes(receipt.outcome);
+      error.notSubmitted = receipt?.outcome === 'REJECTED' && receipt.dispatch_attempted === false
+        && receipt.operation === operation && receipt.session_id === sessionId
+        && ['COMMAND_ADMISSION_BUSY_NOT_SUBMITTED','COMMAND_ADMISSION_EXPIRED_NOT_SUBMITTED',
+          'SuperVision lease unavailable before dispatch'].includes(receipt.error);
+      throw error;
+    }
+    return receipt;
   };
   const receipts = view?.commands || [];
   const warnings = receipts.filter(needsAttention);
@@ -260,7 +312,9 @@ export default function AcquisitionCommands({ client, children }) {
   const showAlerts = failure || last || historyNotices.error || message || ledgerWarning;
   const waterCandidates = circulationConfirmationCandidates(view);
   const waterValue = { incident_ids: waterCandidates.map((item) => item.incident_id) };
-  return <Context.Provider value={{ view, fresh, pending, choose, invalidateValue, permitted }}>
+  return <Context.Provider value={{ view, fresh, pending, choose, invalidateValue, permitted, supervisionSequence }}>
+    {supported && view?.supervision_access?.unlocked && view?.capabilities?.['magnets.deviated.0.increase']?.reason === 'VI_COMMAND_LEDGER_FULL' &&
+      <div role="alert" className="acq-command-status">SuperVision command history full · VI_COMMAND_LEDGER_FULL. Commands blocked until a new bridge session.</div>}
     {supported && showAlerts && <div className="acq-command-status" aria-label="Alertes commandes Acquisition">
       {failure && <span role="alert">{failure}</span>}
       {last && <span>{priorLast ? 'Historique · ancienne session : ' : ''}{last.operation} : {last.outcome}{last.error ? ` · ${last.error}` : ''}

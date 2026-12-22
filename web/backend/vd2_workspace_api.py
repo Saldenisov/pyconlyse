@@ -4,6 +4,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 from browser_workspace_state import BrowserWorkspaceStates, WorkspaceConflict, workspace_identity
+from path_input import clean_path_input
 
 
 def workspace_repository():
@@ -44,19 +45,33 @@ def install_workspace_routes(blueprint):
         except ValueError as exc:
             return jsonify(success=False, error=str(exc)), 400
 
-    @blueprint.get("/protocol/folders")
+    @blueprint.route("/protocol/folders", methods=["GET", "POST"])
     def vd2_project_folders():
-        # Use the existing Treatment root boundary. List one level only; never
-        # recursively scan the data drive or create/modify a directory.
+        # Use the existing acquisition/Treatment root boundary for navigation and creation.
         from folder_api import get_allowed_root
         from treatment_api import _ensure_within_allowed_root
         try:
             root = Path(get_allowed_root()).resolve()
-            folder = Path(_ensure_within_allowed_root(request.args.get("folder") or str(root))).resolve()
+            creating = request.method == "POST"
+            if creating:
+                payload = request.get_json(silent=True)
+                if (not isinstance(payload, dict) or set(payload) != {"folder"}
+                        or not isinstance(payload["folder"], str) or not payload["folder"].strip()):
+                    raise ValueError("A folder path is required")
+                path = payload["folder"]
+            else:
+                path = request.args.get("folder") or str(root)
+            folder = Path(_ensure_within_allowed_root(str(root / Path(clean_path_input(path))))).resolve()
             if not folder.is_relative_to(root):
                 raise ValueError("Folder is outside the allowed data root")
+            if creating:
+                folder.mkdir(parents=True, exist_ok=True)
+                return jsonify(success=True, folder=str(folder), root=str(root))
             if not folder.is_dir():
-                return jsonify(success=False, error="Folder does not exist", root=str(root)), 404
+                if folder.exists():
+                    raise ValueError("The path is a file. Choose a folder.")
+                return jsonify(success=False, code="FOLDER_MISSING", error="Folder does not exist",
+                               folder=str(folder), root=str(root)), 404
             folders = []
             files = []
             include_json = request.args.get("kind") == "manifest"

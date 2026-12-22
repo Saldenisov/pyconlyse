@@ -197,7 +197,10 @@ def install_dcam_routes(api):
     @routes.before_request
     def protect_dcam_owner():
         path = request.path.removeprefix(routes.url_prefix)
-        if path.startswith(("/dcam/", "/workspace/")) or path in {"/lifecycle", "/lifecycle/log", "/protocol/state"}:
+        # Alignment snapshots only read iTest currents or query the preset database.
+        if path.startswith(("/dcam/", "/workspace/")) or path in {
+            "/lifecycle", "/lifecycle/log", "/protocol/state", "/alignment/snapshots",
+        }:
             return None
         if owner() is None:
             return None

@@ -46,11 +46,19 @@ def bind(api):
             return api.jsonify({'error': str(e), 'success': False}), 500
 
 
+    def get_itest_device(device_name):
+        # A successful command updates the server's setpoint before Tango's
+        # attribute polling cache sees it. Use the live server arrays.
+        device = api.DeviceManager.get_device(device_name)
+        device.set_source(api.tango.DevSource.DEV)
+        return device
+
+
     # Device-specific endpoints for common PYCONLYSE devices
     def get_ds_itest_psu_slots(device_name):
         """Get all DS iTest PSU slot information"""
         try:
-            device = api.DeviceManager.get_device(device_name)
+            device = get_itest_device(device_name)
 
             # Read all slot data including real slot IDs
             names = list(device.read_attribute('names').value)
@@ -193,7 +201,7 @@ def bind(api):
     def get_itest_all_slots(device_name):
         """Get all slot data for iTest PSU device"""
         try:
-            device = api.DeviceManager.get_device(device_name)
+            device = get_itest_device(device_name)
 
             qualification = {}
             if api.request.args.get('qualified') == '1':
@@ -241,7 +249,7 @@ def bind(api):
             )
             if blocked is not None:
                 return blocked
-            device = api.DeviceManager.get_device(device_name)
+            device = get_itest_device(device_name)
 
             # Use set_output_state command with [slot_id, state]
             device.command_inout('set_output_state', [int(slot_id), state])
@@ -274,7 +282,7 @@ def bind(api):
             )
             if blocked is not None:
                 return blocked
-            device = api.DeviceManager.get_device(device_name)
+            device = get_itest_device(device_name)
 
             # Get slot array index for validation
             ids = [int(x) for x in device.read_attribute('ids').value]  # Convert int64 to int
@@ -307,11 +315,12 @@ def bind(api):
             # Read back the setpoint array to confirm
             currents_setpoint = list(device.read_attribute('currents_setpoint').value)
 
-            try:
-                actual_value = currents_setpoint[array_idx] if array_idx < len(currents_setpoint) else current_value
-            except ValueError:
-                # Slot ID not found, return the requested value
-                actual_value = current_value
+            actual_value = api._finite_number(currents_setpoint[array_idx]) if array_idx < len(currents_setpoint) else None
+            if actual_value is None or abs(actual_value - current_value) > 0.0005:
+                return api.jsonify(
+                    error=f"iTest slot {slot_id} requested {current_value:g} A; setpoint readback is {actual_value}",
+                    slot_id=slot_id, current_setpoint=actual_value, success=False,
+                ), 409
 
             return api.jsonify({
                 'slot_id': slot_id,
@@ -341,7 +350,7 @@ def bind(api):
             )
             if blocked is not None:
                 return blocked
-            device = api.DeviceManager.get_device(device_name)
+            device = get_itest_device(device_name)
 
             # Use set_output_state command with [slot_id, state] - slot_id is the real slot ID
             device.command_inout('set_output_state', [int(slot_id), int(1 if enabled else 0)])
@@ -373,7 +382,7 @@ def bind(api):
         """Handle iTest PSU current operations (legacy endpoint)"""
         try:
             if api.request.method == 'GET':
-                device = api.DeviceManager.get_device(device_name)
+                device = get_itest_device(device_name)
                 setpoint = device.read_attribute('CurrentSetpoint').value
                 measured = device.read_attribute('MeasuredCurrent').value
                 voltage = device.read_attribute('MeasuredVoltage').value
@@ -430,7 +439,7 @@ def bind(api):
                 )
                 if blocked is not None:
                     return blocked
-                device = api.DeviceManager.get_device(device_name)
+                device = get_itest_device(device_name)
 
                 # For set action, validate limits first
                 if action == 'set' and value is not None:
@@ -477,7 +486,7 @@ def bind(api):
         """Handle iTest PSU current operations for specific slot with proper limits"""
         try:
             if api.request.method == 'GET':
-                device = api.DeviceManager.get_device(device_name)
+                device = get_itest_device(device_name)
                 # Read multi-slot arrays
                 ids = [int(x) for x in device.read_attribute('ids').value]
                 currents_setpoint = list(device.read_attribute('currents_setpoint').value)
@@ -557,7 +566,7 @@ def bind(api):
                 )
                 if blocked is not None:
                     return blocked
-                device = api.DeviceManager.get_device(device_name)
+                device = get_itest_device(device_name)
 
                 # Get slot array index
                 ids = [int(x) for x in device.read_attribute('ids').value]

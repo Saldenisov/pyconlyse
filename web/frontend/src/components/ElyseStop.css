@@ -1,0 +1,31 @@
+.elyse-stop-entry {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  margin: 14px 0; padding-top: 12px; border-top: 1px solid #576374;
+  font-size: 13px; color: #d6deea;
+}
+.elyse-stop-entry .experiment-shutdown-button { background: #882e31; border-color: #fa9487; }
+.elyse-stop-dialog {
+  width: min(590px, 94vw); max-height: 92vh; overflow-y: auto;
+  padding: 22px; box-sizing: border-box; border: 1px solid #e28974;
+  border-radius: 9px; background: #212933; color: #e5ebf5; font: 15px/1.45 system-ui;
+}
+.elyse-stop-dialog::backdrop { background: #090f19cb; }
+.elyse-stop-dialog header, .elyse-stop-buttons {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.elyse-stop-dialog h2 { margin: 0; font-size: 21px; color: #ffb29c; }
+.elyse-stop-dialog ol { background: #151c26; padding: 12px 12px 12px 44px; border-radius: 6px; }
+.elyse-stop-dialog li { padding: 2px 6px; }
+.elyse-stop-dialog .done { color: #9de0b0; }
+.elyse-stop-dialog .current { background: #394d66; font-weight: 700; }
+.elyse-stop-dialog [role=alert] { color: #ffb59c; overflow-wrap: anywhere; }
+.elyse-stop-dialog [role=status]:not(:empty) { padding: 10px; background: #354354; margin-bottom: 12px; }
+.elyse-stop-dialog label { display: block; font-size: 14px; }
+.elyse-stop-buttons { margin-top: 14px; }
+.elyse-stop-dialog button:not(.experiment-shutdown-button), .elyse-stop-dialog input[type=password] {
+  border: 1px solid #8091a6; border-radius: 4px; background: #25303e; color: white; padding: 8px; font: inherit;
+}
+.elyse-stop-dialog input[type=password] { min-width: 0; flex: 1 1 170px; }
+.elyse-stop-dialog button { cursor: pointer; }
+.elyse-stop-dialog button:disabled { opacity: .55; cursor: default; }
+

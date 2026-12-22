@@ -1,0 +1,826 @@
+{
+  "schema": "trancon.compact_graph_contract.v1",
+  "date": "2026-10-05",
+  "title": "Average experiments → exact-delay reduction → новый Experiment",
+  "status": "source_bound_static_analysis; native_pending; not_Web_recipe",
+  "evidence_csv": "average-evidence.csv",
+  "sources": [
+    {
+      "id": "main",
+      "relative": "TRANCON-Client.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\TRANCON-Client.vi",
+      "source_sha256": "376b00dc4696863a8ee932fe1392ef22e0a327ec97ac764fc31d9eeb2c28bc66",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\client-main.json",
+      "export_sha256": "f82e21ef15fd52ce35e6aa9abc341e5ea290046af03b1876e2352eee609e2112",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "caller",
+      "relative": "Classes\\Control\\Control-Client\\Average experiments.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\Average experiments.vi",
+      "source_sha256": "e3d3826bbcb442b34fee722c68ec4a7302333edc779886c25eaee17ce3859515",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\treatment-2026-10-02\\Classes__Control__Control-Client__Average_experiments.vi.json",
+      "export_sha256": "cd1f27990e22362d7dfd454e39f3340cd4bc7fd313b48f60ebcf083cede70c49",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "average",
+      "relative": "dependecies\\average_with_corrections_expSD.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\dependecies\\average_with_corrections_expSD.vi",
+      "source_sha256": "5f2a920687c591a08f5d5694856d855daff8c5ff5b86ab820169caf5a590665a",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\treatment-2026-10-02\\dependecies__average_with_corrections_expSD.vi.json",
+      "export_sha256": "4410cb2ae03b3ddaef539736dabb6821ee4b2b776d1125da526e61eda4c4c11a",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "reduce",
+      "relative": "dependecies\\remove-dev-pointsSD.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\dependecies\\remove-dev-pointsSD.vi",
+      "source_sha256": "98977e5184862654e1c2cd9cb10ba8f4bc9f98664629c68c17a4c435e88ba177",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\treatment-2026-10-02\\dependecies__remove-dev-pointsSD.vi.json",
+      "export_sha256": "13bcfa9362a9f53bd30ee779208fc3782b9bfb51636a6cbf59c81f2c9cd1aae8",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "nonfinite",
+      "relative": "dependecies\\Nan_Inf_replaced.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\dependecies\\Nan_Inf_replaced.vi",
+      "source_sha256": "7e0fdc6eae10a1ad974d22d0324eadd1144e09043f497f280a60a5d301c206ef",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\treatment-2026-10-02\\dependecies__Nan_Inf_replaced.vi.json",
+      "export_sha256": "9af2392488bf418de3890b9521a7f427326a6d2abcbff628300c8ac740aa4683",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "get_od",
+      "relative": "Classes\\Experiments\\Experiment\\get_data_exp.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\Classes\\Experiments\\Experiment\\get_data_exp.vi",
+      "source_sha256": "8761960884a220be26bccfdb43d7c29945249829232f61895d3780917bc79487",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\client-corpus\\Classes__Experiments__Experiment__get_data_exp.vi.json",
+      "export_sha256": "172274415b23c5f92c1259e3d2fff470ddb748e71baa0ef4f262188e5b68ea2e",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "set_od",
+      "relative": "Classes\\Experiments\\Experiment\\set_data_exp.vi",
+      "source_absolute": "C:\\dev\\TRANCON\\Classes\\Experiments\\Experiment\\set_data_exp.vi",
+      "source_sha256": "6d817be36728aa617ecefb49216638ed220fa89cf8e9a6cec680526d8ccfee00",
+      "export_absolute": "C:\\dev\\TRANCON-analysis\\reports\\client-corpus\\Classes__Experiments__Experiment__set_data_exp.vi.json",
+      "export_sha256": "abca74ab93792a1287c9dd2b410c40afab07a5f34cd572f4310d8db8388e4f20",
+      "source_matches_ledger": true,
+      "export_matches_ledger": true,
+      "export_kind": "historical_lvkit_json",
+      "native_verified": false
+    },
+    {
+      "id": "ni_sd",
+      "relative": "baseanly.llb\\Std Deviation and Variance.vi",
+      "source_absolute": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\vi.lib\\Analysis\\baseanly.llb\\Std Deviation and Variance.vi",
+      "source_sha256": "81ffbacf4f930942ec2bee77da156dd85f51835b0cc2371201deec52f1bbec40",
+      "export_absolute": "temporary extract_vi_xml BD (not persisted)",
+      "export_sha256": "982f554509e30632ea345c969ea9875d4aaf5052901fda5538b042178128dfae",
+      "export_kind": "fresh_BD_XML_read_by_processing_analyst",
+      "source_matches_ledger": null,
+      "export_matches_ledger": null,
+      "native_verified": false
+    },
+    {
+      "id": "ni_range",
+      "relative": "6fits.llb\\Remove Outliers (Range).vi",
+      "source_absolute": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\vi.lib\\Analysis\\6fits.llb\\Remove Outliers (Range).vi",
+      "source_sha256": "cdb50a374ee9ecbd62f5b0247086709429e32882763e91953a1d894653326c5f",
+      "export_absolute": "temporary extract_vi_xml BD (not persisted)",
+      "export_sha256": "a10ce6a10827c0e08d636267b877921130e1a8b19350b598ef53cbf227f0f2a9",
+      "export_kind": "fresh_BD_XML_read_by_processing_analyst",
+      "source_matches_ledger": null,
+      "export_matches_ledger": null,
+      "native_verified": false
+    },
+    {
+      "id": "ni_mean",
+      "relative": "baseanly.llb\\Mean (DBL).vi",
+      "source_absolute": "C:\\Program Files (x86)\\National Instruments\\LabVIEW 2020\\vi.lib\\Analysis\\baseanly.llb\\Mean (DBL).vi",
+      "source_sha256": "c04a9d1819559165ff2fc85e50e7ae82d4fe5ef291dde4a2d3d434775f631623",
+      "export_absolute": "temporary extract_vi_xml BD (not persisted)",
+      "export_sha256": "e37b33937ce367304cac765e8dbb2ba17ed7734b5f73776eb9b6691cff593959",
+      "export_kind": "fresh_BD_XML_read_by_processing_analyst",
+      "source_matches_ledger": null,
+      "export_matches_ledger": null,
+      "native_verified": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ui",
+      "label": "Average UI",
+      "ref": {
+        "source_id": "main",
+        "uids": [
+          "2711",
+          "14842"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "scope": "2711/frame28"
+    },
+    {
+      "id": "selected",
+      "label": "Выбранные Experiment",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "7966",
+          "6071",
+          "6135",
+          "7909",
+          "7943"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "current-group objects selected by ordered listbox indices"
+    },
+    {
+      "id": "longest",
+      "label": "Самая длинная delay axis",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "43",
+          "815",
+          "126",
+          "75",
+          "134"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "strict >; first axis wins equal-length tie; no union/sort"
+    },
+    {
+      "id": "lookup",
+      "label": "Exact delay → первый индекс",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "193",
+          "1058",
+          "502",
+          "1121",
+          "1300",
+          "1148"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "start-index1121[1] unwired; repeats retrieve first equal row"
+    },
+    {
+      "id": "rows",
+      "label": "Собрать OD rows",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "86",
+          "1571",
+          "1873"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "found-only rows; SGL row promoted to DBL accumulator; no physical wavelength matching"
+    },
+    {
+      "id": "pixels",
+      "label": "Transpose → wavelength pixels",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "2147",
+          "2099",
+          "256"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "[contributors,wavelength]→[wavelength,contributors]; one DBL vector per pixel"
+    },
+    {
+      "id": "single",
+      "label": "n=1 → исходное значение",
+      "ref": {
+        "source_id": "reduce",
+        "uids": [
+          "283",
+          "304",
+          "211",
+          "732"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "direct singleton, includes NaN/Inf; no cleanup"
+    },
+    {
+      "id": "bounds",
+      "label": "cleanup10 → μ,σ → bounds",
+      "ref": {
+        "source_id": "reduce",
+        "uids": [
+          "386",
+          "285",
+          "308",
+          "329",
+          "343",
+          "518",
+          "597",
+          "466"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "n!=1 including0; SD Weighting default unresolved; NaN cleanup dependency unresolved"
+    },
+    {
+      "id": "range_mean",
+      "label": "Y range-filter → Mean",
+      "ref": {
+        "source_id": "reduce",
+        "uids": [
+          "362",
+          "478"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "range type0=Y; DLL range/empty/error behavior unresolved; error outputs unwired"
+    },
+    {
+      "id": "newexp",
+      "label": "Новый Experiment + DVR",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "1391",
+          "1332",
+          "122",
+          "1390"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "new OD/raw references; DBL output→SGL storage; no input RAW merge"
+    },
+    {
+      "id": "metadata",
+      "label": "Оси, имя, k=N",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "120",
+          "475",
+          "462",
+          "463",
+          "786",
+          "781",
+          "925",
+          "1003",
+          "1070",
+          "3926",
+          "916"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "λ from first selected; delays=longest; Pos0=t0; deltaT=t1-t0; measured-index=N"
+    },
+    {
+      "id": "publish",
+      "label": "Добавить, выбрать, redraw",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "8632",
+          "8874",
+          "5588",
+          "768",
+          "1001"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      },
+      "contract": "add new exp to group; select last listbox index; publish/update then redraw"
+    }
+  ],
+  "edges": [
+    {
+      "id": "AG01",
+      "from": "ui",
+      "to": "selected",
+      "kind": "call",
+      "label": "Average experiments call14842",
+      "ref": {
+        "source_id": "main",
+        "uids": [
+          "14842"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG02",
+      "from": "selected",
+      "to": "longest",
+      "kind": "data",
+      "label": "ordered Experiment[]→helper123",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "7909",
+          "123"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG03",
+      "from": "longest",
+      "to": "lookup",
+      "kind": "data",
+      "label": "delay-axis foreach193",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "43",
+          "193"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG04",
+      "from": "selected",
+      "to": "lookup",
+      "kind": "data",
+      "label": "foreach Experiment1058",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "1058",
+          "502"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG05",
+      "from": "lookup",
+      "to": "rows",
+      "kind": "guard",
+      "label": "found index != -1; otherwise preserve buffer",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "1300",
+          "1148"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG06",
+      "from": "rows",
+      "to": "pixels",
+      "kind": "data",
+      "label": "completed row buffer→Transpose",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "1058",
+          "2147",
+          "2099"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG07",
+      "from": "pixels",
+      "to": "single",
+      "kind": "guard",
+      "label": "n==1",
+      "ref": {
+        "source_id": "reduce",
+        "uids": [
+          "283",
+          "304",
+          "211",
+          "732"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG08",
+      "from": "pixels",
+      "to": "bounds",
+      "kind": "guard",
+      "label": "n!=1 (also n=0)",
+      "ref": {
+        "source_id": "reduce",
+        "uids": [
+          "283",
+          "304",
+          "211",
+          "386"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG09",
+      "from": "bounds",
+      "to": "range_mean",
+      "kind": "data",
+      "label": "adjusted range [L,U] and cleaned y",
+      "ref": {
+        "source_id": "reduce",
+        "uids": [
+          "466",
+          "362",
+          "478"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG10",
+      "from": "single",
+      "to": "newexp",
+      "kind": "data",
+      "label": "per-pixel→per-delay autoindexed DBL map",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "256",
+          "2099",
+          "193"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG11",
+      "from": "range_mean",
+      "to": "newexp",
+      "kind": "data",
+      "label": "per-pixel→per-delay autoindexed DBL map",
+      "ref": {
+        "source_id": "average",
+        "uids": [
+          "256",
+          "2099",
+          "193"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG12",
+      "from": "longest",
+      "to": "metadata",
+      "kind": "data",
+      "label": "longest delays; N/t0/t1",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "123",
+          "578",
+          "1128",
+          "1371",
+          "120"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG13",
+      "from": "selected",
+      "to": "metadata",
+      "kind": "data",
+      "label": "first selected λ (no wavelength validation)",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "8196",
+          "462",
+          "463"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG14",
+      "from": "newexp",
+      "to": "metadata",
+      "kind": "state_sequence",
+      "label": "class/error wires order accepted writes",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "1391",
+          "1332",
+          "122",
+          "1390",
+          "120",
+          "475",
+          "463",
+          "786",
+          "781",
+          "925",
+          "1003",
+          "1070",
+          "3926",
+          "916"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    },
+    {
+      "id": "AG15",
+      "from": "metadata",
+      "to": "publish",
+      "kind": "state_sequence",
+      "label": "class/error wires→Add/group/select/update/redraw",
+      "ref": {
+        "source_id": "caller",
+        "uids": [
+          "916",
+          "8632",
+          "8874",
+          "5588",
+          "768",
+          "1001"
+        ],
+        "evidence_csv": "average-evidence.csv",
+        "native_verified": false
+      }
+    }
+  ],
+  "guards": [
+    {
+      "source_id": "caller",
+      "uid": "139",
+      "value": "No Error",
+      "applies_to": "all caller body",
+      "error_branch": "class/error passthrough"
+    },
+    {
+      "source_id": "average",
+      "uid": "677",
+      "value": "No Error",
+      "applies_to": "all numeric helper body",
+      "error_branch": "OD=[]; error passthrough"
+    }
+  ],
+  "formulas": {
+    "axes": "T=first longest ordered delay axis; idx_j(t)=first exact Search1D match; include j only if idx!=-1",
+    "od": "D_out[i,p]=reduce_sigma([D_j[idx_j(T[i]),p] for matching experiments])",
+    "dtype": "stored input OD SGL→DBL row buffer/mean→new stored OD SGL; delay/wavelength DBL",
+    "reduce": "n==1: x[0]; else cleanup(Value10), μ,sd; L=μ−sigma*sd;U=μ+sigma*sd; Lprime=L*0.9999 if L!=0 else−0.0001; Uprime=U*1.0001 if U!=0 else+0.0001; Y-filter→Mean",
+    "sd": "Sample0:sum((y−μ)^2)/(n−1); Population1:/n; sd=sqrt(variance); unwired default not decoded",
+    "name": "input Name[0]+\"-AVERAGED-\"+time-stringSD; comments=input[1]+\"-AVERAGED\"; bounds=input[2]",
+    "metadata": "N=len(T); Pos0=T[0];deltaT=T[1]−T[0];#point measuring=N; λ=first selected input λ"
+  },
+  "boundaries": [
+    {
+      "id": "native",
+      "label": "Native diagrams/execution pending; reconstructed graph is not screenshot proof"
+    },
+    {
+      "id": "sd_default",
+      "label": "NI Weighting input1 unwired; FP label Sample, default_value None; selected denominator not established"
+    },
+    {
+      "id": "external_range",
+      "label": "RmvOutlierRng_head/Mean_head opaque: endpoints, inverted range, empty/NaN inputs and error-result contract open; caller ignores error outputs"
+    },
+    {
+      "id": "nan_cleanup",
+      "label": "actual OpenG Search unavailable; NaN→10 not established; historical substitute leaves NaN"
+    },
+    {
+      "id": "shape",
+      "label": "empty selection, zero/one delays, missing/NaN delay matches, unequal OD widths/axes, default out-of-bounds Index behavior require native qualification"
+    },
+    {
+      "id": "axis_compatibility",
+      "label": "exact equality and first duplicate only; λ copied from first, no physical λ validation/interpolation; longest ties first"
+    },
+    {
+      "id": "range_inversion",
+      "label": "for x=[−1,−1],sigma0: Lprime=−0.9999>Uprime=−1.0001; multipliers do not always widen range"
+    },
+    {
+      "id": "state",
+      "label": "caller listbox label update precedes numeric reduction; sequential state writes not atomic; no explicit saved flag write in caller; RAW sources not merged"
+    }
+  ],
+  "examples": [
+    {
+      "id": "duplicate_first_match",
+      "kind": "computed_static_candidate_not_native",
+      "inputs": [
+        {
+          "delays": [
+            0,
+            2,
+            2
+          ],
+          "od": [
+            [
+              1,
+              11
+            ],
+            [
+              3,
+              13
+            ],
+            [
+              9,
+              19
+            ]
+          ],
+          "wavelength": [
+            500,
+            600
+          ]
+        },
+        {
+          "delays": [
+            0,
+            2
+          ],
+          "od": [
+            [
+              5,
+              15
+            ],
+            [
+              7,
+              17
+            ]
+          ],
+          "wavelength": [
+            700,
+            800
+          ]
+        }
+      ],
+      "sigma": 10,
+      "candidate_output": {
+        "delays": [
+          0,
+          2,
+          2
+        ],
+        "od": [
+          [
+            3.0,
+            13.0
+          ],
+          [
+            5.0,
+            15.0
+          ],
+          [
+            5.0,
+            15.0
+          ]
+        ],
+        "wavelength": [
+          500,
+          600
+        ],
+        "source_indices_by_delay": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        ]
+      },
+      "assumptions": [
+        "Sample SD (Population also retains these finite interior points)",
+        "conventional inclusive Y range selection and arithmetic mean",
+        "equal pixel counts; values exactly representable in SGL"
+      ],
+      "falsifies": "duplicate delays paired by occurrence; physical wavelength alignment"
+    },
+    {
+      "id": "weighting_discriminator",
+      "kind": "computed_static_candidate_not_native",
+      "x": [
+        0,
+        0,
+        3
+      ],
+      "sigma": 1.3,
+      "Sample0": {
+        "mean": 1.0,
+        "sd": 1.7320508075688772,
+        "range": [
+          -1.2515408832345563,
+          3.251991216444524
+        ],
+        "kept": [
+          0,
+          0,
+          3
+        ]
+      },
+      "Population1": {
+        "mean": 0.0,
+        "sd": 1.4142135623730951,
+        "range": [
+          -0.8383937833219152,
+          2.838761478848132
+        ],
+        "kept": [
+          0,
+          0
+        ]
+      },
+      "assumptions": [
+        "conventional inclusive finite-Y range selection",
+        "NI extFunc execution not verified"
+      ],
+      "falsifies": "unverified assumption that unwired Weighting must be Sample"
+    }
+  ],
+  "provenance": {
+    "converter_frozen": "C:\\dev\\TRANCON-analysis\\converter\\replay-cleaning-2026-10-04",
+    "source_scope": "7 selected source/export pairs checked against 2026-10-02 ledger; NI hashes supplied by bounded read-only processing analyst",
+    "native_execution": false,
+    "UI_or_hardware_commands": false,
+    "runtime_changes": false,
+    "candidate_examples_only": true
+  }
+}

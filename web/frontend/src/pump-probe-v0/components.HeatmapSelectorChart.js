@@ -1,5 +1,7 @@
+import useStageJog from '../components/useStageJog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Plotly from 'plotly.js-dist';
+import { HeatmapPan, selectionClip, useHeatmapNavigation } from '../HeatmapNavigation';
 import { STAGE_MIN_MM, STAGE_MAX_MM, MM_PER_PS, clamp, formatStageMm, normalizeRange } from './shared';
 import { PlotlyChart } from "./components.PlotPanel";
 
@@ -70,6 +72,8 @@ function HeatmapSelectorChart({
     };
   }, [updateMetrics]);
 
+  const navigation = useHeatmapNavigation(nodeRef, shellRef, updateMetrics);
+
   const xToPixel = useCallback((value) => {
     const xAxis = nodeRef.current?._fullLayout?.xaxis;
     if (!metrics || !xAxis?.l2p) {
@@ -104,7 +108,7 @@ function HeatmapSelectorChart({
   }, [metrics]);
 
   const normalizeAxisRange = useCallback((range, axis) => {
-    const fullRange = nodeRef.current?._fullLayout?.[axis]?.range;
+    const fullRange = layout[axis]?.range;
     const normalized = normalizeRange(range);
     if (!normalized || !Array.isArray(fullRange)) {
       return normalized;
@@ -125,7 +129,7 @@ function HeatmapSelectorChart({
       start = end - width;
     }
     return [clamp(start, limits[0], limits[1]), clamp(end, limits[0], limits[1])];
-  }, []);
+  }, [layout]);
 
   const beginDrag = (event, axis, mode) => {
     if (event.button !== 0) {
@@ -232,7 +236,8 @@ function HeatmapSelectorChart({
       onMouseLeave={onPointerLeave}
     >
       <div ref={nodeRef} className="pp-selector-plot" />
-      <div className="pp-selector-overlay">
+      <HeatmapPan {...navigation} />
+      <div className={`pp-selector-overlay${navigation.pan ? ' plot-pan-active' : ''}`} style={selectionClip(metrics)}>
         {regionStyle && (
           <>
             <div
@@ -280,216 +285,57 @@ function HeatmapSelectorChart({
   );
 }
 
-function StageControl({
-  orientation = 'vertical',
-  positionMm,
-  setPositionMm,
-  stepPs,
-  zeroMm,
-  onPositionChange,
-  onStop,
-  onStepChange,
-  onZeroChange,
-  onOpenConfig,
-}) {
-  const railRef = useRef(null);
-  const [draftPositionMm, setDraftPositionMm] = useState(positionMm);
-  const [hasPendingMove, setHasPendingMove] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const horizontal = orientation === 'horizontal';
-  const carriagePercent = ((horizontal ? draftPositionMm - STAGE_MIN_MM : STAGE_MAX_MM - draftPositionMm) / (STAGE_MAX_MM - STAGE_MIN_MM)) * 100;
-  const stageMoving = Math.abs(setPositionMm - positionMm) > 0.005;
-
-  useEffect(() => {
-    if (!hasPendingMove && !isDragging) {
-      setDraftPositionMm(setPositionMm);
-    }
-  }, [hasPendingMove, isDragging, setPositionMm]);
-
-  const setDraftPosition = useCallback((value) => {
-    setDraftPositionMm(clamp(value, STAGE_MIN_MM, STAGE_MAX_MM));
-    setHasPendingMove(true);
-  }, []);
-
-  const moveByStep = (direction) => {
-    const deltaMm = -Number(stepPs || 0) * MM_PER_PS * direction;
-    setDraftPosition(draftPositionMm + deltaMm);
-  };
-  const pointerToPosition = (event) => {
-    const rail = railRef.current;
-    if (!rail) {
-      return null;
-    }
-    const rect = rail.getBoundingClientRect();
-    const ratio = horizontal
-      ? clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1)
-      : clamp((event.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
-    return horizontal ? STAGE_MIN_MM + ratio * (STAGE_MAX_MM - STAGE_MIN_MM)
-      : STAGE_MAX_MM - ratio * (STAGE_MAX_MM - STAGE_MIN_MM);
-  };
-  const beginDrag = (event) => {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    const nextPosition = pointerToPosition(event);
-    if (nextPosition !== null) {
-      setDraftPosition(nextPosition);
-      setIsDragging(true);
-    }
-  };
-  const updateDrag = (event) => {
-    if (!isDragging) {
-      return;
-    }
-    const nextPosition = pointerToPosition(event);
-    if (nextPosition !== null) {
-      setDraftPosition(nextPosition);
-    }
-  };
-  const finishDrag = () => {
-    setIsDragging(false);
-  };
-  const handleDlFieldChange = (value) => {
-    const setText = String(value).split('/')[0] || '';
-    const parsed = Number(setText.replace(',', '.'));
-    if (Number.isFinite(parsed)) {
-      setDraftPosition(parsed);
-    }
-  };
-  const acceptMove = () => {
-    onPositionChange(draftPositionMm);
-    setHasPendingMove(false);
-    setIsDragging(false);
-  };
-  const rejectMove = () => {
-    setDraftPositionMm(setPositionMm);
-    setHasPendingMove(false);
-    setIsDragging(false);
-  };
-  const stopMove = () => {
-    onStop();
-    setDraftPositionMm(positionMm);
-    setHasPendingMove(false);
-    setIsDragging(false);
-  };
-
-  return (
-    <section
-      className={`pp-stage-panel ${horizontal ? 'pp-stage-panel-horizontal' : ''}`.trim()}
-      aria-label="Delay line"
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onOpenConfig('delayLine');
-      }}
-    >
-      <div
-        className="pp-panel-title pp-device-title"
-        onContextMenu={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onOpenConfig('delayLine');
-        }}
-      >
-        Delay line
+function StageControl({positionMm, setPositionMm, stepPs, zeroMm, available, moving,
+  onPositionChange, onStop, onStepChange, onZeroChange, onOpenConfig}) {
+  const [draft,setDraft] = useState(null);
+  const [pending,setPending] = useState(false);
+  const ready = available && !moving && !pending && Number.isFinite(positionMm);
+  const valid = mm => ready && Number.isFinite(mm) && mm >= STAGE_MIN_MM && mm <= STAGE_MAX_MM;
+  const target = draft === null ? setPositionMm : draft.trim() ? Number(draft) : NaN;
+  async function move(mm) {
+    if (!valid(mm)) return;
+    setDraft(null);
+    setPending(true);
+    try { await onPositionChange(mm); } finally { setPending(false); }
+  }
+  const jog = useStageJog({axis:'v0-delay', label:'delay line', position:positionMm, ready, move,
+    min:STAGE_MIN_MM, max:STAGE_MAX_MM, actions:[['Device settings',()=>onOpenConfig('delayLine')]]});
+  return <section className="motion-card" aria-label="Delay line" onContextMenu={jog.open}>
+    <header>Supercontinuum delay line
+      <strong>{available || moving ? formatStageMm(positionMm)+' mm' : '—'}</strong>
+    </header>
+    <form className="motion-row" onSubmit={event=>{event.preventDefault();move(target);}}>
+      <input type="number" step="any" min={STAGE_MIN_MM} max={STAGE_MAX_MM} disabled={!ready}
+        aria-label="Delay line target (mm)" value={draft ?? setPositionMm} onChange={event=>setDraft(event.target.value)} />
+      {jog.controls}
+      <button type="submit" disabled={!valid(target)}>Move</button>
+      <button type="button" className="motion-stop" disabled={!moving && !available}
+        onClick={()=>{setDraft(null);onStop();}}>Stop</button>
+    </form>
+    {moving && <small role="status">Moving</small>}
+    <details>
+      <summary>Delay (ps) · zero</summary>
+      <div className="motion-row">
+        <label>Step (ps)<input type="number" value={stepPs} min="0" step="0.1"
+          onChange={event=>onStepChange(Number(event.target.value))}/></label>
+        {[-1,1].map(sign=>{
+          const mm=Number((positionMm-sign*stepPs*MM_PER_PS).toFixed(5));
+          return <button type="button" key={sign} disabled={!(stepPs>0) || !valid(mm)}
+            onClick={()=>move(mm)}>{sign>0?'+':'−'} ps</button>;
+        })}
+        <label>Zero (mm)<input type="number" value={zeroMm} step="0.1"
+          onChange={event=>onZeroChange(Number(event.target.value))}/></label>
       </div>
-      <div className="pp-stage-readouts">
-        <label>
-          DL, set/real mm
-          <input
-            type="text"
-            value={`${formatStageMm(draftPositionMm)}/${formatStageMm(positionMm)}`}
-            onChange={(event) => handleDlFieldChange(event.target.value)}
-          />
-        </label>
-        <label>
-          step, ps
-          <input
-            type="number"
-            value={stepPs}
-            step="0.1"
-            onChange={(event) => onStepChange(Number(event.target.value) || 0)}
-          />
-        </label>
-        <label>
-          zero, mm
-          <input
-            type="number"
-            value={zeroMm}
-            step="0.1"
-            onChange={(event) => onZeroChange(Number(event.target.value) || 0)}
-          />
-        </label>
-      </div>
-      <div className="pp-stage">
-        <div
-          className="pp-stage-rail"
-          ref={railRef}
-          onPointerMove={updateDrag}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
-        >
-          {Array.from({ length: 17 }, (_value, index) => (
-            <span key={index} className="pp-stage-bolt" style={{ [horizontal ? 'left' : 'top']: `${5 + index * 5.6}%` }} />
-          ))}
-          <div
-            className={`pp-stage-carriage ${hasPendingMove ? 'pp-stage-carriage-pending' : ''}`.trim()}
-            style={{ [horizontal ? 'left' : 'top']: `${clamp(carriagePercent, 0, 100)}%` }}
-            onPointerDown={beginDrag}
-            onPointerMove={updateDrag}
-            onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
-          >
-            <div className="pp-stage-mirror pp-stage-mirror-left" />
-            <div className="pp-stage-mirror pp-stage-mirror-right" />
-            <div className="pp-stage-beam pp-stage-beam-a" />
-            <div className="pp-stage-beam pp-stage-beam-b" />
-          </div>
-        </div>
-      </div>
-      <div className="pp-stage-actions">
-        <button type="button" onClick={() => moveByStep(-1)}>Move -</button>
-        <button type="button" onClick={() => moveByStep(1)}>Move +</button>
-        <button
-          type="button"
-          className="pp-stage-accept"
-          disabled={!hasPendingMove}
-          onClick={acceptMove}
-        >
-          Accept
-        </button>
-        <button
-          type="button"
-          className="pp-stage-reject"
-          disabled={!hasPendingMove}
-          onClick={rejectMove}
-        >
-          Reject
-        </button>
-        <button
-          type="button"
-          className="pp-stage-stop"
-          disabled={!hasPendingMove && !stageMoving}
-          onClick={stopMove}
-        >
-          Stop DL
-        </button>
-      </div>
-      <div className="pp-stage-scale">
-        <span>{horizontal ? STAGE_MIN_MM : STAGE_MAX_MM} mm</span>
-        <span>{horizontal ? STAGE_MAX_MM : STAGE_MIN_MM} mm</span>
-      </div>
-    </section>
-  );
+    </details>
+  </section>;
 }
 
 function SettingsPanel({
   runControls = null,
+  qualityControls = null,
   settings,
-  hardwareConfig,
+  hardwareConnected,
   onSettingChange,
-  onHardwareModeChange,
   delayStats,
   delayPreviewData,
   delayPreviewLayout,
@@ -516,6 +362,7 @@ function SettingsPanel({
     <section className="pp-settings-panel" aria-label="Scan settings">
       <div className="pp-panel-title">Scan settings</div>
       {runControls}
+      {qualityControls}
       <div className="pp-settings-grid">
         <label>
           OZ, ps
@@ -576,14 +423,8 @@ function SettingsPanel({
           <output>{settings.delayMode}</output>
         </label>
         <label>
-          control
-          <select
-            value={hardwareConfig.controlMode}
-            onChange={(event) => onHardwareModeChange(event.target.value)}
-          >
-            <option value="emulator">emulator</option>
-            <option value="tango">tango</option>
-          </select>
+          Source
+          <output>{hardwareConnected ? 'Tango' : 'Tango unavailable'}</output>
         </label>
       </div>
       <div className="pp-settings-actions">

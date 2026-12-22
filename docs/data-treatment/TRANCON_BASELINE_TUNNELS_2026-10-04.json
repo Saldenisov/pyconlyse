@@ -1,0 +1,86 @@
+{
+  "source_sha256": "fd598d757b70af95e25020ccb759d963e7dee0a35e887c51a4bc9ed027b73e39",
+  "tunnels": [
+    {
+      "loop_uid": "2207",
+      "outer_terminal_uid": "2213",
+      "inner_terminal_uid": "2216",
+      "direction": "input",
+      "lvkit_mode": "INDEXING",
+      "tunnel_type": "01",
+      "inner_obj_flags": "4194304",
+      "type_chain": [
+        {
+          "face": "outer",
+          "heap_type_id": 65,
+          "consolidated_type_id": 235,
+          "flat_type_id": 59,
+          "type": "[[DBL]]",
+          "flat_type_xml": "<TypeDesc Type=\"Array\" Format=\"inline\" Label=\"Data\">\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <TypeDesc TypeID=\"3\" />\n        </TypeDesc>\n      \n      "
+        },
+        {
+          "face": "inner",
+          "heap_type_id": 66,
+          "consolidated_type_id": 236,
+          "flat_type_id": 106,
+          "type": "[DBL]",
+          "flat_type_xml": "<TypeDesc Type=\"SubArray\" Format=\"inline\" Label=\"Data\">\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <TypeDesc TypeID=\"3\" />\n        </TypeDesc>\n      \n      "
+        }
+      ]
+    },
+    {
+      "loop_uid": "2207",
+      "outer_terminal_uid": "2219",
+      "inner_terminal_uid": "2222",
+      "direction": "output",
+      "lvkit_mode": "INDEXING",
+      "tunnel_type": "01",
+      "inner_obj_flags": "4194305",
+      "type_chain": [
+        {
+          "face": "outer",
+          "heap_type_id": 67,
+          "consolidated_type_id": 237,
+          "flat_type_id": 136,
+          "type": "[[DBL]]",
+          "flat_type_xml": "<TypeDesc Type=\"Array\" Format=\"inline\">\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <TypeDesc TypeID=\"15\" />\n        </TypeDesc>\n      \n      "
+        },
+        {
+          "face": "inner",
+          "heap_type_id": 68,
+          "consolidated_type_id": 238,
+          "flat_type_id": 162,
+          "type": "[DBL]",
+          "flat_type_xml": "<TypeDesc Type=\"SubArray\" Format=\"inline\">\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <TypeDesc TypeID=\"15\" />\n        </TypeDesc>\n      "
+        }
+      ]
+    },
+    {
+      "loop_uid": "2207",
+      "outer_terminal_uid": "2380",
+      "inner_terminal_uid": "2377",
+      "direction": "input",
+      "lvkit_mode": "INDEXING",
+      "tunnel_type": "01",
+      "inner_obj_flags": "16777216",
+      "type_chain": [
+        {
+          "face": "outer",
+          "heap_type_id": 69,
+          "consolidated_type_id": 239,
+          "flat_type_id": 86,
+          "type": "[DBL]",
+          "flat_type_xml": "<TypeDesc Type=\"Array\" Format=\"inline\">\n        <Dimension Flags=\"0x00FF\" FixedSize=\"0xFFFFFF\" />\n        <TypeDesc TypeID=\"15\" />\n        </TypeDesc>\n      \n      "
+        },
+        {
+          "face": "inner",
+          "heap_type_id": 70,
+          "consolidated_type_id": 240,
+          "flat_type_id": 15,
+          "type": "DBL",
+          "flat_type_xml": "<TypeDesc Type=\"NumFloat64\" Prop1=\"0\" Format=\"inline\" />\n      \n      "
+        }
+      ]
+    }
+  ]
+}

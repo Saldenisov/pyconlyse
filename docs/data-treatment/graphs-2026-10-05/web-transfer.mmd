@@ -1,0 +1,17 @@
+flowchart TD
+    L["TRANCON client contract"]
+    A["V0: ordered delays<br/>явный массив сохранён · реализовано"]
+    N["V0: RAW / background / scale<br/>numeric recipe · реализовано"]
+    RUN["План: frozen ScanPlan<br/>run ID + immutable owner"]
+    T["План: Tango adapter<br/>Move success → Read(point ID)"]
+    PT["План: validated point<br/>OD + RAW + WCM commit"]
+    PROC["План: ProcessingResult<br/>OD + новые оси + row mapping"]
+    K["Kinetic / Average / baseline<br/>свои версии policy"]
+    L -->|"delay contract"| A
+    L -->|"numeric policy"| N
+    A -.->|"следующий этап"| RUN
+    RUN -.->|"план"| T
+    T -.->|"correlated reply"| PT
+    PT -.->|"dataset + source indices"| PROC
+    N -.->|"расширение result API"| PROC
+    PROC -.->|"после квалификации"| K

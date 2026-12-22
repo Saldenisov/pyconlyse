@@ -65,6 +65,10 @@ class FakeDevice:
         self.attributes = dict(attributes or {})
         self.attr_configs = dict(attr_configs or {})
         self.command_calls = []
+        self.source = None
+
+    def set_source(self, source):
+        self.source = source
 
     def state(self):
         return self._state
@@ -276,6 +280,8 @@ def _make_client(monkeypatch):
     sys.modules.pop("device_api", None)
     device_api_module = importlib.import_module("device_api")
     device_api_module.device_cache.clear()
+    if not hasattr(device_api_module.tango, 'DevSource'):
+        monkeypatch.setattr(device_api_module.tango, 'DevSource', SimpleNamespace(DEV='DEV'), raising=False)
 
     devices, properties = _build_fake_backend()
     fake_db = FakeDatabase(devices, properties)
@@ -631,7 +637,7 @@ def test_itest_page_routes_smoke(monkeypatch):
 
     ds_slots_response = client.get("/api/device/ds_itest_psu/power/itest/1/slots")
     ds_slots_payload = ds_slots_response.get_json()
-    assert ds_slots_response.status_code == 200
+    assert ds_slots_response.status_code == 200, ds_slots_payload
     assert ds_slots_payload["success"] is True
     assert ds_slots_payload["slot_count"] == 2
     assert ds_slots_payload["slots"][0]["id"] == 11
@@ -671,6 +677,30 @@ def test_itest_page_routes_smoke(monkeypatch):
     assert current_get_payload["success"] is True
     assert current_get_payload["slot_id"] == 11
     assert current_get_payload["current_setpoint"] == 1.2
+
+
+def test_itest_restore_confirms_setpoint_from_live_server(monkeypatch):
+    import tango
+
+    client, devices = _make_client(monkeypatch)
+    device = devices['power/itest/1']
+    stale = device.read_attribute('currents_setpoint')
+    read = device.read_attribute
+
+    def read_attribute(name):
+        if name == 'currents_setpoint' and device.source != tango.DevSource.DEV:
+            return stale
+        return read(name)
+
+    monkeypatch.setattr(device, 'read_attribute', read_attribute)
+    response = client.post('/api/device/ds_itest_psu/power/itest/1/slot/11/current', json={'current': 1.5})
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()['current_setpoint'] == 1.5
+
+    monkeypatch.setattr(device, '_set_slot_current', lambda *_args: None)
+    response = client.post('/api/device/ds_itest_psu/power/itest/1/slot/11/current', json={'current': 1.55})
+    assert response.status_code == 409
+    assert response.get_json()['current_setpoint'] == 1.5
 
 
 def test_laser_pointing_mapping_parser_accepts_exported_ordered_dict_repr():

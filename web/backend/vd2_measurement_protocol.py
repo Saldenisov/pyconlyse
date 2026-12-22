@@ -14,17 +14,24 @@ from pathlib import PureWindowsPath
 from typing import Any, Callable, Mapping
 from uuid import uuid4
 
+from vd2_sample_notes import validate_voice
+
 
 PHASES: Mapping[str, dict[str, str]] = {
     "BRUIT": {"label": "Bruit", "file_stem": "BRUIT"},
     "BASE": {"label": "Base", "file_stem": "BASE"},
     "ABSORPTION": {"label": "Absorption", "file_stem": "ABS"},
+    "FLUORESCENCE": {"label": "Fluorescence", "file_stem": "FLUORESCENCE"},
 }
 DEFAULT_OUTPUT_ROOT = r"E:\DATA_VD2"
 
 
 class Vd2ProtocolError(RuntimeError):
     """A protocol request cannot be performed safely."""
+
+
+class Vd2AcquisitionStopped(Vd2ProtocolError):
+    """The owner requested cancellation before publication."""
 
 
 @dataclass(frozen=True)
@@ -46,6 +53,14 @@ class PhaseRequest:
     direct_rate_hz: int | None = None
     paired_dark_trigger: int | None = None
     reference_calibration_key: str | None = None
+    park_lamp_for_bruit: bool = False
+    fluorescence_bruit: bool = False
+    manifest_artifact_id: str | None = None
+    sample_voice: dict | None = None
+
+    @property
+    def fluorescence(self):
+        return self.fluorescence_bruit or self.phase == "FLUORESCENCE"
 
 
 class Vd2MeasurementProtocol:
@@ -139,6 +154,8 @@ class Vd2MeasurementProtocol:
         audit = capture_background_activity()
         if not isinstance(request, PhaseRequest):
             raise Vd2ProtocolError("A validated VD2 phase request is required")
+        if request.fluorescence and not self._direct_recording:
+            raise Vd2ProtocolError("Fluorescence requires synchronized Tango recording")
         if not self._start_lock.acquire(blocking=False):
             raise Vd2ProtocolError("A VD2 HIS acquisition is already starting")
         job_id = uuid4().hex
@@ -171,7 +188,7 @@ class Vd2MeasurementProtocol:
                 "sample_folder": str(PureWindowsPath(request.output_root) / request.run_name),
                 "is_replacement": request.reserve_directory and not request.repeat_of,
                 "h5_path": None, "frame_count": None, "started_at": _utc_now(), "completed_at": None,
-                "error": "", "postprocessing": False, **provenance,
+                "error": "", "postprocessing": False, "stop_requested": False, **provenance,
             }
             with self._lock:
                 self._jobs[job_id] = state
@@ -198,6 +215,17 @@ class Vd2MeasurementProtocol:
         finally:
             self._start_lock.release()
 
+    def stop(self, job_id):
+        """Signal only the owning direct recorder. Its finally block parks the hardware."""
+        with self._lock:
+            if not self._direct_recording or not job_id or job_id != self._acquisition_id:
+                raise Vd2ProtocolError("This capture is no longer active")
+            job = self._jobs[job_id]
+            if job["status"] not in {"preparing", "acquiring"}:
+                raise Vd2ProtocolError("Capture finished. Wait for the file to be saved.")
+            job["stop_requested"] = True
+            return dict(job)
+
     def wait(self, timeout: float | None = None) -> None:
         deadline = None if timeout is None else time.monotonic() + timeout
         with self._changed:
@@ -217,13 +245,20 @@ class Vd2MeasurementProtocol:
                 trusted_request = request
                 if self._direct_recording and provenance.get("bruit_reference"):
                     trusted_request = replace(request, reuse_bruit=provenance["bruit_reference"])
-                if self._artifact_journal:
+                if self._artifact_journal and trusted_request.reuse_bruit not in {"latest", "none", ""}:
                     self._artifact_journal.verify_bruit_settings(trusted_request, machine_before)
 
             if self._direct_recording:
-                request, machine_after = self._direct_recording(
-                    request, lambda **fields: self._update(job_id, **fields), record, verify_bruit
-                )
+                def update(**fields):
+                    with self._lock:
+                        job = self._jobs[job_id]
+                        if job.get("stop_requested") and "lamp_step" not in fields:
+                            raise Vd2AcquisitionStopped("Stopped by operator. Repeat the measurement when ready.")
+                        job.update(fields)
+
+                update.checkpoint = update
+                update()
+                request, machine_after = self._direct_recording(request, update, record, verify_bruit)
             else:
                 request, machine_after = self._capture_legacy(request, job_id, record, verify_bruit)
             record("saved", machine_after=machine_after)
@@ -235,6 +270,13 @@ class Vd2MeasurementProtocol:
                     self._processing_thread = threading.Thread(target=self._drain_processing, daemon=True, name="vd2-h5-conversion")
                     self._processing_thread.start()
                 self._changed.notify_all()
+        except Vd2AcquisitionStopped as exc:
+            try:
+                record("stopped", error=str(exc))
+            except Exception as journal_error:
+                self._fail(request, provenance, job_id, journal_error)
+            else:
+                self._finish(job_id, "stopped", str(exc))
         except Exception as exc:
             self._fail(request, provenance, job_id, exc)
 
@@ -318,12 +360,16 @@ class Vd2MeasurementProtocol:
             if self._sequence_processor is not None or self._processing_worker is not None:
                 self._update(job_id, status="processing", process_percent=0)
                 record("processing")
+                if identity and provenance.get("manifest_path"):
+                    request = replace(request, manifest_artifact_id=identity)
                 if self._processing_worker is not None:
                     result = self._processing_worker(request, lambda value: self._update(job_id, process_percent=value))
                 else:
                     result = self._sequence_processor(request)
                 self._update(job_id, **result)
-            record("completed", machine_after=machine_after)
+            treatment = {key: result[key] for key in ("treatment_status", "treatment_warning", "dat_paths")
+                         if key in result} if request.phase == "FLUORESCENCE" else {}
+            record("completed", machine_after=machine_after, **treatment)
             if self._artifact_finalizer is not None:
                 try:
                     cleanup = self._artifact_finalizer(request, result)
@@ -341,7 +387,8 @@ class Vd2MeasurementProtocol:
                     self._point_recorder(request, machine_after)
                 except Exception as exc:
                     self._update(job_id, recovery_warning=f"Measurement completed; camera return point was not saved: {exc}")
-            if self._auto_treatment is not None and request.paired_dark_trigger is None and provenance.get("manifest_path"):
+            if (self._auto_treatment is not None and not request.fluorescence
+                    and request.paired_dark_trigger is None and provenance.get("manifest_path")):
                 self._auto_treatment(
                     provenance["manifest_path"], request.run_name,
                     lambda **fields: self._update_treatment(job_id, fields),
@@ -378,7 +425,7 @@ class Vd2MeasurementProtocol:
             for identity in list(self._jobs):
                 if len(self._jobs) <= 32:
                     break
-                if identity != self._latest_id and self._jobs[identity]["status"] in {"completed", "failed"}:
+                if identity != self._latest_id and self._jobs[identity]["status"] in {"completed", "failed", "stopped"}:
                     del self._jobs[identity]
             self._changed.notify_all()
         if audit is not None:
@@ -392,10 +439,12 @@ class Vd2MeasurementProtocol:
         run_name: object,
         sample_description: object = "",
         reuse_bruit: object = "latest",
+        sample_voice=None,
     ) -> PhaseRequest:
         phase_name = str(phase).strip().upper()
         # Keep the early UI spelling accepted for clients not yet upgraded.
-        if phase_name == "BREW":
+        fluorescence_bruit = phase_name == "FLUORESCENCE_BRUIT"
+        if phase_name == "BREW" or fluorescence_bruit:
             phase_name = "BRUIT"
         if phase_name not in PHASES:
             raise Vd2ProtocolError(f"Unsupported VD2 phase: {phase}")
@@ -412,6 +461,12 @@ class Vd2MeasurementProtocol:
                 or re.fullmatch(r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", name)):
             raise Vd2ProtocolError("Run name must be a valid sample folder name (maximum 120 characters)")
         description = str(sample_description or "").strip()
+        try:
+            voice = validate_voice(sample_voice)
+        except ValueError as exc:
+            raise Vd2ProtocolError(str(exc)) from exc
+        if "\0" in description:
+            raise Vd2ProtocolError("Invalid sample description")
         if len(description) > 4000:
             raise Vd2ProtocolError("Sample description must be at most 4000 characters")
 
@@ -426,7 +481,9 @@ class Vd2MeasurementProtocol:
             run_name=name,
             his_path=str(his_path),
             sample_description=description,
+            sample_voice=voice,
             reuse_bruit=str(reuse_bruit or "latest"),
+            fluorescence_bruit=fluorescence_bruit,
         )
 
 

@@ -110,13 +110,16 @@ export function useTreatmentFileActions({
     }
   };
 
-  const handlePreviewDat = async filePath => {
+  const handlePreviewFile = async (filePath, recalculate = false) => {
     if (isBusy) return;
     setIsBusy(true); setError(''); setFileContextMenu(null);
     try {
-      await postTreatment(treatmentSessionId, '/api/treatment/preview/dat', { file_path: filePath });
+      const v0 = treatmentContext?.treatmentProfile === 'V0';
+      const payload = await postTreatment(treatmentSessionId, v0 ? '/api/treatment/preview/v0' : '/api/treatment/preview/dat',
+        { file_path: filePath, ...(recalculate ? { recalculate } : {}) });
+      if (v0) setTreatment(payload);
       requestSelectionRefresh?.();
-      setOperationMessage(`Preview: ${pathName(filePath)}`);
+      setOperationMessage(`${recalculate ? 'OD recalculated' : 'Preview'}: ${pathName(filePath)}`);
     } catch (cause) { setError(cause.message); }
     finally { setIsBusy(false); }
   };
@@ -351,6 +354,9 @@ export function useTreatmentFileActions({
   };
 
   const handleCalcAbs = async () => {
+    if (treatmentContext?.treatmentProfile === 'V0') {
+      return handlePreviewFile(session.v0_preview.source, true);
+    }
     if (requireAppliedCleaningPreview()) {
       return;
     }
@@ -427,7 +433,7 @@ export function useTreatmentFileActions({
       .join('; ');
 
   return {
-    handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewDat,
+    handleAllowedRootChange, handleAllowedRootKeyDown, handleAssignFile, handlePreviewFile,
     handleManifestFolder, handleSetStitchFile, handleCompressFile, handleFolderTreeToggle,
     handleFolderTreeOpen, handleFolderTreeUp, parentFolder, handleFileContextMenu, handleFolderContextMenu,
     handleTreeFolderClick, toggleBatchFolder, handleAverageNoise, handleCalcAbs,

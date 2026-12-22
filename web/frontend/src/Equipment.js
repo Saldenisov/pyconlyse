@@ -29,7 +29,7 @@ const Equipment = () => {
   };
 
   const openBackendPage = (path) => {
-    const backendUrl = `${window.location.protocol}//${window.location.hostname}:5000${path}`;
+    const backendUrl = new URL(path, window.location.origin).href;
     window.open(backendUrl, '_blank', 'noopener,noreferrer');
     setShowPDUModal(false);
     setShowMotorizedModal(false);
@@ -43,7 +43,7 @@ const Equipment = () => {
 
   const equipmentItems = [
     { id: 1, label: "PDU", img: "/images/pdu.png" },
-    { id: 2, label: "Motorized Stages", img: "/images/motorized_stages2.png" },
+    { id: 2, label: "Motorized Devices", img: "/images/motorized_stages2.png" },
     { id: 3, label: "Cameras", img: "/images/cameras.png" },
     { id: 4, label: "Magnets", img: "/images/magnets.png" },
     { id: 5, label: "DAQmx", img: "/images/pumps.png" },
@@ -61,7 +61,7 @@ const Equipment = () => {
       setStatusMessage("Open the NETIO web client in a dedicated tab.");
       setShowPDUModal(true);
     } else if (equipmentId === 2) {
-      setStatusMessage("Open the motorized stages clients in dedicated tabs.");
+      setStatusMessage("Select a motorized device.");
       setShowMotorizedModal(true);
     } else if (equipmentId === 3) {
       // For Cameras, open camera control interface
@@ -150,7 +150,7 @@ const Equipment = () => {
       {showMotorizedModal && (
         <div className="modal-overlay" onClick={() => setShowMotorizedModal(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h2>Motorized Stages</h2>
+            <h2>Motorized Devices</h2>
             <div className="modal-links">
               <button type="button" className="modal-link" onClick={() => openRoute("/standa-motors")}>
                 Standa Motors Control
@@ -160,6 +160,9 @@ const Equipment = () => {
               </button>
               <button type="button" className="modal-link" onClick={() => openRoute("/zaber-stage")}>
                 Zaber mirror stage
+              </button>
+              <button type="button" className="modal-link" onClick={() => openRoute("/neutral-density-filter")}>
+                Kinesis · Thorlabs ND filter
               </button>
             </div>
             <button onClick={() => setShowMotorizedModal(false)} className="modal-close">Close</button>

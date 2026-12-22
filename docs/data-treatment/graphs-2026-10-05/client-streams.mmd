@@ -1,0 +1,23 @@
+flowchart TD
+    UI["UI + replies · loop 3783"]
+    C["Control → outbound · 15008"]
+    T["Аппаратный транспорт"]
+    I["Inbound · 17959 → Data"]
+    X["Execute received commands"]
+    R["ReadDet_G"]
+    M["Current group → measured index"]
+    D["Experiment DVR<br/>OD: SGL[D,W] · RAW: I32[D,6,S,W]"]
+    E["Extra: ADDROW / UPDATE"]
+    V["Visualize_exp<br/>отдельный кэш"]
+    G["Смена группы во время run?"]
+    UI -->|"команды"| C
+    C -->|"request"| T
+    T -->|"reply"| I
+    I -->|"входящая команда"| X
+    X -->|"DET:CLIENT:Read"| R
+    R -->|"получить владельца"| M
+    M -->|"последовательные записи"| D
+    R -->|"row + delays"| E
+    UI -->|"полная карта + оси"| E
+    E -->|"кэш / график"| V
+    M -.->|"изоляция не доказана"| G

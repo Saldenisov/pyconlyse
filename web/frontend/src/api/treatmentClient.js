@@ -63,6 +63,7 @@ export function fetchTreatmentSession(sessionId) {
 
 export function postTreatment(sessionId, url, body = {}) {
   const timeoutMs = [
+    '/api/treatment/sample-description',
     '/api/treatment/session/cache-path',
     '/api/treatment/session/compress-file',
     '/api/treatment/session/compress-file/start',
@@ -150,8 +151,9 @@ export function fetchFileSummary(sessionId, filePath) {
   );
 }
 
-export function fetchSelection(sessionId) {
-  return requestTreatment('/api/treatment/selection', {
+export function fetchSelection(sessionId, lockedRanges) {
+  const query = lockedRanges ? '?' + new URLSearchParams({ locked_ranges: JSON.stringify(lockedRanges) }) : '';
+  return requestTreatment('/api/treatment/selection' + query, {
     headers: buildHeaders(sessionId),
   });
 }

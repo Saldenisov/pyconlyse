@@ -233,6 +233,8 @@ treatment_api.route("/session/folder-set/status/<job_id>", methods=["GET"])(_api
 
 
 _bind_file_routes(_api)
+treatment_api.route("/sample-notes", methods=["POST"])(_api.get_sample_notes)
+treatment_api.route("/sample-description", methods=["POST"])(_api.update_sample_description)
 treatment_api.route("/session/path", methods=["POST"])(_api.set_session_path)
 treatment_api.route("/session/cache-path", methods=["POST"])(_api.cache_and_set_session_path)
 treatment_api.route("/session/compress-path", methods=["POST"])(_api.compress_and_set_session_path)
@@ -247,6 +249,7 @@ treatment_api.route("/file-summary", methods=["GET"])(_api.get_file_summary)
 treatment_api.route("/preview", methods=["GET"])(_api.preview_file)
 treatment_api.route("/average-noise", methods=["POST"])(_api.average_noise)
 treatment_api.route("/preview/dat", methods=["POST"])(_api.open_dat_preview)
+treatment_api.route("/preview/v0", methods=["POST"])(_api.open_v0_preview)
 treatment_api.route("/selection", methods=["GET"])(_api.get_selection)
 treatment_api.route("/selection/export", methods=["POST"])(_api.export_selection_average)
 

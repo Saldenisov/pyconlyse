@@ -1,5 +1,31 @@
 """pump probe v0 api files operations."""
 
+import json
+import re
+from functools import lru_cache
+
+import h5py
+from flask import send_file
+from path_input import clean_path_input
+from pump_probe_v0_recording_summary import summarize_recording
+
+
+@lru_cache(maxsize=1024)
+def _recording_metadata(path, modified_ns, size):
+    """Read only the metadata of a finalized run. The file stat keys the cache."""
+    with h5py.File(path, "r") as handle:
+        config = json.loads(handle["metadata/config_json"].asstr()[()])
+        return (
+            str(config.get("sample_name") or ""),
+            handle["metadata/run_status"].asstr()[()] if "metadata/run_status" in handle else "",
+        )
+
+
+@lru_cache(maxsize=96)
+def _local_recording_summary(path, modified_ns, size):
+    with h5py.File(path, "r") as handle:
+        return summarize_recording(handle)
+
 
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
@@ -8,9 +34,23 @@ def bind(api):
 
 
     def _normalize_data_path(path):
-        raw_path = str(path or "").strip() or api._data_root()
+        raw_path = clean_path_input(path) or api._data_root()
         if api.is_smb_path(raw_path):
             return api.normalize_smb_path(raw_path)
+        root = api._data_root()
+        if raw_path != root and not api.os.path.isabs(raw_path) and not re.match(r"^[A-Za-z]:", raw_path):
+            if api.is_smb_path(root):
+                return api.normalize_smb_path(root.rstrip("/") + "/" + raw_path.replace("\\", "/"))
+            raw_path = api.os.path.join(root, raw_path)
+        if api.is_smb_path(root):
+            native_root = api.smb_to_local_path(root)
+            if native_root:
+                try:
+                    relative = api.Path(raw_path).resolve().relative_to(api.Path(native_root).resolve())
+                except ValueError:
+                    pass
+                else:
+                    return api.smb_join(root, relative.as_posix()) if relative.parts else api.normalize_smb_path(root)
         return api.os.path.abspath(api.os.path.expanduser(raw_path))
 
 
@@ -166,7 +206,19 @@ def bind(api):
         try:
             root = api._normalize_data_path(api._data_root())
             path = api._normalize_data_path(api.request.args.get("path") or root)
-            entries = api._list_data_path(path)
+            native = api._native_run_directory(path)
+            if native is None:
+                from treatment_network_path import smb_isdir, smb_isfile
+
+                if not smb_isdir(path):
+                    if smb_isfile(path):
+                        raise ValueError("The path is a file. Choose a folder.")
+                    raise FileNotFoundError(path)
+                entries = api._list_data_path(path)
+            else:
+                entries = api._local_listdir(native)
+                if api.is_smb_path(path):
+                    entries = [{**entry, "path": api.smb_join(path, entry["name"])} for entry in entries]
             entries = sorted(
                 entries,
                 key=lambda item: (not item.get("is_dir"), str(item.get("name", "")).lower()),
@@ -178,13 +230,119 @@ def bind(api):
                 "parent": api._parent_data_path(path),
                 "entries": entries,
             })
+        except FileNotFoundError:
+            return api.jsonify(success=False, code="FOLDER_MISSING", error="Folder does not exist", path=path, root=root), 404
         except Exception as exc:
             return api.jsonify({"success": False, "error": str(exc)}), 400
+
+
+    def pump_probe_recordings():
+        """List finalized V0 recordings in the project and its sample folders."""
+        def list_folder(path, native):
+            if native is None or not api.is_smb_path(path):
+                return api._list_data_path(path)
+            return [
+                {**entry, "path": api.smb_join(path, entry["name"])}
+                for entry in api._local_listdir(native)
+            ]
+
+        try:
+            path = api.request.args.get("path")
+            output_dir = api.request.args.get("output_dir")
+            if not path and output_dir and api._is_data_path_allowed(output_dir):
+                path = api._parent_data_path(output_dir)
+            path = api._normalize_data_path(path)
+            native_root = api._native_run_directory(path)
+            project_entries = list_folder(path, native_root)
+            entries = []
+            folders = [(native_root, "", project_entries)]
+            for entry in project_entries:
+                if entry["is_dir"]:
+                    try:
+                        native = api._native_run_directory(entry["path"])
+                        folders.append((native, entry["name"], list_folder(entry["path"], native)))
+                    except (OSError, ValueError):
+                        continue
+
+            for native, label, listing in folders:
+                for entry in listing:
+                    name = entry["name"]
+                    if not (entry["is_file"] and name.lower().startswith("v0_") and name.lower().endswith(".h5")):
+                        continue
+                    sample, status = "", ""
+                    if native is not None:
+                        native_file = (native / name).resolve()
+                        if not native_file.is_relative_to(native_root):
+                            continue
+                        try:
+                            stat = native_file.stat()
+                            sample, status = _recording_metadata(str(native_file), stat.st_mtime_ns, stat.st_size)
+                        except (OSError, KeyError, ValueError):
+                            continue
+                    entries.append({
+                        "path": entry["path"], "file_name": name, "folder": label,
+                        "sample_name": sample or label or name, "status": status,
+                    })
+            entries.sort(key=lambda entry: (entry["file_name"], entry["path"]), reverse=True)
+            return api.jsonify({"path": path, "entries": entries})
+        except (OSError, ValueError) as exc:
+            return api.jsonify({"error": str(exc)}), 400
+
+
+    def pump_probe_completion_sound():
+        default = api.Path(__file__).resolve().parents[3] / "TRANCON" / "sounds" / "tadupd02.wav"
+        sound_path = api.Path(api.os.environ.get("PYCONLYSE_V0_COMPLETION_SOUND") or default)
+        if not sound_path.is_file():
+            return api.jsonify({"error": "Legacy V0 completion sound is unavailable"}), 404
+        return send_file(sound_path, mimetype="audio/wav", conditional=True)
+
+    def pump_probe_recording_summary():
+        controller = api._emulator
+        with controller._lock:
+            if controller._running or controller._tango_stop_event is not None or not controller._tango_done_event.is_set():
+                return api.jsonify(success=False, error="Recording information is available after acquisition finishes."), 409
+        try:
+            path = api.request.args.get("path")
+            if not path or api._data_file_suffix(path) != ".h5":
+                raise ValueError("Choose a saved V0 H5 recording")
+            normalized = api._normalize_data_path(path)
+            native = api._native_run_directory(normalized)
+            if native is None:
+                import smbclient
+                from treatment_network_path import _register_session
+
+                server, _share, _remote_path = api.split_smb_path(normalized)
+                _register_session(server)
+                with smbclient.open_file(api.smb_to_unc(normalized), mode="rb") as stream, h5py.File(stream, "r") as handle:
+                    summary = summarize_recording(handle)
+            else:
+                stat = native.stat()
+                summary = _local_recording_summary(str(native), stat.st_mtime_ns, stat.st_size)
+            return api.jsonify(success=True, **summary)
+        except FileNotFoundError:
+            return api.jsonify(success=False, error="Recording file no longer exists"), 404
+        except (OSError, KeyError, ValueError) as exc:
+            return api.jsonify(success=False, error=str(exc)), 400
 
 
     def pump_probe_data_create_folder():
         try:
             payload = api.request.get_json(silent=True) or {}
+            if "path" in payload:
+                if set(payload) != {"path"} or not isinstance(payload["path"], str) or not payload["path"].strip():
+                    raise ValueError("A folder path is required")
+                path = api._normalize_data_path(payload["path"])
+                native = api._native_run_directory(path)
+                if native is not None:
+                    native.mkdir(parents=True, exist_ok=True)
+                else:
+                    import smbclient
+                    from treatment_network_path import _register_session
+
+                    server, _share, _remote_path = api.split_smb_path(path)
+                    _register_session(server)
+                    smbclient.makedirs(api.smb_to_unc(path), exist_ok=True)
+                return api.jsonify(success=True, root=api._normalize_data_path(api._data_root()), path=path)
             parent = payload.get("parent") or api._data_root()
             name = payload.get("name") or ""
             path = api._mkdir_data_path(parent, name)
@@ -291,6 +449,9 @@ def bind(api):
     api._data_file_name = _data_file_name
     api._data_file_suffix = _data_file_suffix
     api.pump_probe_data_list = pump_probe_data_list
+    api.pump_probe_recordings = pump_probe_recordings
+    api.pump_probe_recording_summary = pump_probe_recording_summary
+    api.pump_probe_completion_sound = pump_probe_completion_sound
     api.pump_probe_data_create_folder = pump_probe_data_create_folder
     api.pump_probe_data_load = pump_probe_data_load
     api.pump_probe_data_treat = pump_probe_data_treat

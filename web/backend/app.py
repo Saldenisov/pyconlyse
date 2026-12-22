@@ -135,6 +135,7 @@ from audit_log import install_audit_log
 from elyse_supervision_api import elyse_supervision_api
 from acq_telemetry_api import acq_telemetry_api
 from acq_control_api import api as acq_control_api
+from elyse_stop_api import api as elyse_stop_api
 from supervision_workspace_api import workspace_api
 
 # Let the explicit SPA catch-all below serve both generated assets and
@@ -171,9 +172,12 @@ app.register_blueprint(pump_probe_vd2_api)
 app.register_blueprint(elyse_supervision_api)
 app.register_blueprint(acq_telemetry_api)
 app.register_blueprint(acq_control_api)
+app.register_blueprint(elyse_stop_api)
 app.register_blueprint(workspace_api)
 if authorization_required() or app.config["PYCONLYSE_REQUIRE_WEB_LOGIN"]:
+    from vd2_voice import voice_api
     app.register_blueprint(auth)
+    app.register_blueprint(voice_api)
 if app.config["PYCONLYSE_WEB_ACCOUNT_ADMIN"]:
     app.register_blueprint(web_accounts)
 

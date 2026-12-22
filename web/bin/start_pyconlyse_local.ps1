@@ -14,16 +14,17 @@ if ($env:PYCONLYSE_PYTHON) {
 }
 if (-not $pythonPath) { throw 'Python 3.12 environment pyconlyse312 was not found.' }
 if (-not (Test-Path -LiteralPath $pythonPath)) { throw "Python not found: $pythonPath" }
-$listeners = @(Get-NetTCPConnection -State Listen -LocalPort 5000 -ErrorAction SilentlyContinue)
+$listeners = @(Get-NetTCPConnection -State Listen -LocalPort 5000,5443 -ErrorAction SilentlyContinue)
 if ($listeners.Count) {
     $owners = @($listeners | ForEach-Object {
         Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"
     })
-    if (($listeners | Where-Object LocalAddress -ne '0.0.0.0') -or
+    if ($listeners.Count -ne 4 -or @($listeners.OwningProcess | Select-Object -Unique).Count -ne 1 -or
+        ($listeners | Where-Object LocalAddress -notin @('127.0.0.1','10.20.30.202')) -or
         ($owners | Where-Object { $_.CommandLine -notmatch 'start_local\.py' })) {
-        throw 'Port 5000 is occupied by another server. Stop it before starting local Pyconlyse.'
+        throw 'Check the existing server on ports 5000 and 5443 before starting Pyconlyse.'
     }
-    Write-Output 'Pyconlyse is already running at http://10.20.30.202:5000'
+    Write-Output 'Pyconlyse is already running at https://10.20.30.202:5443'
     exit 0
 }
 if ($webRoot -ieq 'C:\dev\pyconlyse\web') {
@@ -40,4 +41,4 @@ Start-Process -FilePath $pythonPath -ArgumentList '-u', 'start_local.py' `
     -WorkingDirectory $webRoot -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $logRoot 'web-local.log') `
     -RedirectStandardError (Join-Path $logRoot 'web-local-error.log')
-Write-Output 'Starting Pyconlyse at http://10.20.30.202:5000'
+Write-Output 'Starting Pyconlyse at https://10.20.30.202:5443'

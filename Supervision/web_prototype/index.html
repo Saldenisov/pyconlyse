@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ELYSE SuperVision — Web layout prototype</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-block">
+      <span class="brand-kicker">SUPERVISION</span>
+      <strong>ELYSE</strong>
+    </div>
+    <div class="top-status" aria-label="System status">
+      <span class="status-chip status-offline"><i></i>Acquisition hors ligne</span>
+      <span class="status-chip status-watchdog"><i></i>Watchdog non connecté</span>
+    </div>
+    <div class="frequency-card" aria-label="Fréquence machine">
+      <small>FRÉQUENCE MACHINE</small>
+      <strong>5 Hz</strong>
+    </div>
+    <span class="prototype-badge">PROTOTYPE · NO HARDWARE OUTPUT</span>
+  </header>
+
+  <div class="app-shell">
+    <aside class="lifecycle" aria-label="Cycle machine">
+      <h2>Cycle</h2>
+      <div class="mode-stack">
+        <button class="legacy-command" type="button" disabled>TIR</button>
+        <button class="legacy-command" type="button" disabled>PRE-TIR</button>
+        <button class="legacy-command" type="button" disabled>VEILLE</button>
+        <button class="legacy-command" type="button" disabled>ARRÊT</button>
+      </div>
+      <div class="cycle-divider"></div>
+      <span class="shot-state">Tir non connecté</span>
+      <button class="legacy-command compact" type="button" disabled>LOAD TIR</button>
+      <button class="legacy-command compact" type="button" disabled>SAVE TIR</button>
+      <button class="legacy-command stop" type="button" disabled>STOP</button>
+      <p class="safety-note">Commandes verrouillées dans ce prototype.</p>
+    </aside>
+
+    <main class="workspace">
+      <nav class="tab-strip system-tabs" role="tablist" aria-label="Systèmes ELYSE">
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="monitoring"><span class="lamp"></span>Monitoring</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="vide"><span class="lamp"></span>Vide</button>
+        <button class="active" role="tab" aria-selected="true" data-tab-group="system" data-tab="synchro"><span class="lamp"></span>Synchro</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="fluides"><span class="lamp"></span>Fluides</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="modulateur"><span class="lamp"></span>Modulateur</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="radioprotection"><span class="lamp"></span>Radioprotection</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="ht">HT</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="hf">HF</button>
+        <button role="tab" aria-selected="false" data-tab-group="system" data-tab="alimentations"><span class="lamp"></span>Alimentations</button>
+      </nav>
+
+      <section class="primary-stage" aria-live="polite">
+        <article class="system-panel active" data-panel-group="system" data-panel="synchro">
+          <div class="panel-title-row">
+            <div>
+              <span class="eyebrow">SYNCHRONISATION</span>
+              <h1>Cartes NI6602</h1>
+            </div>
+            <span class="read-only">LECTURE SEULE</span>
+          </div>
+          <div class="sync-grid">
+            <section class="sync-card">
+              <h3>PC Acquisition</h3>
+              <div class="field-columns">
+                <div class="field-list">
+                  <label>Délai NI6071E <output>1.55 <small>µs</small></output></label>
+                  <label>Largeur NI6071E <output>1.00 <small>µs</small></output></label>
+                  <label class="muted">Fréquence ELYSE <output>10.00 <small>µs</small></output></label>
+                  <label>Délai WCM <output>2177.90 <small>µs</small></output></label>
+                  <label>Largeur WCM <output>10.00 <small>µs</small></output></label>
+                  <label class="highlight">Délai Modulateur <output>2182.90 <small>µs</small></output></label>
+                </div>
+                <div class="field-list">
+                  <label class="highlight">Délai HF <output>2175.00 <small>µs</small></output></label>
+                  <label class="highlight">Largeur HF <output>3.00 <small>µs</small></output></label>
+                  <label>Délai Faraday <output>5080.00 <small>µs</small></output></label>
+                  <label>Largeur Faraday <output>100.00 <small>µs</small></output></label>
+                  <label>Délai Oscilloscope <output>2175.00 <small>µs</small></output></label>
+                  <label>Largeur Oscilloscope <output>2.80 <small>µs</small></output></label>
+                </div>
+              </div>
+            </section>
+            <section class="sync-card">
+              <h3>PC Supervision</h3>
+              <div class="field-columns">
+                <div class="field-list">
+                  <label>Délai LASER/HF <output>0.35 <small>µs</small></output></label>
+                  <label>Largeur LASER/HF <output>0.35 <small>µs</small></output></label>
+                  <label>Délai IMAC <output>2176.00 <small>µs</small></output></label>
+                  <label>Largeur IMAC <output>100.00 <small>µs</small></output></label>
+                  <label>Délai LASER <output>2008.30 <small>µs</small></output></label>
+                  <label>Largeur LASER <output>10.00 <small>µs</small></output></label>
+                </div>
+                <div class="field-list">
+                  <label>Délai Oscilloscope 2 <output>2175.00 <small>µs</small></output></label>
+                  <label>Largeur Oscilloscope 2 <output>100.00 <small>µs</small></output></label>
+                  <label>Délai Détection 1 <output>500.00 <small>µs</small></output></label>
+                  <label>Délai Détection 2 <output>0.30 <small>µs</small></output></label>
+                  <label>Délai Machine <output>2175.00 <small>µs</small></output></label>
+                  <label>Largeur Machine <output>100.00 <small>µs</small></output></label>
+                </div>
+              </div>
+            </section>
+          </div>
+        </article>
+
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="monitoring">
+          <span class="eyebrow">MONITORING</span><h1>Vue d'ensemble machine</h1>
+          <div class="status-matrix"><div>Acquisition<strong>Hors ligne</strong></div><div>Supervision<strong>Prototype</strong></div><div>Watchdog<strong>Non connecté</strong></div><div>Dernier tir<strong>—</strong></div></div>
+          <section class="offline-coverage" aria-label="État de reconstruction">
+            <h2>Reconstruction, pas exploitation</h2>
+            <p id="coverage-summary">Ouvrir le service local pour consulter les limites de couverture.</p>
+            <p id="source-integrity">Intégrité des sources non vérifiée par cette page statique.</p>
+            <ul id="coverage-blockers"></ul>
+            <details><summary>Inventaire des événements (ne signifie pas conversion complète)</summary><ol id="coverage-events"></ol></details>
+          </section>
+        </article>
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="vide"><span class="eyebrow">VIDE</span><h1>Chaîne de vide</h1><p>Emplacement conservé pour synoptique, pressions et états des pompes.</p></article>
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="fluides"><span class="eyebrow">FLUIDES</span><h1>Fluides et translateurs</h1><p>Commandes désactivées tant que contrats Acquisition et interlocks ne sont pas validés.</p></article>
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="modulateur"><span class="eyebrow">MODULATEUR</span><h1>Modulateur</h1><p>Vue réservée aux mesures, consignes et défauts reconstruits.</p></article>
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="radioprotection"><span class="eyebrow">RADIOPROTECTION</span><h1>États EPC</h1><div class="status-matrix"><div>Préparation<strong>Inconnu</strong></div><div>Autorisation tir<strong>Inconnu</strong></div><div>Défaut<strong>Non connecté</strong></div></div></article>
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="ht"><span class="eyebrow">HT</span><h1>Haute tension</h1><p>Lecture et commandes seront séparées; toute écriture restera approval-gated.</p></article>
+        <article class="system-panel placeholder-panel" data-panel-group="system" data-panel="hf"><span class="eyebrow">HF</span><h1>Haute fréquence</h1><p>Phase HF/Laser et synchronisation, sans sortie matérielle dans ce prototype.</p></article>
+        <article class="system-panel magnet-panel" data-panel-group="system" data-panel="alimentations">
+          <div class="panel-title-row"><div><span class="eyebrow">ALIMENTATIONS</span><h1>Alimentations faisceau</h1></div><span class="read-only">LECTURE SEULE · HORS LIGNE</span></div>
+          <p class="magnet-summary" id="magnet-summary">Registre hors ligne en cours de lecture.</p>
+          <div class="magnet-groups" id="magnet-groups"></div>
+          <p class="magnet-note">* iTest : candidats de configuration locale, non vérifiés sur la machine. — : aucune mesure ni consigne reçue. Qualité indisponible : ni défaut ni arrêt confirmé. Aucun repli vers les anciens canaux DAQmx.</p>
+          <details class="magnet-diagnostics"><summary>Diagnostic des routes et correspondances historiques</summary><p id="magnet-revision"></p><dl id="magnet-routes"></dl></details>
+          <noscript>JavaScript désactivé : registre non affiché. Toutes les commandes restent bloquées.</noscript>
+        </article>
+      </section>
+
+      <section class="lower-grid">
+        <article class="legacy-panel vacuum-panel">
+          <nav class="tab-strip sub-tabs" role="tablist" aria-label="Historique et vide">
+            <button class="active" role="tab" aria-selected="true" data-tab-group="vacuum" data-tab="vacuum-graph">Vide Graphique</button>
+            <button role="tab" aria-selected="false" data-tab-group="vacuum" data-tab="files">Fichiers</button>
+            <button role="tab" aria-selected="false" data-tab-group="vacuum" data-tab="messages">Messages</button>
+            <button role="tab" aria-selected="false" data-tab-group="vacuum" data-tab="report">Rapport</button>
+            <button role="tab" aria-selected="false" data-tab-group="vacuum" data-tab="video">Vidéo</button>
+          </nav>
+          <div class="sub-panel active" data-panel-group="vacuum" data-panel="vacuum-graph">
+            <div class="vacuum-readouts"><span>Ch. Prép. <b>—</b></span><span>Guide HF <b>—</b></span><span>Dipôle 1 <b>—</b></span><span>Écran 1 <b>—</b></span></div>
+            <div class="chart-placeholder light-chart"><span>PRESSION (BAR)</span><em>Aucune donnée Acquisition</em></div>
+          </div>
+          <div class="sub-panel text-empty" data-panel-group="vacuum" data-panel="files">Aucun fichier chargé.</div>
+          <div class="sub-panel shadow-history" data-panel-group="vacuum" data-panel="messages">
+            <h3>Journal local · aucune exécution</h3>
+            <p id="journal-state">Journal non connecté.</p>
+            <ol id="shadow-history"></ol>
+          </div>
+          <div class="sub-panel text-empty" data-panel-group="vacuum" data-panel="report">Rapport non disponible.</div>
+          <div class="sub-panel text-empty" data-panel-group="vacuum" data-panel="video">Caméra non connectée.</div>
+        </article>
+
+        <article class="legacy-panel diagnostics-panel">
+          <nav class="tab-strip sub-tabs" role="tablist" aria-label="Diagnostics faisceau">
+            <button role="tab" aria-selected="false" data-tab-group="diag" data-tab="centroid">Centroïde</button>
+            <button class="active" role="tab" aria-selected="true" data-tab-group="diag" data-tab="profiles">Profils XY</button>
+            <button role="tab" aria-selected="false" data-tab-group="diag" data-tab="diagnostic">Diag</button>
+            <button role="tab" aria-selected="false" data-tab-group="diag" data-tab="wcm">WCM</button>
+            <button role="tab" aria-selected="false" data-tab-group="diag" data-tab="beam">Beam profile</button>
+          </nav>
+          <div class="sub-panel active" data-panel-group="diag" data-panel="profiles">
+            <div class="profile-grid"><div><h4>Profil X</h4><div class="chart-placeholder dark-chart"><em>0–800 pixels</em></div></div><div><h4>Profil Y</h4><div class="chart-placeholder dark-chart"><em>0–600 pixels</em></div></div></div>
+          </div>
+          <div class="sub-panel text-empty" data-panel-group="diag" data-panel="centroid">Centroïde indisponible.</div>
+          <div class="sub-panel shadow-console" data-panel-group="diag" data-panel="diagnostic">
+            <h3>Analyse de consigne · aucune sortie matérielle</h3>
+            <p id="offline-status" role="status">Page statique : analyse serveur non connectée.</p>
+            <button id="shadow-reconnect" type="button" disabled>Revérifier le service local</button>
+            <form id="shadow-form">
+              <label>Équipement<select id="shadow-equipment" disabled aria-label="Équipement à analyser"></select></label>
+              <label>Courant (A)<input id="shadow-current" type="number" step="any" value="0" required disabled></label>
+              <button id="shadow-preview" type="submit" disabled>Prévisualiser sans exécution</button>
+              <button id="shadow-group" type="button" disabled>Analyser zéro · 21 aimants</button>
+            </form>
+            <p class="shadow-warning">Ce zéro est une intention de test, pas un arrêt. Aucun envoi PSP, Tango ou DAQmx.</p>
+            <div id="shadow-result" aria-live="polite">Aucune intention analysée.</div>
+          </div>
+          <div class="sub-panel text-empty" data-panel-group="diag" data-panel="wcm">Signal WCM indisponible.</div>
+          <div class="sub-panel text-empty" data-panel-group="diag" data-panel="beam">Profil faisceau indisponible.</div>
+        </article>
+      </section>
+    </main>
+
+    <button class="rail-toggle" type="button" aria-controls="settings-rail" aria-expanded="false">Réglages</button>
+    <aside class="settings-rail" id="settings-rail" aria-label="Réglages ELYSE">
+      <div class="rail-heading"><span>Réglages ELYSE</span><button class="rail-close" type="button" aria-label="Fermer les réglages">×</button></div>
+      <div class="rail-tabs"><span class="active">Consignes</span><span>Synoptique</span></div>
+      <section class="rail-summary">
+        <small>X Centroid moyen</small><output>—</output>
+        <small>Énergie voie</small><output>—</output>
+      </section>
+      <div class="setpoint-list">
+        <section class="setpoint"><header><b>Phase HF / Laser</b><span>0°</span></header><div class="setpoint-actions"><button disabled>≪</button><button disabled>‹</button><output>0°</output><button disabled>›</button><button disabled>≫</button></div></section>
+        <section class="setpoint"><header><b>Correcteur H1</b><span>iTest à vérifier</span></header><div class="setpoint-actions"><button disabled>≪</button><button disabled>‹</button><output aria-label="Consigne H1 indisponible">— A</output><button disabled>›</button><button disabled>≫</button></div></section>
+        <section class="setpoint"><header><b>Correcteur V1</b><span>iTest à vérifier</span></header><div class="setpoint-actions"><button disabled>≪</button><button disabled>‹</button><output aria-label="Consigne V1 indisponible">— A</output><button disabled>›</button><button disabled>≫</button></div></section>
+        <section class="setpoint warning-route"><header><b>Focale</b><span>Route à confirmer</span></header><p>Legacy: C7NI6703 / Cmd I Solénoïde</p></section>
+        <section class="setpoint warning-route"><header><b>Correcteur H5</b><span>Route à confirmer</span></header><p>Legacy: C6NI6703 / Réserve</p></section>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar"><span>Interface locale · données simulées</span><span>Écritures PSP / Tango / DAQmx bloquées</span><span id="clock">--:--:--</span></footer>
+  <script src="magnet-registry.js"></script>
+  <script src="app.js"></script>
+  <script src="shadow.js"></script>
+</body>
+</html>

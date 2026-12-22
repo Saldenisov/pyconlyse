@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from DeviceServers.control.laser_pointing.alignment_quality import (
-    centering_verification, confirm_improvement, contour_centering,
+    alignment_pass_improved, centering_verification, confirm_improvement, contour_centering,
 )
 from DeviceServers.control.laser_pointing.automatic_search import SearchParameters
 from DeviceServers.control.laser_pointing.beam_metrics import beam_contour_symmetry
@@ -14,6 +14,24 @@ from DeviceServers.control.laser_pointing.confirmed_search import (
 def quality(score, ellipticity=20.0):
     return {"centering_error_px": score, "ellipticity_error_pct": ellipticity,
             "roundness_error_pct": 25.0}
+
+
+def test_paired_plateau_accounts_for_both_mirrors_noise_and_shape():
+    config = dict(alignment_objective='centering', centering_minimum_improvement_px=.1,
+                  confirmation_noise_multiplier=2., symmetry_minimum_improvement_pct=.2)
+
+    def plane(name, center, shape=3.):
+        return dict(group=name, centering_worst_px=center, centering_passed=center <= 2.,
+                    measurement_noise_floor_px=.2, symmetry_valid=True,
+                    symmetry_error_pct=shape, symmetry_pulse_scatter_pct=.2)
+
+    reference = [plane('near', 1.8), plane('far', 6.)]
+    assert alignment_pass_improved([], reference, config)
+    assert alignment_pass_improved(reference, [plane('near', 1.2), plane('far', 6.)], config)
+    assert not alignment_pass_improved(reference, [plane('near', 1.7), plane('far', 5.8)], config)
+    assert not alignment_pass_improved(reference, [plane('near', 1.2), plane('far', 6.8)], config)
+    assert alignment_pass_improved(reference, [plane('near', 1.8, 2.), plane('far', 6.)], config)
+    assert not alignment_pass_improved(reference, [plane('near', 1.8), plane('far', 6., 2.)], config)
 
 
 def test_concentric_ellipse_passes_centering_without_passing_ellipticity():

@@ -1,0 +1,1049 @@
+﻿bank,bank_index,field_label,visual_kind,physical_channel,source
+C1NI6071E,0,ACH00 b03 Mes température Canon,numeric,/1/ai0,channel_map.csv
+C1NI6071E,1,ACH01 b05 Mes Vide Chambre de préparation,numeric,/1/ai1,channel_map.csv
+C1NI6071E,2,ACH02 b07 Mes Vide Canon (PIQ 12),numeric,/1/ai2,channel_map.csv
+C1NI6071E,3,ACH03 b09 Mes Vide Miroir (PIQ 21),numeric,/1/ai3,channel_map.csv
+C1NI6071E,4,ACH04 b11 Libre ?,numeric,/1/ai4,channel_map.csv
+C1NI6071E,5,ACH05 b13 Libre ?,numeric,/1/ai5,channel_map.csv
+C1NI6071E,6,ACH06 b15 Libre ?,numeric,/1/ai6,channel_map.csv
+C1NI6071E,7,ACH07 b17 Libre ?,numeric,/1/ai7,channel_map.csv
+C1NI6071E,8,ACH08 b04 Mes température Section,numeric,/1/ai8,channel_map.csv
+C1NI6071E,9,ACH09 b06 Mes Vide SAS guide HF,numeric,/1/ai9,channel_map.csv
+C1NI6071E,10,ACH10 b08 Mes Vide Section (PIQ 16),numeric,/1/ai10,channel_map.csv
+C1NI6071E,11,ACH11 b10 Mes Vide DIP 1 (PIQ27 + 33),numeric,/1/ai11,channel_map.csv
+C1NI6071E,12,ACH12 b12 Mes Vide jauge canon,numeric,/1/ai12,channel_map.csv
+C1NI6071E,13,ACH13 b14 Libre ?,numeric,/1/ai13,channel_map.csv
+C1NI6071E,14,ACH14 b16 Libre ?,numeric,/1/ai14,channel_map.csv
+C1NI6071E,15,ACH15 b18 Libre ?,numeric,/1/ai15,channel_map.csv
+C1NI6071E,16,ACH16 b51 Mes I Triplet 1-1,numeric,/1/ai16,channel_map.csv
+C1NI6071E,17,ACH17 b53 Réservé,numeric,/1/ai17,channel_map.csv
+C1NI6071E,18,ACH18 b55 Mes I Triplet 2-2,numeric,/1/ai18,channel_map.csv
+C1NI6071E,19,ACH19 b57 Mes I Quadripôle 1,numeric,/1/ai19,channel_map.csv
+C1NI6071E,20,ACH20 b59 Mes I Solénoïde,numeric,/1/ai20,channel_map.csv
+C1NI6071E,21,ACH21 b61 Mes I Dipôle 2,numeric,/1/ai21,channel_map.csv
+C1NI6071E,22,ACH22 b63 Mes I Guidage V1,numeric,/1/ai22,channel_map.csv
+C1NI6071E,23,ACH23 b65 Mes I Guidage V2,numeric,/1/ai23,channel_map.csv
+C1NI6071E,24,ACH24 b52 Mes I Triplet 1-2,numeric,/1/ai24,channel_map.csv
+C1NI6071E,25,ACH25 b54 Mes I Triplet 2-1,numeric,/1/ai25,channel_map.csv
+C1NI6071E,26,ACH26 b56 Réservé,numeric,/1/ai26,channel_map.csv
+C1NI6071E,27,ACH27 b58 Mes I Quadripôle 2,numeric,/1/ai27,channel_map.csv
+C1NI6071E,28,ACH28 b60 Mes I Dipôle 1,numeric,/1/ai28,channel_map.csv
+C1NI6071E,29,ACH29 b62 Mes I Guidage H1,numeric,/1/ai29,channel_map.csv
+C1NI6071E,30,ACH30 b64 Mes I Guidage H2,numeric,/1/ai30,channel_map.csv
+C1NI6071E,31,ACH31 b66 Mes I correcte Dipôle 1 (H3),numeric,/1/ai31,channel_map.csv
+C1NI6071E,32,ACH32 b67 Mes I Guidage V3,numeric,/1/ai32,channel_map.csv
+C1NI6071E,33,ACH33 b69 Mes I Guidage V4,numeric,/1/ai33,channel_map.csv
+C1NI6071E,34,ACH34 b71 Mes I Guidage V5,numeric,/1/ai34,channel_map.csv
+C1NI6071E,35,ACH35 b73 Mes champ Dipôle 2,numeric,/1/ai35,channel_map.csv
+C1NI6071E,36,ACH36 b77 Mes position Déphaseur,numeric,/1/ai36,channel_map.csv
+C1NI6071E,37,ACH37 b79 Mes position Déphaseur ajust,numeric,/1/ai37,channel_map.csv
+C1NI6071E,38,ACH38 b81 Mesure phase HF2,numeric,/1/ai38,channel_map.csv
+C1NI6071E,39,ACH39 b83 Réservé,numeric,/1/ai39,channel_map.csv
+C1NI6071E,40,ACH40 b68 Mes I correcte Dipôle 21 (H4),numeric,/1/ai40,channel_map.csv
+C1NI6071E,41,ACH41 b70 Mes Vide Ecran 1 (PIQ 53-63),numeric,/1/ai41,channel_map.csv
+C1NI6071E,42,ACH42 b72 Mes champ Dipôle 2,numeric,/1/ai42,channel_map.csv
+C1NI6071E,43,ACH43 b74 Réservé,numeric,/1/ai43,channel_map.csv
+C1NI6071E,44,ACH44 b78 Libre ?,numeric,/1/ai44,channel_map.csv
+C1NI6071E,45,ACH45 b80 Mesure phase HF1,numeric,/1/ai45,channel_map.csv
+C1NI6071E,46,ACH46 b82 Réservé,numeric,/1/ai46,channel_map.csv
+C1NI6071E,47,ACH47 b84 Réservé,numeric,/1/ai47,channel_map.csv
+C1NI6071E,48,ACH48 b85 Réservé,numeric,/1/ai48,channel_map.csv
+C1NI6071E,49,ACH49 b87 Libre ?,numeric,/1/ai49,channel_map.csv
+C1NI6071E,50,ACH50 b89 Libre ?,numeric,/1/ai50,channel_map.csv
+C1NI6071E,51,ACH51 b91 Libre ?,numeric,/1/ai51,channel_map.csv
+C1NI6071E,52,ACH52 b93 Libre ?,numeric,/1/ai52,channel_map.csv
+C1NI6071E,53,ACH53 b95 Libre ?,numeric,/1/ai53,channel_map.csv
+C1NI6071E,54,ACH54 b97 Libre ?,numeric,/1/ai54,channel_map.csv
+C1NI6071E,55,ACH55 b99 Libre ?,numeric,/1/ai55,channel_map.csv
+C1NI6071E,56,ACH56 b86 Libre ?,numeric,/1/ai56,channel_map.csv
+C1NI6071E,57,ACH57 b88 Libre ?,numeric,/1/ai57,channel_map.csv
+C1NI6071E,58,ACH58 b90 Libre ?,numeric,/1/ai58,channel_map.csv
+C1NI6071E,59,ACH59 b92 Libre ?,numeric,/1/ai59,channel_map.csv
+C1NI6071E,60,ACH60 b94 Libre ?,numeric,/1/ai60,channel_map.csv
+C1NI6071E,61,ACH61 b96 Libre ?,numeric,/1/ai61,channel_map.csv
+C1NI6071E,62,ACH62 b98 Libre ?,numeric,/1/ai62,channel_map.csv
+C1NI6071E,63,ACH63 b100 Libre ?,numeric,/1/ai63,channel_map.csv
+C2NI6071E,0,ACH00 b03 Mes V Chauffage Thyratron,numeric,/2/ai0,channel_map.csv
+C2NI6071E,1,ACH01 b05 Mes V Chauffage Klystron,numeric,/2/ai1,channel_map.csv
+C2NI6071E,2,ACH02 b07 Mes I D'Qing,numeric,/2/ai2,channel_map.csv
+C2NI6071E,3,ACH03 b09 Réservé,numeric,/2/ai3,channel_map.csv
+C2NI6071E,4,ACH04 b11 Mes I Prémagnétisation,numeric,/2/ai4,channel_map.csv
+C2NI6071E,5,ACH05 b13 Mes I Focalisateur 1,numeric,/2/ai5,channel_map.csv
+C2NI6071E,6,ACH06 b15 Mes I Focalisateur 3,numeric,/2/ai6,channel_map.csv
+C2NI6071E,7,ACH07 b17 Mes V alimentation HT,numeric,/2/ai7,channel_map.csv
+C2NI6071E,8,ACH08 b04 Mes I Chauffage Thyratron,numeric,/2/ai8,channel_map.csv
+C2NI6071E,9,ACH09 b06 Mes I  Chauffage Klystron,numeric,/2/ai9,channel_map.csv
+C2NI6071E,10,ACH10 b08 Mes I Réservoir Thyratron,numeric,/2/ai10,channel_map.csv
+C2NI6071E,11,ACH11 b10 Mes I Thyratron,numeric,/2/ai11,channel_map.csv
+C2NI6071E,12,ACH12 b12 Mes I fin de Ligne,numeric,/2/ai12,channel_map.csv
+C2NI6071E,13,ACH13 b14 Mes I Focalisateur 2,numeric,/2/ai13,channel_map.csv
+C2NI6071E,14,ACH14 b16 Libre ?,numeric,/2/ai14,channel_map.csv
+C2NI6071E,15,ACH15 b18 Mes I alimentation HT,numeric,/2/ai15,channel_map.csv
+C2NI6071E,16,ACH16 b51 Mes V Klystron,numeric,/2/ai16,channel_map.csv
+C2NI6071E,17,ACH17 b53 Mes V LAR,numeric,/2/ai17,channel_map.csv
+C2NI6071E,18,ACH18 b55 Mes HF directe Canon,numeric,/2/ai18,channel_map.csv
+C2NI6071E,19,ACH19 b57 Mes I Faraday 1,numeric,/2/ai19,channel_map.csv
+C2NI6071E,20,ACH20 b59 Mes I Faraday 3,numeric,/2/ai20,channel_map.csv
+C2NI6071E,21,ACH21 b61 Mes WCM 1B,numeric,/2/ai21,channel_map.csv
+C2NI6071E,22,ACH22 b63 Mes WCM 1D,numeric,/2/ai22,channel_map.csv
+C2NI6071E,23,ACH23 b65 Mes WCM 2B,numeric,/2/ai23,channel_map.csv
+C2NI6071E,24,ACH24 b52 Mes I Klystron,numeric,/2/ai24,channel_map.csv
+C2NI6071E,25,ACH25 b54 Réservé,numeric,/2/ai25,channel_map.csv
+C2NI6071E,26,ACH26 b56 Mes HF directe Section,numeric,/2/ai26,channel_map.csv
+C2NI6071E,27,ACH27 b58 Mes I Faraday 2,numeric,/2/ai27,channel_map.csv
+C2NI6071E,28,ACH28 b60 Mes WCM 1H,numeric,/2/ai28,channel_map.csv
+C2NI6071E,29,ACH29 b62 Mes WCM 1G,numeric,/2/ai29,channel_map.csv
+C2NI6071E,30,ACH30 b64 Mes WCM 2H,numeric,/2/ai30,channel_map.csv
+C2NI6071E,31,ACH31 b66 Mes WCM 2G,numeric,/2/ai31,channel_map.csv
+C2NI6071E,32,ACH32 b67 Mes WCM 2D,numeric,/2/ai32,channel_map.csv
+C2NI6071E,33,ACH33 b69 Mes WCM 4,numeric,/2/ai33,channel_map.csv
+C2NI6071E,34,ACH34 b71 Mes Fente H position mors D,numeric,/2/ai34,channel_map.csv
+C2NI6071E,35,ACH35 b73 Mes Fente V position mors H,numeric,/2/ai35,channel_map.csv
+C2NI6071E,36,ACH36 b77 Mes position Ecran 1,numeric,/2/ai36,channel_map.csv
+C2NI6071E,37,ACH37 b79 Mes position Ecran 3,numeric,/2/ai37,channel_map.csv
+C2NI6071E,38,ACH38 b81 Mes I obcs Faraday 2,numeric,/2/ai38,channel_map.csv
+C2NI6071E,39,ACH39 b83 Libre ?,numeric,/2/ai39,channel_map.csv
+C2NI6071E,40,ACH40 b68 Libre ?,numeric,/2/ai40,channel_map.csv
+C2NI6071E,41,ACH41 b70 Libre ?,numeric,/2/ai41,channel_map.csv
+C2NI6071E,42,ACH42 b72 Mes Fente H position mors G,numeric,/2/ai42,channel_map.csv
+C2NI6071E,43,ACH43 b74 Mes Fente V position mors B,numeric,/2/ai43,channel_map.csv
+C2NI6071E,44,ACH44 b78 Mes position Ecran 2,numeric,/2/ai44,channel_map.csv
+C2NI6071E,45,ACH45 b80 Mes I obcs Faraday 1,numeric,/2/ai45,channel_map.csv
+C2NI6071E,46,ACH46 b82 Mes I obcs Faraday 3,numeric,/2/ai46,channel_map.csv
+C2NI6071E,47,ACH47 b84 Mes position Miroir X,numeric,/2/ai47,channel_map.csv
+C2NI6071E,48,ACH48 b85 Mes position Miroir Y,numeric,/2/ai48,channel_map.csv
+C2NI6071E,49,ACH49 b87 Signal laser 2,numeric,/2/ai49,channel_map.csv
+C2NI6071E,50,ACH50 b89 Libre ?,numeric,/2/ai50,channel_map.csv
+C2NI6071E,51,ACH51 b91 Libre ?,numeric,/2/ai51,channel_map.csv
+C2NI6071E,52,ACH52 b93 Libre ?,numeric,/2/ai52,channel_map.csv
+C2NI6071E,53,ACH53 b95 Libre ?,numeric,/2/ai53,channel_map.csv
+C2NI6071E,54,ACH54 b97 Libre ?,numeric,/2/ai54,channel_map.csv
+C2NI6071E,55,ACH55 b99 Libre ?,numeric,/2/ai55,channel_map.csv
+C2NI6071E,56,ACH56 b86 Signal laser 1,numeric,/2/ai56,channel_map.csv
+C2NI6071E,57,ACH57 b88 Libre ?,numeric,/2/ai57,channel_map.csv
+C2NI6071E,58,ACH58 b90 Libre ?,numeric,/2/ai58,channel_map.csv
+C2NI6071E,59,ACH59 b92 Libre ?,numeric,/2/ai59,channel_map.csv
+C2NI6071E,60,ACH60 b94 Libre ?,numeric,/2/ai60,channel_map.csv
+C2NI6071E,61,ACH61 b96 Libre ?,numeric,/2/ai61,channel_map.csv
+C2NI6071E,62,ACH62 b98 Libre ?,numeric,/2/ai62,channel_map.csv
+C2NI6071E,63,ACH63 b100 Libre ?,numeric,/2/ai63,channel_map.csv
+C3_IN_DIO96,0,APA0 b47 Reffroidissement Canon marche,boolean,/3/port0/line0,channel_map.csv
+C3_IN_DIO96,1,APA1 b45 Reffroidissement Canon défaut,boolean,/3/port0/line1,channel_map.csv
+C3_IN_DIO96,2,APA2 b43 Vanne Reffroidissement Canon fermée,boolean,/3/port0/line2,channel_map.csv
+C3_IN_DIO96,3,APA3 b41 Vanne Reffroidissement Canon ouverte,boolean,/3/port0/line3,channel_map.csv
+C3_IN_DIO96,4,APA4 b39 Débit Reffroidissement Canon défaut,boolean,/3/port0/line4,channel_map.csv
+C3_IN_DIO96,5,APA5 b37 Local / Distance Canon (local=0V),boolean,/3/port0/line5,channel_map.csv
+C3_IN_DIO96,6,APA6 b35 Reffroidissement Section marche,boolean,/3/port0/line6,channel_map.csv
+C3_IN_DIO96,7,APA7 b33 Reffroidissement Section défaut,boolean,/3/port0/line7,channel_map.csv
+C3_IN_DIO96,8,APB0 b31 Vanne Reffroidissement Section fermée,boolean,/3/port1/line0,channel_map.csv
+C3_IN_DIO96,9,APB1 b29 Vanne Reffroidissement Section ouverte,boolean,/3/port1/line1,channel_map.csv
+C3_IN_DIO96,10,APB2 b27 Débit eau Reffroidissement Section,boolean,/3/port1/line2,channel_map.csv
+C3_IN_DIO96,11,APB3 b25 Local / distance Reffroidissement Section (local=0V),boolean,/3/port1/line3,channel_map.csv
+C3_IN_DIO96,12,APB4 b23 Triplet 1-1 en marche,boolean,/3/port1/line4,channel_map.csv
+C3_IN_DIO96,13,APB5 b21 Triplet 1-1 en défaut,boolean,/3/port1/line5,channel_map.csv
+C3_IN_DIO96,14,APB6 b19 Triplet 1-2 en marche,boolean,/3/port1/line6,channel_map.csv
+C3_IN_DIO96,15,APB7 b17 Triplet 1-2 en défaut,boolean,/3/port1/line7,channel_map.csv
+C3_IN_DIO96,16,APC0 b15 Réserve,boolean,/3/port2/line0,channel_map.csv
+C3_IN_DIO96,17,APC1 b13 Réserve,boolean,/3/port2/line1,channel_map.csv
+C3_IN_DIO96,18,APC2 b11 Triplet 2-1 en marche,boolean,/3/port2/line2,channel_map.csv
+C3_IN_DIO96,19,APC3 b09 Triplet 2-1 en défaut,boolean,/3/port2/line3,channel_map.csv
+C3_IN_DIO96,20,APC4 b07 Triplet 2-2 en marche,boolean,/3/port2/line4,channel_map.csv
+C3_IN_DIO96,21,APC5 b05 Triplet 2-2 en défaut,boolean,/3/port2/line5,channel_map.csv
+C3_IN_DIO96,22,APC6 b03 Réserve,boolean,/3/port2/line6,channel_map.csv
+C3_IN_DIO96,23,APC7 b01 Réserve,boolean,/3/port2/line7,channel_map.csv
+C3_IN_DIO96,24,BPA0 b48 Quadripôple 1 en marche,boolean,/3/port3/line0,channel_map.csv
+C3_IN_DIO96,25,BPA1 b46 Quadripôple 1 en défaut,boolean,/3/port3/line1,channel_map.csv
+C3_IN_DIO96,26,BPA2 b44 Quadripôple 2 en marche,boolean,/3/port3/line2,channel_map.csv
+C3_IN_DIO96,27,BPA3 b42 Quadripôple 2 en défaut,boolean,/3/port3/line3,channel_map.csv
+C3_IN_DIO96,28,BPA4 b40 Focale injection en marche,boolean,/3/port3/line4,channel_map.csv
+C3_IN_DIO96,29,BPA5 b38 Focale injection en défaut,boolean,/3/port3/line5,channel_map.csv
+C3_IN_DIO96,30,BPA6 b36 eau focale injection en défaut,boolean,/3/port3/line6,channel_map.csv
+C3_IN_DIO96,31,BPA7 b34 Dipôle 1 en marche,boolean,/3/port3/line7,channel_map.csv
+C3_IN_DIO96,32,BPB0 b32 Dipôle 1 en défaut,boolean,/3/port4/line0,channel_map.csv
+C3_IN_DIO96,33,BPB1 b30 Dipôle 2 en marche,boolean,/3/port4/line1,channel_map.csv
+C3_IN_DIO96,34,BPB2 b28 Dipôle 2 en marche,boolean,/3/port4/line2,channel_map.csv
+C3_IN_DIO96,35,BPB3 b26 Guidage H 1 en marche,boolean,/3/port4/line3,channel_map.csv
+C3_IN_DIO96,36,BPB4 b24 Guidage H 1 en défaut,boolean,/3/port4/line4,channel_map.csv
+C3_IN_DIO96,37,BPB5 b22 Guidage V 1 en marche,boolean,/3/port4/line5,channel_map.csv
+C3_IN_DIO96,38,BPB6 b20 Guidage V 1 en défaut,boolean,/3/port4/line6,channel_map.csv
+C3_IN_DIO96,39,BPB7 b18 Guidage H 2 en marche,boolean,/3/port4/line7,channel_map.csv
+C3_IN_DIO96,40,BPC0 b16 Guidage H 2 en défaut,boolean,/3/port5/line0,channel_map.csv
+C3_IN_DIO96,41,BPC1 b14 Guidage V 2 en marche,boolean,/3/port5/line1,channel_map.csv
+C3_IN_DIO96,42,BPC2 b12 Guidage V 2 en défaut,boolean,/3/port5/line2,channel_map.csv
+C3_IN_DIO96,43,BPC3 b10 Guidage H 3 en marche,boolean,/3/port5/line3,channel_map.csv
+C3_IN_DIO96,44,BPC4 b08 Guidage H 3 en défaut,boolean,/3/port5/line4,channel_map.csv
+C3_IN_DIO96,45,BPC5 b06 Guidage V 3 en marche,boolean,/3/port5/line5,channel_map.csv
+C3_IN_DIO96,46,BPC6 b04 Guidage V 3 en défaut,boolean,/3/port5/line6,channel_map.csv
+C3_IN_DIO96,47,BPC7 b02 Guidage H 4 en marche,boolean,/3/port5/line7,channel_map.csv
+C3_IN_DIO96,48,CPA0 b97 Guidage H 4 en défaut,boolean,/3/port6/line0,channel_map.csv
+C3_IN_DIO96,49,CPA1 b95 Guidage V 4 en marche,boolean,/3/port6/line1,channel_map.csv
+C3_IN_DIO96,50,CPA2 b93 Guidage V 4 en défaut,boolean,/3/port6/line2,channel_map.csv
+C3_IN_DIO96,51,CPA3 b91 Réserve,boolean,/3/port6/line3,channel_map.csv
+C3_IN_DIO96,52,CPA4 b89 Réserve,boolean,/3/port6/line4,channel_map.csv
+C3_IN_DIO96,53,CPA5 b87 Guidage V 5 en marche,boolean,/3/port6/line5,channel_map.csv
+C3_IN_DIO96,54,CPA6 b85 Guidage V 5 en défaut,boolean,/3/port6/line6,channel_map.csv
+C3_IN_DIO96,55,CPA7 b83 Réserve,boolean,/3/port6/line7,channel_map.csv
+C3_OUT_DIO96,0,CPB0 b81 Marche Reffroidissement Canon,boolean,/3/port7/line0,channel_map.csv
+C3_OUT_DIO96,1,CPB1 b79 Arrêt Reffroidissement Canon,boolean,/3/port7/line1,channel_map.csv
+C3_OUT_DIO96,2,CPB2 b77 RAZ Reffroidissement Canon,boolean,/3/port7/line2,channel_map.csv
+C3_OUT_DIO96,3,CPB3 b75 Marche Reffroidissement Section,boolean,/3/port7/line3,channel_map.csv
+C3_OUT_DIO96,4,CPB4 b73 Arrêt Reffroidissement Section,boolean,/3/port7/line4,channel_map.csv
+C3_OUT_DIO96,5,CPB5 b71 RAZ Reffroidissement Section,boolean,/3/port7/line5,channel_map.csv
+C3_OUT_DIO96,6,CPB6 b69 Réserve,boolean,/3/port7/line6,channel_map.csv
+C3_OUT_DIO96,7,CPB7 b67 Réserve,boolean,/3/port7/line7,channel_map.csv
+C3_OUT_DIO96,8,CPC0 b65 Réserve,boolean,/3/port8/line0,channel_map.csv
+C3_OUT_DIO96,9,CPC1 b63 Marche Triplet 1-1,boolean,/3/port8/line1,channel_map.csv
+C3_OUT_DIO96,10,CPC2 b61 Réserve,boolean,/3/port8/line2,channel_map.csv
+C3_OUT_DIO96,11,CPC3 b59 Marche Triplet 1-2,boolean,/3/port8/line3,channel_map.csv
+C3_OUT_DIO96,12,CPC4 b57 Réserve,boolean,/3/port8/line4,channel_map.csv
+C3_OUT_DIO96,13,CPC5 b55 Réserve,boolean,/3/port8/line5,channel_map.csv
+C3_OUT_DIO96,14,CPC6 b53 Réserve,boolean,/3/port8/line6,channel_map.csv
+C3_OUT_DIO96,15,CPC7 b51 Marche Triplet 2-1,boolean,/3/port8/line7,channel_map.csv
+C3_OUT_DIO96,16,DPA0 b98 Réserve,boolean,/3/port9/line0,channel_map.csv
+C3_OUT_DIO96,17,DPA1 b96 Marche Triplet 2-2,boolean,/3/port9/line1,channel_map.csv
+C3_OUT_DIO96,18,DPA2 b94 Réserve,boolean,/3/port9/line2,channel_map.csv
+C3_OUT_DIO96,19,DPA3 b92 Réserve,boolean,/3/port9/line3,channel_map.csv
+C3_OUT_DIO96,20,DPA4 b90 Réserve,boolean,/3/port9/line4,channel_map.csv
+C3_OUT_DIO96,21,DPA5 b88 M/A Quadripôple 1,boolean,/3/port9/line5,channel_map.csv
+C3_OUT_DIO96,22,DPA6 b86 Réserve,boolean,/3/port9/line6,channel_map.csv
+C3_OUT_DIO96,23,DPA7 b84 M/A Quadripôple 2,boolean,/3/port9/line7,channel_map.csv
+C3_OUT_DIO96,24,DPB0 b82 Réserve,boolean,/3/port10/line0,channel_map.csv
+C3_OUT_DIO96,25,DPB1 b80 M/A Focale Injection,boolean,/3/port10/line1,channel_map.csv
+C3_OUT_DIO96,26,DPB2 b78 Réserve,boolean,/3/port10/line2,channel_map.csv
+C3_OUT_DIO96,27,DPB3 b76 M/A Dipôle 1,boolean,/3/port10/line3,channel_map.csv
+C3_OUT_DIO96,28,DPB4 b74 Réserve,boolean,/3/port10/line4,channel_map.csv
+C3_OUT_DIO96,29,DPB5 b72 M/A Dipôle 2,boolean,/3/port10/line5,channel_map.csv
+C3_OUT_DIO96,30,DPB6 b70 Réserve,boolean,/3/port10/line6,channel_map.csv
+C3_OUT_DIO96,31,DPB7 b68 M/A Guidage H1,boolean,/3/port10/line7,channel_map.csv
+C3_OUT_DIO96,32,DPC0 b66 M/A Guidage V1,boolean,/3/port11/line0,channel_map.csv
+C3_OUT_DIO96,33,DPC1 b64 M/A Guidage H2,boolean,/3/port11/line1,channel_map.csv
+C3_OUT_DIO96,34,DPC2 b62 M/A Guidage V2,boolean,/3/port11/line2,channel_map.csv
+C3_OUT_DIO96,35,DPC3 b60 M/A Guidage H3,boolean,/3/port11/line3,channel_map.csv
+C3_OUT_DIO96,36,DPC4 b58 M/A Guidage V3,boolean,/3/port11/line4,channel_map.csv
+C3_OUT_DIO96,37,DPC5 b56 M/A Guidage H4,boolean,/3/port11/line5,channel_map.csv
+C3_OUT_DIO96,38,DPC6 b54 M/A Guidage V4,boolean,/3/port11/line6,channel_map.csv
+C3_OUT_DIO96,39,DPC7 b52 M/A Guidage V5,boolean,/3/port11/line7,channel_map.csv
+C4_IN_DIO96,0,APA0 b47 Eau corps Klystron,boolean,/4/port0/line0,channel_map.csv
+C4_IN_DIO96,1,APA1 b45 Eau collecteur Klystron,boolean,/4/port0/line1,channel_map.csv
+C4_IN_DIO96,2,APA2 b43 Eau cuve Klystron,boolean,/4/port0/line2,channel_map.csv
+C4_IN_DIO96,3,APA3 b41 Vide Klystron,boolean,/4/port0/line3,channel_map.csv
+C4_IN_DIO96,4,APA4 b39 Ventilation Thyratron,boolean,/4/port0/line4,channel_map.csv
+C4_IN_DIO96,5,APA5 b37 Niveau d'huile cuve Klystron,boolean,/4/port0/line5,channel_map.csv
+C4_IN_DIO96,6,APA6 b35 V chauffage Thyratron,boolean,/4/port0/line6,channel_map.csv
+C4_IN_DIO96,7,APA7 b33 I chauffage Thyratron,boolean,/4/port0/line7,channel_map.csv
+C4_IN_DIO96,8,APB0 b31 V chauffage Klystron,boolean,/4/port1/line0,channel_map.csv
+C4_IN_DIO96,9,APB1 b29 I chauffage Klystron,boolean,/4/port1/line1,channel_map.csv
+C4_IN_DIO96,10,APB2 b27 I De QING,boolean,/4/port1/line2,channel_map.csv
+C4_IN_DIO96,11,APB3 b25 I réservoir Thyratron,boolean,/4/port1/line3,channel_map.csv
+C4_IN_DIO96,12,APB4 b23 Sécurité Thyratron,boolean,/4/port1/line4,channel_map.csv
+C4_IN_DIO96,13,APB5 b21 Pression SF6,boolean,/4/port1/line5,channel_map.csv
+C4_IN_DIO96,14,APB6 b19 I prémagnétisation,boolean,/4/port1/line6,channel_map.csv
+C4_IN_DIO96,15,APB7 b17 Contact porte,boolean,/4/port1/line7,channel_map.csv
+C4_IN_DIO96,16,APC0 b15 Contact perche,boolean,/4/port2/line0,channel_map.csv
+C4_IN_DIO96,17,APC1 b13 Contact capot cuve,boolean,/4/port2/line1,channel_map.csv
+C4_IN_DIO96,18,APC2 b11 Fin Tempo,boolean,/4/port2/line2,channel_map.csv
+C4_IN_DIO96,19,APC3 b09 Débit EAU CANON,boolean,/4/port2/line3,channel_map.csv
+C4_IN_DIO96,20,APC4 b07 Eau focale Klystron,boolean,/4/port2/line4,channel_map.csv
+C4_IN_DIO96,21,APC5 b05 I Focale 1,boolean,/4/port2/line5,channel_map.csv
+C4_IN_DIO96,22,APC6 b03 I Focale 2,boolean,/4/port2/line6,channel_map.csv
+C4_IN_DIO96,23,APC7 b01 I Focale 3,boolean,/4/port2/line7,channel_map.csv
+C4_IN_DIO96,24,BPA0 b48 Réserve,boolean,/4/port3/line0,channel_map.csv
+C4_IN_DIO96,25,BPA1 b46 Réserve,boolean,/4/port3/line1,channel_map.csv
+C4_IN_DIO96,26,BPA2 b44 Réserve,boolean,/4/port3/line2,channel_map.csv
+C4_IN_DIO96,27,BPA3 b42 Déphaseur butée MIN,boolean,/4/port3/line3,channel_map.csv
+C4_IN_DIO96,28,BPA4 b40 Déphaseur butée MAX,boolean,/4/port3/line4,channel_map.csv
+C4_IN_DIO96,29,BPA5 b38 Atténuateur butée MIN,boolean,/4/port3/line5,channel_map.csv
+C4_IN_DIO96,30,BPA6 b36 Atténuateur butée MAX,boolean,/4/port3/line6,channel_map.csv
+C4_IN_DIO96,31,BPA7 b34 Réserve,boolean,/4/port3/line7,channel_map.csv
+C4_IN_DIO96,32,BPB0 b32 Relais 2 ouvert,boolean,/4/port4/line0,channel_map.csv
+C4_IN_DIO96,33,BPB1 b30 HF incident Canon,boolean,/4/port4/line1,channel_map.csv
+C4_IN_DIO96,34,BPB2 b28 HF incident Section,boolean,/4/port4/line2,channel_map.csv
+C4_IN_DIO96,35,BPB3 b26 V alimentation HT,boolean,/4/port4/line3,channel_map.csv
+C4_IN_DIO96,36,BPB4 b24 I alimentation HT,boolean,/4/port4/line4,channel_map.csv
+C4_IN_DIO96,37,BPB5 b22 Relais 1 ouvert,boolean,/4/port4/line5,channel_map.csv
+C4_IN_DIO96,38,BPB6 b20 Débit EAU SECTION,boolean,/4/port4/line6,channel_map.csv
+C4_IN_DIO96,39,BPB7 b18 Réserve,boolean,/4/port4/line7,channel_map.csv
+C4_IN_DIO96,40,BPC0 b16 Vide Injection,boolean,/4/port5/line0,channel_map.csv
+C4_IN_DIO96,41,BPC1 b14 I Thyratron,boolean,/4/port5/line1,channel_map.csv
+C4_IN_DIO96,42,BPC2 b12 I fin de ligne,boolean,/4/port5/line2,channel_map.csv
+C4_IN_DIO96,43,BPC3 b10 V LAR,boolean,/4/port5/line3,channel_map.csv
+C4_IN_DIO96,44,BPC4 b08 V Klystron,boolean,/4/port5/line4,channel_map.csv
+C4_IN_DIO96,45,BPC5 b06 I Klystron,boolean,/4/port5/line5,channel_map.csv
+C4_IN_DIO96,46,"BPC6 b04 Radioprotection 1, coupure HT",boolean,/4/port5/line6,channel_map.csv
+C4_IN_DIO96,47,"BPC7 b02 Radioprotection 2, coupure HF",boolean,/4/port5/line7,channel_map.csv
+C4_IN_DIO96,48,CPA0 b97 Alimentation HT en marche,boolean,/4/port6/line0,channel_map.csv
+C4_IN_DIO96,49,CPA1 b95 Alimentation HT en défaut,boolean,/4/port6/line1,channel_map.csv
+C4_IN_DIO96,50,CPA2 b93 Réserve,boolean,/4/port6/line2,channel_map.csv
+C4_IN_DIO96,51,CPA3 b91 Réserve,boolean,/4/port6/line3,channel_map.csv
+C4_IN_DIO96,52,CPA4 b89 Contact porte lourde fermée,boolean,/4/port6/line4,channel_map.csv
+C4_IN_DIO96,53,CPA5 b87 Contact porte légère fermée,boolean,/4/port6/line5,channel_map.csv
+C4_IN_DIO96,54,CPA6 b85 Contact porte secours fermée,boolean,/4/port6/line6,channel_map.csv
+C4_IN_DIO96,55,CPA7 b83 Contact porte laser fermée,boolean,/4/port6/line7,channel_map.csv
+C4_IN_DIO96,56,CPB0 b81 Totalisation des AU,boolean,/4/port7/line0,channel_map.csv
+C4_IN_DIO96,57,CPB1 b79 Rondier 1,boolean,/4/port7/line1,channel_map.csv
+C4_IN_DIO96,58,CPB2 b77 Rondier 2,boolean,/4/port7/line2,channel_map.csv
+C4_IN_DIO96,59,CPB3 b75 Rondier 3,boolean,/4/port7/line3,channel_map.csv
+C4_IN_DIO96,60,CPB4 b73 Totalisation des rondiers,boolean,/4/port7/line4,channel_map.csv
+C4_IN_DIO96,61,CPB5 b71 Position BACO PA / MOD,boolean,/4/port7/line5,channel_map.csv
+C4_IN_DIO96,62,CPB6 b69 Position BACO de TIR,boolean,/4/port7/line6,channel_map.csv
+C4_IN_DIO96,63,CPB7 b67 Position occulteur LASER,boolean,/4/port7/line7,channel_map.csv
+C4_OUT_DIO96,0,CPC0 b65 Marche modulateur Bas Niveau,boolean,/4/port8/line0,channel_map.csv
+C4_OUT_DIO96,1,CPC1 b63 Arrêt modulateur Bas Niveau,boolean,/4/port8/line1,channel_map.csv
+C4_OUT_DIO96,2,CPC2 b61 RAZ modulateur Bas Niveau,boolean,/4/port8/line2,channel_map.csv
+C4_OUT_DIO96,3,CPC3 b59 Marche Chauffage,boolean,/4/port8/line3,channel_map.csv
+C4_OUT_DIO96,4,CPC4 b57 Arrêt Chauffage,boolean,/4/port8/line4,channel_map.csv
+C4_OUT_DIO96,5,CPC5 b55 Marche prémagnétisation,boolean,/4/port8/line5,channel_map.csv
+C4_OUT_DIO96,6,CPC6 b53 Arrêt prémagnétisation,boolean,/4/port8/line6,channel_map.csv
+C4_OUT_DIO96,7,CPC7 b51 Marche focale Klystron,boolean,/4/port8/line7,channel_map.csv
+C4_OUT_DIO96,8,DPA0 b98 Arrêt focale Klystron,boolean,/4/port9/line0,channel_map.csv
+C4_OUT_DIO96,9,DPA1 b96 Marche miroir LASER,boolean,/4/port9/line1,channel_map.csv
+C4_OUT_DIO96,10,DPA2 b94 Arrêt miroir LASER,boolean,/4/port9/line2,channel_map.csv
+C4_OUT_DIO96,11,DPA3 b92 Réserve,boolean,/4/port9/line3,channel_map.csv
+C4_OUT_DIO96,12,DPA4 b90 Réserve,boolean,/4/port9/line4,channel_map.csv
+C4_OUT_DIO96,13,DPA5 b88 Réserve,boolean,/4/port9/line5,channel_map.csv
+C4_OUT_DIO96,14,DPA6 b86 Réserve,boolean,/4/port9/line6,channel_map.csv
+C4_OUT_DIO96,15,DPA7 b84 Réserve,boolean,/4/port9/line7,channel_map.csv
+C4_OUT_DIO96,16,DPB0 b82 Marche relais HT 1,boolean,/4/port10/line0,channel_map.csv
+C4_OUT_DIO96,17,DPB1 b80 Arrêt relais HT 1,boolean,/4/port10/line1,channel_map.csv
+C4_OUT_DIO96,18,DPB2 b78 Marche alimentation HT,boolean,/4/port10/line2,channel_map.csv
+C4_OUT_DIO96,19,DPB3 b76 Arrêt alimentation HT,boolean,/4/port10/line3,channel_map.csv
+C4_OUT_DIO96,20,DPB4 b74 RAZ alimentation HT,boolean,/4/port10/line4,channel_map.csv
+C4_OUT_DIO96,21,DPB5 b72 Réserve,boolean,/4/port10/line5,channel_map.csv
+C4_OUT_DIO96,22,DPB6 b70 Réserve,boolean,/4/port10/line6,channel_map.csv
+C4_OUT_DIO96,23,DPB7 b68 Réserve,boolean,/4/port10/line7,channel_map.csv
+C4_OUT_DIO96,24,DPC0 b66 Réserve,boolean,/4/port11/line0,channel_map.csv
+C4_OUT_DIO96,25,DPC1 b64 Réserve,boolean,/4/port11/line1,channel_map.csv
+C4_OUT_DIO96,26,DPC2 b62 Réserve,boolean,/4/port11/line2,channel_map.csv
+C4_OUT_DIO96,27,DPC3 b60 Réserve,boolean,/4/port11/line3,channel_map.csv
+C4_OUT_DIO96,28,DPC4 b58 Réserve,boolean,/4/port11/line4,channel_map.csv
+C4_OUT_DIO96,29,DPC5 b56 M/A alimentation Att. et Deph.,boolean,/4/port11/line5,channel_map.csv
+C4_OUT_DIO96,30,DPC6 b54 Réserve,boolean,/4/port11/line6,channel_map.csv
+C4_OUT_DIO96,31,DPC7 b52 Réserve,boolean,/4/port11/line7,channel_map.csv
+C5_IN_DIO96,0,APA0 b47 Vide chambre préparatoire en marche,boolean,/5/port0/line0,channel_map.csv
+C5_IN_DIO96,1,APA1 b45 Réserve,boolean,/5/port0/line1,channel_map.csv
+C5_IN_DIO96,2,APA2 b43 Vide sas guide HF en marche,boolean,/5/port0/line2,channel_map.csv
+C5_IN_DIO96,3,APA3 b41 Vide sas guide HF en défaut,boolean,/5/port0/line3,channel_map.csv
+C5_IN_DIO96,4,APA4 b39 Vide Canon (PIQ 12) en marche,boolean,/5/port0/line4,channel_map.csv
+C5_IN_DIO96,5,APA5 b37 Vide Canon (PIQ 12) en défaut,boolean,/5/port0/line5,channel_map.csv
+C5_IN_DIO96,6,APA6 b35 Vide Section (PIQ 16) en marche,boolean,/5/port0/line6,channel_map.csv
+C5_IN_DIO96,7,APA7 b33 Vide Section (PIQ 16) en défaut,boolean,/5/port0/line7,channel_map.csv
+C5_IN_DIO96,8,APB0 b31 Vide Miroir (PIQ 21) en marche,boolean,/5/port1/line0,channel_map.csv
+C5_IN_DIO96,9,APB1 b29 Vide Miroir (PIQ 21) en défaut,boolean,/5/port1/line1,channel_map.csv
+C5_IN_DIO96,10,APB2 b27 Vide Dipôle 1 (PIQ 27+33) en marche,boolean,/5/port1/line2,channel_map.csv
+C5_IN_DIO96,11,APB3 b25 Vide Dipôle 1 (PIQ 27+33) en défaut,boolean,/5/port1/line3,channel_map.csv
+C5_IN_DIO96,12,APB4 b23 Vide Ecran 1 (PIQ 53+63) en marche,boolean,/5/port1/line4,channel_map.csv
+C5_IN_DIO96,13,APB5 b21 Vide Ecran 1 (PIQ 53+63) en défaut,boolean,/5/port1/line5,channel_map.csv
+C5_IN_DIO96,14,APB6 b19 Vanne Cathode (VIC 01) ouverte,boolean,/5/port1/line6,channel_map.csv
+C5_IN_DIO96,15,APB7 b17 Vanne Cathode (VIC 01) fermée,boolean,/5/port1/line7,channel_map.csv
+C5_IN_DIO96,16,APC0 b15 Vanne Injection (VSC 17) ouverte,boolean,/5/port2/line0,channel_map.csv
+C5_IN_DIO96,17,APC1 b13 Vanne Injection (VSC 17) fermée,boolean,/5/port2/line1,channel_map.csv
+C5_IN_DIO96,18,APC2 b11 Vanne directe ouverte,boolean,/5/port2/line2,channel_map.csv
+C5_IN_DIO96,19,APC3 b09 Vanne directe fermée,boolean,/5/port2/line3,channel_map.csv
+C5_IN_DIO96,20,APC4 b07 Vanne Déviation 1 ouverte,boolean,/5/port2/line4,channel_map.csv
+C5_IN_DIO96,21,APC5 b05 Vanne Déviation 1 fermée,boolean,/5/port2/line5,channel_map.csv
+C5_IN_DIO96,22,APC6 b03 Vanne Déviation 2 ouverte,boolean,/5/port2/line6,channel_map.csv
+C5_IN_DIO96,23,APC7 b01 Vanne Déviation 2 fermée,boolean,/5/port2/line7,channel_map.csv
+C5_IN_DIO96,24,BPA0 b48 LASER en marche,boolean,/5/port3/line0,channel_map.csv
+C5_IN_DIO96,25,BPA1 b46 LASER eb défaut,boolean,/5/port3/line1,channel_map.csv
+C5_IN_DIO96,26,BPA2 b44 Réserve,boolean,/5/port3/line2,channel_map.csv
+C5_IN_DIO96,27,BPA3 b42 Réserve,boolean,/5/port3/line3,channel_map.csv
+C5_IN_DIO96,28,BPA4 b40 Réserve,boolean,/5/port3/line4,channel_map.csv
+C5_IN_DIO96,29,BPA5 b38 Réserve,boolean,/5/port3/line5,channel_map.csv
+C5_IN_DIO96,30,BPA6 b36 Réserve,boolean,/5/port3/line6,channel_map.csv
+C5_IN_DIO96,31,BPA7 b34 Réserve,boolean,/5/port3/line7,channel_map.csv
+C5_IN_DIO96,32,BPB0 b32 Réserve,boolean,/5/port4/line0,channel_map.csv
+C5_IN_DIO96,33,BPB1 b30 Réserve,boolean,/5/port4/line1,channel_map.csv
+C5_IN_DIO96,34,BPB2 b28 Réserve,boolean,/5/port4/line2,channel_map.csv
+C5_IN_DIO96,35,BPB3 b26 Réserve,boolean,/5/port4/line3,channel_map.csv
+C5_IN_DIO96,36,BPB4 b24 Réserve,boolean,/5/port4/line4,channel_map.csv
+C5_IN_DIO96,37,BPB5 b22 Faraday 1 EN,boolean,/5/port4/line5,channel_map.csv
+C5_IN_DIO96,38,BPB6 b20 Faraday 1 HORS,boolean,/5/port4/line6,channel_map.csv
+C5_IN_DIO96,39,BPB7 b18 Faraday 2 EN,boolean,/5/port4/line7,channel_map.csv
+C5_IN_DIO96,40,BPC0 b16 Faraday 2 HORS,boolean,/5/port5/line0,channel_map.csv
+C5_IN_DIO96,41,BPC1 b14 Faraday 3 EN,boolean,/5/port5/line1,channel_map.csv
+C5_IN_DIO96,42,BPC2 b12 Faraday 3 HORS,boolean,/5/port5/line2,channel_map.csv
+C5_IN_DIO96,43,BPC3 b10 Position Miroir LASER EN,boolean,/5/port5/line3,channel_map.csv
+C5_IN_DIO96,44,BPC4 b08 Position Miroir LASER HORS,boolean,/5/port5/line4,channel_map.csv
+C5_IN_DIO96,45,BPC5 b06 Fente H butée MIN,boolean,/5/port5/line5,channel_map.csv
+C5_IN_DIO96,46,BPC6 b04 Mors HG butée HORS,boolean,/5/port5/line6,channel_map.csv
+C5_IN_DIO96,47,BPC7 b02 Mors HD butée HORS,boolean,/5/port5/line7,channel_map.csv
+C5_IN_DIO96,48,CPA0 b97 Réserve,boolean,/5/port6/line0,channel_map.csv
+C5_IN_DIO96,49,CPA1 b95 Réserve,boolean,/5/port6/line1,channel_map.csv
+C5_IN_DIO96,50,CPA2 b93 Translateur écran 1 en défaut,boolean,/5/port6/line2,channel_map.csv
+C5_IN_DIO96,51,CPA3 b91 Translateur écran 2 en défaut,boolean,/5/port6/line3,channel_map.csv
+C5_IN_DIO96,52,CPA4 b89 Translateur écran 3 en défaut,boolean,/5/port6/line4,channel_map.csv
+C5_IN_DIO96,53,CPA5 b87 Réserve,boolean,/5/port6/line5,channel_map.csv
+C5_IN_DIO96,54,CPA6 b85 Réserve,boolean,/5/port6/line6,channel_map.csv
+C5_IN_DIO96,55,CPA7 b83 Réserve,boolean,/5/port6/line7,channel_map.csv
+C5_OUT_DIO96,0,CPB0 b81 Réserve,boolean,/5/port7/line0,channel_map.csv
+C5_OUT_DIO96,1,CPB1 b79 Réserve,boolean,/5/port7/line1,channel_map.csv
+C5_OUT_DIO96,2,CPB2 b77 Réserve,boolean,/5/port7/line2,channel_map.csv
+C5_OUT_DIO96,3,CPB3 b75 M/A Caméra chambre de préparation,boolean,/5/port7/line3,channel_map.csv
+C5_OUT_DIO96,4,CPB4 b73 Réserve,boolean,/5/port7/line4,channel_map.csv
+C5_OUT_DIO96,5,CPB5 b71 M/A Caméra Miroir,boolean,/5/port7/line5,channel_map.csv
+C5_OUT_DIO96,6,CPB6 b69 Réserve,boolean,/5/port7/line6,channel_map.csv
+C5_OUT_DIO96,7,CPB7 b67 M/A Eclairage Ecran 1,boolean,/5/port7/line7,channel_map.csv
+C5_OUT_DIO96,8,CPC0 b65 Réserve,boolean,/5/port8/line0,channel_map.csv
+C5_OUT_DIO96,9,CPC1 b63 M/A Caméra Ecran 1,boolean,/5/port8/line1,channel_map.csv
+C5_OUT_DIO96,10,CPC2 b61 Réserve,boolean,/5/port8/line2,channel_map.csv
+C5_OUT_DIO96,11,CPC3 b59 Réserve,boolean,/5/port8/line3,channel_map.csv
+C5_OUT_DIO96,12,CPC4 b57 Réserve,boolean,/5/port8/line4,channel_map.csv
+C5_OUT_DIO96,13,CPC5 b55 M/A Eclairage Ecran 2,boolean,/5/port8/line5,channel_map.csv
+C5_OUT_DIO96,14,CPC6 b53 Réserve,boolean,/5/port8/line6,channel_map.csv
+C5_OUT_DIO96,15,CPC7 b51 M/A Caméra Ecran 2,boolean,/5/port8/line7,channel_map.csv
+C5_OUT_DIO96,16,DPA0 b98 Réserve,boolean,/5/port9/line0,channel_map.csv
+C5_OUT_DIO96,17,DPA1 b96 Réserve,boolean,/5/port9/line1,channel_map.csv
+C5_OUT_DIO96,18,DPA2 b94 Réserve,boolean,/5/port9/line2,channel_map.csv
+C5_OUT_DIO96,19,DPA3 b92 M/A Eclairage Ecran 3,boolean,/5/port9/line3,channel_map.csv
+C5_OUT_DIO96,20,DPA4 b90 Réserve,boolean,/5/port9/line4,channel_map.csv
+C5_OUT_DIO96,21,DPA5 b88 M/A Caméra Ecran 3,boolean,/5/port9/line5,channel_map.csv
+C5_OUT_DIO96,22,DPA6 b86 Cmd Miroir LASER EN,boolean,/5/port9/line6,channel_map.csv
+C5_OUT_DIO96,23,DPA7 b84 Cmd Faraday 1 EN,boolean,/5/port9/line7,channel_map.csv
+C5_OUT_DIO96,24,DPB0 b82 Cmd Faraday 2 EN,boolean,/5/port10/line0,channel_map.csv
+C5_OUT_DIO96,25,DPB1 b80 Cmd Faraday 3 EN,boolean,/5/port10/line1,channel_map.csv
+C5_OUT_DIO96,26,DPB2 b78 Cmd Miroir LASER HORS,boolean,/5/port10/line2,channel_map.csv
+C5_OUT_DIO96,27,DPB3 b76 M/A alimentation Fente H,boolean,/5/port10/line3,channel_map.csv
+C5_OUT_DIO96,28,DPB4 b74 Cmd Faraday 1 HORS,boolean,/5/port10/line4,channel_map.csv
+C5_OUT_DIO96,29,DPB5 b72 Cmd Faraday 2 HORS,boolean,/5/port10/line5,channel_map.csv
+C5_OUT_DIO96,30,DPB6 b70 Cmd Faraday 3 HORS,boolean,/5/port10/line6,channel_map.csv
+C5_OUT_DIO96,31,DPB7 b68 M/A Alimentation Ecrans,boolean,/5/port10/line7,channel_map.csv
+C5_OUT_DIO96,32,DPC0 b66 LASER Marche,boolean,/5/port11/line0,channel_map.csv
+C5_OUT_DIO96,33,DPC1 b64 LASER Arrêt,boolean,/5/port11/line1,channel_map.csv
+C5_OUT_DIO96,34,DPC2 b62 Réserve,boolean,/5/port11/line2,channel_map.csv
+C5_OUT_DIO96,35,DPC3 b60 Réserve,boolean,/5/port11/line3,channel_map.csv
+C5_OUT_DIO96,36,DPC4 b58 Réserve,boolean,/5/port11/line4,channel_map.csv
+C5_OUT_DIO96,37,DPC5 b56 Réserve,boolean,/5/port11/line5,channel_map.csv
+C5_OUT_DIO96,38,DPC6 b54 Réserve,boolean,/5/port11/line6,channel_map.csv
+C5_OUT_DIO96,39,DPC7 b52 Réserve,boolean,/5/port11/line7,channel_map.csv
+C6NI6703,0,OUT00 b01 Cmd Guidage H1,numeric,/6/ao0,channel_map.csv
+C6NI6703,1,OUT01 b05 Cmd Guidage V1,numeric,/6/ao1,channel_map.csv
+C6NI6703,2,OUT02 b09 Cmd Guidage H2,numeric,/6/ao2,channel_map.csv
+C6NI6703,3,OUT03 b13 Cmd Guidage V2,numeric,/6/ao3,channel_map.csv
+C6NI6703,4,OUT04 b17 Cmd Guidage H3,numeric,/6/ao4,channel_map.csv
+C6NI6703,5,OUT05 b21 Cmd Guidage V3,numeric,/6/ao5,channel_map.csv
+C6NI6703,6,OUT06 b25 Cmd Guidage H4,numeric,/6/ao6,channel_map.csv
+C6NI6703,7,OUT07 b29 Cmd Guidage V4,numeric,/6/ao7,channel_map.csv
+C6NI6703,8,OUT08 b33 Réserve,numeric,/6/ao8,channel_map.csv
+C6NI6703,9,OUT09 b37 Cmd Guidage V5,numeric,/6/ao9,channel_map.csv
+C7NI6703,0,OUT00 b01 Cmd I Triplet 1-1,numeric,/7/ao0,channel_map.csv
+C7NI6703,1,OUT01 b05 Cmd I Triplet 1-2,numeric,/7/ao1,channel_map.csv
+C7NI6703,2,OUT02 b09 Réserve,numeric,/7/ao2,channel_map.csv
+C7NI6703,3,OUT03 b13 Cmd I Triplet 2-1,numeric,/7/ao3,channel_map.csv
+C7NI6703,4,OUT04 b17 Cmd I Triplet 2-2,numeric,/7/ao4,channel_map.csv
+C7NI6703,5,OUT05 b21 Cmd I Solénoïde,numeric,/7/ao5,channel_map.csv
+C7NI6703,6,OUT06 b25 Cmd I Quad 1,numeric,/7/ao6,channel_map.csv
+C7NI6703,7,OUT07 b29 Cmd I Quad 2,numeric,/7/ao7,channel_map.csv
+C7NI6703,8,OUT08 b33 Cmd I Dipôle 1,numeric,/7/ao8,channel_map.csv
+C7NI6703,9,OUT09 b37 Cmd I Dipôle 2,numeric,/7/ao9,channel_map.csv
+C8NI6703,0,OUT00 b01 Réserve,numeric,/8/ao0,channel_map.csv
+C8NI6703,1,OUT01 b05 Cmd Temp. Canon,numeric,/8/ao1,channel_map.csv
+C8NI6703,2,OUT02 b09 Cmd Temp. Section,numeric,/8/ao2,channel_map.csv
+C8NI6703,3,OUT03 b13 Cmd Pos. Déphaseur,numeric,/8/ao3,channel_map.csv
+C8NI6703,4,OUT04 b17 Cmd Pos. Atténuateur,numeric,/8/ao4,channel_map.csv
+C8NI6703,5,OUT05 b21 Cmd déphasage HF/LASER,numeric,/8/ao5,channel_map.csv
+C8NI6703,6,OUT06 b25 Cmd amplitude HF préampli,numeric,/8/ao6,channel_map.csv
+C8NI6703,7,OUT07 b29 Réserve,numeric,/8/ao7,channel_map.csv
+C8NI6703,8,OUT08 b33 Cmd position Miroir X,numeric,/8/ao8,channel_map.csv
+C8NI6703,9,OUT09 b37 Cmd position Miroir Y,numeric,/8/ao9,channel_map.csv
+C9NI6703,0,OUT00 b01 Cmd alimentation HT,numeric,/9/ao0,channel_map.csv
+C9NI6703,1,OUT01 b05 Cmd DeQing,numeric,/9/ao1,channel_map.csv
+C9NI6703,2,OUT02 b09 Cmd position fente HG,numeric,/9/ao2,channel_map.csv
+C9NI6703,3,OUT03 b13 Cmd position fente HD,numeric,/9/ao3,channel_map.csv
+C9NI6703,4,OUT04 b17 Cmd position translateur Ecran 1,numeric,/9/ao4,channel_map.csv
+C9NI6703,5,OUT05 b21 Cmd position translateur Ecran 2,numeric,/9/ao5,channel_map.csv
+C9NI6703,6,OUT06 b25 Cmd position translateur Ecran 3,numeric,/9/ao6,channel_map.csv
+C9NI6703,7,OUT07 b29 Réserve,numeric,/9/ao7,channel_map.csv
+C9NI6703,8,OUT08 b33 Réserve,numeric,/9/ao8,channel_map.csv
+C9NI6703,9,OUT09 b37 Réserve,numeric,/9/ao9,channel_map.csv
+C10-11 NI6602,0,OUT00 b05 C10 Délais,numeric,/10/ctr0,channel_map.csv
+C10-11 NI6602,1,OUT00 b05 C10 Largeur,numeric,/10/ctr0,channel_map.csv
+C10-11 NI6602,2,OUT01 b09 C10 Délais,numeric,/10/ctr1,channel_map.csv
+C10-11 NI6602,3,OUT01 b09 C10 Largeur,numeric,/10/ctr1,channel_map.csv
+C10-11 NI6602,4,OUT02 b32 C10 Délais,numeric,/10/ctr2,channel_map.csv
+C10-11 NI6602,5,OUT02 b32 C10 Largeur,numeric,/10/ctr2,channel_map.csv
+C10-11 NI6602,6,OUT03 b29 C10 Délais,numeric,/10/ctr3,channel_map.csv
+C10-11 NI6602,7,OUT03 b29 C10 Largeur,numeric,/10/ctr3,channel_map.csv
+C10-11 NI6602,8,OUT04 b26 C10 Délais,numeric,/10/ctr4,channel_map.csv
+C10-11 NI6602,9,OUT04 b26 C10 Largeur,numeric,/10/ctr4,channel_map.csv
+C10-11 NI6602,10,OUT05 b23 C10 Délais,numeric,/10/ctr5,channel_map.csv
+C10-11 NI6602,11,OUT05 b23 C10 Largeur,numeric,/10/ctr5,channel_map.csv
+C10-11 NI6602,12,OUT06 b53 C10 Délais,numeric,/10/ctr6,channel_map.csv
+C10-11 NI6602,13,OUT06 b53 C10 Largeur,numeric,/10/ctr6,channel_map.csv
+C10-11 NI6602,14,OUT07 b16 C10 Délais,numeric,/10/ctr7,channel_map.csv
+C10-11 NI6602,15,OUT07 b16 C10 Largeur,numeric,/10/ctr7,channel_map.csv
+C10-11 NI6602,16,OUT00 b05 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,17,OUT00 b05 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,18,OUT01 b09 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,19,OUT01 b09 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,20,OUT02 b32 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,21,OUT02 b32 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,22,OUT03 b29 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,23,OUT03 b29 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,24,OUT04 b26 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,25,OUT04 b26 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,26,OUT05 b23 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,27,OUT05 b23 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,28,OUT06 b53 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,29,OUT06 b53 C11 Largeur,numeric,,channel_map.csv
+C10-11 NI6602,30,OUT07 b16 C11 Délais,numeric,,channel_map.csv
+C10-11 NI6602,31,"OUT07 b16 C11 Largeur, N° du compteur",numeric,,channel_map.csv
+DPS,0,Marche refroidissement X,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,1,Arret refroidissement X,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,2, X Marche GENERAL Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,3,X Arrêt GENERAL Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,4,X Marche CHAUFFAGE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,5,X Arrêt CHAUFFAGE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,6,X Marche PREMA Mod. ,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,7,X Arrêt PREMA Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,8, X Marche RELAIS HT Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,9,X Arrêt RELAIS HT Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,10,X Marche FOCALE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,11,X Arrêt FOCALE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,12,X RESET Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,13,X Marche Att Déph,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,14,X Arret Att Déph,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,15,X Marche alimentation HT,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,16,X Reset alimentation HT,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,17,X Arrêt alimentation HT,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,18,X Marche impulsion mod,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,19,X Arret impulsion mod,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,20,X Marche alimentation aimant,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,21,X Alimentation aimant = 0V,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,22,X Alimentation aimant = PT,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,23,X Arrêt alimentation aimant,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,24,X Tempo 1s,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,25,X Tempo 5s,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,26,X Tempo 30s,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,27,X FREQ. ELYSE,boolean,,0_ACQ_ELYSE.json connector pane
+DPS,28,Libre X,boolean,,0_ACQ_ELYSE.json connector pane
+DPC,0,TIR X,boolean,,0_ACQ_ELYSE.json connector pane
+DPC,1,PRETIR X,boolean,,0_ACQ_ELYSE.json connector pane
+DPC,2,VEILLE X,boolean,,0_ACQ_ELYSE.json connector pane
+DPC,3,ARRET X,boolean,,0_ACQ_ELYSE.json connector pane
+DPC,4,QUIT X,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,0,Marche refroidissement,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,1,Marche refroidissement ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,2,Marche refroidissement OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,3,Arrêt refroidissement,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,4,Arret refroidissement ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,5,Arret refroidissement OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,6,Marche GENERAL Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,7,Marche GENERAL Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,8,Marche GENERAL Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,9,Arrêt GENERAL Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,10,Arrêt GENERAL Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,11,Arrêt GENERAL Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,12,Marche CHAUFFAGE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,13,Marche CHAUFFAGE Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,14,Marche CHAUFFAGE Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,15,Arrêt CHAUFFAGE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,16,Arrêt CHAUFFAGE Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,17,Arrêt CHAUFFAGE Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,18,Marche PREMA Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,19,Marche PREMA Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,20,Marche PREMA Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,21,Arrêt PREMA Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,22,Arrêt PREMA Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,23,Arrêt PREMA Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,24,Marche RELAIS HT Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,25,Marche RELAIS HT Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,26,Marche RELAIS HT Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,27,Arrêt RELAIS HT Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,28,Arrêt RELAIS HT Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,29,Arrêt RELAIS HT Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,30,Marche FOCALE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,31,Marche FOCALE Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,32,Marche FOCALE Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,33,Arrêt FOCALE Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,34,Arrêt FOCALE Mod. ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,35,Arrêt FOCALE Mod. OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,36,RESET Mod.,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,37,Marche Att et Déph HF,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,38,Marche Att Déph ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,39,Marche Att Déph OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,40,Arrêt Att et Déph HF,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,41,Arret Att Déph ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,42,Arret Att Déph OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,43,Marche alimentation HT,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,44,Marche alimentation HT ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,45,Marche alimentation HT OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,46,Reset alimentation HT,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,47,Arrêt alimentation HT,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,48,Arret alimentation HT ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,49,Arret alimentation HT OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,50,Marche impulsion modulateur,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,51,Marche impulsion mod ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,52,Marche impulsion mod OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,53,Arrêt impulsion modulateur,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,54,Arret impulsion mod ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,55,Arret impulsion mod OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,56,Marche alimentation aimants,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,57,Marche alimentation aimant ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,58,Marche alimentation aimant OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,59,Alimentation aimant = 0V,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,60,Alimentation aimant = 0V ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,61,Alimentation aimant = 0V OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,62,Alimentation aimant = PT,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,63,Alimentation aimant = PT ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,64,Alimentation aimant = PT OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,65,Arrêt alimentation aimants,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,66,Arret alimentation aimant ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,67,Arret alimentation aimant OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,68,Tempo 1s,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,69,Tempo 5s,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,70,Tempo 30s,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,71,FREQ. ELYSE,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,72,FREQ. ELYSE ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,73,FREQ. ELYSE OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,74,Libre,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,75,Libre ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPS,76,Libre OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,0,TIR OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,1,PRETIR OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,2,VEILLE OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,3,ARRET OK,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,4,ARRET <> VEILLE,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,5,TIR ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,6,PRETIR ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,7,VEILLE ED,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,8,VEILLE ED 2,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,9,PRETIR <> VEILLE,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,10,TIR <> PRETIR,boolean,,0_ACQ_ELYSE.json connector pane
+EPC,11,Procédure combiné EC,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,0,Pilote présent ?,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,1,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,2,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,3,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,4,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,5,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,6,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,7,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,8,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,9,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,10,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,11,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,12,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,13,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,14,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,15,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,16,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,17,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,18,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,19,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,20,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,21,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,22,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,23,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,24,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,25,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,26,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,27,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,28,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,29,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,30,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,31,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,32,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,33,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,34,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,35,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,36,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,37,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,38,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,39,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,40,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,41,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,42,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,43,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,44,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,45,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,46,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,47,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,48,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,49,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,50,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,51,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,52,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,53,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,54,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,55,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,56,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,57,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,58,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,59,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,60,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,61,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,62,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,63,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,64,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,65,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,66,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,67,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,68,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,69,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,70,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,71,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,72,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,73,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,74,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,75,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,76,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,77,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,78,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-A,79,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,0,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,1,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,2,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,3,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,4,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,5,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,6,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,7,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,8,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,9,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,10,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,11,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,12,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,13,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,14,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,15,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,16,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,17,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,18,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,19,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,20,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,21,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,22,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,23,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,24,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,25,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,26,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,27,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,28,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,29,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,30,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,31,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,32,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,33,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,34,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,35,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,36,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,37,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,38,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,39,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,40,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,41,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,42,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,43,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,44,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,45,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,46,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,47,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,48,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,49,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,50,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,51,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,52,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,53,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,54,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,55,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,56,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,57,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,58,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,59,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,60,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,61,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,62,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,63,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,64,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,65,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,66,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,67,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,68,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,69,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,70,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,71,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,72,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,73,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,74,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,75,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,76,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,77,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,78,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDM-S,79,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,0,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,1,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,2,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,3,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,4,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,5,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,6,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,7,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,8,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,9,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,10,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,11,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,12,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,13,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,14,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,15,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,16,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,17,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,18,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,19,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,20,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,21,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,22,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,23,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,24,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,25,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,26,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,27,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,28,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,29,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,30,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,31,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,32,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,33,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,34,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,35,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,36,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,37,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,38,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,39,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,40,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,41,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,42,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,43,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,44,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,45,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,46,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,47,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,48,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,49,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,50,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,51,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,52,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,53,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,54,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,55,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,56,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,57,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,58,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,59,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,60,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,61,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,62,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,63,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,64,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,65,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,66,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,67,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,68,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,69,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,70,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,71,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,72,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,73,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,74,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,75,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,76,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,77,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,78,-,boolean,,0_ACQ_ELYSE.json connector pane
+VDD,79,-,boolean,,0_ACQ_ELYSE.json connector pane
+VAM-A,0,00 ACQ Auxiliare,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,1,01 ACQ Variables,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,2,02 ACQ Evénement,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,3,03 ,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,4,04,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,5,05,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,6,06,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,7,07,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,8,08,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,9,09,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,10,10 ACQ Vide Section,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,11,11 ACQ Vide Chambre,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,12,12 ACQ Vide PI Guide HF,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,13,13 ACQ Vide Canon PIQ12,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,14,14 ACQ Vide Section PIQ16,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,15,15 ACQ Vide Miroir PI21,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,16,16 ACQ Vide DIP PIQ27/33,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,17,17 ACQ Vide Ecran PIQ53/63,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,18,18 ACQ Libre,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,19,19 ACQ Libre,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,20,20 ACQ Vide TPG300 PIQ63,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,21,21,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,22,22,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,23,23,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,24,24,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,25,25,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,26,26,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,27,27,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,28,28,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,29,29,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,30,30,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,31,31,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,32,32 WCM2HMax,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,33,33 WCM2BMax,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,34,34 WCM2GMax,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,35,35 WCM2DMax,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,36,36 WCM2HMin,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,37,37 WCM2BMin,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,38,38 WCM2GMin,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,39,39 WCM2DMin,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,40,40,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,41,41,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,42,42,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,43,43,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,44,44,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,45,45,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,46,46,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,47,47,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,48,48,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,49,49,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,50,50,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,51,51,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,52,52,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,53,53,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,54,54,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,55,55,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,56,56,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,57,57,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,58,58,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,59,59,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,60,60,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,61,61,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,62,62,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-A,63,63 B_NI6220,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,0,00 SUP Vidéo,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,1,01 SUP Variables,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,2,02 SUP Evenement,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,3,03,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,4,04,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,5,05,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,6,06,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,7,07,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,8,08,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,9,09,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,10,10,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,11,11,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,12,12,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,13,13,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,14,14,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,15,15,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,16,16,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,17,17,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,18,18,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,19,19,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,20,20,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,21,21,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,22,22,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,23,23,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,24,24,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,25,25,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,26,26,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,27,27,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,28,28,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,29,29,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,30,30,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,31,31,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,32,32,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,33,33,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,34,34,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,35,35,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,36,36,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,37,37,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,38,38,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,39,39,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,40,40,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,41,41,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,42,42,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,43,43,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,44,44,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,45,45,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,46,46,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,47,47,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,48,48,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,49,49,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,50,50,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,51,51,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,52,52,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,53,53,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,54,54,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,55,55,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,56,56,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,57,57,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,58,58,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,59,59,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,60,60,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,61,61,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,62,62,numeric,,0_ACQ_ELYSE.json connector pane
+VAM-S,63,63,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,0,00,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,1,01,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,2,02,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,3,03,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,4,04,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,5,05,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,6,06,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,7,07,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,8,08,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,9,09,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,10,10,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,11,11,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,12,12,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,13,13,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,14,14,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,15,15,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,16,16,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,17,17,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,18,18,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,19,19,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,20,20,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,21,21,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,22,22,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,23,23,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,24,24,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,25,25,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,26,26,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,27,27,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,28,28,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,29,29,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,30,30,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,31,31,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,32,32,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,33,33,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,34,34,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,35,35,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,36,36,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,37,37,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,38,38,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,39,39,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,40,40,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,41,41,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,42,42,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,43,43,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,44,44,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,45,45,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,46,46,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,47,47,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,48,48,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,49,49,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,50,50,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,51,51,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,52,52,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,53,53,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,54,54,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,55,55,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,56,56,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,57,57,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,58,58,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,59,59,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,60,60,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,61,61,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,62,62,numeric,,0_ACQ_ELYSE.json connector pane
+VAD,63,63,numeric,,0_ACQ_ELYSE.json connector pane
+C10-11 NI6602,32,N° du compteur,numeric_local_selector,,0_ACQ_ELYSE.json connector pane
+VTA,,<array length unknown>,string_array,,0_ACQ_ELYSE.json connector pane
+VTS,,<array length unknown>,string_array,,0_ACQ_ELYSE.json connector pane
+VTL,,<array length unknown>,string_array,,0_ACQ_ELYSE.json connector pane
+C12NI1409,,<scalar>,string,,0_ACQ_ELYSE.json connector pane

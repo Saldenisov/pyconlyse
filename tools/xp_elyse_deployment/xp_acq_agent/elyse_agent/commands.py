@@ -1,0 +1,114 @@
+from __future__ import print_function
+
+import collections
+import hashlib
+import json
+import threading
+
+from . import __version__
+from .errors import AgentError, CommandError
+
+
+class CommandRouter(object):
+    COMMANDS = (
+        "ping",
+        "get_status",
+        "get_capabilities",
+        "get_channel_summary",
+        "discover_hardware",
+        "describe_legacy_tasks",
+    )
+
+    def __init__(self, backend, state, registry, audit, cache_size=256):
+        self.backend = backend
+        self.state = state
+        self.registry = registry
+        self.audit = audit
+        self.cache_size = int(cache_size)
+        self._lock = threading.RLock()
+        self._cache = collections.OrderedDict()
+
+    @staticmethod
+    def _validate_request(request):
+        allowed = set(("id", "command", "params"))
+        unknown = set(request) - allowed
+        if unknown:
+            raise CommandError("unknown request keys: {0}".format(", ".join(sorted(unknown))))
+        request_id = request.get("id")
+        command = request.get("command")
+        params = request.get("params", {})
+        if not isinstance(request_id, str) or not request_id.strip():
+            raise CommandError("id must be a non-empty string")
+        if not isinstance(command, str) or not command.strip():
+            raise CommandError("command must be a non-empty string")
+        if not isinstance(params, dict):
+            raise CommandError("params must be an object")
+        return request_id, command, params
+
+    @staticmethod
+    def _fingerprint(command, params):
+        payload = json.dumps([command, params], sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def dispatch(self, request, peer=None):
+        request_id = None
+        command = None
+        try:
+            request_id, command, params = self._validate_request(request)
+            fingerprint = self._fingerprint(command, params)
+            with self._lock:
+                cached = self._cache.get(request_id)
+                if cached:
+                    if cached[0] != fingerprint:
+                        raise CommandError("request id was reused with different content")
+                    return cached[1]
+            self.state.count_request()
+            result = self._execute(command, params)
+            response = {"id": request_id, "ok": True, "result": result}
+            with self._lock:
+                self._cache[request_id] = (fingerprint, response)
+                while len(self._cache) > self.cache_size:
+                    self._cache.popitem(last=False)
+            self.audit.write("command_succeeded", request_id=request_id, command=command, peer=peer)
+            return response
+        except Exception as error:
+            error_code = error.code if isinstance(error, AgentError) else "internal_error"
+            response = {
+                "id": request_id,
+                "ok": False,
+                "error": {"code": error_code, "message": str(error)},
+            }
+            self.audit.write(
+                "command_failed",
+                request_id=request_id,
+                command=command,
+                peer=peer,
+                error_code=error_code,
+                error_message=str(error),
+            )
+            return response
+
+    def _execute(self, command, params):
+        if params:
+            raise CommandError("command {0} accepts no parameters".format(command))
+        if command == "ping":
+            return {"reply": "pong", "version": __version__}
+        if command == "get_status":
+            return self.state.snapshot()
+        if command == "get_capabilities":
+            return {
+                "commands": list(self.COMMANDS),
+                "input_task_creation": False,
+                "hardware_writes": False,
+                "protocol": "4-byte big-endian length + UTF-8 JSON",
+                "protocol_version": 1,
+            }
+        if command == "get_channel_summary":
+            return self.registry.summary()
+        if command == "discover_hardware":
+            result = self.backend.discover()
+            self.state.record_discovery(result)
+            return result
+        if command == "describe_legacy_tasks":
+            return self.backend.describe_legacy_tasks()
+        raise CommandError("unknown command: {0}".format(command))

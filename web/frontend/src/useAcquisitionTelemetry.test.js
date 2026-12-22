@@ -45,6 +45,26 @@ test('fast reads start at 500-ms intervals, not 500 ms after each response', asy
   view.unmount();
 });
 
+test('command refresh preserves the displayed reading and takes the next fresh sample promptly', async () => {
+  const first = payload(), changed = payload();
+  changed.snapshot.received_this_process = 2;
+  const client = { telemetry: jest.fn().mockResolvedValueOnce(first)
+    .mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(first), 75)))
+    .mockResolvedValue(changed) };
+  const view = renderHook(() => useAcquisitionTelemetry(client));
+  await advance(100);
+  act(() => view.result.current.refresh());
+  expect(client.telemetry).toHaveBeenCalledTimes(2);
+  expect(view.result.current.payload).toBe(first);
+  await advance(25);
+  act(() => view.result.current.refresh());
+  expect(client.telemetry).toHaveBeenCalledTimes(2);
+  await advance(100);
+  expect(view.result.current.payload).toBe(changed);
+  expect(client.telemetry).toHaveBeenCalledTimes(3);
+  view.unmount();
+});
+
 test('850-ms replies keep Fluides and watchdog fresh without overlapping reads', async () => {
   let active = 0, maximum = 0;
   const client = { telemetry: jest.fn(() => {

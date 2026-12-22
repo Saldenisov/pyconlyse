@@ -1,0 +1,80 @@
+.pp-alignment .pp-alignment-monitor .pp-alignment-motion {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,263px),1fr));
+  align-items:start; gap:6px;
+}
+.motion-card.motion-card {
+  --motion-line:var(--desk-rule,#405065); --motion-ink:var(--desk-text,#edf4fc);
+  --motion-panel:var(--desk-card,#151e29); --motion-control:var(--desk-raised,#243244);
+  box-sizing:border-box; min-width:0; display:grid; grid-template-columns:minmax(0,1fr);
+  align-content:start; padding:5px 7px; gap:4px; margin:0;
+  background:var(--motion-panel); border:1px solid var(--motion-line); border-radius:6px;
+  color:var(--motion-ink); font:12px/1.3 "Segoe UI",sans-serif;
+}
+.is-light .motion-card,.vd2-light .motion-card {
+  --motion-panel:#fff; --motion-control:#edf3fa; --motion-ink:#172538; --motion-line:#a9bacb;
+}
+.motion-card.motion-card > header {
+  display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; justify-content:space-between;
+  min-height:17px; padding:0; margin:0; background:none; border:0;
+  font:600 12px/1.3 "Segoe UI",sans-serif; color:inherit;
+}
+.motion-card > header :is(label,strong,output,a) {color:inherit; font:inherit; margin:0; text-decoration:none;}
+.motion-card > header :is(strong,output) {font-variant-numeric:tabular-nums; white-space:nowrap;}
+.motion-card .motion-row, .stage-jog {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:0; padding:0; min-width:0;
+}
+.motion-card .motion-row label {display:grid; flex:1; min-width:60px; margin:0; font-size:11px;}
+.motion-card.motion-card .motion-row :is(input,select,button) {
+  box-sizing:border-box; border:1px solid var(--motion-line); border-radius:4px;
+  background:var(--motion-control); color:var(--motion-ink); padding:0 4px; margin:0;
+  min-width:0; min-height:26px; height:26px; width:auto; font:12px/1.2 "Segoe UI",sans-serif;
+}
+.motion-card.motion-card .motion-row input {
+  flex:1 1 58px; min-width:55px; width:65px; padding:0 4px; font-variant-numeric:tabular-nums;
+  text-align:right; appearance:textfield; background:var(--motion-panel);
+}
+.motion-card .motion-row input::-webkit-inner-spin-button { appearance:none; }
+.motion-card .motion-row input[aria-invalid=true] {border-color:#e66a68;}
+.motion-card .motion-row button.motion-stop {background:#632e34; color:white; border-color:#a45c64;}
+.motion-card .motion-row :is(button,select):enabled {cursor:pointer;}
+.motion-card .motion-row :is(button,select):enabled:hover {border-color:#41bfff;}
+.motion-card .motion-row :disabled {opacity:.48; cursor:default;}
+.motion-card.motion-card .motion-row .stage-jog {flex-wrap:nowrap; gap:3px;}
+.motion-card.motion-card .motion-row .stage-arrows {display:grid; gap:2px;}
+.motion-card.motion-card .motion-row .stage-arrows button {
+  display:grid; place-items:center; padding:0; margin:0; height:14px; min-height:14px;
+  width:27px; font:9px/1 sans-serif; border-radius:3px;
+}
+.motion-card details {font-size:11px; margin:0;}
+.motion-card summary {cursor:pointer; opacity:.83;}
+.motion-card [role=alert] {overflow-wrap:anywhere; color:#ff958b;}
+.vd2-delay-lines .vd2-translation-grid:has(.motion-card) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,264px),1fr)); gap:7px; align-items:start;
+}
+.vd2-delay-lines .vd2-translation-grid > .motion-card:first-child {grid-column:auto;}
+.vd2-page .vd2-delay-lines .motion-card .motion-row > button {
+  min-height:26px; height:26px; padding:0 4px; font:12px/1.2 "Segoe UI",sans-serif;
+}
+.vd2-page .vd2-delay-lines .motion-card .motion-row > button.motion-stop {
+  background:#632e34; color:white; border-color:#a45c64;
+}
+.vd2-page .vd2-delay-lines .motion-card .motion-row .stage-arrows button {
+  height:14px; min-height:14px; padding:0; font:9px/1 sans-serif;
+}
+.vd2-page .vd2-delay-lines .vd2-translation-grid .motion-card {padding:6px 8px;}
+.motion-card .vd2-restart-hint {font-size:10px;}
+.vd2-translation-grid .motion-card.motion-card .vd2-zaber-presets {gap:4px; margin:1px 0;}
+.vd2-translation-grid .motion-card.motion-card .vd2-zaber-presets button {padding:2px 6px; font-size:12px; min-height:30px;}
+.stage-popup {
+  position:fixed; z-index:100000; display:grid; width:170px; padding:4px; background:#172331;
+  box-shadow:0 4px 20px #0006; border:1px solid #53677d; border-radius:6px; color:#fff;
+  max-height:95vh; overflow-y:auto; font:13px/1.3 "Segoe UI",sans-serif;
+}
+.stage-popup [role=separator] {border-top:1px solid #53677d; margin:4px;}
+.stage-popup button {
+  margin:0; padding:5px 8px; height:30px; text-align:left; background:none; color:inherit;
+  font:inherit; border:0; cursor:pointer; border-radius:3px;
+}
+.stage-popup button[aria-checked=true]::after {content:"✓"; float:right;}
+.stage-popup button:disabled {opacity:.55;}
+.stage-popup button:enabled:is(:hover,:focus) {background:#2b5275;}

@@ -1,12 +1,31 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { heatmapAxis, selectionAround, physicalSelection } from './pump-probe-v0/heatmapAxes';
-import { STAGE_MIN_MM, STAGE_MAX_MM, MM_PER_PS, clamp, indexesInRange, averageRows, averageColumns, nearestIndex, makeCurrentSpectra, NETIO_POWER_CHANNELS } from './pump-probe-v0/shared';
+import { ACQUISITION_WAVELENGTH_RANGE, acquisitionWavelengthLayout } from './pump-probe-v0/acquisitionWavelength';
+import { STAGE_MIN_MM, STAGE_MAX_MM, MM_PER_PS, clamp, indexesInRange, averageRows, averageColumns, nearestIndex } from './pump-probe-v0/shared';
+
+const EMPTY_SPECTRA = { signal: [], reference: [], background_available: false };
+
+function sameValues(left, right) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function useAcquisitionOdTrace(wavelengths, row, name) {
+  const previous = useRef(null);
+  const indexes = indexesInRange(wavelengths, ACQUISITION_WAVELENGTH_RANGE);
+  const x = indexes.map(index => wavelengths[index]);
+  const y = indexes.map(index => row[index] ?? null);
+  const trace = previous.current;
+  if (!trace || trace.name !== name || !sameValues(trace.x, x) || !sameValues(trace.y, y)) {
+    previous.current = { x, y, name, type: 'scatter', mode: 'lines', line: { color: '#7ee787', width: 2.4 } };
+  }
+  return previous.current;
+}
 
 export function useV0PlotState({
   settings, hardwareConfig, samplePositionMm, sampleTargetMm, backendState,
-  setLocalIndex, localRunning, localPositionMm, setLocalPositionMm, localElectronState,
-  setLocalElectronState, localFaradayClosed, selectedWavelengthRange, selectedDelayRange,
-  plotRevision, netioDevices, hardwareInitStatus, treatmentPreview, spectraViewMode,
+  localPositionMm, setLocalPositionMm, localElectronState, localFaradayClosed,
+  selectedWavelengthRange, selectedDelayRange,
+  plotRevision, hardwareInitStatus, treatmentPreview, spectraViewMode,
   savedKinetics, setSavedKinetics, kineticCounter, setKineticCounter, savedOdSpectra,
   setSavedOdSpectra, odSpectrumCounter, setOdSpectrumCounter, displayedOdDataset,
   fileOdLoaded, liveWavelengths, wavelengths, visibleRawDataset, delays, heatmap, liveOd,
@@ -17,10 +36,7 @@ export function useV0PlotState({
   const electronState = backendState?.electron_state || localElectronState;
   const positionMm = backendState?.position_mm ?? localPositionMm;
   const setPositionMm = backendState?.set_position_mm ?? localPositionMm;
-  const activeControlMode = hardwareConfig.controlMode || backendState?.control_mode || 'emulator';
-  const daqCounter = backendState?.daq_counter || {};
-  const counterActive = Boolean(daqCounter.active);
-  const counterRateHz = Number(daqCounter.rate_hz || 0);
+  const activeControlMode = hardwareConfig.controlMode;
   const hardwareChecks = hardwareInitStatus?.checks || [];
   const failedHardwareChecks = hardwareChecks.filter((check) => !check.ok);
   const sampleDisplayPositionMm = activeControlMode === 'tango'
@@ -29,11 +45,6 @@ export function useV0PlotState({
   const sampleDisplayTargetMm = activeControlMode === 'tango'
     ? (backendState?.sample_set_position_mm ?? sampleTargetMm)
     : sampleTargetMm;
-  const netioAnyOn = NETIO_POWER_CHANNELS.some((channel) => (
-    netioDevices[channel.device]?.outputs?.some((output) => (
-      output.id === channel.outputId && Number(output.state) === 1
-    ))
-  ));
   const delayStats = useMemo(() => {
     const finiteDelays = delays.filter((value) => Number.isFinite(value));
     if (!finiteDelays.length) {
@@ -49,17 +60,6 @@ export function useV0PlotState({
   }, [delays]);
 
   useEffect(() => {
-    if (backendState || !localRunning) {
-      return undefined;
-    }
-    const timerId = window.setInterval(() => {
-      setLocalIndex((value) => (value + 1) % delays.length);
-      setLocalElectronState(localFaradayClosed ? 'OFF' : 'ON');
-    }, 200);
-    return () => window.clearInterval(timerId);
-  }, [backendState, localRunning, localFaradayClosed, delays.length]);
-
-  useEffect(() => {
     if (backendState) {
       return;
     }
@@ -67,10 +67,7 @@ export function useV0PlotState({
     setLocalPositionMm(clamp(-(delayPs + settings.realZeroPs) * MM_PER_PS, STAGE_MIN_MM, STAGE_MAX_MM));
   }, [backendState, currentIndex, delays, settings.realZeroPs]);
 
-  const spectra = useMemo(
-    () => backendState?.spectra || makeCurrentSpectra(liveWavelengths, activeCurrentIndex, electronState),
-    [backendState, liveWavelengths, activeCurrentIndex, electronState]
-  );
+  const spectra = backendState?.spectra || EMPTY_SPECTRA;
 
   const completedHeatmap = backendState || fileOdLoaded
     ? heatmap
@@ -106,6 +103,10 @@ export function useV0PlotState({
   const selectedPhysicalDelays = physicalSelection(delays, safeDelayIndexes);
   const selectedWavelengthLabel = `${selectedPhysicalWavelengths[0].toFixed(1)}-${selectedPhysicalWavelengths[1].toFixed(1)} nm${wavelengthAxis.positional ? `; pixels ${safeWavelengthIndexes[0]}-${safeWavelengthIndexes[safeWavelengthIndexes.length - 1]}` : ''}`;
   const selectedDelayLabel = `${selectedPhysicalDelays[0].toFixed(2)}-${selectedPhysicalDelays[1].toFixed(2)} ps${delayAxis.positional ? `; rows ${safeDelayIndexes[0]}-${safeDelayIndexes[safeDelayIndexes.length - 1]}` : ''}`;
+  const acquisitionOdTrace = useAcquisitionOdTrace(
+    wavelengths, averageRows(completedHeatmap, safeDelayIndexes), `selection ${selectedDelayLabel}`,
+  );
+  const acquisitionOdAvailable = acquisitionOdTrace.y.some(Number.isFinite);
   const rawDelayIndexes = fileOdLoaded ? safeDelayIndexes : visibleRawDataset?.delays?.length
     ? indexesInRange(visibleRawDataset.delays, selectedPhysicalDelays)
     : [];
@@ -145,6 +146,7 @@ export function useV0PlotState({
   };
 
   const addOdSpectrumTrace = () => {
+    if (!acquisitionOdAvailable) return;
     const nextIndex = odSpectrumCounter;
     const nextColor = savedKineticColors[(nextIndex - 1) % savedKineticColors.length];
     setSavedOdSpectra((current) => ([
@@ -155,8 +157,8 @@ export function useV0PlotState({
         source: currentOdSource,
         delayRange: [...activeDelayRange],
         delayLabel: selectedDelayLabel,
-        x: [...wavelengths],
-        y: selectedOd.map((value) => (value ?? null)),
+        x: [...acquisitionOdTrace.x],
+        y: [...acquisitionOdTrace.y],
         color: nextColor,
       },
     ]));
@@ -167,13 +169,13 @@ export function useV0PlotState({
     setSavedOdSpectra((current) => current.filter((trace) => trace.id !== id));
   };
 
-  const plotTheme = {
+  const plotTheme = useMemo(() => ({
     paper_bgcolor: '#11151b',
     plot_bgcolor: '#07090d',
     font: { color: '#d9dde4', family: 'Segoe UI, Arial, sans-serif' },
     margin: { l: 58, r: 18, t: 20, b: 48 },
     uirevision: `pump-probe-v0-${plotRevision}`,
-    dragmode: 'zoom',
+    dragmode: 'pan',
     xaxis: {
       gridcolor: '#26313b',
       zerolinecolor: '#59636d',
@@ -183,7 +185,7 @@ export function useV0PlotState({
       gridcolor: '#26313b',
       zerolinecolor: '#59636d',
     },
-  };
+  }), [plotRevision]);
 
   const spectraData = showRawSpectra
     ? visibleRawDataset.channels.map((channel, index) => ({
@@ -200,7 +202,7 @@ export function useV0PlotState({
         y: spectra.signal,
         type: 'scatter',
         mode: 'lines',
-        name: 'Is',
+        name: spectra.signal_label || 'Is',
         line: { color: '#f05d5e', width: 2 },
       },
       {
@@ -208,7 +210,7 @@ export function useV0PlotState({
         y: spectra.reference,
         type: 'scatter',
         mode: 'lines',
-        name: 'Ir',
+        name: spectra.reference_label || 'Ir',
         line: { color: '#33c5ff', width: 2 },
       },
       ...(spectra.background_available === false ? [] : [{
@@ -216,7 +218,7 @@ export function useV0PlotState({
         y: spectra.background,
         type: 'scatter',
         mode: 'lines',
-        name: 'BG',
+        name: spectra.background_label || 'BG',
         line: { color: '#f1c84b', width: 1.5 },
       }]),
     ];
@@ -230,7 +232,7 @@ export function useV0PlotState({
     legend: { orientation: 'h', y: 1.16, x: 0 },
   };
 
-  const savedOdSpectrumData = savedOdSpectra.map((trace) => ({
+  const savedOdSpectrumData = useMemo(() => savedOdSpectra.map((trace) => ({
     x: trace.x,
     y: trace.y,
     type: 'scatter',
@@ -238,7 +240,7 @@ export function useV0PlotState({
     name: `${trace.label} ${trace.delayLabel}`,
     line: { color: trace.color, width: 1.8, dash: 'dot' },
     hovertemplate: `${trace.label}<br>%{x:.1f} nm<br>OD=%{y:.5f}<extra>${trace.source}</extra>`,
-  }));
+  })), [savedOdSpectra]);
   const odSpectrumData = [
     ...savedOdSpectrumData,
     {
@@ -251,10 +253,19 @@ export function useV0PlotState({
     },
   ];
 
-  const odSpectrumLayout = {
+  const odSpectrumLayout = useMemo(() => ({
     ...plotTheme,
-    yaxis: { ...plotTheme.yaxis, title: { text: 'delta O.D.' }, range: [-0.006, 0.006], fixedrange: true },
-  };
+    yaxis: { ...plotTheme.yaxis, title: { text: 'delta O.D.' }, range: [-0.006, 0.006] },
+  }), [plotTheme]);
+
+  const acquisitionCurrentOd = useMemo(
+    () => acquisitionOdAvailable ? [acquisitionOdTrace] : [],
+    [acquisitionOdAvailable, acquisitionOdTrace],
+  );
+  const acquisitionOdSpectra = useMemo(
+    () => [...savedOdSpectrumData, ...acquisitionCurrentOd], [savedOdSpectrumData, acquisitionCurrentOd],
+  );
+  const acquisitionOdLayout = useMemo(() => acquisitionWavelengthLayout(odSpectrumLayout), [odSpectrumLayout]);
 
   const savedKineticsData = savedKinetics.map((trace) => ({
     x: trace.x,
@@ -315,29 +326,26 @@ export function useV0PlotState({
 
   const heatmapLayout = {
     ...plotTheme,
-    dragmode: false,
     margin: { l: 64, r: 78, t: 20, b: 48 },
     xaxis: {
       ...plotTheme.xaxis,
       range: wavelengthAxis.range,
       ...wavelengthAxis.ticks,
       title: { text: wavelengthAxis.positional ? 'Wavelength, nm [pixel]' : 'Wavelength, nm' },
-      fixedrange: true,
     },
     yaxis: {
       ...plotTheme.yaxis,
       title: { text: delayAxis.positional ? 'Time delay, ps [row]' : 'Time delay, ps' },
       range: delayAxis.range,
       ...delayAxis.ticks,
-      fixedrange: true,
     },
   };
   const heatmapConfig = useMemo(() => ({
     responsive: true,
     displaylogo: false,
     displayModeBar: false,
-    doubleClick: false,
-    scrollZoom: false,
+    doubleClick: 'reset',
+    scrollZoom: true,
   }), []);
   const delayPreviewData = [
     {
@@ -354,15 +362,15 @@ export function useV0PlotState({
   const delayPreviewLayout = {
     ...plotTheme,
     margin: { l: 48, r: 12, t: 8, b: 34 },
-    xaxis: { ...plotTheme.xaxis, title: { text: 'Point' }, fixedrange: true },
-    yaxis: { ...plotTheme.yaxis, title: { text: 'Delay, ps' }, fixedrange: true },
+    xaxis: { ...plotTheme.xaxis, title: { text: 'Point' } },
+    yaxis: { ...plotTheme.yaxis, title: { text: 'Delay, ps' } },
     showlegend: false,
   };
   const delayPreviewConfig = useMemo(() => ({
     responsive: true,
     displaylogo: false,
     displayModeBar: false,
-    scrollZoom: false,
+    scrollZoom: true,
   }), []);
   const chartConfig = useMemo(() => ({
     responsive: true,
@@ -376,12 +384,13 @@ export function useV0PlotState({
 
   return {
     realTime, faradayClosed, electronState, positionMm, setPositionMm, activeControlMode,
-    daqCounter, counterActive, counterRateHz, hardwareChecks, failedHardwareChecks,
-    sampleDisplayPositionMm, sampleDisplayTargetMm, netioAnyOn, delayStats,
+    hardwareChecks, failedHardwareChecks,
+    sampleDisplayPositionMm, sampleDisplayTargetMm, delayStats,
     activeWavelengthRange, activeDelayRange, safeWavelengthIndexes, safeDelayIndexes,
     selectedWavelengthLabel, selectedDelayLabel, currentOdSource, addKineticTrace,
     removeKineticTrace, addOdSpectrumTrace, removeOdSpectrumTrace, spectraData,
     spectraTitle, spectraLayout, odSpectrumData, odSpectrumLayout, kineticsData,
+    acquisitionCurrentOd, acquisitionOdSpectra, acquisitionOdLayout, acquisitionOdAvailable,
     kineticsLayout, heatmapData, heatmapLayout, heatmapConfig, delayPreviewData,
     delayPreviewLayout, delayPreviewConfig, chartConfig, plotInteractionProps,
   };

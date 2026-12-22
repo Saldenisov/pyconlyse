@@ -7,6 +7,8 @@
   {% if temporary_password %}
     <p role="status">Temporary password for <strong>{{ target }}</strong>. It is shown once and must be changed at first sign-in.</p>
     <output><code>{{ temporary_password }}</code></output>
+  {% elif target %}
+    <p role="status">Temporary password set for <strong>{{ target }}</strong>. They must change it at first sign-in.</p>
   {% endif %}
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -27,6 +29,13 @@
               <form method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="username" value="{{ name }}">
+                <details>
+                  <summary>Set your own temporary password</summary>
+                  <label for="temporary-password-{{ loop.index }}">Temporary password for {{ name }}</label>
+                  <input id="temporary-password-{{ loop.index }}" name="password" type="password"
+                         minlength="12" maxlength="128" autocomplete="new-password"
+                         placeholder="Leave blank to generate">
+                </details>
                 <button name="action" value="reset" aria-label="Reset password for {{ name }}">Reset password</button>
               </form>
             {% endif %}

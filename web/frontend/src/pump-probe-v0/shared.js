@@ -7,7 +7,7 @@ import {
 
 // Shared V0 domain constants, API helpers, and selection math.
 const PIXELS = 512;
-const STAGE_MIN_MM = -900;
+const STAGE_MIN_MM = -700;
 const STAGE_MAX_MM = 100;
 const SAMPLE_STAGE_MIN_MM = 0;
 const SAMPLE_STAGE_MAX_MM = 78;
@@ -90,7 +90,7 @@ async function pumpProbeRequest(path, options = {}) {
     } catch (_error) {
       // Keep HTTP status fallback for non-JSON failures.
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response.json();
 }
@@ -256,41 +256,10 @@ function displayPathTail(path) {
   return parts[parts.length - 1] || text || 'root';
 }
 
-function buildSyntheticRun(pointCount = 100) {
+function buildPendingRun(delays) {
   const wavelengths = linspace(253.2375, 826.3287, PIXELS);
-  const delays = linspace(-25, 95, pointCount);
-
-  const heatmap = delays.map((delay, rowIndex) => (
-    wavelengths.map((wavelength, colIndex) => {
-      const bandA = gaussian(wavelength, 445, 42);
-      const bandB = gaussian(wavelength, 650, 68);
-      const kinetics = 0.18 * (1 - Math.exp(-(delay + 30) / 42));
-      const ripple = 0.012 * Math.sin(colIndex / 13 + rowIndex / 7);
-      return Number((kinetics * bandA - 0.07 * bandB + ripple).toFixed(5));
-    })
-  ));
-
+  const heatmap = delays.map(() => Array(wavelengths.length).fill(null));
   return { wavelengths, delays, heatmap };
-}
-
-function makeCurrentSpectra(wavelengths, index, electronState) {
-  const phase = index * 0.31;
-  const electronScale = electronState === 'ON' ? 0.92 : 1.0;
-  const signal = wavelengths.map((wavelength, pixel) => {
-    const lamp = 22000 * gaussian(wavelength, 525, 230) + 4200;
-    const absorbance = 1 - 0.11 * gaussian(wavelength, 458 + 6 * Math.sin(phase), 38);
-    const noise = 260 * Math.sin(pixel / 9 + phase);
-    return Math.round(lamp * absorbance * electronScale + noise);
-  });
-  const reference = wavelengths.map((wavelength, pixel) => {
-    const lamp = 21000 * gaussian(wavelength, 535, 250) + 4600;
-    const noise = 190 * Math.cos(pixel / 11 + phase * 0.7);
-    return Math.round(lamp + noise);
-  });
-  const background = wavelengths.map((wavelength, pixel) => (
-    Math.round(520 + 45 * Math.sin(pixel / 17 + phase) + 8 * gaussian(wavelength, 400, 180))
-  ));
-  return { signal, reference, background };
 }
 
 const DEFAULT_SETTINGS = {
@@ -304,7 +273,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const DEFAULT_HARDWARE_CONFIG = {
-  controlMode: 'emulator',
+  controlMode: 'tango',
 };
 
 const DEFAULT_DEVICE_CONFIG = {
@@ -491,7 +460,7 @@ function settingsToApi(settings) {
 
 function hardwareConfigToApi(hardwareConfig, deviceConfig) {
   return {
-    control_mode: hardwareConfig.controlMode || 'emulator',
+    control_mode: hardwareConfig.controlMode || 'tango',
     owis_aggregator_device: deviceConfig.delayLine.tangoDevice || 'manip/general/DS_OWIS_Aggregator',
     owis_backend_device: 'manip/general/DS_OWIS_PS90_IP',
     delay_line_axis: Number(deviceConfig.delayLine.axis) || 3,
@@ -510,7 +479,7 @@ function hardwareConfigToApi(hardwareConfig, deviceConfig) {
 function hardwareConfigFromApi(value) {
   const config = value || {};
   return {
-    controlMode: config.controlMode || config.control_mode || 'emulator',
+    controlMode: config.controlMode || config.control_mode || 'tango',
   };
 }
 
@@ -520,8 +489,8 @@ export {
   SAMPLE_STAGE_SPEED_MM_PER_SEC, DEFAULT_SAMPLE_POSITIONS_MM, MM_PER_PS, API_BASE,
   pumpProbeRequest, isTransientTangoError, compactHardwareError, fetchJsonWithRetry,
   linspace, gaussian, clamp, normalizeRange, indexesInRange, averageRows, averageColumns,
-  nearestIndex, rangeAround, formatStageMm, formatBytes, displayPathTail, buildSyntheticRun,
-  makeCurrentSpectra, DEFAULT_SETTINGS, DEFAULT_HARDWARE_CONFIG, DEFAULT_DEVICE_CONFIG,
+  nearestIndex, rangeAround, formatStageMm, formatBytes, displayPathTail, buildPendingRun,
+  DEFAULT_SETTINGS, DEFAULT_HARDWARE_CONFIG, DEFAULT_DEVICE_CONFIG,
   NETIO_POWER_CHANNELS, HARDWARE_TANGO_SERVERS, devicePath, normalizeNetioOutputs,
   generatedDelayPoints, activeDelayPoints, parseDelayPointsText, parseSamplePositionsText, settingsToApi,
   hardwareConfigToApi, hardwareConfigFromApi,

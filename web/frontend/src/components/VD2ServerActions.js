@@ -3,7 +3,7 @@ import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import './VD2ServerActions.css';
 
 export default function VD2ServerActions({
-  label, servers, onRestart, className, ariaLabel, children,
+  label, servers, onRestart, className, ariaLabel, children, disabled = false,
 }) {
   const cardRef = useRef(null);
   const [menu, setMenu] = useState(null);
@@ -27,6 +27,7 @@ export default function VD2ServerActions({
   }, [menu]);
 
   const openMenu = (event) => {
+    if (disabled) return;
     event.preventDefault();
     const bounds = cardRef.current.getBoundingClientRect();
     setMenu({
@@ -37,6 +38,7 @@ export default function VD2ServerActions({
 
   const restart = async (server) => {
     setMenu(null);
+    if (disabled) return;
     if (!window.confirm(`Restart ${server.name} for ${label}? Motion and control will be interrupted.`)) return;
     setBusy(true);
     setMessage('');
@@ -64,10 +66,10 @@ export default function VD2ServerActions({
     <section ref={cardRef} className={`${className || ''} vd2-restartable`} aria-label={ariaLabel}
       onContextMenu={openMenu}>
       {children}
-      <small className="vd2-restart-hint">Right-click to restart the Device Server.</small>
+      {!disabled && <small className="vd2-restart-hint">Right-click to restart the Device Server.</small>}
       {busy && <p className="vd2-restart-message" role="status">Restarting Device Server…</p>}
       {message && <p className="vd2-restart-message" role="status">{message} <button type="button" onClick={() => setMessage('')} aria-label="Dismiss server message">×</button></p>}
-      {menu && (
+      {menu && !disabled && (
         <div className="vd2-server-menu" role="menu" style={{ left: menu.left, top: menu.top }}>
           {servers.map((server) => (
             <button key={server.name} type="button" role="menuitem" disabled={busy}

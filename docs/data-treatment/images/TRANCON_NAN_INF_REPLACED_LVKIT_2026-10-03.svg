@@ -1,0 +1,514 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi" role="img" aria-label="Nan_Inf_replaced.vi" data-lv-health='{"bad_compile":false,"bad_node":false,"bad_subvi":false,"bad_subvi_link":false,"broken_poly":false,"is_broken":false}' data-lv-properties='{"execution":{"allow_debugging":true,"always_calls_parent":false,"auto_error_handling":true,"auto_preallocate_arrays":false,"close_fp_after_call":false,"exec_system":"same_as_caller","inlinable":true,"inline":false,"print_after_exec":false,"priority":"normal","reentrancy":"non_reentrant","run_when_opened":false,"show_fp_when_called":false,"show_fp_when_loaded":false},"instance":{"draw_instance_icon":false,"hide_instance_caption":false,"is_system_vi":false,"remote_panel":false,"show_poly_selector":false},"kind":{"dynamic_dispatch":false,"has_no_block_diagram":false,"is_instance_vi":false,"source_only":false,"typedef_status":"not_a_typedef"},"lock_state":"unlocked","lv_version":"20.0.0","toolbar":{"hide_abort_button":false,"hide_free_run_button":false,"hide_run_button":false},"vi_type":"Control","window":{"auto_center":false,"auto_handle_menus":true,"can_close":true,"can_minimize":true,"can_resize":true,"mark_return_button":false,"no_runtime_popup_menu":false,"scale_with_window":false,"show_menu_bar":true,"show_scrollbar":3,"show_title_bar":true,"show_toolbar":true,"size_to_screen":false,"transparent":false}}' width="792" height="295" viewBox="18 152 792 295" font-family="sans-serif">
+<style>text{cursor:default;-webkit-user-select:none;user-select:none}.lv-clickable{cursor:pointer}.lv-frame.lv-frame-hidden{display:none}.lv-label{pointer-events:none}.lv-menu{display:none}.lv-menu.lv-selector-open{display:inline}.lv-disabled-mask{pointer-events:none;opacity:.5}.lv-raster{image-rendering:pixelated}.lv-help{visibility:hidden;pointer-events:none;filter:drop-shadow(0 2px 12px rgba(0,0,0,.28))}.lv-help.lv-help-shown{visibility:visible}.lv-vi-aside{filter:drop-shadow(0 2px 12px rgba(0,0,0,.28))}</style>
+<defs><clipPath id="lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi-c0"><rect x="253.2" y="183.2" width="79.6" height="93.6"/></clipPath><clipPath id="lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi-c1"><rect x="355.2" y="274.2" width="79.6" height="93.6"/></clipPath><clipPath id="lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi-c2"><rect x="457.2" y="274.2" width="138.6" height="137.6"/></clipPath></defs>
+<rect x="18.0" y="152.0" width="792.0" height="295.0" fill="#ffffff"/>
+<path d="M182.5,235.5 L203.5,235.5 L203.5,234.0 L216.0,234.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M182.5,235.5 L203.5,235.5 L203.5,234.0 L216.0,234.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M177.5,319.5 L193.5,319.5 L193.5,318.0 L206.0,318.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M177.5,319.5 L193.5,319.5 L193.5,318.0 L206.0,318.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M180.0,377.5 L198.0,377.5 L198.0,376.0 L211.0,376.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M180.0,377.5 L198.0,377.5 L198.0,376.0 L211.0,376.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M232.0,234.0 L256.5,234.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M232.0,234.0 L256.5,234.0" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M222.0,318.0 L358.5,318.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M222.0,318.0 L358.5,318.0" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M227.0,376.0 L451.0,376.0 L451.0,318.5 L460.5,318.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M227.0,376.0 L451.0,376.0 L451.0,318.5 L460.5,318.5" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M326.0,215.0 L349.0,215.0 L349.0,306.0 L362.0,306.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M326.0,215.0 L349.0,215.0 L349.0,306.0 L362.0,306.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M428.0,306.0 L464.0,306.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M428.0,306.0 L464.0,306.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M589.0,306.0 L632.0,306.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M589.0,306.0 L632.0,306.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L162.0,223.0 L162.0,213.0 L247.0,213.0 L247.0,215.0 L260.0,215.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L162.0,223.0 L162.0,307.5 L202.0,307.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L162.0,223.0 L162.0,365.5 L207.0,365.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L212.0,223.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L162.0,223.0 L162.0,213.0 L247.0,213.0 L247.0,215.0 L260.0,215.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L162.0,223.0 L162.0,307.5 L202.0,307.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L162.0,223.0 L162.0,365.5 L207.0,365.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M64.0,223.0 L212.0,223.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<circle cx="162.0" cy="223.0" r="3.0" fill="#e8821e"/>
+<circle cx="162.0" cy="307.5" r="3.0" fill="#e8821e"/>
+<path d="M225.0,290.0 L247.0,290.0 L247.0,246.5 L256.5,246.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M225.0,290.0 L247.0,290.0 L247.0,337.5 L358.5,337.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M225.0,290.0 L247.0,290.0 L247.0,337.0 L349.0,337.0 L349.0,381.5 L460.5,381.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M225.0,290.0 L247.0,290.0 L247.0,246.5 L256.5,246.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M225.0,290.0 L247.0,290.0 L247.0,337.5 L358.5,337.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M225.0,290.0 L247.0,290.0 L247.0,337.0 L349.0,337.0 L349.0,381.5 L460.5,381.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<circle cx="247.0" cy="290.0" r="3.0" fill="#e8821e"/>
+<circle cx="247.0" cy="337.0" r="3.0" fill="#e8821e"/>
+<g class="lv-node" data-node="43">
+<title>Search 1D Array (DBL)__ogtk.vi
+Inputs:
+  terminal 0: [DBL]
+  terminal 2: DBL
+  terminal 3: I32
+Outputs:
+  terminal 7: [I32]</title>
+<rect x="208.8" y="218.8" width="30.5" height="30.5" fill="#eef0e6" stroke="#7a7d63" stroke-width="1.5"/>
+<text x="224.0" y="227.9" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="224.0" y="236.2" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array__</text>
+<text x="224.0" y="244.5" font-size="7.0" text-anchor="middle" fill="#1a1a1a">ogtk.vi</text>
+</g>
+<g class="lv-node" data-node="99">
+<title>Search 1D Array (DBL)__ogtk.vi
+Inputs:
+  terminal 0: [DBL]
+  terminal 2: DBL
+  terminal 3: I32
+Outputs:
+  terminal 7: [I32]</title>
+<rect x="198.8" y="302.8" width="30.5" height="30.5" fill="#eef0e6" stroke="#7a7d63" stroke-width="1.5"/>
+<text x="214.0" y="311.9" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="214.0" y="320.2" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array__</text>
+<text x="214.0" y="328.5" font-size="7.0" text-anchor="middle" fill="#1a1a1a">ogtk.vi</text>
+</g>
+<g class="lv-node" data-node="132">
+<title>Search 1D Array (DBL)__ogtk.vi
+Inputs:
+  terminal 0: [DBL]
+  terminal 2: DBL
+  terminal 3: I32
+Outputs:
+  terminal 7: [I32]</title>
+<rect x="203.8" y="360.8" width="30.5" height="30.5" fill="#eef0e6" stroke="#7a7d63" stroke-width="1.5"/>
+<text x="219.0" y="369.9" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="219.0" y="378.2" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array__</text>
+<text x="219.0" y="386.5" font-size="7.0" text-anchor="middle" fill="#1a1a1a">ogtk.vi</text>
+</g>
+<polygon points="252.0,182.0 334.0,182.0 334.0,184.0 336.0,184.0 336.0,186.0 338.0,186.0 338.0,282.0 256.0,282.0 256.0,280.0 254.0,280.0 254.0,278.0 252.0,278.0" fill="#ffffff"/>
+<path d="M333.4,186.6 L337.4,186.6 L337.4,281.4 L256.6,281.4 L256.6,277.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M333.4,184.6 L335.4,184.6 L335.4,279.4 L254.6,279.4 L254.6,277.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M252.6,182.6 L333.4,182.6 L333.4,271.4 L327.4,277.4 L252.6,277.4 L252.6,182.6" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M333.4,271.4 L327.4,271.4 L327.4,277.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<g clip-path="url(#lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi-c0)">
+<path d="M256.5,234.5 L275.5,234.5 L275.5,227.0 L288.0,227.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M256.5,234.5 L275.5,234.5 L275.5,227.0 L288.0,227.0" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M260.0,215.0 L288.0,215.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M260.0,215.0 L288.0,215.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M304.0,215.5 L326.0,215.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M304.0,215.5 L326.0,215.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M256.5,246.5 L275.5,246.5 L275.5,236.0 L288.0,236.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M256.5,246.5 L275.5,246.5 L275.5,236.0 L288.0,236.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/replace-array-subset.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="985">
+<title>Replace Array Subset
+Inputs:
+  array: [DBL]
+  new element: DBL
+  index: I32
+Outputs:
+  output array: [DBL]
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/replace-array-subset.html</title>
+<rect x="280.5" y="207.5" width="31.0" height="32.0" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="296.0" y="217.4" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Replace</text>
+<text x="296.0" y="225.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array</text>
+<text x="296.0" y="234.0" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Subset</text>
+</g>
+</a>
+</g>
+<rect x="253.9" y="183.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="260.0" y="194.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">N</text>
+<rect x="253.3" y="231.3" width="6.4" height="6.4" fill="#ffffcc" stroke="#4a4a3a" stroke-width="1.2"/>
+<path d="M256.1,232.7 L254.7,232.7 L254.7,236.3 L256.1,236.3" fill="none" stroke="#1f3fbf" stroke-width="1.3" stroke-linejoin="miter"/>
+<path d="M256.9,232.7 L258.3,232.7 L258.3,236.3 L256.9,236.3" fill="none" stroke="#1f3fbf" stroke-width="1.3" stroke-linejoin="miter"/>
+<rect x="323.8" y="210.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#e8821e" stroke-width="1.2"/>
+<polygon points="325.2,218.1 330.0,211.9 334.8,218.1" fill="#e8821e"/>
+<rect x="253.8" y="210.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#e8821e" stroke-width="1.2"/>
+<polygon points="255.2,211.9 260.0,218.1 264.8,211.9" fill="#e8821e"/>
+<rect x="253.1" y="243.1" width="6.9" height="6.9" fill="#e8821e" stroke="#333333" stroke-width="0.75"/>
+<rect x="254.9" y="262.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="261.0" y="273.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">i</text>
+<polygon points="354.0,273.0 436.0,273.0 436.0,275.0 438.0,275.0 438.0,277.0 440.0,277.0 440.0,373.0 358.0,373.0 358.0,371.0 356.0,371.0 356.0,369.0 354.0,369.0" fill="#ffffff"/>
+<path d="M435.4,277.6 L439.4,277.6 L439.4,372.4 L358.6,372.4 L358.6,368.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M435.4,275.6 L437.4,275.6 L437.4,370.4 L356.6,370.4 L356.6,368.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M354.6,273.6 L435.4,273.6 L435.4,362.4 L429.4,368.4 L354.6,368.4 L354.6,273.6" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M435.4,362.4 L429.4,362.4 L429.4,368.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<g clip-path="url(#lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi-c1)">
+<path d="M362.0,306.0 L390.0,306.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M362.0,306.0 L390.0,306.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M406.0,306.5 L428.0,306.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M406.0,306.5 L428.0,306.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M358.5,318.5 L390.0,318.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M358.5,318.5 L390.0,318.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M358.5,337.5 L377.5,337.5 L377.5,327.0 L390.0,327.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M358.5,337.5 L377.5,337.5 L377.5,327.0 L390.0,327.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/replace-array-subset.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="1136">
+<title>Replace Array Subset
+Inputs:
+  array: [DBL]
+  new element: DBL
+  index: I32
+Outputs:
+  output array: [DBL]
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/replace-array-subset.html</title>
+<rect x="382.5" y="298.5" width="31.0" height="32.0" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="398.0" y="308.4" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Replace</text>
+<text x="398.0" y="316.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array</text>
+<text x="398.0" y="325.0" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Subset</text>
+</g>
+</a>
+</g>
+<rect x="355.9" y="274.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="362.0" y="285.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">N</text>
+<rect x="355.3" y="315.3" width="6.4" height="6.4" fill="#ffffcc" stroke="#4a4a3a" stroke-width="1.2"/>
+<path d="M358.1,316.7 L356.7,316.7 L356.7,320.3 L358.1,320.3" fill="none" stroke="#1f3fbf" stroke-width="1.3" stroke-linejoin="miter"/>
+<path d="M358.9,316.7 L360.3,316.7 L360.3,320.3 L358.9,320.3" fill="none" stroke="#1f3fbf" stroke-width="1.3" stroke-linejoin="miter"/>
+<rect x="425.8" y="301.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#e8821e" stroke-width="1.2"/>
+<polygon points="427.2,309.1 432.0,302.9 436.8,309.1" fill="#e8821e"/>
+<rect x="355.8" y="301.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#e8821e" stroke-width="1.2"/>
+<polygon points="357.2,302.9 362.0,309.1 366.8,302.9" fill="#e8821e"/>
+<rect x="355.1" y="334.1" width="6.9" height="6.9" fill="#e8821e" stroke="#333333" stroke-width="0.75"/>
+<rect x="356.9" y="353.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="363.0" y="364.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">i</text>
+<polygon points="456.0,273.0 597.0,273.0 597.0,275.0 599.0,275.0 599.0,277.0 601.0,277.0 601.0,417.0 460.0,417.0 460.0,415.0 458.0,415.0 458.0,413.0 456.0,413.0" fill="#ffffff"/>
+<path d="M596.4,277.6 L600.4,277.6 L600.4,416.4 L460.6,416.4 L460.6,412.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M596.4,275.6 L598.4,275.6 L598.4,414.4 L458.6,414.4 L458.6,412.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M456.6,273.6 L596.4,273.6 L596.4,406.4 L590.4,412.4 L456.6,412.4 L456.6,273.6" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M596.4,406.4 L590.4,406.4 L590.4,412.4" fill="none" stroke="#1e1e1e" stroke-width="1.2" stroke-linejoin="miter"/>
+<g clip-path="url(#lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi-c2)">
+<path d="M460.5,318.5 L551.0,318.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M460.5,318.5 L551.0,318.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M464.0,306.0 L551.0,306.0" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M464.0,306.0 L551.0,306.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M567.0,306.5 L589.0,306.5" fill="none" stroke="#ffffff" stroke-width="5.0" stroke-linejoin="miter"/>
+<path d="M567.0,306.5 L589.0,306.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<path d="M460.5,381.5 L515.5,381.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M460.5,381.5 L515.5,381.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M526.0,376.0 L538.0,376.0 L538.0,327.0 L551.0,327.0" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M526.0,376.0 L538.0,376.0 L538.0,327.0 L551.0,327.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<path d="M492.0,368.5 L506.0,368.5 L506.0,370.5 L515.5,370.5" fill="none" stroke="#ffffff" stroke-width="3.4000000000000004" stroke-linejoin="miter"/>
+<path d="M492.0,368.5 L506.0,368.5 L506.0,370.5 L515.5,370.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/replace-array-subset.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="1432">
+<title>Replace Array Subset
+Inputs:
+  array: [DBL]
+  new element: DBL
+  index: I32
+Outputs:
+  output array: [DBL]
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/replace-array-subset.html</title>
+<rect x="543.5" y="298.5" width="31.0" height="32.0" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="559.0" y="308.4" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Replace</text>
+<text x="559.0" y="316.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array</text>
+<text x="559.0" y="325.0" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Subset</text>
+</g>
+</a>
+<a href="https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/multiply.html" target="_blank" rel="noopener">
+<g class="lv-node" data-node="924">
+<title>Multiply
+Inputs:
+  y: DBL
+  x: DBL
+Outputs:
+  product: DBL
+https://www.ni.com/docs/en-US/bundle/labview-api-ref/page/functions/multiply.html</title>
+<polygon points="511.1,366.5 530.2,376.0 511.1,385.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.2"/>
+<text x="518.1" y="379.1" font-size="9.0" text-anchor="middle" fill="#1a1a1a">×</text>
+</g>
+</a>
+<rect x="483.6" y="359.6" width="16.8" height="17.8" fill="#ffffff" stroke="#e8821e" stroke-width="1.2"/>
+<text x="492.0" y="371.5" font-size="9.0" text-anchor="middle" fill="#1a1a1a">-1</text>
+</g>
+<rect x="457.9" y="274.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="464.0" y="285.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">N</text>
+<rect x="457.3" y="315.3" width="6.4" height="6.4" fill="#ffffcc" stroke="#4a4a3a" stroke-width="1.2"/>
+<path d="M460.1,316.7 L458.7,316.7 L458.7,320.3 L460.1,320.3" fill="none" stroke="#1f3fbf" stroke-width="1.3" stroke-linejoin="miter"/>
+<path d="M460.9,316.7 L462.3,316.7 L462.3,320.3 L460.9,320.3" fill="none" stroke="#1f3fbf" stroke-width="1.3" stroke-linejoin="miter"/>
+<rect x="586.8" y="301.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#e8821e" stroke-width="1.2"/>
+<polygon points="588.2,309.1 593.0,302.9 597.8,309.1" fill="#e8821e"/>
+<rect x="457.8" y="301.5" width="12.4" height="9.0" fill="#ffffcc" stroke="#e8821e" stroke-width="1.2"/>
+<polygon points="459.2,302.9 464.0,309.1 468.8,302.9" fill="#e8821e"/>
+<rect x="457.1" y="378.1" width="6.9" height="6.9" fill="#e8821e" stroke="#333333" stroke-width="0.75"/>
+<rect x="458.9" y="397.9" width="12.1" height="12.1" fill="#ffffcc" stroke="#1f3fbf" stroke-width="1.5"/>
+<text x="465.0" y="408.0" font-size="11" text-anchor="middle" fill="#1f3fbf" font-style="italic">i</text>
+<rect x="167.6" y="226.6" width="29.8" height="17.8" fill="#ffffff" stroke="#e8821e" stroke-width="1.2"/>
+<text x="182.5" y="238.5" font-size="9.0" text-anchor="middle" fill="#1a1a1a">nan</text>
+<rect x="167.6" y="310.6" width="19.8" height="17.8" fill="#ffffff" stroke="#e8821e" stroke-width="1.2"/>
+<text x="177.5" y="322.5" font-size="9.0" text-anchor="middle" fill="#1a1a1a">inf</text>
+<rect x="167.6" y="368.6" width="24.8" height="17.8" fill="#ffffff" stroke="#e8821e" stroke-width="1.2"/>
+<text x="180.0" y="380.5" font-size="9.0" text-anchor="middle" fill="#1a1a1a">-inf</text>
+<rect x="48.5" y="215.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#e8821e" stroke-width="1.0"/>
+<rect x="50.1" y="217.1" width="27.8" height="11.8" fill="none" stroke="#e8821e" stroke-width="1.0"/>
+<text x="51.0" y="210.3" font-size="11.0" text-anchor="start" fill="#1a1a1a">IN with Inf and NaN</text>
+<polygon points="75.2,218.2 75.2,227.8 78.4,223.0" fill="#1a1a1a"/>
+<text x="64.0" y="225.4" font-size="7" text-anchor="middle" fill="#e8821e" font-weight="bold">[DBL]</text>
+<rect x="616.5" y="298.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#e8821e" stroke-width="1.0"/>
+<rect x="618.1" y="300.1" width="27.8" height="11.8" fill="none" stroke="#e8821e" stroke-width="1.0"/>
+<text x="619.0" y="293.4" font-size="11.0" text-anchor="start" fill="#1a1a1a">Out with NaN and Inf replaced</text>
+<polygon points="617.6,301.2 617.6,310.8 620.8,306.0" fill="#1a1a1a"/>
+<text x="632.0" y="308.4" font-size="7" text-anchor="middle" fill="#e8821e" font-weight="bold">[DBL]</text>
+<rect x="209.5" y="282.5" width="31.0" height="15.0" fill="#e2e2e2" stroke="#e8821e" stroke-width="1.0"/>
+<rect x="211.1" y="284.1" width="27.8" height="11.8" fill="none" stroke="#e8821e" stroke-width="1.0"/>
+<text x="225.0" y="276.8" font-size="9.5" text-anchor="middle" fill="#1a1a1a">Value</text>
+<polygon points="236.2,285.2 236.2,294.8 239.4,290.0" fill="#1a1a1a"/>
+<text x="225.0" y="292.4" font-size="7" text-anchor="middle" fill="#e8821e" font-weight="bold">DBL</text>
+<g class="lv-help-overlay">
+<g class="lv-help" data-node="43">
+<rect x="0.5" y="0.5" width="222.0" height="81.5" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="111.5" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Search 1D Array (DBL)__ogtk.vi</text>
+<rect x="89.2" y="23.5" width="46.5" height="46.5" fill="#eef0e6" stroke="#7a7d63" stroke-width="1.5"/>
+<text x="112.4" y="40.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="112.4" y="49.0" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array__ogtk.</text>
+<text x="112.4" y="57.3" font-size="7.0" text-anchor="middle" fill="#1a1a1a">vi</text>
+<path d="M88.4,31.0 L68.4,31.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="65.4" y="33.6" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="41.6" y="33.6" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 0</text>
+<path d="M88.4,46.8 L68.4,46.8" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="65.4" y="49.4" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="49.1" y="49.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 2</text>
+<path d="M88.4,62.5 L68.4,62.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="65.4" y="65.1" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="50.9" y="65.1" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 3</text>
+<path d="M136.4,46.8 L156.4,46.8" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="159.4" y="49.4" font-size="7.5" text-anchor="start" fill="#1a1a1a">terminal 7</text>
+<text x="200.0" y="49.4" font-size="6.5" text-anchor="start" fill="#777777">[I32]</text>
+</g>
+<g class="lv-help" data-node="99">
+<rect x="0.5" y="0.5" width="222.0" height="81.5" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="111.5" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Search 1D Array (DBL)__ogtk.vi</text>
+<rect x="89.2" y="23.5" width="46.5" height="46.5" fill="#eef0e6" stroke="#7a7d63" stroke-width="1.5"/>
+<text x="112.4" y="40.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="112.4" y="49.0" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array__ogtk.</text>
+<text x="112.4" y="57.3" font-size="7.0" text-anchor="middle" fill="#1a1a1a">vi</text>
+<path d="M88.4,31.0 L68.4,31.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="65.4" y="33.6" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="41.6" y="33.6" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 0</text>
+<path d="M88.4,46.8 L68.4,46.8" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="65.4" y="49.4" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="49.1" y="49.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 2</text>
+<path d="M88.4,62.5 L68.4,62.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="65.4" y="65.1" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="50.9" y="65.1" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 3</text>
+<path d="M136.4,46.8 L156.4,46.8" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="159.4" y="49.4" font-size="7.5" text-anchor="start" fill="#1a1a1a">terminal 7</text>
+<text x="200.0" y="49.4" font-size="6.5" text-anchor="start" fill="#777777">[I32]</text>
+</g>
+<g class="lv-help" data-node="132">
+<rect x="0.5" y="0.5" width="222.0" height="81.5" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="111.5" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Search 1D Array (DBL)__ogtk.vi</text>
+<rect x="89.2" y="23.5" width="46.5" height="46.5" fill="#eef0e6" stroke="#7a7d63" stroke-width="1.5"/>
+<text x="112.4" y="40.7" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Search</text>
+<text x="112.4" y="49.0" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array__ogtk.</text>
+<text x="112.4" y="57.3" font-size="7.0" text-anchor="middle" fill="#1a1a1a">vi</text>
+<path d="M88.4,31.0 L68.4,31.0" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="65.4" y="33.6" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="41.6" y="33.6" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 0</text>
+<path d="M88.4,46.8 L68.4,46.8" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="65.4" y="49.4" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="49.1" y="49.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 2</text>
+<path d="M88.4,62.5 L68.4,62.5" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="65.4" y="65.1" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="50.9" y="65.1" font-size="7.5" text-anchor="end" fill="#1a1a1a">terminal 3</text>
+<path d="M136.4,46.8 L156.4,46.8" fill="none" stroke="#1f3fbf" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="159.4" y="49.4" font-size="7.5" text-anchor="start" fill="#1a1a1a">terminal 7</text>
+<text x="200.0" y="49.4" font-size="6.5" text-anchor="start" fill="#777777">[I32]</text>
+</g>
+<g class="lv-help" data-node="924">
+<rect x="0.5" y="0.5" width="151.7" height="65.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="76.4" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Multiply</text>
+<polygon points="50.3,23.7 79.8,38.5 50.3,53.3" fill="#fff6d8" stroke="#b07d10" stroke-width="1.2"/>
+<text x="61.0" y="41.6" font-size="9.0" text-anchor="middle" fill="#1a1a1a">×</text>
+<path d="M49.7,46.0 L29.7,46.0" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="26.7" y="48.6" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="10.3" y="48.6" font-size="7.5" text-anchor="end" fill="#1a1a1a">y</text>
+<path d="M49.7,30.2 L29.7,30.2" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="26.7" y="32.9" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="10.3" y="32.9" font-size="7.5" text-anchor="end" fill="#1a1a1a">x</text>
+<path d="M81.2,38.5 L101.2,38.5" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="104.2" y="41.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">product</text>
+<text x="135.4" y="41.1" font-size="6.5" text-anchor="start" fill="#777777">DBL</text>
+</g>
+<g class="lv-help" data-node="985">
+<rect x="0.5" y="0.5" width="233.5" height="83.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="117.3" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Replace Array Subset</text>
+<rect x="92.5" y="23.2" width="47.0" height="48.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="116.0" y="45.6" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Replace</text>
+<text x="116.0" y="53.9" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array Subset</text>
+<path d="M92.0,34.8 L72.0,34.8" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="69.0" y="37.4" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="45.1" y="37.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">array</text>
+<path d="M92.0,66.2 L72.0,66.2" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="69.0" y="68.9" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="52.6" y="68.9" font-size="7.5" text-anchor="end" fill="#1a1a1a">new element</text>
+<path d="M92.0,52.8 L72.0,52.8" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="69.0" y="55.4" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="54.5" y="55.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">index</text>
+<path d="M140.0,47.5 L160.0,47.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="163.0" y="50.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">output array</text>
+<text x="209.7" y="50.1" font-size="6.5" text-anchor="start" fill="#777777">[DBL]</text>
+</g>
+<g class="lv-help" data-node="1136">
+<rect x="0.5" y="0.5" width="233.5" height="83.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="117.3" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Replace Array Subset</text>
+<rect x="92.5" y="23.2" width="47.0" height="48.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="116.0" y="45.6" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Replace</text>
+<text x="116.0" y="53.9" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array Subset</text>
+<path d="M92.0,34.8 L72.0,34.8" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="69.0" y="37.4" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="45.1" y="37.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">array</text>
+<path d="M92.0,66.2 L72.0,66.2" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="69.0" y="68.9" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="52.6" y="68.9" font-size="7.5" text-anchor="end" fill="#1a1a1a">new element</text>
+<path d="M92.0,52.8 L72.0,52.8" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="69.0" y="55.4" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="54.5" y="55.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">index</text>
+<path d="M140.0,47.5 L160.0,47.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="163.0" y="50.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">output array</text>
+<text x="209.7" y="50.1" font-size="6.5" text-anchor="start" fill="#777777">[DBL]</text>
+</g>
+<g class="lv-help" data-node="1432">
+<rect x="0.5" y="0.5" width="233.5" height="83.0" fill="#ffffff" stroke="#1e1e1e" stroke-width="1.0" rx="3.0"/>
+<text x="117.3" y="13.0" font-size="9.0" text-anchor="middle" fill="#1a1a1a" font-weight="bold">Replace Array Subset</text>
+<rect x="92.5" y="23.2" width="47.0" height="48.5" fill="#fff6d8" stroke="#b07d10" stroke-width="1.0"/>
+<text x="116.0" y="45.6" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Replace</text>
+<text x="116.0" y="53.9" font-size="7.0" text-anchor="middle" fill="#1a1a1a">Array Subset</text>
+<path d="M92.0,34.8 L72.0,34.8" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="69.0" y="37.4" font-size="6.5" text-anchor="end" fill="#777777">[DBL]</text>
+<text x="45.1" y="37.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">array</text>
+<path d="M92.0,66.2 L72.0,66.2" fill="none" stroke="#e8821e" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="69.0" y="68.9" font-size="6.5" text-anchor="end" fill="#777777">DBL</text>
+<text x="52.6" y="68.9" font-size="7.5" text-anchor="end" fill="#1a1a1a">new element</text>
+<path d="M92.0,52.8 L72.0,52.8" fill="none" stroke="#1f3fbf" stroke-width="1.2" stroke-linejoin="miter"/>
+<text x="69.0" y="55.4" font-size="6.5" text-anchor="end" fill="#777777">I32</text>
+<text x="54.5" y="55.4" font-size="7.5" text-anchor="end" fill="#1a1a1a">index</text>
+<path d="M140.0,47.5 L160.0,47.5" fill="none" stroke="#e8821e" stroke-width="2.8" stroke-linejoin="miter"/>
+<text x="163.0" y="50.1" font-size="7.5" text-anchor="start" fill="#1a1a1a">output array</text>
+<text x="209.7" y="50.1" font-size="6.5" text-anchor="start" fill="#777777">[DBL]</text>
+</g>
+</g>
+<script>/*<![CDATA[*/
+(function() {
+  var root = document.getElementById("lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi");
+  if (!root || root.__lvHoverInit) return;
+  root.__lvHoverInit = true;
+  var GAP = 8;
+  var helpByNode = {};
+  var helps = root.querySelectorAll(".lv-help");
+  for (var i = 0; i < helps.length; i++) {
+    helpByNode[helps[i].getAttribute("data-node")] = helps[i];
+  }
+  function viewBox() {
+    var parts = root.getAttribute("viewBox").split(/\s+/);
+    return [parseFloat(parts[0]), parseFloat(parts[1]),
+            parseFloat(parts[2]), parseFloat(parts[3])];
+  }
+  function clamp(x, y, w, h, vb) {
+    var minX = vb[0], minY = vb[1], maxX = vb[0] + vb[2], maxY = vb[1] + vb[3];
+    if (x + w > maxX) x = maxX - w;
+    if (y + h > maxY) y = maxY - h;
+    if (x < minX) x = minX;
+    if (y < minY) y = minY;
+    return [x, y];
+  }
+  function overlapsNode(x, y, w, h, nb) {
+    return x < nb.x + nb.width && x + w > nb.x &&
+           y < nb.y + nb.height && y + h > nb.y;
+  }
+  function place(nodeEl, help) {
+    var nb = nodeEl.getBBox();
+    var hb = help.getBBox();
+    var vb = viewBox();
+    var candidates = [
+      [nb.x, nb.y - hb.height - GAP],               // above, left-aligned
+      [nb.x, nb.y + nb.height + GAP],                // below, left-aligned
+      [nb.x + nb.width + GAP, nb.y],                 // right, top-aligned
+      [nb.x - hb.width - GAP, nb.y],                 // left, top-aligned
+    ];
+    var chosen = null;
+    for (var i = 0; i < candidates.length; i++) {
+      var p = clamp(candidates[i][0], candidates[i][1], hb.width, hb.height, vb);
+      if (!overlapsNode(p[0], p[1], hb.width, hb.height, nb)) { chosen = p; break; }
+    }
+    if (!chosen) {
+      // Tight corner: every side still overlaps the node after clamping.
+      // Push as far off the node as the viewBox allows -- above first, else
+      // below, else left, else right -- so the node's own rect stays as
+      // clear as possible even though a perfect fit isn't available.
+      var x = nb.x, y = nb.y - hb.height - GAP;
+      if (y < vb[1]) {
+        y = nb.y + nb.height + GAP;
+        if (y + hb.height > vb[1] + vb[3]) {
+          x = nb.x - hb.width - GAP;
+          y = nb.y;
+          if (x < vb[0]) { x = nb.x + nb.width + GAP; }
+        }
+      }
+      chosen = clamp(x, y, hb.width, hb.height, vb);
+    }
+    help.setAttribute("transform", "translate(" + chosen[0] + "," + chosen[1] + ")");
+  }
+  var nodes = root.querySelectorAll(".lv-node");
+  for (var i = 0; i < nodes.length; i++) {
+    var nodeEl = nodes[i];
+    var help = helpByNode[nodeEl.getAttribute("data-node")];
+    if (!help) continue;
+    // This node has a visual connector panel, so its native <title> tooltip
+    // would double up with the panel (a text hover AND a rendered box). Move
+    // the title text to aria-label (keeps the accessible name for screen
+    // readers) and drop the <title>, so JS users see ONLY the panel. Nodes
+    // without a panel (constants) keep their <title> -- it's their only hover.
+    var titleEl = nodeEl.querySelector("title");
+    if (titleEl) {
+      nodeEl.setAttribute("aria-label", titleEl.textContent);
+      nodeEl.removeChild(titleEl);
+    }
+    (function(nodeEl, help) {
+      nodeEl.addEventListener("mouseenter", function() {
+        // A viewer host sets root.__lvSuppressPanel and instead clones this same
+        // <g class="lv-help"> into a fixed, viewport-clamped HTML overlay (the
+        // scroll lives in the host, so it must own placement). A raw standalone
+        // .svg leaves the flag unset and reveals the panel in place -- its only
+        // hover affordance.
+        if (root.__lvSuppressPanel) return;
+        place(nodeEl, help);
+        help.classList.add("lv-help-shown");
+      });
+      nodeEl.addEventListener("mouseleave", function() {
+        help.classList.remove("lv-help-shown");
+      });
+    })(nodeEl, help);
+  }
+})();
+(function() {
+  var root = document.getElementById("lv-C-dev-TRANCON-dependecies-Nan-Inf-replaced-vi");
+  if (!root || root.__lvArrInit) return;
+  root.__lvArrInit = true;
+  var cfg = {}, cur = {};
+  var cs = root.querySelectorAll("[data-lv-len]");
+  for (var i = 0; i < cs.length; i++) {
+    var el = cs[i], s = el.getAttribute("data-lv-struct");
+    cfg[s] = { len: parseInt(el.getAttribute("data-lv-len"), 10) || 0,
+               h: parseFloat(el.getAttribute("data-lv-cellh")) || 18 };
+    cur[s] = 0;
+  }
+  function apply(s) {
+    var cols = root.querySelectorAll(".lv-array-col");
+    for (var i = 0; i < cols.length; i++)
+      if (cols[i].getAttribute("data-lv-struct") === s)
+        cols[i].setAttribute("transform", "translate(0 " + (-cur[s] * cfg[s].h) + ")");
+    var labs = root.querySelectorAll(".lv-array-index");
+    for (var j = 0; j < labs.length; j++)
+      if (labs[j].getAttribute("data-lv-struct") === s) {
+        var tx = labs[j].querySelector("text");
+        if (tx) tx.textContent = "" + cur[s];
+      }
+  }
+  root.addEventListener("click", function(e) {
+    var t = e.target;
+    while (t && t !== root && t.getAttribute &&
+           t.getAttribute("data-lv-action") === null) t = t.parentNode;
+    if (!t || t === root || !t.getAttribute) return;
+    var s = t.getAttribute("data-lv-struct"), a = t.getAttribute("data-lv-action");
+    if (!cfg[s]) return;
+    if (a === "prev") cur[s] = Math.max(0, cur[s] - 1);
+    else if (a === "next") cur[s] = Math.min(Math.max(0, cfg[s].len - 1), cur[s] + 1);
+    else return;
+    apply(s);
+  });
+})();
+/*]]>*/</script>
+<defs><g class="lv-vi-aside" transform="translate(157.6,160.0)"><svg xmlns="http://www.w3.org/2000/svg" width="644.4" height="211.2" viewBox="0 0 537 176"><g class="lv-vi-help"><rect x="0" y="0" width="536.8" height="176.0" rx="4" fill="#ffffff" stroke="#1e1e1e" stroke-width="1"/><image x="248.4" y="12.0" width="40.0" height="40.0" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAiUlEQVR4nO2XQQrAIAwEN4v//7LFgyBisdqEvWQO9lDTHZogrQGoEFLaUqvGwcxAiGEKQEz5Oiwd74EtquBtC2wIj4Sr4FV4lBB3G8ZXHyHBVWAPna8REny7MQ9dlARPNkdI8LTAW4I3RZ5nQrkt9JKgy1NS4AeEGKYAsgVimALIFohpXxTS3/MHaH4sP1ROz0IAAAAASUVORK5CYII="/><text x="268.4" y="70.0" text-anchor="middle" font-size="12.0" font-weight="bold" font-family="sans-serif" fill="#1a1a1a">Nan_Inf_replaced.vi</text><g transform="translate(197.4,88.0)"><svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 76 76"><rect width="76.0" height="76.0" fill="#ffffff"/><rect class="lv-pane-cell" data-pane-term="output:Out with NaN and Inf replaced" x="38.00" y="0.00" width="38.00" height="76.00" fill="#e8821e" stroke="#1e1e1e" stroke-width="0.4"><title>Out with NaN and Inf replaced : [DBL] (connected, output, idx 0)</title></rect><rect class="lv-pane-cell" data-pane-term="input:Value" x="0.00" y="38.00" width="38.00" height="38.00" fill="#e8821e" stroke="#1e1e1e" stroke-width="0.4"><title>Value : DBL (connected, input, idx 1)</title></rect><rect class="lv-pane-cell" data-pane-term="input:IN with Inf and NaN" x="0.00" y="0.00" width="38.00" height="38.00" fill="#e8821e" stroke="#1e1e1e" stroke-width="0.4"><title>IN with Inf and NaN : [DBL] (recommended, input, idx 2)</title></rect><rect x="0" y="0" width="76.0" height="76.0" fill="none" stroke="#1e1e1e" stroke-width="1"/></svg></g><g class="lv-pane-term" data-pane-term="input:IN with Inf and NaN"><text x="164.4" y="110.7" text-anchor="end" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">IN with Inf and NaN<tspan dx="7" font-size="9.0" fill="#777777">[DBL]</tspan></text><path d="M216.4,107.0 L171.4,107.0 L171.4,107.0" fill="none" stroke="#e8821e" stroke-width="1.4"/></g><g class="lv-pane-term" data-pane-term="input:Value"><text x="164.4" y="148.7" text-anchor="end" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">Value<tspan dx="7" font-size="9.0" fill="#777777">DBL</tspan></text><path d="M216.4,145.0 L171.4,145.0 L171.4,145.0" fill="none" stroke="#e8821e" stroke-width="1.4"/></g><g class="lv-pane-term" data-pane-term="output:Out with NaN and Inf replaced"><text x="306.4" y="129.7" text-anchor="start" font-size="11.0" font-family="sans-serif" fill="#1a1a1a">Out with NaN and Inf replaced<tspan dx="7" font-size="9.0" fill="#777777">[DBL]</tspan></text><path d="M254.4,126.0 L299.4,126.0 L299.4,126.0" fill="none" stroke="#e8821e" stroke-width="1.4"/></g></g></svg></g></defs></svg>

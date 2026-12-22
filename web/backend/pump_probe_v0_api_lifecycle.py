@@ -31,7 +31,9 @@ def bind(api):
         # The full experiment now includes the CCD and a verified clock source.
         # Preserve the raw counter result in the lifecycle history, while the
         # synchronization check distinguishes absent ELYSE pulses from failure.
-        acquisition_checks = prepare_acquisition(api, steps)
+        clock_ready = any(check["label"] == "DG645 Tango server" and check.get("ok")
+                          for check in result["checks"])
+        acquisition_checks = prepare_acquisition(api, steps, clock_ready=clock_ready)
         checks = [check for check in result["checks"]
                   if check["label"] not in {"DG645 recall 8", "ELYSE pulse counter"}]
         checks.extend(acquisition_checks)

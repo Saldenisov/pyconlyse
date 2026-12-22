@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import struct
+from threading import Event
 import time
 
 import numpy as np
@@ -18,11 +19,21 @@ from DeviceServers.cameras.hamamatsu_streak.dcam_readout_probe import (
 from DeviceServers.cameras.hamamatsu_streak.c13410_usb import (
     C13410Usb,
     MCP_GAIN_MAX,
+    GATE_MODES,
+    TRIGGER_MODES,
+    apply_head_control,
     configure_synchronized_sweep,
     set_mcp_gain,
     set_streak_shutter,
 )
 from DeviceServers.instruments.dg645.vd2_timing import timing_for_range
+from DeviceServers.cameras.hamamatsu_streak.live_display import (
+    LIVE_DISPLAY_HEADER,
+    MAX_LIVE_AVERAGE,
+    OD_BACKGROUND_FRAMES,
+    alternating_means,
+    reduce_live_display,
+)
 
 
 SDK_TIMEOUT_S = 5.0
@@ -59,6 +70,7 @@ class DS_HAMAMATSU_DCAM(Device):
         self._sweep_frame = None
         self._sweep_frame_count = 0
         self._sweep_vrt_count = 0
+        self._display_frames = deque(maxlen=2 * MAX_LIVE_AVERAGE)
         self._capture_buffer = None
         self._capture_remaining = 0
         self._software_period = None
@@ -80,28 +92,42 @@ class DS_HAMAMATSU_DCAM(Device):
             self._worker.shutdown(wait=True)
             super().delete_device()
 
-    def _sdk(self, operation, *args, timeout=None, stop_after_timeout=False):
+    def _sdk(self, operation, *args, timeout=None, stop_after_timeout=False, starting=False):
         # Never enqueue a request behind a native call with an unresolved outcome.
         if self._pending is not None and not self._pending.done():
             raise RuntimeError("Previous DCAM call is still running")
-        self._pending = self._worker.submit(operation, *args)
+        cancel = Event() if starting else None
+        kwargs = {"cancel": cancel} if starting else {}
+        self._pending = self._worker.submit(operation, *args, **kwargs)
         timeout = SDK_TIMEOUT_S if timeout is None else timeout
         try:
             return self._pending.result(timeout=timeout)
         except TimeoutError as exc:
+            if cancel is not None:
+                cancel.set()
             self._sweep_token = None
             self.set_state(DevState.FAULT)
             message = f"DCAM {operation.__name__} timed out after {timeout:g} s"
             self.set_status(message)
-            if stop_after_timeout:
+            if stop_after_timeout or starting:
                 # Stop serially after the native call, including a success at the timeout boundary.
-                self._pending = self._worker.submit(self._stop)
+                self._pending = self._worker.submit(self._stop_after_timeout, message)
             raise RuntimeError(message) from exc
         except Exception as exc:
             self._sweep_token = None
             self.set_state(DevState.FAULT)
             self.set_status(f"DCAM {operation.__name__} failed: {exc}")
             raise
+
+    def _stop_after_timeout(self, message):
+        try:
+            self._stop()
+            if self._camera is not None and self._camera.acquisition_in_progress():
+                raise RuntimeError("Camera still acquiring")
+        except Exception as exc:
+            self.set_status(f"{message}. Acquisition cleanup failed: {exc}")
+            raise
+        self.set_status(f"{message}. Acquisition stopped. CloseReadout required.")
 
     @command
     def OpenReadout(self):
@@ -238,17 +264,22 @@ class DS_HAMAMATSU_DCAM(Device):
             return
         if self.get_state() != DevState.ON:
             raise RuntimeError("OpenReadout and resolve any DCAM fault before StartLive")
-        self._sdk(self._start)
+        self._sdk(self._start, starting=True)
         self.set_state(DevState.RUNNING)
         self.set_status("DCAM sensor is acquiring with its internal trigger.")
 
-    def _start(self):
+    def _start(self, *, cancel):
+        if cancel.is_set():
+            return
         self._clear_frame_metadata()
         self._prior_trigger = self._camera.get_trigger_mode()
         try:
+            if cancel.is_set():
+                return
             if self._camera.set_trigger_mode("int") != "int":
                 raise RuntimeError("DCAM internal trigger did not verify")
-            self._camera.start_acquisition(mode="sequence", nframes=8)
+            if not cancel.is_set():
+                self._camera.start_acquisition(mode="sequence", nframes=MAX_LIVE_AVERAGE)
         except Exception:
             self._stop()
             raise
@@ -296,53 +327,121 @@ class DS_HAMAMATSU_DCAM(Device):
         self._start_synchronized_live(time_range, accept_open=open_shutter,
                                       software_rate=int(rate), open_shutter=open_shutter)
 
-    def _start_synchronized_live(self, time_range, accept_open=False, software_rate=None, open_shutter=True):
+    @command(dtype_in=(str,))
+    def StartManualSweep(self, settings):
+        time_range, gate, trigger, shutter = settings
+        if shutter not in {"Open", "Closed"} or gate not in GATE_MODES or trigger not in TRIGGER_MODES:
+            raise ValueError("Unknown C13410 preview settings")
+        self._start_synchronized_live(timing_for_range(time_range).time_range, shutter == "Open",
+                                      open_shutter=shutter == "Open", gate=gate, trigger=trigger)
+
+    @command(dtype_in=(str,), dtype_out=str)
+    def ApplyHeadControl(self, settings):
+        field, value = settings
+        if self._capture_buffer is not None or self._sweep_token is None:
+            raise RuntimeError("C13410 controls require an active manual sweep")
+        if field not in {"gate_mode", "streak_trigger_mode", "streak_trigger_status"} or value not in {
+            "gate_mode": GATE_MODES, "streak_trigger_mode": TRIGGER_MODES, "streak_trigger_status": ("Do Reset",)
+        }[field]:
+            raise ValueError("Unknown C13410 control")
+        return self._sdk(self._apply_head_control, field, value, stop_after_timeout=True)
+
+    def _apply_head_control(self, field, value):
+        if self._sweep_head is None or self._sweep_token is None:
+            raise RuntimeError("C13410 preview no longer owns the head")
+        if self._capture_buffer is not None:
+            raise RuntimeError("Recording owns the C13410 profile")
+        registers = self._sweep_readbacks["streak_head_arm_readbacks"]
+        try:
+            actual = apply_head_control(self._sweep_head, field, value)
+            if field == "gate_mode":
+                registers["GMD"] = GATE_MODES[actual]
+            elif field == "streak_trigger_mode":
+                if actual == "Single" and registers["VTM"] != TRIGGER_MODES["Single"]:
+                    self._sweep_head.rearm()
+                    self._sweep_vrt_count += 1
+                registers["VTM"] = TRIGGER_MODES[actual]
+            else:
+                self._sweep_vrt_count += 1
+            if field != "streak_trigger_status":
+                registers["ALL"] = self._sweep_head.read("ALL")
+        except Exception:
+            self._sweep_token = None
+            self._stop()
+            raise
+        return actual
+
+    def _start_synchronized_live(self, time_range, accept_open=False, software_rate=None, open_shutter=True,
+                                 gate="Normal", trigger="Single"):
         self._require_idle()
         if not .95 <= self._exposure_ms <= 25.05:
             raise RuntimeError("Set ExposureMs between 1 and 25 before starting the synchronized sweep")
-        self._sdk(self._start_synchronized, time_range, accept_open, software_rate, open_shutter)
+        self._sdk(self._start_synchronized, time_range, accept_open, software_rate, open_shutter,
+                  gate, trigger, starting=True)
         self.set_state(DevState.RUNNING)
-        trigger = "Software CCD trigger" if software_rate else "External CCD trigger"
-        self.set_status(f"{trigger}, C13410 {time_range} Operate, VRT after each acquired frame.")
+        ccd_trigger = "Software CCD trigger" if software_rate else "External CCD trigger"
+        self.set_status(f"{ccd_trigger}, C13410 {time_range} Operate, {gate} gate, {trigger} sweep.")
         token = object()
         self._sweep_token = token
         self._worker.submit(self._poll_synchronized_frame, token)
 
-    def _start_synchronized(self, time_range, accept_open=False, software_rate=None, open_shutter=True):
+    def _start_synchronized(self, time_range, accept_open=False, software_rate=None, open_shutter=True,
+                            gate="Normal", trigger="Single", *, cancel):
+        if cancel.is_set():
+            return
         self._clear_frame_metadata()
         self._sweep_frame = None
         self._sweep_frame_count = 0
         self._sweep_vrt_count = 0
+        self._display_frames.clear()
         self._sweep_head = head = C13410Usb()
         try:
-            _, head_readbacks = configure_synchronized_sweep(head, time_range, accept_open=accept_open)
+            if cancel.is_set():
+                return
+            _, head_readbacks = configure_synchronized_sweep(head, time_range, accept_open=accept_open,
+                                                            gate=gate, trigger=trigger)
+            if cancel.is_set():
+                return
             self._sweep_mcp_gain = 0
             camera = self._camera
             camera.clear_acquisition()
             self._prior_trigger = camera.get_trigger_mode()
-            trigger = "software" if software_rate else "ext"
-            if camera.set_trigger_mode(trigger) != trigger:
+            if cancel.is_set():
+                return
+            ccd_trigger = "software" if software_rate else "ext"
+            if camera.set_trigger_mode(ccd_trigger) != ccd_trigger:
                 raise RuntimeError("DCAM trigger mode did not verify")
             for name, value in SWEEP_SENSOR_PROPERTIES.items():
+                if cancel.is_set():
+                    return
                 current = camera.get_attribute_value(name)
+                if cancel.is_set():
+                    return
                 if current != value:
                     self._prior_sweep_properties[name] = current
                     camera.set_attribute_value(name, value)
                     if camera.get_attribute_value(name) != value:
                         raise RuntimeError(f"DCAM {name} did not verify")
+            if cancel.is_set():
+                return
             camera.start_acquisition(mode="sequence", nframes=8)
+            if cancel.is_set():
+                return
             if open_shutter:
                 self._sweep_shutter_requested = True
                 set_streak_shutter(head, "Open")
                 head_readbacks["SHT"] = "SHT O"
                 head_readbacks["ALL"] = head.read("ALL")
             self._sweep_readbacks = {
-                "ccd_trigger_mode": trigger,
+                "ccd_trigger_mode": ccd_trigger,
                 "ccd_verified_properties": SWEEP_SENSOR_PROPERTIES,
                 "streak_head_arm_readbacks": head_readbacks,
             }
-            head.rearm()
-            self._sweep_vrt_count = 1
+            if cancel.is_set():
+                return
+            if trigger == "Single":
+                head.rearm()
+                self._sweep_vrt_count = 1
             if software_rate:
                 self._software_period = 1 / software_rate
                 self._next_software_trigger = time.perf_counter()
@@ -370,10 +469,17 @@ class DS_HAMAMATSU_DCAM(Device):
                 stamp = int(info.framestamp)
                 if self._sweep_frame is not None and stamp != self._sweep_frame[1] + 1:
                     raise RuntimeError(f"DCAM skipped a synchronized frame at stamp {stamp}")
-                self._sweep_head.rearm()
-                self._sweep_vrt_count += 1
+                if self._sweep_readbacks["streak_head_arm_readbacks"]["VTM"] == TRIGGER_MODES["Single"]:
+                    self._sweep_head.rearm()
+                    self._sweep_vrt_count += 1
                 self._sweep_frame_count += 1
-                self._sweep_frame = (int(info.timestamp_us), stamp, pixels.copy(order="C"))
+                timestamp = int(info.timestamp_us)
+                previous = self._sweep_frame
+                self._sweep_frame = (timestamp, stamp, pixels.copy(order="C"))
+                last_gap = self._display_frames[-1][1] if self._display_frames else 0
+                if previous is not None and abs(timestamp - previous[0] - 100_000) > 5_000:
+                    last_gap = self._sweep_frame_count
+                self._display_frames.append((self._sweep_frame_count, last_gap, self._sweep_frame))
                 if self._capture_remaining != 0:
                     if len(self._capture_buffer) == self._capture_buffer.maxlen:
                         raise RuntimeError("DCAM recording buffer overflowed; sequence incomplete")
@@ -445,6 +551,85 @@ class DS_HAMAMATSU_DCAM(Device):
         height, width = pixels.shape
         return "vd2-preview-v1", struct.pack("<qqHH", timestamp, stamp, width, height) + pixels.astype("<u2", copy=False).tobytes()
 
+    @command(dtype_in=(DevLong64,), dtype_out="DevEncoded")
+    def ReadLiveDisplay(self, settings):
+        """Reduce the latest raw Live frames independently of the recording buffer."""
+        if len(settings) != 4:
+            raise ValueError("Specify the window, Burst start, phase order and first valid frame")
+        window, burst_start, first_abs, first_valid = map(int, settings)
+        if not 1 <= window <= MAX_LIVE_AVERAGE or burst_start < 0 or first_valid < 0 or first_abs not in (0, 1):
+            raise ValueError("Invalid Live display settings")
+        if self.get_state() != DevState.RUNNING:
+            return "vd2-live-wait", b""
+        if self._sweep_head is None:
+            if burst_start:
+                return "vd2-live-wait", b""
+            frames = self._sdk(self._read_focus_history, window)
+        else:
+            frames = tuple(self._display_frames)
+        if burst_start and frames and frames[-1][1] > burst_start:
+            return "vd2-live-phase-lost", b""
+        reduced = reduce_live_display(frames, window, burst_start, bool(first_abs), first_valid)
+        if reduced is None:
+            return "vd2-live-wait", b""
+        (timestamp, stamp, _), used, image = reduced
+        height, width = image.shape
+        header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, used)
+        return "vd2-live-display-v1", header + image.astype("<f4", copy=False).tobytes()
+
+    @command(dtype_in=(DevLong64,), dtype_out="DevEncoded")
+    def ReadOpticalDensityFrames(self, settings):
+        """Return full phase means or the first ten dark frames' mean."""
+        if len(settings) != 5:
+            raise ValueError("Specify window, phase origin, phase order, frame floor and Burst verification")
+        window, phase_start, first_abs, floor, burst = map(int, settings)
+        if (not 1 <= window <= MAX_LIVE_AVERAGE or phase_start < 0 or floor < 1
+                or first_abs not in (0, 1) or burst not in (0, 1)
+                or (phase_start == 0 and window != OD_BACKGROUND_FRAMES)):
+            raise ValueError("Invalid OD frame window")
+        if self.get_state() != DevState.RUNNING or self._sweep_head is None:
+            return "vd2-live-wait", b""
+        frames = tuple(self._display_frames)
+        usable = [(number, frame) for number, _, frame in frames if number >= max(phase_start, floor)]
+        if phase_start:
+            if burst and frames and frames[-1][1] > phase_start:
+                return "vd2-live-phase-lost", b""
+            reduced = alternating_means(usable, window, phase_start, bool(first_abs))
+            if reduced is None:
+                return "vd2-live-wait", b""
+            (timestamp, stamp, _), count, image = reduced
+            encoding = "vd2-od-means-v1"
+        else:
+            if self._capture_buffer is not None:
+                raise RuntimeError("Finish the recording before collecting a preview background")
+            if usable and usable[0][0] != floor:
+                raise RuntimeError("DCAM no longer holds the first requested dark frame")
+            if len(usable) < window:
+                return "vd2-live-wait", b""
+            dark = usable[:window]
+            timestamp, stamp, _ = dark[-1][1]
+            count = window
+            image = np.mean([frame[2] for _, frame in dark], axis=0, dtype=np.float32)
+            encoding = "vd2-od-bruit-v1"
+        height, width = image.shape[-2:]
+        header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, count)
+        return encoding, header + image.astype("<f4", copy=False).tobytes()
+
+    def _read_focus_history(self, window):
+        acquired = self._camera.get_frames_status().acquired
+        if not acquired:
+            return ()
+        images, metadata = self._camera.read_multiple_images(
+            (max(0, acquired - window), acquired), peek=True, return_info=True)
+        if images is None or metadata is None:
+            return ()
+        frames = []
+        for image, info in zip(images, metadata):
+            self._validate_frame(image, info)
+            frames.append((int(info.frame_index) + 1, 0,
+                           (int(info.timestamp_us), int(info.framestamp), image.copy(order="C"))))
+        return frames
+
     def _take_sequence_frame(self):
         if self._capture_buffer is None:
             raise RuntimeError("DCAM sequence has not started")
@@ -469,6 +654,7 @@ class DS_HAMAMATSU_DCAM(Device):
     def _stop(self, keep_shutter=False):
         errors = []
         self._capture_buffer = None
+        self._display_frames.clear()
         self._capture_remaining = 0
         self._software_period = None
         self._next_software_trigger = None
@@ -506,6 +692,9 @@ class DS_HAMAMATSU_DCAM(Device):
                     self._camera.clear_acquisition()
                 else:
                     self._camera.stop_acquisition()
+                if self._camera.acquisition_in_progress():
+                    # Preserve the restoration data so CloseReadout can retry.
+                    raise RuntimeError("Camera still acquiring")
                 for name, value in self._prior_sweep_properties.items():
                     self._camera.set_attribute_value(name, value)
                     if self._camera.get_attribute_value(name) != value:

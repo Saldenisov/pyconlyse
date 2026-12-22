@@ -1,0 +1,21 @@
+flowchart TD
+    P["N, start, Δt, z, g"]
+    C["ps → mm<br/>p=−(t+z)·0.299792458/g"]
+    F["Form time_delays · case 3700"]
+    NEW["k=0 OR remake<br/>k ← 0; OD ← пусто"]
+    LIN["tᵢ=start+i·Δt<br/>loop 4371"]
+    LIMIT["p(tᵢ) < min?<br/>остановка без этой точки"]
+    OLD["k>0 AND !remake<br/>prefix[0:k+1] + хвост / обрезка"]
+    AX["Ordered delay axis"]
+    TXT["Импорт таблицы<br/>первый столбец · 270"]
+    MAX["max проверен только перед циклом"]
+    P -->|"калибровка"| C
+    P -->|"параметры"| F
+    F -->|"true"| NEW
+    NEW -->|"новая ось"| LIN
+    LIN -->|"physical p"| LIMIT
+    LIMIT -->|"принятые точки"| AX
+    F -->|"false"| OLD
+    OLD -->|"prefix сохранён"| AX
+    TXT -->|"прямая запись; без sort / unique"| AX
+    C -.->|"p(start)>max → сдвиг start"| MAX

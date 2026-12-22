@@ -1,16 +1,22 @@
+import { useState } from 'react';
 import { useV0HardwareAndFiles } from "./PumpProbeV0.useV0HardwareAndFiles";
 import { useV0Configuration } from "./PumpProbeV0.useV0Configuration";
 import { useV0PlotState } from "./PumpProbeV0.useV0PlotState";
 import { renderV0Workspace } from "./PumpProbeV0.renderV0Workspace";
+import useAlignmentOdAverage from './pump-probe-v0/useAlignmentOdAverage';
+import useV0DaqCounter from './pump-probe-v0/useV0DaqCounter';
+import { useV0CompletionSound } from './pump-probe-v0/RecordingBrowser';
+import RealZeroCalibration from './pump-probe-v0/RealZeroCalibration';
 
 import './css/PumpProbeV0.css';
 
 
 // Coordinates V0 state, API calls, and data selection. Panels live in pump-probe-v0/components.
 function PumpProbeV0() {
+  const [qualityFilter, setQualityFilter] = useState({ enabled: false, maxMod: '5', archive: false });
   const {
     activeTab, setActiveTab, hardwareConfigReady, preparationJob,
-    settings, setSettings, hardwareConfig, setHardwareConfig, deviceConfig,
+    settings, setSettings, hardwareConfig, deviceConfig,
     setDeviceConfig, deviceConfigKey, setDeviceConfigKey, samplePositionMm,
     setSamplePositionMm, sampleTargetMm, setSampleTargetMm, samplePositionsMm,
     setSamplePositionsMm, fallbackRun, backendState, setBackendState, backendError,
@@ -20,11 +26,8 @@ function PumpProbeV0() {
     localPositionMm, setLocalPositionMm, stepPs, setStepPs, zeroMm, setZeroMm,
     localElectronState, setLocalElectronState, localFaradayClosed, setLocalFaradayClosed,
     selectedWavelengthRange, setSelectedWavelengthRange, selectedDelayRange,
-    setSelectedDelayRange, plotRevision, setPlotRevision, netioOpen, setNetioOpen,
-    netioDevices, netioLoading, netioError, tangoStates, tangoLoading, tangoError,
-    hardwareInitStatus, hardwareInitLoading, sampleName, setSampleName, dataBrowserOpen,
-    setDataBrowserOpen, dataRoot, dataPath, dataParent, dataEntries, dataSelectedPath,
-    setDataSelectedPath, dataTopPath, setDataTopPath, dataFolderName, setDataFolderName,
+    setSelectedDelayRange, plotRevision, setPlotRevision, hardwareInitStatus, hardwareInitLoading, sampleName, setSampleName,
+    dataTopPath, dataFolderName, setDataFolderName, selectRunFolder,
     dataLoading, dataError, loadedOdDataset, setLoadedOdDataset, odDisplayOwner,
     setOdDisplayOwner, odDisplayEpochRef, sourceOdDataset, setSourceOdDataset,
     treatmentPreview, setTreatmentPreview, treatmentOpen, setTreatmentOpen, rawDataset,
@@ -32,88 +35,98 @@ function PumpProbeV0() {
     deriveControllerRef, spectraViewMode, setSpectraViewMode, savedKinetics,
     setSavedKinetics, kineticCounter, setKineticCounter, savedOdSpectra, setSavedOdSpectra,
     odSpectrumCounter, setOdSpectrumCounter, refreshRequestRef, configQueueRef,
-    configRequestRef, desiredConfigRef, stateMutationRevisionRef, closeHardwareModal,
-    refreshState, postAndRefresh, runHardwareInitialization, loadNetioOutputs,
-    toggleNetioChannel, setNecessaryHardwarePower, loadTangoStates, controlTangoServer,
-    loadDataPath, createSampleFolder, createRunFolder, loadDataFile, updateDerivedSources,
+    configRequestRef, desiredConfigRef, stateMutationRevisionRef,
+    refreshState, postAndRefresh, runHardwareInitialization,
+    createRunFolder, loadDataFile, updateDerivedSources,
   } = useV0HardwareAndFiles();
   const {
-    deriveDatasets, handleSettingChange, handleDelayPointsLoad, handleHardwareModeChange,
+    deriveDatasets, handleSettingChange, handleDelayPointsLoad,
     handleConfigLoad, handleConfigSave, moveSampleStage, setSampleMarker, stopSampleStage,
     treatmentRequestEpoch, displayedOdDataset, fileOdLoaded, liveWavelengths, wavelengths,
     visibleRawDataset, delays, heatmap, liveOd, currentIndex, activeCurrentIndex, running,
-    handleRun, diagnosticDark, setDiagnosticDark,
+    handleRun, diagnosticDark, setDiagnosticDark, configureRealZero,
   } = useV0Configuration({
     hardwareConfigReady, setActiveTab,
-    settings, setSettings, hardwareConfig, setHardwareConfig, deviceConfig,
+    settings, setSettings, hardwareConfig, deviceConfig,
     setDeviceConfig, samplePositionMm, setSamplePositionMm, sampleTargetMm,
     setSampleTargetMm, samplePositionsMm, setSamplePositionsMm, fallbackRun, backendState,
     setBackendState, setBackendError, setConfigurationError, setActionError, setRunBusy,
     runBusyRef, setTangoRunPreview, setDelayImportError, localIndex, setLocalIndex,
     localRunning, setSelectedWavelengthRange, setSelectedDelayRange, setPlotRevision,
-    netioOpen, sampleName, setSampleName, dataBrowserOpen, dataRoot, dataPath,
-    dataSelectedPath, setDataSelectedPath, dataTopPath, setDataTopPath, dataFolderName,
-    setDataFolderName, dataLoading, loadedOdDataset, setLoadedOdDataset, odDisplayOwner,
+    sampleName, setSampleName, dataTopPath, dataFolderName, selectRunFolder, loadedOdDataset, setLoadedOdDataset, odDisplayOwner,
     setOdDisplayOwner, odDisplayEpochRef, setSourceOdDataset, treatmentPreview,
     setTreatmentPreview, setTreatmentOpen, rawDataset, setRawDataset, derivedSources,
     setDeriveBusy, setDeriveError, deriveControllerRef, setSpectraViewMode,
     refreshRequestRef, configQueueRef, configRequestRef, desiredConfigRef,
-    stateMutationRevisionRef, refreshState, postAndRefresh, loadNetioOutputs,
-    loadTangoStates, loadDataPath, createRunFolder,
+    stateMutationRevisionRef, refreshState, postAndRefresh, createRunFolder,
+    qualityFilter, setQualityFilter,
   });
   const {
     realTime, faradayClosed, electronState, positionMm, setPositionMm, activeControlMode,
-    daqCounter, counterActive, counterRateHz, hardwareChecks, failedHardwareChecks,
-    sampleDisplayPositionMm, sampleDisplayTargetMm, netioAnyOn, delayStats,
+    hardwareChecks, failedHardwareChecks,
+    sampleDisplayPositionMm, sampleDisplayTargetMm, delayStats,
     activeWavelengthRange, activeDelayRange, safeWavelengthIndexes, safeDelayIndexes,
     selectedWavelengthLabel, selectedDelayLabel, currentOdSource, addKineticTrace,
     removeKineticTrace, addOdSpectrumTrace, removeOdSpectrumTrace, spectraData,
     spectraTitle, spectraLayout, odSpectrumData, odSpectrumLayout, kineticsData,
+    acquisitionCurrentOd, acquisitionOdSpectra, acquisitionOdLayout, acquisitionOdAvailable,
     kineticsLayout, heatmapData, heatmapLayout, heatmapConfig, delayPreviewData,
     delayPreviewLayout, delayPreviewConfig, chartConfig, plotInteractionProps,
   } = useV0PlotState({
     settings, hardwareConfig, samplePositionMm, sampleTargetMm, backendState,
-    setLocalIndex, localRunning, localPositionMm, setLocalPositionMm, localElectronState,
-    setLocalElectronState, localFaradayClosed, selectedWavelengthRange, selectedDelayRange,
-    plotRevision, netioDevices, hardwareInitStatus, treatmentPreview, spectraViewMode,
+    localPositionMm, setLocalPositionMm, localElectronState, localFaradayClosed,
+    selectedWavelengthRange, selectedDelayRange,
+    plotRevision, hardwareInitStatus, treatmentPreview, spectraViewMode,
     savedKinetics, setSavedKinetics, kineticCounter, setKineticCounter, savedOdSpectra,
     setSavedOdSpectra, odSpectrumCounter, setOdSpectrumCounter, displayedOdDataset,
     fileOdLoaded, liveWavelengths, wavelengths, visibleRawDataset, delays, heatmap, liveOd,
     currentIndex, activeCurrentIndex,
   });
 
+  const alignmentAverage = useAlignmentOdAverage(backendState, qualityFilter, activeTab === 'alignment');
+  const daqCounter = useV0DaqCounter(
+    activeTab === 'acquisition' && backendState?.control_mode === 'tango',
+    backendState?.hardware_config?.daqmx_device,
+    backendState?.hardware_config?.daqmx_counter_channel,
+  );
+  const completionSound = useV0CompletionSound(backendState?.run);
+  const realZeroControl = <RealZeroCalibration disabled={runBusy} running={running}
+    runningStatus={backendState?.run?.status}
+    ready={hardwareConfigReady && backendState?.control_mode === 'tango' && preparationJob?.status !== 'running'}
+    estimatedZero={Number(settings.realZeroPs)} createFolder={createRunFolder} configure={configureRealZero}
+    runBusyRef={runBusyRef} setRunBusy={setRunBusy} onApply={value => handleSettingChange('realZeroPs', value)}
+    onComplete={session => completionSound.announce(`real-zero:${session}`)} />;
+
   return renderV0Workspace({
     activeTab, setActiveTab, hardwareConfigReady, preparationJob,
-    settings, hardwareConfig, deviceConfig, setDeviceConfig, deviceConfigKey,
+    settings, deviceConfig, setDeviceConfig, deviceConfigKey,
     setDeviceConfigKey, samplePositionsMm, setSamplePositionsMm, backendState,
     setBackendState, backendError, configurationError, actionError, runBusy,
     tangoRunPreview, delayImportError, setLocalIndex, stepPs, setStepPs, zeroMm, setZeroMm,
     setLocalElectronState, setLocalFaradayClosed, setSelectedWavelengthRange,
-    setSelectedDelayRange, setPlotRevision, netioOpen, setNetioOpen, netioDevices,
-    netioLoading, netioError, tangoStates, tangoLoading, tangoError, hardwareInitStatus,
-    hardwareInitLoading, sampleName, setSampleName, dataBrowserOpen, setDataBrowserOpen,
-    dataRoot, dataPath, dataParent, dataEntries, dataSelectedPath, setDataSelectedPath,
-    dataTopPath, setDataTopPath, dataFolderName, setDataFolderName, dataLoading, dataError,
+    setSelectedDelayRange, setPlotRevision, hardwareInitStatus,
+    hardwareInitLoading, sampleName, setSampleName, dataTopPath,
+    dataFolderName, setDataFolderName, selectRunFolder, dataLoading, dataError,
     loadedOdDataset, setLoadedOdDataset, odDisplayOwner, setOdDisplayOwner,
     odDisplayEpochRef, sourceOdDataset, treatmentPreview, setTreatmentPreview,
     treatmentOpen, setTreatmentOpen, derivedSources, deriveBusy, deriveError,
     spectraViewMode, setSpectraViewMode, savedKinetics, setSavedKinetics, savedOdSpectra,
-    setSavedOdSpectra, closeHardwareModal, postAndRefresh, runHardwareInitialization,
-    loadNetioOutputs, toggleNetioChannel, setNecessaryHardwarePower, loadTangoStates,
-    controlTangoServer, loadDataPath, createSampleFolder, loadDataFile,
+    setSavedOdSpectra, postAndRefresh, runHardwareInitialization, loadDataFile,
     updateDerivedSources, deriveDatasets, handleSettingChange, handleDelayPointsLoad,
-    handleHardwareModeChange, handleConfigLoad, handleConfigSave, moveSampleStage,
+    handleConfigLoad, handleConfigSave, moveSampleStage,
     setSampleMarker, stopSampleStage, treatmentRequestEpoch, fileOdLoaded,
     visibleRawDataset, delays, activeCurrentIndex, running, handleRun, diagnosticDark, setDiagnosticDark, realTime,
-    faradayClosed, electronState, positionMm, setPositionMm, activeControlMode, daqCounter,
-    counterActive, counterRateHz, hardwareChecks, failedHardwareChecks,
-    sampleDisplayPositionMm, sampleDisplayTargetMm, netioAnyOn, delayStats,
+    faradayClosed, electronState, positionMm, setPositionMm, activeControlMode, daqCounter, completionSound,
+    hardwareChecks, failedHardwareChecks,
+    sampleDisplayPositionMm, sampleDisplayTargetMm, delayStats,
     activeWavelengthRange, activeDelayRange, safeWavelengthIndexes, safeDelayIndexes,
     selectedWavelengthLabel, selectedDelayLabel, currentOdSource, addKineticTrace,
     removeKineticTrace, addOdSpectrumTrace, removeOdSpectrumTrace, spectraData,
     spectraTitle, spectraLayout, odSpectrumData, odSpectrumLayout, kineticsData,
+    acquisitionCurrentOd, acquisitionOdSpectra, acquisitionOdLayout, acquisitionOdAvailable,
     kineticsLayout, heatmapData, heatmapLayout, heatmapConfig, delayPreviewData,
-    delayPreviewLayout, delayPreviewConfig, chartConfig, plotInteractionProps,
+    delayPreviewLayout, delayPreviewConfig, chartConfig, plotInteractionProps, alignmentAverage,
+    qualityFilter, setQualityFilter, realZeroControl,
   });
 }
 

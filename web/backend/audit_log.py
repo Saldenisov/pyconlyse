@@ -64,14 +64,20 @@ _HEARTBEAT_COMMANDS = frozenset(
     {"heartbeat", "heart_beat", "keepalive", "keep_alive", "ping"}
 )
 _CRITICAL_ROUTES = {
+    "/api/elyse/stop",
     "/api/pump-probe-v0/hardware/initialize", "/api/pump-probe-v0/deinitialize",
     "/api/pump-probe-v0/run", "/api/pump-probe-v0/realtime", "/api/pump-probe-v0/reset",
     "/api/pump-probe-v0/stage/stop", "/api/pump-probe-v0/sample-stage/stop",
+    "/api/pump-probe-v0/alignment/settings",
     "/api/pump-probe-vd2/initialize", "/api/pump-probe-vd2/deinitialize",
     "/api/pump-probe-vd2/protocol/start", "/api/pump-probe-vd2/paired/start", "/api/pump-probe-vd2/paired/stop",
     "/api/pump-probe-vd2/paired/measurement/start", "/api/pump-probe-vd2/paired/measurement/confirm",
-    "/api/pump-probe-vd2/alignment/start", "/api/pump-probe-vd2/dg645/output",
+    "/api/pump-probe-vd2/alignment/start", "/api/pump-probe-vd2/alignment/confirmed-start",
+    "/api/pump-probe-vd2/dg645/output", "/api/pump-probe-vd2/parameter/dg645_trigger_source",
+    "/api/pump-probe-vd2/parameter/dg645_burst",
+    "/api/pump-probe-vd2/live/od-background",
     "/api/pump-probe-vd2/flash-lamp", "/api/pump-probe-vd2/alignment/open-shutters",
+    "/api/pump-probe-vd2/arduino/simmer",
     "/api/server/control", "/api/elyse/acquisition/control/commands",
     "/api/device/itest/<path:device_name>/slot/<int:slot_id>/output",
     "/api/device/ds_itest_psu/<path:device_name>/slot/<int:slot_id>/state",

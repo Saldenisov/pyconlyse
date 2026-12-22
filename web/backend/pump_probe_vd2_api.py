@@ -43,8 +43,9 @@ from vd2_phase_destination import PhaseDestinations
 from vd2_paired_acquisition import PairedAcquisition
 from vd2_paired_api import install_paired_routes
 from vd2_paired_measurement import ACTIVE as PAIRED_MEASUREMENT_ACTIVE, PairedMeasurement
+from vd2_bruit_mirror import darken_continuous_lamp
 from vd2_dcam_api import install_dcam_routes
-from vd2_coordinator_api import adjustment_conflict, install_vd2_coordinator_routes
+from vd2_coordinator_api import adjustment_conflict, camera_device, install_vd2_coordinator_routes
 from vd2_direct_recording import record_direct_phase
 from vd2_flash_lamp import FlashLamp, install_flash_lamp_routes
 from vd2_live_acquisition import SEQUENCE_TIMEOUT_S, SEQUENCE_WAIT_QUERY, camera_serialization_timeout, wait_for_sequence
@@ -209,12 +210,19 @@ def _number(value: Any) -> float:
     return float(value)
 
 
+def _trigger_reset(value: Any) -> str:
+    if value != "Do Reset":
+        raise ValueError("Choose Do Reset to rearm the streak trigger")
+    return value
+
+
 WRITABLE_PARAMETERS: Dict[str, Dict[str, Any]] = {
     "time_range": {"attribute": "time_range", "coerce": _string},
     "streak_mode": {"attribute": "streak_mode", "coerce": _string},
     "gate_mode": {"attribute": "gate_mode", "coerce": _string},
     "streak_shutter": {"attribute": "streak_shutter", "coerce": _string},
     "streak_trigger_mode": {"attribute": "streak_trig_mode", "coerce": _string},
+    "streak_trigger_status": {"attribute": "streak_trigger_status", "coerce": _trigger_reset},
     "focus_time_over": {"attribute": "focus_time_over", "coerce": _string},
     "wavelength_nm": {"attribute": "wavelength_nm", "coerce": _number},
     "grating": {"attribute": "grating", "coerce": _string},
@@ -268,11 +276,21 @@ ALLOWED_COMMANDS = {
 _proxy = _pump_probe_vd2_api_parts_recovery_snapshots["_proxy"]
 
 
+def _coordinator_ccd(coordinator=None):
+    if coordinator is None:
+        coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
+        coordinator.set_timeout_millis(5000)
+    return camera_device(json.loads(coordinator.command_inout("GetState")), VD2_COORDINATOR_CCD)
+
+
 def _record_vd2_direct(request, update, record, verify_bruit):
     coordinator = DeviceProxy(VD2_COORDINATOR_DEVICE)
     coordinator.set_timeout_millis(85000)
-    ccd = DeviceProxy(VD2_COORDINATOR_CCD)
+    ccd = DeviceProxy(_coordinator_ccd(coordinator))
     ccd.set_timeout_millis(10000)
+    if request.park_lamp_for_bruit:
+        with darken_continuous_lamp(_refactor_modules[__name__], update):
+            return record_direct_phase(request, coordinator, ccd, update, record, verify_bruit, flash_lamp=_flash_lamp)
     return record_direct_phase(request, coordinator, ccd, update, record, verify_bruit, flash_lamp=_flash_lamp)
 
 
@@ -532,6 +550,29 @@ _machine_snapshot = _pump_probe_vd2_api_parts_preview["_machine_snapshot"]
 protocol_project = (pump_probe_vd2_api.route("/protocol/project", methods=["GET"]))(_pump_probe_vd2_api_parts_preview["protocol_project"])
 
 
+@pump_probe_vd2_api.post("/protocol/stop")
+def protocol_stop():
+    payload, rejected = _mutation_payload({"job_id"})
+    if rejected is not None:
+        return rejected
+    job = payload.get("job_id")
+    current = _measurement_protocol.status()
+    if (not VD2_COORDINATOR_DEVICE or not isinstance(job, str) or len(job) != 32
+            or current.get("job_id") != job or not current.get("acquisition_active")):
+        return jsonify(success=False, error="No matching active VD2 capture"), 409
+    guided = _paired_measurement.status(current, _paired_acquisition.status())
+    command = "StopPaired" if guided.get("bruit_job_id") == job else "StopLive"
+    blocked = _approval_or_response("protocol.stop", [_target(VD2_COORDINATOR_DEVICE, command)],
+                                    {"job_id": job}, "vd2.protocol.stop", {"job_id"})
+    if blocked is not None:
+        return blocked
+    try:
+        _measurement_protocol.stop(job)
+    except Vd2ProtocolError as exc:
+        return jsonify(success=False, error=str(exc)), 409
+    return jsonify(success=True, job_id=job, stop_requested=True), 202
+
+
 @pump_probe_vd2_api.route("/protocol/state", methods=["GET"])
 def protocol_state():
     paired = _paired_acquisition.status()
@@ -543,6 +584,8 @@ def protocol_state():
         status.update(acquisition_active=True, acquisition_phase=status["acquisition_phase"]
                       if status["acquisition_active"] else "preparing")
     return jsonify({"success": True, **status, "paired_available": bool(VD2_CAMERA_ONLY or VD2_COORDINATOR_DEVICE),
+                    "fluorescence_available": bool(VD2_COORDINATOR_DEVICE),
+                    "phase_stop_available": bool(VD2_COORDINATOR_DEVICE), "sample_notes_version": 1,
                     "paired": paired, "paired_measurement": measurement})
 
 
@@ -839,5 +882,17 @@ def command(name: str):
 
 
 _dcam_output_root = r"E:\DATA_VD2"
+
+
+@pump_probe_vd2_api.before_request
+def require_vd2_shutdown_voltage_confirmation():
+    # Check before the DCAM and coordinator hooks can take over this route.
+    if (request.method == "POST"
+            and request.endpoint == f"{pump_probe_vd2_api.name}.deinitialize_experiment"
+            and request.headers.get("X-VD2-Zero-Voltage-Confirmed") != "true"):
+        return jsonify(success=False, code="vd2_zero_voltage_confirmation_required",
+                       error="Verify 0 V on the VD2 flash lamp power supply and confirm before Unprepare."), 428
+
+
 install_dcam_routes(_refactor_modules[__name__])
 install_vd2_coordinator_routes(_refactor_modules[__name__])

@@ -945,6 +945,24 @@
   border-bottom: 1px solid #eaecf0;
 }
 
+.explorer-tree .is-active-dat,
+.explorer-tree .is-dat-source,
+.explorer-tree .is-dat-source-folder {
+  background: #d8f3ec;
+  box-shadow: inset 3px 0 #087c68;
+}
+.explorer-tree .is-active-dat {
+  background: #dceaff;
+  box-shadow: inset 3px 0 #2261bf;
+}
+.explorer-tree .is-active-dat .explorer-tree-file-name,
+.explorer-tree .is-dat-source .explorer-tree-file-name,
+.explorer-tree .is-dat-source-folder .explorer-tree-name {
+  font-weight: 700;
+  color: #075548;
+}
+.explorer-tree .is-active-dat .explorer-tree-file-name { color: #143f86; }
+
 .explorer-tree-file-row.is-disabled {
   color: #98a2b3;
 }

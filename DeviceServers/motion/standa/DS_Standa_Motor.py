@@ -2,6 +2,7 @@
 
 
 import ctypes
+import json
 import os
 import sys
 import time
@@ -28,7 +29,7 @@ app_folder = Path(__file__).resolve().parents[3]
 sys.path.append(str(app_folder))
 
 from tango import AttrWriteType, DevState, DispLevel
-from tango.server import attribute, device_property
+from tango.server import attribute, command, device_property
 
 from DeviceServers.base.hardware_lifecycle import (
     HardwareConnectionState,
@@ -39,6 +40,9 @@ from DeviceServers.motion.standa.discovery_cache import (
     discover_windows_usb_devices,
     load_discovery_snapshot,
     store_discovery_map,
+)
+from DeviceServers.motion.standa.iris_endpoint import (
+    IrisStopUnverified, iris_drive_profile, seek_right_iris_endpoint,
 )
 from DeviceServers.motion.standa.transport import (
     StandaTransportBusyError,
@@ -286,6 +290,49 @@ class DS_Standa_Motor(DS_MOTORIZED_MONO_AXIS):
     def commanded_flipper_state(self):
         return str(getattr(self, "_commanded_flipper_state", "UNKNOWN"))
 
+    def _call_iris_native(self, function, *args):
+        with self._transport_lock():
+            return function(*args)
+
+    @command(dtype_out=str)
+    def read_iris_drive_profile(self):
+        from DeviceServers.motion.standa import ximc
+
+        with self._get_lifecycle_lock():
+            if not self._has_open_transport():
+                raise RuntimeError('STANDA transport is not open')
+            return json.dumps(iris_drive_profile(ximc, self._call_iris_native, self._device_id_internal))
+
+    @command(dtype_out=str)
+    def seek_full_open_iris_endpoint(self):
+        """Reconnect the nominal open reading to the physical right end switch."""
+        from DeviceServers.motion.standa import ximc
+
+        with self._get_lifecycle_lock():
+            if str(self.device_id) != '17395' or self.unit != '%' or self.limit_max != 100.:
+                raise ValueError('Physical open seek is registered for DV01 only')
+            if self.get_state() != DevState.ON or not self._has_open_transport():
+                raise RuntimeError('DV01 must be stationary and connected')
+            if getattr(self, '_iris_seek_inhibited', False):
+                return json.dumps({'confirmed': False, 'reason': 'Previous seek did not confirm RIGHT'})
+            self.set_state(DevState.MOVING)
+            try:
+                confirmed = seek_right_iris_endpoint(ximc, self._call_iris_native,
+                                                     self._device_id_internal, self.conversion)
+            except IrisStopUnverified:
+                self._standa_auto_recovery_blocked = True
+                self.set_state(DevState.FAULT)
+                raise
+            except Exception:
+                self._iris_seek_inhibited = True
+                self.set_state(DevState.ON)
+                raise
+            self.set_state(DevState.ON)
+            self._iris_seek_inhibited = not confirmed
+            self.read_position()
+            self.get_controller_status_local()
+            return json.dumps({'confirmed': confirmed, 'endpoint': self._endpoint_state, 'position': self._position})
+
     def init_device(self):
         global _STARTUP_TRACE_ENABLED
         _startup_trace("init_device_enter")
@@ -302,6 +349,7 @@ class DS_Standa_Motor(DS_MOTORIZED_MONO_AXIS):
         self._last_transport_error = ""
         self._last_transport_error_at_utc = ""
         self._endpoint_state = "UNKNOWN"
+        self._iris_seek_inhibited = False
         self._commanded_flipper_state = "UNKNOWN"
         self._libximc_backend = XIMC_BACKEND
         self._libximc_backend_error = XIMC_BACKEND_ERROR

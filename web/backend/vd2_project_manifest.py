@@ -51,7 +51,7 @@ def load_manifest(path):
     for identity, artifact in data["artifacts"].items():
         if (not isinstance(artifact, dict) or artifact.get("id") != identity
                 or artifact.get("sample") not in data["samples"]
-                or artifact.get("phase") not in {"BRUIT", "BASE", "ABSORPTION"}):
+                or artifact.get("phase") not in {"BRUIT", "BASE", "ABSORPTION", "FLUORESCENCE"}):
             raise ValueError("Invalid manifest acquisition identity")
     return data
 
@@ -104,7 +104,8 @@ class Vd2ProjectManifest:
         with _lock:
             data = load_manifest(Path(request.output_root) / MANIFEST_NAME)
             artifact = data["artifacts"].get(request.reuse_bruit, {})
-        if artifact.get("status") != "completed" or artifact.get("frames_requested") != request.frames_per_his:
+        if artifact.get("status") != "completed" or (
+                request.phase != "FLUORESCENCE" and artifact.get("frames_requested") != request.frames_per_his):
             raise ValueError("Selected Bruit is incomplete or frame settings changed; record a new Bruit")
         old = (artifact.get("machine_before") or {}).get("streak_control", {}).get("values", {})
         current = (machine or {}).get("streak_control", {}).get("values", {})
@@ -185,6 +186,19 @@ class Vd2ProjectManifest:
             if request.sample_description:
                 sample["description"] = request.sample_description
             bound = sample.get("bruit_reference")
+            if request.phase == "FLUORESCENCE":
+                # Pin the reviewed project background by ID. Never substitute a
+                # later acquisition between the operator prompt and recording.
+                origin = data["samples"].get(request.repeat_of, {}) if request.repeat_of else sample
+                reference = request.reuse_bruit
+                background = data["artifacts"].get(reference, {})
+                if (not is_bruit_id(reference) or background.get("phase") != "BRUIT"
+                        or background.get("status") != "completed" or origin.get("pending_bruit_reference")
+                        or origin.get("bruit_reference") not in (None, reference)
+                        or (background.get("sample") != origin.get("name")
+                            and background.get("measurement_type") != "fluorescence")):
+                    raise ValueError("Select a completed fluorescence Bruit or record a new one")
+                artifact_file(root, background, verify=False)
             if (request.phase != "BRUIT" and bound and request.reuse_bruit not in {"latest", "none", "", bound}):
                 raise ValueError("Sample already references a different Bruit; choose a new sample name")
             if request.phase != "BRUIT" and not sample.get("bruit_reference"):
@@ -197,13 +211,18 @@ class Vd2ProjectManifest:
                         raise ValueError("Selected Bruit changed while its source was being checked")
                     sample["bruit_reference"] = reference
             identity = uuid4().hex
+            from vd2_sample_notes import note_metadata
             data["artifacts"][identity] = {
+                **note_metadata(getattr(request, "sample_voice", None)), "sample_description": request.sample_description,
                 "id": identity, "sample": request.run_name, "phase": request.phase,
+                "measurement_type": "fluorescence" if request.fluorescence else "absorption",
                 "status": "planned", "created_at": now(), "frames_requested": request.frames_per_his,
                 "his": {"path": _relative(root, request.his_path)},
             }
             if request.replaces_artifact:
                 data["artifacts"][identity]["replaces"] = request.replaces_artifact
+            if request.phase == "FLUORESCENCE":
+                data["artifacts"][identity]["bruit_reference"] = request.reuse_bruit
             # Keep a completed measurement selected until its replacement has
             # passed conversion and its new fingerprints are durably recorded.
             if not previous or data["artifacts"].get(previous, {}).get("status") != "completed":
@@ -243,7 +262,7 @@ class Vd2ProjectManifest:
                 data["samples"][request.run_name]["phases"][request.phase] = identity
                 if request.phase == "BRUIT":
                     data["samples"][request.run_name]["bruit_reference"] = identity
-            elif status == "failed" and artifact.get("replaces"):
+            elif status in {"failed", "stopped"} and artifact.get("replaces"):
                 sample = data["samples"][request.run_name]
                 previous = artifact["replaces"]
                 if data["artifacts"].get(previous, {}).get("status") == "completed":
@@ -251,7 +270,7 @@ class Vd2ProjectManifest:
                         sample["phases"][request.phase] = previous
                     if request.phase == "BRUIT" and sample.get("bruit_reference") == identity:
                         sample["bruit_reference"] = previous
-            if status in {"completed", "failed"}:
+            if status in {"completed", "failed", "stopped"}:
                 sample = data["samples"][request.run_name]
                 if sample.get("pending_bruit_reference") == identity:
                     sample.pop("pending_bruit_reference", None)
@@ -325,6 +344,14 @@ def _treatment_results(path, sample, row, allowed):
             row["result_path"] = output
 
 
+def _bruit_option(key, item):
+    option = {"id": key, "sample": item["sample"], "completed_at": item.get("completed_at"), "status": item["status"]}
+    if item.get("measurement_type") == "fluorescence" and item["status"] == "completed" and item.get("h5"):
+        values = (item.get("machine_before") or {}).get("streak_control", {}).get("values", {})
+        option["fluorescence_settings"] = {field: values.get(field) for field in BRUIT_SETTINGS}
+    return option
+
+
 def inspect_project(path, allowed=None, verify_files=True, include_results=False, include_paired=False,
                     sample_name=None):
     path = Path(path)
@@ -344,6 +371,17 @@ def inspect_project(path, allowed=None, verify_files=True, include_results=False
                "ready": False, "error": "", "bruit_reference": sample.get("bruit_reference"),
                "pending_bruit_reference": sample.get("pending_bruit_reference"),
                "paired_runs": sample.get("paired_runs", []), "artifact_ids": {}, "fingerprints": {}}
+        for measurement in row["measurements"]:
+            if measurement["phase"] == "FLUORESCENCE" and measurement["status"] == "completed":
+                signal = data["artifacts"][measurement["id"]]
+                try:
+                    measurement["h5_path"] = artifact_file(path.parent, signal, allowed=allowed, verify=False)
+                    measurement["treatment_warning"] = signal.get("treatment_warning", "")
+                    dat = (signal.get("dat_paths") or {}).get("fluorescence")
+                    if dat and Path(dat).suffix.lower() == ".dat":
+                        measurement["dat_path"] = str(path.parent / Path(dat).name)
+                except (ValueError, OSError, KeyError) as exc:
+                    measurement["treatment_warning"] = str(exc)
         try:
             for role, identity in {"BASE": sample.get("phases", {}).get("BASE"),
                                    "ABS": sample.get("phases", {}).get("ABSORPTION"),
@@ -370,7 +408,7 @@ def inspect_project(path, allowed=None, verify_files=True, include_results=False
             samples.append(row)
         samples.extend(paired)
     return {"manifest_path": str(path), "project_folder": str(path.parent), "project_id": data["project_id"], "samples": samples,
-            "bruit_options": [{"id": key, "sample": item["sample"], "completed_at": item.get("completed_at"), "status": item["status"]}
+            "bruit_options": [_bruit_option(key, item)
                               for key, item in data["artifacts"].items()
                               if item.get("phase") == "BRUIT" and item.get("status") in {"completed", "saved", "processing"}]}
 
@@ -383,6 +421,10 @@ def record_paired_project_run(root, sample_name, file, result):
         "job_id", "status", "pairs_recorded", "frames_recorded", "stop_reason", "completed_at",
         "bruit_artifact_id", "first_map_with_electrons", "mode",
     )}
+    record["measurement_type"] = "absorption"
+    for key in ("machine_before", "machine_after", "sample_description", "voice_note"):
+        if result.get(key) is not None:
+            record[key] = result[key]
     if result.get("metadata_path"):
         record["metadata"] = _relative(root, Path(result["metadata_path"]))
         record["capture_rate_hz"] = 10
@@ -393,6 +435,8 @@ def record_paired_project_run(root, sample_name, file, result):
         sample = data["samples"].setdefault(sample_name, {
             "name": sample_name, "folder": sample_name, "description": "", "phases": {}, "bruit_reference": None,
         })
+        if result.get("sample_description"):
+            sample["description"] = result["sample_description"]
         sample.setdefault("paired_runs", []).append({**record, "h5": identity})
         _write(path, data)
     return str(path)

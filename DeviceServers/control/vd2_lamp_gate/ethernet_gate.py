@@ -19,6 +19,7 @@ class EthernetLampConnection:
         self._socket = connection
         self._buffer = bytearray()
         self.requires_permit_renewal = True
+        self.supports_ignition = False
 
     def close(self):
         try:
@@ -90,8 +91,9 @@ class EthernetLampGate(LampGate):
             if monitor:
                 if reply != b"VD2-LAMP/1 AUTH OK MONITOR\r\n":
                     raise LampGateTransportError("Arduino monitor authentication failed")
-            elif reply == b"VD2-LAMP/1 AUTH OK LATCHED\r\n":
+            elif reply in {b"VD2-LAMP/1 AUTH OK LATCHED\r\n", b"VD2-LAMP/1 AUTH OK IGNITION\r\n"}:
                 transport.requires_permit_renewal = False
+                transport.supports_ignition = reply == b"VD2-LAMP/1 AUTH OK IGNITION\r\n"
             elif reply != b"VD2-LAMP/1 AUTH OK\r\n":
                 raise LampGateTransportError("VD2 lamp gate Ethernet authentication failed")
             yield transport
@@ -115,7 +117,7 @@ class EthernetLampGate(LampGate):
                 not reply.endswith(b"\n") or len(fields) != 5
                 or fields[:2] != [b"VD2-LAMP/1", b"DIAG"]
                 or any(value not in {b"0", b"1"} for value in fields[2:4])
-                or fields[4] not in {b"BOOT", b"BLOCK", b"D2_LOW", b"LEASE_EXPIRED", b"DISCONNECT", b"INVALID_COMMAND"}
+                or fields[4] not in {b"BOOT", b"BLOCK", b"D2_LOW", b"A0_RANGE", b"A0_LOW", b"A0_UNSET", b"LEASE_EXPIRED", b"DISCONNECT", b"INVALID_COMMAND"}
             ):
                 raise LampGateTransportError("Arduino returned an invalid diagnostic reply")
             return LampGateState(fields[2] == b"1", fields[3] == b"1"), fields[4].decode("ascii")

@@ -16,7 +16,8 @@ from pump_probe_v0_processing import (
     OD_ALGORITHM, TRANCON_FLOAT_LAYOUT, TRANCON_GROUPS, V0_LAYOUT, V0_RAW_GROUPS,
     float32_detector_counts, trancon_shot_od, v0_shot_od,
 )
-from pump_probe_v0_scanplan import ScanPlan
+from pump_probe_v0_scanplan import ScanPlan, build_scan_plan
+from pump_probe_v0_run_manifest import build_run_settings, write_run_settings
 
 RAW_GROUPS = V0_RAW_GROUPS
 
@@ -118,9 +119,52 @@ class V0EmulatorRunWriter:
     def _text(value):
         return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
+    resumable_statuses = {"stopped"}
+
+    @classmethod
+    def _checkpoint_status(cls, source):
+        status = cls._text(source["metadata/run_status"][()]) if "metadata/run_status" in source else "interrupted"
+        if status not in cls.resumable_statuses:
+            raise ValueError("This H5 run cannot be continued")
+        return status
+
+    @classmethod
+    def _check_checkpoint_plan(cls, source, expected_plan):
+        try:
+            saved = json.loads(cls._text(source["metadata/scan_plan_json"][()]))
+            original = ScanPlan(
+                saved["delays_ps"], saved["positions_mm"], saved["shots_per_point"],
+                saved["real_zero_ps"], saved["mm_per_ps"], saved["stage_min_mm"],
+                saved["stage_max_mm"], saved["calibration_version"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Stored scan plan is invalid") from exc
+        current = expected_plan.to_dict()
+        limit_fields = {"stage_min_mm", "stage_max_mm", "fingerprint"}
+        if (saved != original.to_dict()
+                or cls._text(source["metadata/scan_plan_fingerprint"][()]) != original.fingerprint
+                or any(saved[key] != value for key, value in current.items() if key not in limit_fields)
+                or expected_plan.stage_min_mm < original.stage_min_mm
+                or expected_plan.stage_max_mm > original.stage_max_mm):
+            raise ValueError("Continue requires the stored scan and calibration within the active travel limits")
+
+    @staticmethod
+    def _checkpoint_position(counts, plan):
+        if (counts.shape != (len(plan.delays),) or counts.dtype.kind not in "iuf"
+                or not np.isfinite(counts).all() or (counts < 0).any()
+                or (counts > plan.shots_per_point).any() or (counts != np.floor(counts)).any()):
+            raise ValueError("Invalid H5 frame counts")
+        incomplete = np.flatnonzero(counts < plan.shots_per_point)
+        if not incomplete.size:
+            raise ValueError("This run has no remaining shots")
+        point = int(incomplete[0])
+        if counts[point + 1:].any():
+            raise ValueError("H5 counts are not a sequential point/shot prefix")
+        return point, int(counts[point])
+
     @classmethod
     def resume_from(cls, source_h5, config, *, expected_plan, expected_wavelengths=None, h5_directory=None):
-        """Seed a unique child run from acquired slots of a finalized stopped run.
+        """Seed a unique child run from verified acquired slots.
 
         All schema/plan/count checks precede writer creation. RAW is streamed a
         shot at a time; padding is never replayed and the parent stays read-only.
@@ -129,20 +173,13 @@ class V0EmulatorRunWriter:
             raise ValueError("Resume requires an immutable expected scan plan")
         with h5py.File(source_h5, "r") as source:
             required = {"raw_data", "frame_counts", "wavelength_nm", "delay_ps", "position_mm",
-                        "raw_group_names", "od", "metadata/run_status", "metadata/run_id",
+                        "raw_group_names", "od", "metadata/run_id",
                         "metadata/raw_layout", "metadata/od_algorithm", "metadata/scan_plan_json",
                         "metadata/scan_plan_fingerprint"}
             if any(name not in source for name in required):
                 raise ValueError("Stopped run lacks resumable scan-plan metadata")
-            if cls._text(source["metadata/run_status"][()]) != "stopped":
-                raise ValueError("Only a finalized stopped run can be continued")
-            try:
-                saved_plan = json.loads(cls._text(source["metadata/scan_plan_json"][()]))
-            except (TypeError, ValueError) as exc:
-                raise ValueError("Stored scan plan is invalid") from exc
-            if (saved_plan != expected_plan.to_dict()
-                    or cls._text(source["metadata/scan_plan_fingerprint"][()]) != expected_plan.fingerprint):
-                raise ValueError("Continue requires exactly the same scan plan and calibration")
+            cls._checkpoint_status(source)
+            cls._check_checkpoint_plan(source, expected_plan)
             groups = tuple(cls._text(v) for v in source["raw_group_names"])
             if (groups != tuple(cls.raw_groups) or cls._text(source["metadata/raw_layout"][()]) != cls.raw_layout
                     or cls._text(source["metadata/od_algorithm"][()]) != OD_ALGORITHM):
@@ -157,20 +194,12 @@ class V0EmulatorRunWriter:
                     or not cls._same_axis(positions, expected_plan.positions)
                     or raw.shape != (len(delays), len(cls.raw_groups), expected_plan.shots_per_point, len(waves))
                     or raw.dtype != np.dtype("float32")
-                    or source["od"].shape != (len(waves), len(delays))
-                    or counts.shape != delays.shape or counts.dtype.kind not in "iuf"
-                    or not np.isfinite(counts).all() or (counts < 0).any()
-                    or (counts > expected_plan.shots_per_point).any() or (counts != np.floor(counts)).any()):
+                    or source["od"].shape != (len(waves), len(delays))):
                 raise ValueError("Stopped run axes, RAW dimensions or frame counts are invalid")
             if expected_wavelengths is not None and not cls._same_axis(waves, expected_wavelengths):
                 raise ValueError("Stopped run wavelength axis differs from the active spectrometer")
+            next_point, next_shot = cls._checkpoint_position(counts, expected_plan)
             counts = counts.astype(np.int32)
-            incomplete = np.flatnonzero(counts < expected_plan.shots_per_point)
-            if not incomplete.size:
-                raise ValueError("Stopped run has no remaining shots")
-            next_point = int(incomplete[0])
-            if counts[next_point + 1:].any():
-                raise ValueError("Stopped run counts are not a sequential point/shot prefix")
             cls._validate_resume_extra(source, config, counts)
             parent = cls._text(source["metadata/run_id"][()])
             if not parent:
@@ -191,7 +220,7 @@ class V0EmulatorRunWriter:
                 writer._seed_resume_extra(source)
                 writer._event("run_resumed", parent_run_id=parent,
                               frame_counts=counts.tolist(), next_point_index=next_point,
-                              next_shot_index=int(counts[next_point]),
+                              next_shot_index=next_shot,
                               scan_plan_fingerprint=expected_plan.fingerprint)
                 writer._h5.flush()
             except Exception:
@@ -332,7 +361,33 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
 
     raw_groups = TRANCON_GROUPS
     raw_layout = TRANCON_FLOAT_LAYOUT
+    resumable_statuses = {"stopped", "fault", "interrupted"}
     _shot_od = staticmethod(trancon_shot_od)
+
+    @classmethod
+    def inspect_checkpoint(cls, path, *, mm_per_ps, stage_min_mm, stage_max_mm):
+        """Read a local checkpoint without writing to it or contacting hardware."""
+        with h5py.File(path, "r") as source:
+            status = cls._checkpoint_status(source)
+            config = json.loads(cls._text(source["metadata/config_json"][()]))
+            if (config.get("mode") != "tango" or config.get("tango_profile", {}).get("diagnostic_dark")
+                    or config.get("tango_run_plan", {}).get("real_zero_session")):
+                raise ValueError("Select an incomplete V0 Tango measurement")
+            plan = build_scan_plan(config["settings"], mm_per_ps, stage_min_mm, stage_max_mm)
+            cls._check_checkpoint_plan(source, plan)
+            counts = np.asarray(source["frame_counts"])
+            next_point, next_shot = cls._checkpoint_position(counts, plan)
+            camera = config["tango_run_plan"]["profile"]["expected_config_fingerprint"]
+            return {
+                "h5_path": str(path), "plan": plan, "status": status, "settings": config["settings"],
+                "hardware_config": config["hardware_config"], "sample_name": config["sample_name"],
+                "mode": "tango", "run_id": cls._text(source["metadata/run_id"][()]),
+                "frame_counts": counts.astype(np.int32).tolist(), "next_point_index": next_point,
+                "next_shot_index": next_shot, "camera_config_fingerprint": camera,
+                "profile_fingerprint": cls._text(source["metadata/tango_profile_fingerprint"][()]),
+                "reference_quality": config["tango_profile"].get("reference_quality"),
+                "dg645_sha256": config["tango_run_plan"]["dg645"]["source_sha256"],
+            }
 
     @staticmethod
     def _json(value):
@@ -367,6 +422,29 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
         self._h5.create_group("transport/rejected")
         self._h5.create_group("transport/packets")
         self._h5.flush()
+        self.settings_manifest_path = self.h5_path.parent / f"{self.run_id}.settings.json"
+        self._settings_manifest = build_run_settings(
+            frozen_config, plan, self.run_id, self.h5_path, self._h5["metadata/run_started_iso"].asstr()[()],
+        )
+        try:
+            write_run_settings(self.settings_manifest_path, self._settings_manifest)
+        except Exception:
+            self.close()
+            raise
+
+    def finalize(self, status="completed", error=""):
+        if self._closed:
+            return self.artifacts()
+        result = super().finalize(status, error)
+        checkpoint = self.h5_path.name if status in {"stopped", "fault"} and result["next_point_index"] is not None else None
+        self._settings_manifest["run"].update(
+            status=status, finished_utc=_utc_now(), error=str(error),
+            h5=self.h5_path.name, frame_counts=result["frame_counts"], parent_run_id=self.parent_run_id,
+            next_point_index=result["next_point_index"], next_shot_index=result["next_shot_index"],
+            checkpoint=checkpoint,
+        )
+        write_run_settings(self.settings_manifest_path, self._settings_manifest)
+        return result
 
     @staticmethod
     def _packet_bytes(packet):
@@ -587,5 +665,6 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
 
     def artifacts(self):
         result = super().artifacts()
-        result.update(raw_layout=self.raw_layout, tango_profile_fingerprint=self.tango_profile_fingerprint)
+        result.update(raw_layout=self.raw_layout, tango_profile_fingerprint=self.tango_profile_fingerprint,
+                      settings_manifest_path=str(self.settings_manifest_path))
         return result

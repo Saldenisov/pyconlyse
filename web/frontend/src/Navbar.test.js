@@ -32,8 +32,19 @@ test('links to the signed-in account and signs out from Home', async () => {
 
   showNavbar();
 
-  expect(await screen.findByRole('link', { name: 'Account: Saldenisov' }))
+  const open = await screen.findByRole('button', { name: 'Account: Saldenisov' });
+  const dialog = document.querySelector('dialog');
+  dialog.showModal = () => dialog.setAttribute('open','');
+  dialog.close = () => dialog.removeAttribute('open');
+  fireEvent.click(open);
+  expect(await screen.findByRole('link', { name: 'Change password' }))
     .toHaveAttribute('href', '/account/password');
+  expect(screen.getByRole('radio',{name:'New dark'})).toBeChecked();
+  fireEvent.click(screen.getByRole('radio',{name:'New light'}));
+  fireEvent.click(screen.getByRole('button',{name:'Apply'}));
+  expect(localStorage.getItem('pyconlyse.appearance.v1.saldenisov')).toBe('light');
+  expect(localStorage.getItem('pyconlyse.appearance.v1.jplarbre')).toBeNull();
+  localStorage.removeItem('pyconlyse.appearance.v1.saldenisov');
   for (const name of ['Dashboard', 'Settings', 'Device Clients']) {
     expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
   }

@@ -183,6 +183,9 @@ class _ControlHandler(_Handler):
     def do_POST(self):
         if self.client_address[0] not in self.server.allowed_peers:
             return self._reply(403, dict(error="peer_not_permitted"))
+        if self.path == "/focales" and self.server.focal_trim is not None:
+            from .focal_trim import serve
+            return serve(self, self.server.focal_trim, strict_json)
         if self.path != "/commands":
             return self._reply(404, dict(error="unknown_command_path"))
         if self.server.command_key is None or not self.server.runtime.broker.enabled:
@@ -209,7 +212,10 @@ class _ControlHandler(_Handler):
 
 
 class ControlHTTPServer(RuntimeHTTPServer):
-    def __init__(self, address, runtime, read_key, command_key=None):
+    def __init__(self, address, runtime, read_key, command_key=None, focal_trim=None):
+        if focal_trim is not None and focal_trim.key in (command_key, read_key):
+            raise ValueError("Focal permissions must have a separate key")
+        self.focal_trim = focal_trim
         if runtime.broker.enabled and (not isinstance(command_key, bytes) or len(command_key) < 32
                                        or command_key == read_key):
             raise ValueError("Separate command key of at least 32 bytes required")

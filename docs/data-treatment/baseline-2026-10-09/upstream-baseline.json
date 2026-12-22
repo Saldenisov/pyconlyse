@@ -1,0 +1,3663 @@
+{
+  "vi": "C:\\dev\\TRANCON\\dependecies\\BG_corrSD.vi",
+  "connector_pane": {
+    "pattern": 4804,
+    "terminals": [
+      {
+        "name": "lower pixel",
+        "type": "DBL",
+        "direction": "input",
+        "index": 3,
+        "required": false,
+        "default": null,
+        "wiring_rule": "recommended",
+        "lv_type": {
+          "kind": "primitive",
+          "underlying_type": "NumFloat64",
+          "ref_type": null,
+          "classname": null,
+          "values": null,
+          "fields": null,
+          "element_type": null,
+          "dimensions": null,
+          "typedef_path": null,
+          "typedef_name": null,
+          "description": null,
+          "measure_flavor": null
+        }
+      },
+      {
+        "name": "upper pixel",
+        "type": "DBL",
+        "direction": "input",
+        "index": 2,
+        "required": false,
+        "default": null,
+        "wiring_rule": "recommended",
+        "lv_type": {
+          "kind": "primitive",
+          "underlying_type": "NumFloat64",
+          "ref_type": null,
+          "classname": null,
+          "values": null,
+          "fields": null,
+          "element_type": null,
+          "dimensions": null,
+          "typedef_path": null,
+          "typedef_name": null,
+          "description": null,
+          "measure_flavor": null
+        }
+      },
+      {
+        "name": "Data",
+        "type": "[[DBL]]",
+        "direction": "input",
+        "index": 1,
+        "required": false,
+        "default": null,
+        "wiring_rule": "recommended",
+        "lv_type": {
+          "kind": "array",
+          "underlying_type": "Array",
+          "ref_type": null,
+          "classname": null,
+          "values": null,
+          "fields": null,
+          "element_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          },
+          "dimensions": 2,
+          "typedef_path": null,
+          "typedef_name": null,
+          "description": null,
+          "measure_flavor": null
+        }
+      },
+      {
+        "name": "Data corrected",
+        "type": "[[DBL]]",
+        "direction": "output",
+        "index": 0,
+        "required": false,
+        "default": null,
+        "wiring_rule": "unknown",
+        "lv_type": {
+          "kind": "array",
+          "underlying_type": "Array",
+          "ref_type": null,
+          "classname": null,
+          "values": null,
+          "fields": null,
+          "element_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          },
+          "dimensions": 2,
+          "typedef_path": null,
+          "typedef_name": null,
+          "description": null,
+          "measure_flavor": null
+        }
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "lower pixel",
+      "type": "DBL",
+      "lv_type": {
+        "kind": "primitive",
+        "underlying_type": "NumFloat64",
+        "ref_type": null,
+        "classname": null,
+        "values": null,
+        "fields": null,
+        "element_type": null,
+        "dimensions": null,
+        "typedef_path": null,
+        "typedef_name": null,
+        "description": null,
+        "measure_flavor": null
+      }
+    },
+    {
+      "name": "upper pixel",
+      "type": "DBL",
+      "lv_type": {
+        "kind": "primitive",
+        "underlying_type": "NumFloat64",
+        "ref_type": null,
+        "classname": null,
+        "values": null,
+        "fields": null,
+        "element_type": null,
+        "dimensions": null,
+        "typedef_path": null,
+        "typedef_name": null,
+        "description": null,
+        "measure_flavor": null
+      }
+    },
+    {
+      "name": "Data",
+      "type": "[[DBL]]",
+      "lv_type": {
+        "kind": "array",
+        "underlying_type": "Array",
+        "ref_type": null,
+        "classname": null,
+        "values": null,
+        "fields": null,
+        "element_type": {
+          "kind": "primitive",
+          "underlying_type": "NumFloat64",
+          "ref_type": null,
+          "classname": null,
+          "values": null,
+          "fields": null,
+          "element_type": null,
+          "dimensions": null,
+          "typedef_path": null,
+          "typedef_name": null,
+          "description": null,
+          "measure_flavor": null
+        },
+        "dimensions": 2,
+        "typedef_path": null,
+        "typedef_name": null,
+        "description": null,
+        "measure_flavor": null
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Data corrected",
+      "type": "[[DBL]]",
+      "source": {
+        "node": null,
+        "terminal": "case_1444.out0",
+        "occurrence": null,
+        "bare": "case_1444.out0"
+      },
+      "lv_type": {
+        "kind": "array",
+        "underlying_type": "Array",
+        "ref_type": null,
+        "classname": null,
+        "values": null,
+        "fields": null,
+        "element_type": {
+          "kind": "primitive",
+          "underlying_type": "NumFloat64",
+          "ref_type": null,
+          "classname": null,
+          "values": null,
+          "fields": null,
+          "element_type": null,
+          "dimensions": null,
+          "typedef_path": null,
+          "typedef_name": null,
+          "description": null,
+          "measure_flavor": null
+        },
+        "dimensions": 2,
+        "typedef_path": null,
+        "typedef_name": null,
+        "description": null,
+        "measure_flavor": null
+      }
+    }
+  ],
+  "components": [
+    {
+      "name": "Add Array Elements",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sum",
+          "type": "DBL"
+        }
+      ]
+    },
+    {
+      "name": "Array Size",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[[DBL]]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "size",
+          "type": "[I32]"
+        }
+      ]
+    },
+    {
+      "name": "Array Subset",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[[DBL]]"
+        },
+        {
+          "name": "index",
+          "type": "I32"
+        },
+        {
+          "name": "length",
+          "type": "I32"
+        },
+        {
+          "name": "4",
+          "type": "I32"
+        },
+        {
+          "name": "5",
+          "type": "I32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "subarray",
+          "type": "[[DBL]]"
+        }
+      ]
+    },
+    {
+      "name": "Build Array",
+      "inputs": [
+        {
+          "name": "element",
+          "type": "cluster{field_0, field_1}"
+        },
+        {
+          "name": "2",
+          "type": "cluster{field_0, Filtered X}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "appended array",
+          "type": "[cluster{field_0, Filtered X}]"
+        }
+      ]
+    },
+    {
+      "name": "Build Array (2)",
+      "inputs": [
+        {
+          "name": "element",
+          "type": "cluster{field_0, field_1}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "appended array",
+          "type": "[cluster{field_0, field_1}]"
+        }
+      ]
+    },
+    {
+      "name": "Bundle",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "cluster{field_0, Filtered X}"
+        },
+        {
+          "name": "2",
+          "type": "[I32]"
+        },
+        {
+          "name": "3",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "cluster{field_0, Filtered X}"
+        }
+      ]
+    },
+    {
+      "name": "Bundle (2)",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "cluster{field_0, field_1}"
+        },
+        {
+          "name": "2",
+          "type": "[I32]"
+        },
+        {
+          "name": "3",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "cluster{field_0, field_1}"
+        }
+      ]
+    },
+    {
+      "name": "Divide",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "DBL"
+        },
+        {
+          "name": "x",
+          "type": "DBL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "quotient",
+          "type": "DBL"
+        }
+      ]
+    },
+    {
+      "name": "Equal?",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "DBL"
+        },
+        {
+          "name": "x",
+          "type": "DBL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "equal",
+          "type": "TF"
+        }
+      ]
+    },
+    {
+      "name": "Greater?",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "DBL"
+        },
+        {
+          "name": "x",
+          "type": "DBL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "TF"
+        }
+      ]
+    },
+    {
+      "name": "Increment",
+      "inputs": [
+        {
+          "name": "x",
+          "type": "DBL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "x+1",
+          "type": "DBL"
+        }
+      ]
+    },
+    {
+      "name": "Index Array",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[I32]"
+        },
+        {
+          "name": "index",
+          "type": "I32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "element",
+          "type": "I32"
+        }
+      ]
+    },
+    {
+      "name": "NI_AALBase.lvlib:Savitzky-Golay Filter (DBL).vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "[DBL]"
+        },
+        {
+          "name": "9",
+          "type": "I32"
+        },
+        {
+          "name": "10",
+          "type": "I32"
+        },
+        {
+          "name": "11",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "I32"
+        },
+        {
+          "name": "3",
+          "type": "[DBL]"
+        }
+      ]
+    },
+    {
+      "name": "Subtract",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "DBL"
+        },
+        {
+          "name": "x",
+          "type": "DBL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "difference",
+          "type": "DBL"
+        }
+      ]
+    },
+    {
+      "name": "Subtract (2)",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "[DBL]"
+        },
+        {
+          "name": "x",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "difference",
+          "type": "[DBL]"
+        }
+      ]
+    },
+    {
+      "name": "Subtract (3)",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "DBL"
+        },
+        {
+          "name": "x",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "difference",
+          "type": "[DBL]"
+        }
+      ]
+    },
+    {
+      "name": "Transpose 2D Array",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[[DBL]]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transposed_array",
+          "type": "[[DBL]]"
+        }
+      ]
+    }
+  ],
+  "body": [
+    {
+      "kind": "instance",
+      "uid": "257",
+      "name": "Transpose 2D Array",
+      "qualified_name": "Transpose 2D Array",
+      "occurrence": null,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "array",
+          "net": {
+            "node": null,
+            "terminal": "Data",
+            "occurrence": null,
+            "bare": "Data"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "Array",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumFloat64",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 2,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Transpose 2D Array",
+          "terminal": "transposed_array",
+          "occurrence": null,
+          "bare": "transposed_array",
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "SubArray",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumFloat64",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 2,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "807",
+      "name": "globalVarSD.vi",
+      "qualified_name": "globalVarSD.vi",
+      "occurrence": 1,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [],
+      "outputs": [
+        {
+          "node": "globalVarSD.vi",
+          "terminal": "0",
+          "occurrence": 1,
+          "bare": "globalVarSD.vi#1.0",
+          "lv_type": {
+            "kind": "enum",
+            "underlying_type": "UnitUInt32",
+            "ref_type": null,
+            "classname": null,
+            "values": {
+              "Aver": {
+                "value": 0,
+                "description": null
+              },
+              "Savitzky-Golay": {
+                "value": 1,
+                "description": null
+              }
+            },
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "1579",
+      "name": "Equal?",
+      "qualified_name": "Equal?",
+      "occurrence": null,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "y",
+          "net": {
+            "node": null,
+            "terminal": "upper pixel",
+            "occurrence": null,
+            "bare": "upper pixel"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        },
+        {
+          "terminal": "x",
+          "net": {
+            "node": null,
+            "terminal": "lower pixel",
+            "occurrence": null,
+            "bare": "lower pixel"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Equal?",
+          "terminal": "equal",
+          "occurrence": null,
+          "bare": "equal",
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "Boolean",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "scope",
+      "uid": "1607",
+      "scope_kind": "case",
+      "selector": {
+        "node": "Equal?",
+        "terminal": "equal",
+        "occurrence": null,
+        "bare": "equal"
+      },
+      "frames": [
+        {
+          "label": "False",
+          "value": "False",
+          "is_default": false,
+          "passthrough": true,
+          "body": []
+        },
+        {
+          "label": "True",
+          "value": "True",
+          "is_default": false,
+          "passthrough": true,
+          "body": [
+            {
+              "kind": "instance",
+              "uid": "1778",
+              "name": "Increment",
+              "qualified_name": "Increment",
+              "occurrence": 1,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "x",
+                  "net": {
+                    "node": null,
+                    "terminal": "lower pixel",
+                    "occurrence": null,
+                    "bare": "lower pixel"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumFloat64",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Increment",
+                  "terminal": "x+1",
+                  "occurrence": 1,
+                  "bare": "x+1",
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumFloat64",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "net": "case_1607.out0",
+          "kind": "gamma",
+          "selector": {
+            "node": "Equal?",
+            "terminal": "equal",
+            "occurrence": null,
+            "bare": "equal"
+          },
+          "cases": [
+            {
+              "frame": "False",
+              "source": {
+                "node": null,
+                "terminal": "lower pixel",
+                "occurrence": null,
+                "bare": "lower pixel"
+              }
+            },
+            {
+              "frame": "True",
+              "source": {
+                "node": "Increment",
+                "terminal": "x+1",
+                "occurrence": 1,
+                "bare": "x+1"
+              }
+            }
+          ]
+        },
+        {
+          "net": "case_1607.out1",
+          "kind": "gamma",
+          "selector": {
+            "node": "Equal?",
+            "terminal": "equal",
+            "occurrence": null,
+            "bare": "equal"
+          },
+          "cases": [
+            {
+              "frame": "False",
+              "source": {
+                "node": null,
+                "terminal": "upper pixel",
+                "occurrence": null,
+                "bare": "upper pixel"
+              }
+            },
+            {
+              "frame": "True",
+              "source": {
+                "node": null,
+                "terminal": "upper pixel",
+                "occurrence": null,
+                "bare": "upper pixel"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "1030",
+      "name": "Greater?",
+      "qualified_name": "Greater?",
+      "occurrence": null,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "y",
+          "net": {
+            "node": null,
+            "terminal": "case_1607.out1",
+            "occurrence": null,
+            "bare": "case_1607.out1"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        },
+        {
+          "terminal": "x",
+          "net": {
+            "node": null,
+            "terminal": "case_1607.out0",
+            "occurrence": null,
+            "bare": "case_1607.out0"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Greater?",
+          "terminal": "result",
+          "occurrence": null,
+          "bare": "result",
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "Boolean",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "scope",
+      "uid": "990",
+      "scope_kind": "case",
+      "selector": {
+        "node": "Greater?",
+        "terminal": "result",
+        "occurrence": null,
+        "bare": "result"
+      },
+      "frames": [
+        {
+          "label": "False",
+          "value": "False",
+          "is_default": false,
+          "passthrough": true,
+          "body": []
+        },
+        {
+          "label": "True",
+          "value": "True",
+          "is_default": false,
+          "passthrough": true,
+          "body": []
+        }
+      ],
+      "outputs": [
+        {
+          "net": "case_990.out0",
+          "kind": "gamma",
+          "selector": {
+            "node": "Greater?",
+            "terminal": "result",
+            "occurrence": null,
+            "bare": "result"
+          },
+          "cases": [
+            {
+              "frame": "False",
+              "source": {
+                "node": null,
+                "terminal": "case_1607.out1",
+                "occurrence": null,
+                "bare": "case_1607.out1"
+              }
+            },
+            {
+              "frame": "True",
+              "source": {
+                "node": null,
+                "terminal": "case_1607.out0",
+                "occurrence": null,
+                "bare": "case_1607.out0"
+              }
+            }
+          ]
+        },
+        {
+          "net": "case_990.out1",
+          "kind": "gamma",
+          "selector": {
+            "node": "Greater?",
+            "terminal": "result",
+            "occurrence": null,
+            "bare": "result"
+          },
+          "cases": [
+            {
+              "frame": "False",
+              "source": {
+                "node": null,
+                "terminal": "case_1607.out0",
+                "occurrence": null,
+                "bare": "case_1607.out0"
+              }
+            },
+            {
+              "frame": "True",
+              "source": {
+                "node": null,
+                "terminal": "case_1607.out1",
+                "occurrence": null,
+                "bare": "case_1607.out1"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "598",
+      "name": "Subtract",
+      "qualified_name": "Subtract",
+      "occurrence": 1,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "y",
+          "net": {
+            "node": null,
+            "terminal": "case_990.out1",
+            "occurrence": null,
+            "bare": "case_990.out1"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        },
+        {
+          "terminal": "x",
+          "net": {
+            "node": null,
+            "terminal": "case_990.out0",
+            "occurrence": null,
+            "bare": "case_990.out0"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Subtract",
+          "terminal": "difference",
+          "occurrence": 1,
+          "bare": "difference",
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "692",
+      "name": "Increment",
+      "qualified_name": "Increment",
+      "occurrence": 2,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "x",
+          "net": {
+            "node": "Subtract",
+            "terminal": "difference",
+            "occurrence": 1,
+            "bare": "difference"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Increment",
+          "terminal": "x+1",
+          "occurrence": 2,
+          "bare": "x+1",
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumFloat64",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "43",
+      "name": "Array Subset",
+      "qualified_name": "Array Subset",
+      "occurrence": null,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "array",
+          "net": {
+            "node": "Transpose 2D Array",
+            "terminal": "transposed_array",
+            "occurrence": null,
+            "bare": "transposed_array"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "SubArray",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumFloat64",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 2,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        },
+        {
+          "terminal": "index",
+          "net": {
+            "node": null,
+            "terminal": "0",
+            "occurrence": null,
+            "bare": "0"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumInt32",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        },
+        {
+          "terminal": "4",
+          "net": {
+            "node": null,
+            "terminal": "case_990.out1",
+            "occurrence": null,
+            "bare": "case_990.out1"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumInt32",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        },
+        {
+          "terminal": "5",
+          "net": {
+            "node": "Increment",
+            "terminal": "x+1",
+            "occurrence": 2,
+            "bare": "x+1"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumInt32",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Array Subset",
+          "terminal": "subarray",
+          "occurrence": null,
+          "bare": "subarray",
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "Array",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumFloat64",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 2,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "scope",
+      "uid": "77",
+      "scope_kind": "for",
+      "selector": null,
+      "frames": [
+        {
+          "label": "",
+          "value": "",
+          "is_default": false,
+          "passthrough": true,
+          "body": [
+            {
+              "kind": "instance",
+              "uid": "469",
+              "name": "Add Array Elements",
+              "qualified_name": "Add Array Elements",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "array",
+                  "net": {
+                    "node": "Array Subset",
+                    "terminal": "subarray",
+                    "occurrence": null,
+                    "bare": "subarray"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "SubArray",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Add Array Elements",
+                  "terminal": "sum",
+                  "occurrence": null,
+                  "bare": "sum",
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumFloat64",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "839",
+              "name": "Divide",
+              "qualified_name": "Divide",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "y",
+                  "net": {
+                    "node": "Increment",
+                    "terminal": "x+1",
+                    "occurrence": 2,
+                    "bare": "x+1"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumFloat64",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "x",
+                  "net": {
+                    "node": "Add Array Elements",
+                    "terminal": "sum",
+                    "occurrence": null,
+                    "bare": "sum"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumFloat64",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Divide",
+                  "terminal": "quotient",
+                  "occurrence": null,
+                  "bare": "quotient",
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumFloat64",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "net": "loop_77.out0",
+          "kind": "eta",
+          "index_mode": "array",
+          "conditional": false,
+          "value": {
+            "node": "Divide",
+            "terminal": "quotient",
+            "occurrence": null,
+            "bare": "quotient"
+          }
+        }
+      ],
+      "parallel": false,
+      "parallel_static_workers": null,
+      "tunnels": [
+        {
+          "tunnel_type": "lMax",
+          "mode": null,
+          "sr_initialized": null,
+          "sr_stack_depth": null
+        },
+        {
+          "tunnel_type": "lpTun",
+          "mode": "INDEXING",
+          "sr_initialized": null,
+          "sr_stack_depth": null
+        },
+        {
+          "tunnel_type": "lpTun",
+          "mode": "INDEXING",
+          "sr_initialized": null,
+          "sr_stack_depth": null
+        },
+        {
+          "tunnel_type": "lpTun",
+          "mode": "PASSTHROUGH",
+          "sr_initialized": null,
+          "sr_stack_depth": null
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "2957",
+      "name": "Array Size",
+      "qualified_name": "Array Size",
+      "occurrence": null,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "array",
+          "net": {
+            "node": "Transpose 2D Array",
+            "terminal": "transposed_array",
+            "occurrence": null,
+            "bare": "transposed_array"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "SubArray",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumFloat64",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 2,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Array Size",
+          "terminal": "size",
+          "occurrence": null,
+          "bare": "size",
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "Array",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumInt32",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 1,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "2954",
+      "name": "Index Array",
+      "qualified_name": "Index Array",
+      "occurrence": null,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "array",
+          "net": {
+            "node": "Array Size",
+            "terminal": "size",
+            "occurrence": null,
+            "bare": "size"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "Array",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "primitive",
+              "underlying_type": "NumInt32",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": null,
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 1,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "node": "Index Array",
+          "terminal": "element",
+          "occurrence": null,
+          "bare": "element",
+          "lv_type": {
+            "kind": "primitive",
+            "underlying_type": "NumInt32",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": null,
+            "dimensions": null,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ]
+    },
+    {
+      "kind": "scope",
+      "uid": "561",
+      "scope_kind": "for",
+      "selector": null,
+      "frames": [
+        {
+          "label": "",
+          "value": "",
+          "is_default": false,
+          "passthrough": true,
+          "body": []
+        }
+      ],
+      "outputs": [
+        {
+          "net": "loop_561.out0",
+          "kind": "eta",
+          "index_mode": "array",
+          "conditional": false,
+          "value": {
+            "node": "For Loop",
+            "terminal": "0",
+            "occurrence": null,
+            "bare": "For Loop.0"
+          }
+        }
+      ],
+      "parallel": false,
+      "parallel_static_workers": null,
+      "tunnels": [
+        {
+          "tunnel_type": "lMax",
+          "mode": null,
+          "sr_initialized": null,
+          "sr_stack_depth": null
+        },
+        {
+          "tunnel_type": "lpTun",
+          "mode": "INDEXING",
+          "sr_initialized": null,
+          "sr_stack_depth": null
+        }
+      ]
+    },
+    {
+      "kind": "scope",
+      "uid": "1444",
+      "scope_kind": "case",
+      "selector": {
+        "node": "globalVarSD.vi",
+        "terminal": "0",
+        "occurrence": 1,
+        "bare": "globalVarSD.vi#1.0"
+      },
+      "frames": [
+        {
+          "label": "Savitzky-Golay",
+          "value": "1",
+          "is_default": false,
+          "passthrough": true,
+          "body": [
+            {
+              "kind": "instance",
+              "uid": "424",
+              "name": "Savitzky-Golay Filter.vi",
+              "qualified_name": "NI_AALBase.lvlib:Savitzky-Golay Filter (DBL).vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "9",
+                  "net": {
+                    "node": "globalVarSD.vi",
+                    "terminal": "0",
+                    "occurrence": 3,
+                    "bare": "globalVarSD.vi#3.0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumInt32",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "10",
+                  "net": {
+                    "node": "globalVarSD.vi",
+                    "terminal": "0",
+                    "occurrence": 2,
+                    "bare": "globalVarSD.vi#2.0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumInt32",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": null,
+                    "terminal": "loop_77.out0",
+                    "occurrence": null,
+                    "bare": "loop_77.out0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Savitzky-Golay Filter.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "Savitzky-Golay Filter.vi.0",
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumInt32",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "node": "Savitzky-Golay Filter.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "Savitzky-Golay Filter.vi.3",
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "scope",
+              "uid": "200",
+              "scope_kind": "for",
+              "selector": null,
+              "frames": [
+                {
+                  "label": "",
+                  "value": "",
+                  "is_default": false,
+                  "passthrough": true,
+                  "body": [
+                    {
+                      "kind": "instance",
+                      "uid": "235",
+                      "name": "Subtract",
+                      "qualified_name": "Subtract",
+                      "occurrence": 2,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "y",
+                          "net": {
+                            "node": "Savitzky-Golay Filter.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "Savitzky-Golay Filter.vi.3"
+                          },
+                          "inverted": false,
+                          "lv_type": {
+                            "kind": "array",
+                            "underlying_type": "Array",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        },
+                        {
+                          "terminal": "x",
+                          "net": {
+                            "node": null,
+                            "terminal": "Data",
+                            "occurrence": null,
+                            "bare": "Data"
+                          },
+                          "inverted": false,
+                          "lv_type": {
+                            "kind": "array",
+                            "underlying_type": "SubArray",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Subtract",
+                          "terminal": "difference",
+                          "occurrence": 2,
+                          "bare": "difference",
+                          "lv_type": {
+                            "kind": "array",
+                            "underlying_type": "SubArray",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "outputs": [
+                {
+                  "net": "loop_200.out0",
+                  "kind": "eta",
+                  "index_mode": "array",
+                  "conditional": false,
+                  "value": {
+                    "node": "Subtract",
+                    "terminal": "difference",
+                    "occurrence": 2,
+                    "bare": "difference"
+                  }
+                }
+              ],
+              "parallel": false,
+              "parallel_static_workers": null,
+              "tunnels": [
+                {
+                  "tunnel_type": "lMax",
+                  "mode": null,
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                },
+                {
+                  "tunnel_type": "lpTun",
+                  "mode": "INDEXING",
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                },
+                {
+                  "tunnel_type": "lpTun",
+                  "mode": "INDEXING",
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                },
+                {
+                  "tunnel_type": "lpTun",
+                  "mode": "PASSTHROUGH",
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1548",
+              "name": "Bundle",
+              "qualified_name": "Bundle",
+              "occurrence": 1,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "2",
+                  "net": {
+                    "node": null,
+                    "terminal": "loop_561.out0",
+                    "occurrence": null,
+                    "bare": "loop_561.out0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumInt32",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "3",
+                  "net": {
+                    "node": "Savitzky-Golay Filter.vi",
+                    "terminal": "3",
+                    "occurrence": null,
+                    "bare": "Savitzky-Golay Filter.vi.3"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Bundle",
+                  "terminal": "0",
+                  "occurrence": 1,
+                  "bare": "Bundle#1.0",
+                  "lv_type": {
+                    "kind": "cluster",
+                    "underlying_type": "Cluster",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": [
+                      {
+                        "name": "field_0",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumInt32",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      },
+                      {
+                        "name": "Filtered X",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      }
+                    ],
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "2555",
+              "name": "Bundle",
+              "qualified_name": "Bundle",
+              "occurrence": 2,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "2",
+                  "net": {
+                    "node": null,
+                    "terminal": "loop_561.out0",
+                    "occurrence": null,
+                    "bare": "loop_561.out0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumInt32",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "3",
+                  "net": {
+                    "node": null,
+                    "terminal": "loop_77.out0",
+                    "occurrence": null,
+                    "bare": "loop_77.out0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Bundle",
+                  "terminal": "0",
+                  "occurrence": 2,
+                  "bare": "Bundle#2.0",
+                  "lv_type": {
+                    "kind": "cluster",
+                    "underlying_type": "Cluster",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": [
+                      {
+                        "name": "field_0",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumInt32",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      },
+                      {
+                        "name": "field_1",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      }
+                    ],
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "2576",
+              "name": "Build Array",
+              "qualified_name": "Build Array",
+              "occurrence": 1,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "element",
+                  "net": {
+                    "node": "Bundle",
+                    "terminal": "0",
+                    "occurrence": 2,
+                    "bare": "Bundle#2.0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "cluster",
+                    "underlying_type": "Cluster",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": [
+                      {
+                        "name": "field_0",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumInt32",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      },
+                      {
+                        "name": "field_1",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      }
+                    ],
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "2",
+                  "net": {
+                    "node": "Bundle",
+                    "terminal": "0",
+                    "occurrence": 1,
+                    "bare": "Bundle#1.0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "cluster",
+                    "underlying_type": "Cluster",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": [
+                      {
+                        "name": "field_0",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumInt32",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      },
+                      {
+                        "name": "Filtered X",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      }
+                    ],
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Build Array",
+                  "terminal": "appended array",
+                  "occurrence": 1,
+                  "bare": "appended array",
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "cluster",
+                      "underlying_type": "Cluster",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": [
+                        {
+                          "name": "field_0",
+                          "type": {
+                            "kind": "array",
+                            "underlying_type": "Array",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumInt32",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        },
+                        {
+                          "name": "Filtered X",
+                          "type": {
+                            "kind": "array",
+                            "underlying_type": "Array",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        }
+                      ],
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "800",
+              "name": "globalVarSD.vi",
+              "qualified_name": "globalVarSD.vi",
+              "occurrence": 2,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [],
+              "outputs": [
+                {
+                  "node": "globalVarSD.vi",
+                  "terminal": "0",
+                  "occurrence": 2,
+                  "bare": "globalVarSD.vi#2.0",
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumInt32",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "829",
+              "name": "globalVarSD.vi",
+              "qualified_name": "globalVarSD.vi",
+              "occurrence": 3,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [],
+              "outputs": [
+                {
+                  "node": "globalVarSD.vi",
+                  "terminal": "0",
+                  "occurrence": 3,
+                  "bare": "globalVarSD.vi#3.0",
+                  "lv_type": {
+                    "kind": "primitive",
+                    "underlying_type": "NumInt32",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Default",
+          "value": "Default",
+          "is_default": true,
+          "passthrough": true,
+          "body": [
+            {
+              "kind": "instance",
+              "uid": "66",
+              "name": "Bundle",
+              "qualified_name": "Bundle",
+              "occurrence": 3,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "2",
+                  "net": {
+                    "node": null,
+                    "terminal": "loop_561.out0",
+                    "occurrence": null,
+                    "bare": "loop_561.out0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumInt32",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "terminal": "3",
+                  "net": {
+                    "node": null,
+                    "terminal": "loop_77.out0",
+                    "occurrence": null,
+                    "bare": "loop_77.out0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Bundle",
+                  "terminal": "0",
+                  "occurrence": 3,
+                  "bare": "Bundle#3.0",
+                  "lv_type": {
+                    "kind": "cluster",
+                    "underlying_type": "Cluster",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": [
+                      {
+                        "name": "field_0",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumInt32",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      },
+                      {
+                        "name": "field_1",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      }
+                    ],
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "163",
+              "name": "Build Array",
+              "qualified_name": "Build Array",
+              "occurrence": 2,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "element",
+                  "net": {
+                    "node": "Bundle",
+                    "terminal": "0",
+                    "occurrence": 3,
+                    "bare": "Bundle#3.0"
+                  },
+                  "inverted": false,
+                  "lv_type": {
+                    "kind": "cluster",
+                    "underlying_type": "Cluster",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": [
+                      {
+                        "name": "field_0",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumInt32",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      },
+                      {
+                        "name": "field_1",
+                        "type": {
+                          "kind": "array",
+                          "underlying_type": "Array",
+                          "ref_type": null,
+                          "classname": null,
+                          "values": null,
+                          "fields": null,
+                          "element_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          },
+                          "dimensions": 1,
+                          "typedef_path": null,
+                          "typedef_name": null,
+                          "description": null,
+                          "measure_flavor": null
+                        }
+                      }
+                    ],
+                    "element_type": null,
+                    "dimensions": null,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Build Array",
+                  "terminal": "appended array",
+                  "occurrence": 2,
+                  "bare": "appended array",
+                  "lv_type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "cluster",
+                      "underlying_type": "Cluster",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": [
+                        {
+                          "name": "field_0",
+                          "type": {
+                            "kind": "array",
+                            "underlying_type": "Array",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumInt32",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        },
+                        {
+                          "name": "field_1",
+                          "type": {
+                            "kind": "array",
+                            "underlying_type": "Array",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        }
+                      ],
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "scope",
+              "uid": "2207",
+              "scope_kind": "for",
+              "selector": null,
+              "frames": [
+                {
+                  "label": "",
+                  "value": "",
+                  "is_default": false,
+                  "passthrough": true,
+                  "body": [
+                    {
+                      "kind": "instance",
+                      "uid": "2240",
+                      "name": "Subtract",
+                      "qualified_name": "Subtract",
+                      "occurrence": 3,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "y",
+                          "net": {
+                            "node": null,
+                            "terminal": "loop_77.out0",
+                            "occurrence": null,
+                            "bare": "loop_77.out0"
+                          },
+                          "inverted": false,
+                          "lv_type": {
+                            "kind": "primitive",
+                            "underlying_type": "NumFloat64",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": null,
+                            "dimensions": null,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        },
+                        {
+                          "terminal": "x",
+                          "net": {
+                            "node": null,
+                            "terminal": "Data",
+                            "occurrence": null,
+                            "bare": "Data"
+                          },
+                          "inverted": false,
+                          "lv_type": {
+                            "kind": "array",
+                            "underlying_type": "SubArray",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Subtract",
+                          "terminal": "difference",
+                          "occurrence": 3,
+                          "bare": "difference",
+                          "lv_type": {
+                            "kind": "array",
+                            "underlying_type": "SubArray",
+                            "ref_type": null,
+                            "classname": null,
+                            "values": null,
+                            "fields": null,
+                            "element_type": {
+                              "kind": "primitive",
+                              "underlying_type": "NumFloat64",
+                              "ref_type": null,
+                              "classname": null,
+                              "values": null,
+                              "fields": null,
+                              "element_type": null,
+                              "dimensions": null,
+                              "typedef_path": null,
+                              "typedef_name": null,
+                              "description": null,
+                              "measure_flavor": null
+                            },
+                            "dimensions": 1,
+                            "typedef_path": null,
+                            "typedef_name": null,
+                            "description": null,
+                            "measure_flavor": null
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "outputs": [
+                {
+                  "net": "loop_2207.out0",
+                  "kind": "eta",
+                  "index_mode": "array",
+                  "conditional": false,
+                  "value": {
+                    "node": "Subtract",
+                    "terminal": "difference",
+                    "occurrence": 3,
+                    "bare": "difference"
+                  }
+                }
+              ],
+              "parallel": false,
+              "parallel_static_workers": null,
+              "tunnels": [
+                {
+                  "tunnel_type": "lMax",
+                  "mode": null,
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                },
+                {
+                  "tunnel_type": "lpTun",
+                  "mode": "INDEXING",
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                },
+                {
+                  "tunnel_type": "lpTun",
+                  "mode": "INDEXING",
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                },
+                {
+                  "tunnel_type": "lpTun",
+                  "mode": "INDEXING",
+                  "sr_initialized": null,
+                  "sr_stack_depth": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "net": "case_1444.out0",
+          "kind": "gamma",
+          "selector": {
+            "node": "globalVarSD.vi",
+            "terminal": "0",
+            "occurrence": 1,
+            "bare": "globalVarSD.vi#1.0"
+          },
+          "cases": [
+            {
+              "frame": "Savitzky-Golay",
+              "source": {
+                "node": null,
+                "terminal": "loop_200.out0",
+                "occurrence": null,
+                "bare": "loop_200.out0"
+              }
+            },
+            {
+              "frame": "default",
+              "source": {
+                "node": null,
+                "terminal": "loop_2207.out0",
+                "occurrence": null,
+                "bare": "loop_2207.out0"
+              }
+            }
+          ]
+        },
+        {
+          "net": "case_1444.out1",
+          "kind": "gamma",
+          "selector": {
+            "node": "globalVarSD.vi",
+            "terminal": "0",
+            "occurrence": 1,
+            "bare": "globalVarSD.vi#1.0"
+          },
+          "cases": [
+            {
+              "frame": "Savitzky-Golay",
+              "source": {
+                "node": "Build Array",
+                "terminal": "appended array",
+                "occurrence": 1,
+                "bare": "appended array"
+              }
+            },
+            {
+              "frame": "default",
+              "source": {
+                "node": "Build Array",
+                "terminal": "appended array",
+                "occurrence": 2,
+                "bare": "appended array"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "instance",
+      "uid": "620",
+      "name": "globalVarSD.vi",
+      "qualified_name": "globalVarSD.vi",
+      "occurrence": 4,
+      "operation": null,
+      "object": null,
+      "method": null,
+      "properties": [],
+      "inputs": [
+        {
+          "terminal": "0",
+          "net": {
+            "node": null,
+            "terminal": "case_1444.out1",
+            "occurrence": null,
+            "bare": "case_1444.out1"
+          },
+          "inverted": false,
+          "lv_type": {
+            "kind": "array",
+            "underlying_type": "Array",
+            "ref_type": null,
+            "classname": null,
+            "values": null,
+            "fields": null,
+            "element_type": {
+              "kind": "cluster",
+              "underlying_type": "Cluster",
+              "ref_type": null,
+              "classname": null,
+              "values": null,
+              "fields": [
+                {
+                  "name": "field_0",
+                  "type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumInt32",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                },
+                {
+                  "name": "Filtered X",
+                  "type": {
+                    "kind": "array",
+                    "underlying_type": "Array",
+                    "ref_type": null,
+                    "classname": null,
+                    "values": null,
+                    "fields": null,
+                    "element_type": {
+                      "kind": "primitive",
+                      "underlying_type": "NumFloat64",
+                      "ref_type": null,
+                      "classname": null,
+                      "values": null,
+                      "fields": null,
+                      "element_type": null,
+                      "dimensions": null,
+                      "typedef_path": null,
+                      "typedef_name": null,
+                      "description": null,
+                      "measure_flavor": null
+                    },
+                    "dimensions": 1,
+                    "typedef_path": null,
+                    "typedef_name": null,
+                    "description": null,
+                    "measure_flavor": null
+                  }
+                }
+              ],
+              "element_type": null,
+              "dimensions": null,
+              "typedef_path": null,
+              "typedef_name": null,
+              "description": null,
+              "measure_flavor": null
+            },
+            "dimensions": 1,
+            "typedef_path": null,
+            "typedef_name": null,
+            "description": null,
+            "measure_flavor": null
+          }
+        }
+      ],
+      "outputs": []
+    }
+  ],
+  "properties": {
+    "lv_version": "20.0.0",
+    "vi_type": "Control",
+    "lock_state": "unlocked",
+    "execution": {
+      "priority": "normal",
+      "reentrancy": "non_reentrant",
+      "exec_system": "same_as_caller",
+      "run_when_opened": false,
+      "show_fp_when_loaded": false,
+      "show_fp_when_called": false,
+      "close_fp_after_call": false,
+      "auto_preallocate_arrays": false,
+      "inline": false,
+      "inlinable": true,
+      "auto_error_handling": true,
+      "allow_debugging": true,
+      "always_calls_parent": false,
+      "print_after_exec": false
+    },
+    "window": {
+      "show_title_bar": true,
+      "show_menu_bar": true,
+      "show_toolbar": true,
+      "show_scrollbar": 3,
+      "auto_center": false,
+      "size_to_screen": false,
+      "no_runtime_popup_menu": false,
+      "scale_with_window": false,
+      "mark_return_button": false,
+      "auto_handle_menus": true,
+      "can_close": true,
+      "can_resize": true,
+      "can_minimize": true,
+      "transparent": false
+    },
+    "toolbar": {
+      "hide_run_button": false,
+      "hide_abort_button": false,
+      "hide_free_run_button": false
+    },
+    "instance": {
+      "is_system_vi": false,
+      "show_poly_selector": false,
+      "hide_instance_caption": false,
+      "draw_instance_icon": false,
+      "remote_panel": false
+    },
+    "kind": {
+      "typedef_status": "not_a_typedef",
+      "dynamic_dispatch": false,
+      "source_only": false,
+      "has_no_block_diagram": false,
+      "is_instance_vi": false
+    }
+  },
+  "health": {
+    "bad_node": false,
+    "bad_subvi": false,
+    "bad_subvi_link": false,
+    "bad_compile": false,
+    "broken_poly": false,
+    "is_broken": false
+  },
+  "class_context": null,
+  "dependencies": []
+}

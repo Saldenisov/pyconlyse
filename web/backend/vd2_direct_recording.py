@@ -16,7 +16,7 @@ from uuid import uuid4
 import numpy as np
 
 from DeviceServers.cameras.hamamatsu_streak.spectral_calibration import wavelength_calibration
-from DeviceServers.instruments.dg645.vd2_timing import uses_flash_lamp
+from DeviceServers.instruments.dg645.vd2_timing import ACCELERATOR_TRIGGER_SOURCE, uses_flash_lamp
 from vd2_his_timing import verify_frame_rate
 from vd2_measurement_protocol import Vd2ProtocolError
 
@@ -134,11 +134,12 @@ def _write_sequence(path, count, axes, frames, rate):
         verify_frame_rate(path, count, rate)
 
 
-def _sequence_frames(ccd, axes):
+def _sequence_frames(ccd, axes, checkpoint=lambda: None):
     width, height = len(axes[1][0]), len(axes[2])
     while True:
         deadline = monotonic() + 5
         while monotonic() < deadline:
+            checkpoint()
             encoding, raw = ccd.ReadSequenceFrame()
             if encoding != "vd2-frame-v1":
                 raise Vd2ProtocolError("Unrecognized DCAM sequence encoding")
@@ -174,10 +175,11 @@ def _machine(configuration, axes):
             "spectral_calibration": {"id": axes[1][1], "valid_columns": list(axes[1][2])}}
 
 
-def _wait_ready(coordinator, phase, *, dark_checkout=False):
+def _wait_ready(coordinator, phase, *, dark_checkout=False, checkpoint=lambda: None):
     deadline = monotonic() + 20
     expected = "live" if phase == "BRUIT" or dark_checkout else "measurement_ready"
     while monotonic() < deadline:
+        checkpoint()
         state = json.loads(coordinator.GetState())
         if state["state"] != "RUNNING":
             raise Vd2ProtocolError(state["error"] or "Direct Tango sequence stopped")
@@ -187,13 +189,22 @@ def _wait_ready(coordinator, phase, *, dark_checkout=False):
     raise Vd2ProtocolError("VD2 did not verify the synchronized trigger and warm-up")
 
 
+def require_paired_operate(state):
+    if state.get("camera_backend", "dcam") != "dcam":
+        raise Vd2ProtocolError("Paired acquisition requires the DCAM server")
+    if state.get("values", {}).get("streak_mode") != "Operate":
+        raise Vd2ProtocolError("Select Operate in Hardware setup before starting 10 Hz measurement.")
+
+
 def stop_live_for_paired(coordinator):
     state = json.loads(coordinator.GetState())
     if not state["prepared"] or state.get("dark_checkout"):
         raise Vd2ProtocolError("10 Hz measurement requires standard VD2 preparation")
+    require_paired_operate(state)
     recording_time_profile(state["time_range"])
     if state["state"] == "RUNNING" and state["phase"] in {"live", "waiting_for_trigger"}:
         coordinator.StopLive()
+        require_paired_operate(json.loads(coordinator.GetState()))
     elif state["state"] != "ON" or state["phase"] != "idle":
         raise Vd2ProtocolError("Stop the current VD2 operation before starting the 10 Hz measurement")
 
@@ -201,35 +212,62 @@ def stop_live_for_paired(coordinator):
 def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit, *, flash_lamp=None):
     if not 1 <= request.frames_per_his <= 65535:
         raise Vd2ProtocolError("Direct recording accepts 1–65535 HIS frames")
+    checkpoint = getattr(update, "checkpoint", lambda: None)
+    checkpoint()
     destination = Path(request.his_path)
     staged = destination.with_name(f".vd2-direct-{uuid4().hex}.his")
     paired_dark = request.paired_dark_trigger is not None
     state = json.loads(coordinator.GetState())
     flash = uses_flash_lamp(state["time_range"])
+    # On an accelerator-synchronized DS_VD2 the BRUIT hardware profile is
+    # externally triggered with both shutters open, no burst and no warm-up.
+    # Only the hardware profile is shared. The project keeps distinct phases.
+    hardware_phase = "BRUIT" if request.fluorescence else request.phase
+    if request.fluorescence:
+        if (paired_dark or not state.get("prepared") or state.get("dark_checkout")
+                or not state.get("accelerator_sync") or state.get("trigger_rate_hz") != 5
+                or state.get("camera_backend") != "dcam"):
+            raise Vd2ProtocolError("Fluorescence requires prepared VD2, DCAM and external ELYSE sync at 5 Hz")
+        if not (flash_lamp and flash_lamp.target):
+            raise Vd2ProtocolError("Cannot verify that the flash lamp is blocked")
+    if request.park_lamp_for_bruit and (flash or not paired_dark):
+        raise Vd2ProtocolError("The dark mirror preset requires continuous-lamp 10 Hz Bruit")
     if paired_dark and request.phase != "BRUIT":
         raise Vd2ProtocolError("Paired dark capture is only available for Bruit")
+    if paired_dark:
+        require_paired_operate(state)
     if (flash and request.phase == "BRUIT" and (paired_dark or state.get("accelerator_sync"))
             and not (flash_lamp and flash_lamp.target)):
         raise Vd2ProtocolError("Externally triggered flash-lamp Bruit requires the verified flash-lamp interlock")
     started = False
     try:
         try:
-            with flash_lamp.recording() if flash and flash_lamp else nullcontext() as lamp:
+            with flash_lamp.recording() if (flash or request.fluorescence) and flash_lamp else nullcontext() as lamp:
+                if request.fluorescence and (lamp is None or lamp.check(refresh=True).relay_requested is not False):
+                    raise Vd2ProtocolError("Fluorescence requires verified flash lamp BLOCK")
+                checkpoint()
                 if paired_dark:
                     stop_live_for_paired(coordinator)
+                    checkpoint()
                     started = True
                     response = coordinator.ArmPaired(request.paired_dark_trigger)
                 else:
-                    response = coordinator.StartPhase(request.phase)
+                    response = coordinator.StartPhase(hardware_phase)
                 started = True
                 configuration = json.loads(response)
+                if request.fluorescence and (
+                        configuration.get("phase") != "BRUIT" or configuration.get("dark_checkout")
+                        or configuration.get("ccd_trigger") != "external" or configuration.get("rate_hz") != 5
+                        or configuration.get("dg_trigger_source") != ACCELERATOR_TRIGGER_SOURCE):
+                    raise Vd2ProtocolError("DG645 did not confirm external 5 Hz fluorescence timing")
                 if uses_flash_lamp(configuration["time_range"]) != flash:
                     raise Vd2ProtocolError("The sweep changed lamp mode while preparing the recording")
                 axes = recording_axes(configuration)
                 verify_reference_calibration(axes, configuration, request.reference_calibration_key)
                 machine = _machine(configuration, axes)
-                machine["illumination_source"] = "flash" if flash else "continuous"
+                machine["illumination_source"] = "none" if request.fluorescence else ("flash" if flash else "continuous")
                 verify_bruit(machine)
+                checkpoint()
                 dark_checkout = configuration.get("dark_checkout", False)
                 if lamp is not None and request.phase in {"BASE", "ABSORPTION"} and not dark_checkout:
                     lamp.enable()
@@ -241,7 +279,7 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                         raise Vd2ProtocolError("10 Hz Bruit flash-lamp block could not be verified")
                     read_configuration = coordinator.PairedConfiguration
                 else:
-                    _wait_ready(coordinator, request.phase, dark_checkout=dark_checkout)
+                    _wait_ready(coordinator, hardware_phase, dark_checkout=dark_checkout, checkpoint=checkpoint)
                     read_configuration = coordinator.PhaseConfiguration
                 record("acquiring", machine_before=machine)
                 update(status="acquiring", capture_rate=rate, capture_started_at=datetime.now(timezone.utc).isoformat())
@@ -251,13 +289,13 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
                         raise Vd2ProtocolError("VD2 settings changed after arming 10 Hz Bruit")
                 else:
                     ccd.BufferSequence(request.frames_per_his)
-                frames = _sequence_frames(ccd, axes)
+                frames = _sequence_frames(ccd, axes, checkpoint)
                 if lamp is not None:
-                    frames = _check_lamp_frames(lamp, frames)
-                if paired_dark:
+                    frames = _check_lamp_frames(lamp, frames, require_block=request.fluorescence)
+                if paired_dark or request.fluorescence:
                     frames = _track_bruit_frames(frames, update)
                 _write_sequence(staged, request.frames_per_his, axes, frames, rate)
-                if paired_dark:
+                if paired_dark or request.fluorescence:
                     update(status="saving", frames_recorded=request.frames_per_his)
                 else:
                     update(status="saving")
@@ -275,15 +313,20 @@ def record_direct_phase(request, coordinator, ccd, update, record, verify_bruit,
         else:
             os.link(staged, destination)
         spectral_axis, spectral_id, coverage = axes[1]
+        after = _machine(final_configuration, axes)
+        if request.fluorescence:
+            after["illumination_source"] = "none"
         return replace(request, spectral_axis_nm=spectral_axis, spectral_calibration_id=spectral_id,
-                       spectral_valid_columns=coverage, direct_rate_hz=rate), _machine(final_configuration, axes)
+                       spectral_valid_columns=coverage, direct_rate_hz=rate), after
     finally:
         staged.unlink(missing_ok=True)
 
 
-def _check_lamp_frames(lamp, frames):
+def _check_lamp_frames(lamp, frames, *, require_block=False):
     for frame in frames:
-        lamp.check()
+        state = lamp.check()
+        if require_block and state.relay_requested is not False:
+            raise Vd2ProtocolError("Flash lamp BLOCK lost during fluorescence recording")
         yield frame
 
 

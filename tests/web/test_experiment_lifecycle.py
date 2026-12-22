@@ -52,7 +52,8 @@ def test_refresh_and_duplicate_start_attach_to_one_worker(client, lifecycle, mon
         assert duplicate.status_code == 202
         assert duplicate.get_json()["attached"] is True
         assert calls == ["prepare"]
-        assert client.post("/api/pump-probe-vd2/deinitialize?background=1").status_code == 409
+        assert client.post("/api/pump-probe-vd2/deinitialize?background=1",
+                           headers={"X-VD2-Zero-Voltage-Confirmed": "true"}).status_code == 409
         assert client.post("/api/pump-probe-vd2/protocol/start", json={}).status_code == 409
     finally:
         finish.set()
@@ -125,7 +126,8 @@ def test_failure_persists_partial_checks_and_releases_lock(client, lifecycle, mo
 def test_background_mutations_preserve_exact_authorization_guard(client, lifecycle, monkeypatch, route):
     monkeypatch.setattr(api, "authorization_required", lambda: True)
     monkeypatch.setattr(lifecycle, "start", lambda *_args: pytest.fail("No worker without authorization"))
-    result = client.post(f"/api/pump-probe-vd2/{route}?background=1")
+    headers = {"X-VD2-Zero-Voltage-Confirmed": "true"} if route == "deinitialize" else {}
+    result = client.post(f"/api/pump-probe-vd2/{route}?background=1", headers=headers)
     assert result.status_code == 403
 
 

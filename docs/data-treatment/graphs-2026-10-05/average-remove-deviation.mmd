@@ -1,0 +1,20 @@
+flowchart TD
+    X["x:[DBL], sigma:DBL"]
+    Q["n=1? · 283 / 304 / 211"]
+    ONE["x[0] · 732<br/>NaN / ±Inf тоже passthrough"]
+    C["Nan_Inf_replaced · 386<br/>Value=10; NaN Search unresolved"]
+    SD["NI mean μ + std s · 285<br/>Weighting input unwired"]
+    B["L=μ−sigma·s; U=μ+sigma·s<br/>L×0.9999 / U×1.0001<br/>zero → −0.0001 / +0.0001"]
+    R["NI Remove Outliers Range · 362<br/>range_type=0: Y"]
+    M["NI Mean · 478 → result"]
+    NEG["x=[−1,−1], sigma=0<br/>L′=−0.9999 > U′=−1.0001"]
+    ERR["Range / Mean errors<br/>outputs unwired"]
+    X -->|"array size"| Q
+    Q -->|"true"| ONE
+    Q -->|"false, включая n=0"| C
+    C -->|"cleaned vector"| SD
+    SD -->|"μ, s, sigma"| B
+    B -->|"Range + исходные index X"| R
+    R -->|"Y Out → Mean input"| M
+    B -.->|"границы могут инвертироваться"| NEG
+    R -.->|"empty / NaN / inverted range?"| ERR

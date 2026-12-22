@@ -270,6 +270,32 @@ def test_account_management_is_local_and_csrf_protected(account_admin_app):
     assert new_user.get("/admin/activity").status_code == 403
 
 
+def test_admin_can_set_a_custom_temporary_password_for_a_regular_account(account_admin_app):
+    admin = account_admin_app.test_client()
+    assert _sign_in(admin, "admin", "temporary-admin-password").status_code == 303
+    assert _change_password(admin, "temporary-admin-password", "replacement-admin-password").status_code == 303
+    assert _sign_in(admin, "admin", "replacement-admin-password").status_code == 303
+    page = admin.get("/admin")
+    assert b"Set your own temporary password" in page.data
+    password = "custom-temporary-password"
+    payload = {"action": "reset", "username": "legacy", "password": password, "csrf_token": _csrf(page)}
+
+    assert admin.post("/admin", data={**payload, "password": "short"}).status_code == 400
+    assert admin.post("/admin", data={**payload, "username": "admin"}).status_code == 400
+    reset = admin.post("/admin", data=payload)
+    assert reset.status_code == 200 and b"Temporary password set for" in reset.data
+    assert password.encode() not in reset.data
+    assert password.encode() not in admin.get("/admin/activity").data
+
+    user = account_admin_app.test_client()
+    assert _sign_in(user, "legacy", "legacy-user-password").status_code == 401
+    assert _sign_in(user, "legacy", password).location == "/account/password"
+    assert user.get("/api/status").status_code == 403
+    assert _change_password(user, password, "legacy-replacement-password").status_code == 303
+    assert _sign_in(user, "legacy", password).status_code == 401
+    assert _sign_in(user, "legacy", "legacy-replacement-password").status_code == 303
+
+
 def test_login_uses_configured_credentials_and_httponly_cookie(auth_client):
     response = auth_client.post(
         "/api/login", json={"username": "test-user", "password": "test-password"}

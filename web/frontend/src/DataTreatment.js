@@ -12,10 +12,14 @@ import './css/datatreatment.css';
 const DataTreatmentWindow = ({windowId}) => {
   const [incoming] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return { profile: params.get('profile') === 'V0' ? 'V0' : 'VD2', folder: cleanServerPath(params.get('folder')), manifest: cleanServerPath(params.get('manifest')), sample:params.get('sample')||'' };
+    const folder = cleanServerPath(params.get('folder'));
+    const dat = cleanServerPath(params.get('dat'));
+    return { profile: params.get('profile') === 'V0' ? 'V0' : 'VD2', folder, manifest: cleanServerPath(params.get('manifest')), sample:params.get('sample')||'',
+      dat: folder && serverPathParent(dat) === folder && /\.dat$/i.test(dat) ? dat : '' };
   });
   const [activeProfile, setActiveProfile] = useState(() => {
-    if (new URLSearchParams(window.location.search).has('folder') || new URLSearchParams(window.location.search).has('manifest')) return new URLSearchParams(window.location.search).get('profile') === 'V0' ? 'V0' : 'VD2';
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('profile') || params.has('folder') || params.has('manifest')) return incoming.profile;
     try {
       return window.localStorage.getItem(`pyconlyse.treatment.activeProfile.${windowId}`) === 'V0'
         ? 'V0' : 'VD2';
@@ -40,7 +44,7 @@ const DataTreatmentWindow = ({windowId}) => {
   const removeWorkspace = () => {
     if (workspace.items.length <= 1) return;
     const url = new URL(window.location.href);
-    ['folder', 'manifest', 'sample'].forEach(key => url.searchParams.delete(key));
+    ['folder', 'manifest', 'sample', 'dat'].forEach(key => url.searchParams.delete(key));
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
     setManifestRequest(null);
     setWorkspaces(current => ({ ...current,
@@ -116,7 +120,7 @@ const DataTreatmentWindow = ({windowId}) => {
             aria-pressed={activeProfile === 'V0'}
             onClick={() => setActiveProfile('V0')}
           >
-            V0 legacy
+            V0
           </button>
         </div>
         <div className="treatment-workspace-switch">
@@ -136,6 +140,7 @@ const DataTreatmentWindow = ({windowId}) => {
       <DataWindowVD2 profile={activeProfile} layoutMode="studio" workspace={workspace.active}
         onOpenManifest={openManifest}
         manifestProjectFolder={activeWorkspace?.manifest?activeWorkspace.folder:''}
+        initialDat={activeProfile === 'VD2' && incoming.folder === activeWorkspace?.folder ? incoming.dat : ''}
         windowId={windowId} initialFolder={activeWorkspace?.folder || ''} key={`${activeProfile}:${workspace.active}`} />
     </div>
   );

@@ -144,7 +144,7 @@ def bind(api):
                 raise ValueError("Run request must be an object")
             starting = payload.get("run_action") != "cancel" and bool(payload.get("running", True))
             if api._v0_tango_active(payload) and starting:
-                fields = {"running", "run_action", "save_path", "sample_name", "plan_fingerprint", "diagnostic_dark", "diagnostic_snapshot_id"}
+                fields = {"running", "run_action", "save_path", "sample_name", "plan_fingerprint", "diagnostic_dark", "diagnostic_snapshot_id", "resume_path", "reference_quality", "real_zero_session"}
                 if set(payload) - fields:
                     raise ValueError("Unknown Tango run request field")
                 with api._emulator._lock:

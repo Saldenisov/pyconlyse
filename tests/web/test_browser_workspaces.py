@@ -89,6 +89,7 @@ def test_workspace_mutation_keeps_existing_authentication_guard(client, monkeypa
         raise JWTExtendedException('not authenticated')
     monkeypatch.setattr(mutation_auth, 'verify_jwt_in_request', deny)
     assert client.post('/api/pump-probe-vd2/workspace', headers=headers(), json={'settings': SETTINGS, 'revision': 0}).status_code == 401
+    assert client.post('/api/pump-probe-vd2/protocol/folders', json={'folder': 'new'}).status_code == 401
 
 
 def test_folder_picker_lists_one_level_and_cannot_escape_data_root(client, tmp_path):
@@ -104,6 +105,19 @@ def test_folder_picker_lists_one_level_and_cannot_escape_data_root(client, tmp_p
     assert client.get('/api/pump-probe-vd2/protocol/folders', query_string={'folder': str(tmp_path.parent)}).status_code == 400
     assert client.get('/api/pump-probe-vd2/protocol/folders', query_string={'folder': str(tmp_path / 'missing')}).status_code == 404
     assert (project / 'ABS.h5').read_bytes() == b'untouched'
+
+
+def test_vd2_creates_only_the_explicit_folder_inside_the_data_root(client, tmp_path):
+    endpoint = '/api/pump-probe-vd2/protocol/folders'
+    path = tmp_path / 'new project' / 'nested'
+    missing = client.get(endpoint, query_string={'folder': str(path)})
+    assert missing.json['code'] == 'FOLDER_MISSING'
+    assert not path.exists()
+    created = client.post(endpoint, json={'folder': 'new project/nested'})
+    assert created.json['folder'] == str(path)
+    assert path.is_dir()
+    assert client.post(endpoint, json={'folder': '../outside'}).status_code == 400
+    assert client.post(endpoint, json={'folder': ' ', 'kind': 'manifest'}).status_code == 400
 
 
 def seed_treatment(tmp_path):

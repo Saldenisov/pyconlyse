@@ -497,7 +497,7 @@ def test_shutdown_route_returns_partial_steps_and_releases_lifecycle_lock(rig):
     app.register_blueprint(api.pump_probe_vd2_api)
     rig.faults["shutter_stays_open"] = True
     with app.test_client() as client:
-        response = client.post("/api/pump-probe-vd2/deinitialize")
+        response = client.post("/api/pump-probe-vd2/deinitialize", headers={"X-VD2-Zero-Voltage-Confirmed": "true"})
     assert response.status_code == 503
     assert response.get_json()["steps"][-1]["status"] == "failed"
     assert not api._preparation_lock.locked()
@@ -509,7 +509,7 @@ def test_shutdown_cannot_overlap_startup(rig):
     api._preparation_lock.acquire()
     try:
         with app.test_client() as client:
-            response = client.post("/api/pump-probe-vd2/deinitialize")
+            response = client.post("/api/pump-probe-vd2/deinitialize", headers={"X-VD2-Zero-Voltage-Confirmed": "true"})
         assert response.status_code == 409
         assert not rig.events
     finally:

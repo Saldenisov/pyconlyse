@@ -136,65 +136,43 @@
 
 .selection-region {
   position: absolute;
-  box-sizing: border-box;
-  pointer-events: none;
+  pointer-events: auto;
   touch-action: none;
+  cursor: grab;
 }
 
 .selection-region-x {
   z-index: 1;
-  border-left: 2px solid rgba(250, 204, 21, 0.96);
-  border-right: 2px solid rgba(250, 204, 21, 0.96);
-  background: rgba(250, 204, 21, 0.14);
-  cursor: ew-resize;
+  background: rgb(250 204 21 / 10%);
 }
 
 .selection-region-y {
   z-index: 2;
-  border-top: 2px solid rgba(34, 211, 238, 0.96);
-  border-bottom: 2px solid rgba(34, 211, 238, 0.96);
-  background: rgba(34, 211, 238, 0.12);
-  cursor: ns-resize;
+  background: rgb(34 211 238 / 9%);
 }
+
+.selection-region-center { z-index: 3; }
+.selection-region-x:hover { background: rgb(250 204 21 / 17%); }
+.selection-region-y:hover { background: rgb(34 211 238 / 16%); }
+.selection-region-center:hover { background: rgb(255 255 255 / 8%); }
+.selection-region:active { cursor: grabbing; }
 
 .selection-region-handle {
   position: absolute;
   z-index: 4;
+  box-sizing: border-box;
   pointer-events: auto;
-  border-radius: 999px;
-  background: rgba(17, 24, 39, 0.72);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  touch-action: none;
 }
 
-.selection-region-x .selection-region-handle {
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.selection-region-x .selection-region-handle-start {
-  left: -4px;
-}
-
-.selection-region-x .selection-region-handle-end {
-  right: -4px;
-}
-
-.selection-region-y .selection-region-handle {
-  left: 0;
-  right: 0;
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.selection-region-y .selection-region-handle-start {
-  top: -4px;
-}
-
-.selection-region-y .selection-region-handle-end {
-  bottom: -4px;
-}
+.selection-region-handle-x { cursor: ew-resize; }
+.selection-region-handle-y { cursor: ns-resize; }
+.selection-region-handle-x.is-leading { border-right: 1px solid #facc15; }
+.selection-region-handle-x.is-trailing { border-left: 1px solid #facc15; }
+.selection-region-handle-y.is-leading { border-bottom: 1px solid #22d3ee; }
+.selection-region-handle-y.is-trailing { border-top: 1px solid #22d3ee; }
+.selection-region-handle:hover { background: rgb(255 255 255 / 12%); }
+.selection-bands.is-disabled > * { pointer-events: none; }
 
 .right-column {
   display: flex;

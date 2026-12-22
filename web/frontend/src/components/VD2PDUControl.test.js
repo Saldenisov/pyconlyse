@@ -44,6 +44,18 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+test('operator tiles reflect the outlets and clear stale green indications on a read error', async () => {
+  render(<VD2PDUControl compact workspace />);
+  const outlet = await screen.findByLabelText('PDU VD2 output 3 Zaber');
+  expect(outlet.closest('label')).toHaveAttribute('data-state', 'on');
+  expect(screen.getByLabelText('PDU SD2 output 4 Power_current').closest('label')).toHaveAttribute('data-state', 'off');
+  global.fetch.mockRejectedValue(new Error('Read failed'));
+  fireEvent.click(screen.getByRole('button', {name:'Refresh'}));
+  await waitFor(() => expect(outlet.closest('label')).toHaveAttribute('data-state', 'unknown'));
+  expect(outlet).toBeDisabled();
+  expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
+});
+
 test('shows both VD2 PDUs without switching outputs', async () => {
   render(<VD2PDUControl />);
   expect(await screen.findByLabelText('PDU VD2 output 3 Zaber')).toBeChecked();

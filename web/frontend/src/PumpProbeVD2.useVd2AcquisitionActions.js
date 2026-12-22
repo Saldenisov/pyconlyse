@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { confirmExperimentFolder } from './experimentFolders';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchWithCsrfToken } from './api/csrfRequest';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
 import { API_BASE } from "./PumpProbeVD2.API_BASE";
-import { fetchVd2, guidedMeasurementActive } from "./PumpProbeVD2.API_BASE";
+import { fetchVd2, guidedMeasurementActive, VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE } from "./PumpProbeVD2.API_BASE";
 import { PHASE_PROTOCOLS } from "./PumpProbeVD2.API_BASE";
 import { clamp } from "./PumpProbeVD2.API_BASE";
 import { roiBounds } from "./PumpProbeVD2.API_BASE";
@@ -19,6 +20,9 @@ export function useVd2AcquisitionActions({
   previewController, previewOverlay, nextRoiId, phaseClickTimer, lastPollError,
   reportError, resolveReadErrors, loadPreview, setMeasurementRate,
 }) {
+  const kymeraCameraQueue = useRef(null);
+  const [kymeraActivity, setKymeraActivity] = useState('');
+  const directTango = state?.readout_backend === 'tango';
   const updatePairedCapture = useCallback((paired, measurement) => {
     if (measurement) setMeasurementRate('10');
     setProtocol(current => {
@@ -55,11 +59,27 @@ export function useVd2AcquisitionActions({
         credentials: 'include',
         body: body ? JSON.stringify(body) : undefined,
       });
-      const payload = await response.json();
+      const payload = await response.json().catch(() => {
+        if (response.redirected && response.url && new URL(response.url, window.location.origin).pathname === '/login') {
+          throw new Error('Your Web session expired. Sign in again.');
+        }
+        throw new Error(`VD2 returned an invalid response for ${path} (HTTP ${response.status}).`);
+      });
       if (!response.ok || !payload.success) {
         const failure = new Error(payload.error || 'Control request failed');
         if (payload.code === 'READBACK_UNAVAILABLE' && payload.command_acknowledged === true) failure.scope = 'state';
         throw failure;
+      }
+      if (path.startsWith('/reconnect/')) {
+        stateReadEpoch.current += 1;
+        setState(payload);
+        if (path === '/reconnect/spectrograph') setCalibrationAttempt(n=>n+1);
+        return payload;
+      }
+      if (path === '/protocol/stop') {
+        setProtocol(current => current?.job_id === payload.job_id && current.acquisition_active
+          ? {...current, stop_requested:true} : current);
+        return payload;
       }
       if (payload.paired) {
         updatePairedCapture(payload.paired);
@@ -108,7 +128,7 @@ export function useVd2AcquisitionActions({
           previewPaused.current = wasPaused;
         }
       }
-      if (path === '/alignment/continuous-lamp') return { success: false, error: requestError.message };
+      if (path.startsWith('/reconnect/') || path === '/alignment/continuous-lamp') return { success: false, error: requestError.message };
       reportError(requestError.message, 'Control', requestError.scope || null);
     } finally {
       if (startingLive) setLiveStarting(false);
@@ -116,18 +136,54 @@ export function useVd2AcquisitionActions({
     }
   }, [reportError, updatePairedCapture]);
 
-  const writeParameter = useCallback((name, value, options = {}) => (
-    runRequest(`/parameter/${name}`, { value, ...options })
-  ), [runRequest]);
+  const writeParameter = useCallback(async (name, value, options = {}) => {
+    const body = { value, ...options };
+    const pending = kymeraCameraQueue.current;
+    if (pending && VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE.has(name)) {
+      pending.set(name, body);
+      setKymeraActivity('Camera settings queued until Kymera finishes.');
+      return;
+    }
+    if (!directTango || (name !== 'grating_index' && name !== 'wavelength_nm')) {
+      return runRequest(`/parameter/${name}`, body);
+    }
+    if (pending) return;
+
+    const queued = new Map();
+    kymeraCameraQueue.current = queued;
+    setKymeraActivity('Kymera is moving.');
+    let updated;
+    try {
+      updated = await runRequest(`/parameter/${name}`, body);
+    } finally {
+      kymeraCameraQueue.current = null;
+      setKymeraActivity('');
+    }
+    if (!updated) {
+      if (queued.size) reportError('Queued camera settings were discarded because Kymera did not verify.', 'Control');
+      return;
+    }
+    for (const [parameter, changes] of queued) {
+      if (!(await runRequest(`/parameter/${parameter}`, changes))) break;
+    }
+    return updated;
+  }, [directTango, reportError, runRequest]);
+  const reconnect = useCallback(instrument=>runRequest('/reconnect/'+instrument,{}),[runRequest]);
   const moveContinuousLamp = useCallback(() => runRequest('/alignment/continuous-lamp', {}), [runRequest]);
   const runCommand = useCallback((name) => {
     if (name === 'StopAcquisition' && protocol?.paired?.active) {
       return runRequest('/paired/stop', { job_id: protocol.paired.job_id });
     }
+    if (name === 'StopAcquisition' && protocol?.phase_stop_available && protocol.acquisition_active) {
+      if (protocol.job_id && !protocol.stop_requested && ['preparing','acquiring'].includes(protocol.status)) {
+        return runRequest('/protocol/stop', {job_id:protocol.job_id});
+      }
+      return;
+    }
     if (name === 'StartAlignment') return runRequest('/alignment/start');
     if (name === 'StartAlignmentWithShutters') return runRequest('/alignment/confirmed-start');
     return runRequest('/command/' + name);
-  }, [protocol?.paired, runRequest]);
+  }, [protocol, runRequest]);
   const refreshAll = useCallback(async () => {
     setBusy(true);
     try {
@@ -157,20 +213,24 @@ export function useVd2AcquisitionActions({
   const updateProtocolSetting = useCallback((name, value) => {
     setProtocolSettings(current => ({
       ...current, [name]: value,
+      ...((name === 'runName' || name === 'outputRoot') && current[name] !== value && {sampleVoice:null}),
       ...(name === 'outputRoot' && value !== current.outputRoot && current.reuseBruit !== 'none'
         && { reuseBruit: 'latest' }),
     }));
   }, []);
 
   const startProtocolPhase = useCallback(async (phase,resolution=null) => {
-    if(protocolStartActive.current)return;
+    if(protocolStartActive.current || protocolSettings.noteBusy)return;
     protocolStartActive.current=true;
     setProtocolStarting(true);
     try {
+      const folder = resolution?.body?.output_root ?? await confirmExperimentFolder('vd2', protocolSettings.outputRoot);
+      if (!folder || !protocolAlive.current) return;
       const body=resolution?.body||{
-        phase,frames_per_his:protocolSettings.framesPerHis,output_root:protocolSettings.outputRoot,run_name:protocolSettings.runName,
+        phase,frames_per_his:resolution?.frames ?? protocolSettings.framesPerHis,output_root:folder,run_name:protocolSettings.runName,
         sample_description:protocolSettings.sampleDescription||'',
-        reuse_bruit:protocolSettings.reuseBruit ?? 'latest',
+        ...(protocolSettings.sampleVoice && {sample_voice:protocolSettings.sampleVoice}),
+        reuse_bruit:resolution?.bruit ?? protocolSettings.reuseBruit ?? 'latest',
       };
       let choice=resolution?.choice;
       if(!choice) {
@@ -183,7 +243,10 @@ export function useVd2AcquisitionActions({
         const plan=await planned.json();
         if(!protocolAlive.current)return;
         if(!planned.ok||!plan.success)throw new Error(plan.error||'Unable to review the measurement folder');
-        if(plan.conflict) {setPreparedPhase(null);setRepeatConflict({body,plan});return;}
+        if(plan.conflict && ['FLUORESCENCE_BRUIT','FLUORESCENCE'].includes(body.phase)) {
+          choice=plan.choices?.new_folder;
+        }
+        else if(plan.conflict) {setPreparedPhase(null);setRepeatConflict({body,plan,onAccepted:resolution?.onAccepted});return;}
         else choice=plan.choices?.record;
       }
       if(!choice?.token)throw new Error('A reviewed acquisition destination is required');
@@ -211,6 +274,7 @@ export function useVd2AcquisitionActions({
       if (!response.ok || !payload.success) throw new Error(payload.error || `Could not start ${phase}`);
       setProtocol(current => ({ ...current, ...payload }));
       setProtocolSettings(current=>({...current,runName:payload.sample_name||choice.run_name}));
+      resolution?.onAccepted?.(payload);
       setRepeatConflict(null);
       setPreparedPhase(null);
       previewPaused.current = false;
@@ -386,7 +450,7 @@ export function useVd2AcquisitionActions({
   };
 
   return {
-    writeParameter, moveContinuousLamp, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
+    writeParameter, kymeraActivity, moveContinuousLamp, reconnect, runCommand, refreshAll, updateProtocolSetting, startProtocolPhase,
     cancelPreparedPhase, prepareProtocolPhase,
     startProtocolPhaseImmediately, preparationRemaining, updateLutRange, autoscaleLut,
     previewPoint, beginRoi, updateRoi, completeRoi, removeRoi, values,

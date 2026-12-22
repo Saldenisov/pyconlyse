@@ -35,6 +35,22 @@ def trancon_shot_od(frames, background=None):
                         / ((i0_ii - bg_ii) / (ie_ii - bg_ii)))
 
 
+def trancon_cycle_spectra(frames):
+    """Keep the original two tracks for each of the three measured phases."""
+    bg_i, bg_ii, ie_i, ie_ii, i0_i, i0_ii = frames
+    return {
+        "background": bg_ii.tolist(),
+        "signal": ie_ii.tolist(),
+        "reference": i0_ii.tolist(),
+        "background_available": True,
+        "sample_detector": {
+            "background": bg_i.tolist(),
+            "with_electrons": ie_i.tolist(),
+            "without_electrons": i0_i.tolist(),
+        },
+    }
+
+
 def float32_detector_counts(values):
     """Copy finite counts without silently rounding higher-precision inputs."""
     original = np.asarray(values)

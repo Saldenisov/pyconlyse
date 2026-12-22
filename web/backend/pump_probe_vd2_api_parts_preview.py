@@ -228,7 +228,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
         fields = {"phase", "frames_per_his", "output_root", "run_name"}
         raw = api.request.get_json(silent=True)
         if isinstance(raw, api.Mapping):
-            fields |= {"sample_description", "reuse_bruit"}.intersection(raw)
+            fields |= {"sample_description", "reuse_bruit", "sample_voice"}.intersection(raw)
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -239,7 +239,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
                 raise api.Vd2ProtocolError("H5 conversion queue is full; wait for a conversion to finish")
             request_data = api._measurement_protocol._build_request(
                 payload.get("phase"), payload.get("frames_per_his"), payload.get("output_root"), payload.get("run_name"),
-                payload.get("sample_description", ""), payload.get("reuse_bruit", "latest"))
+                payload.get("sample_description", ""), payload.get("reuse_bruit", "latest"), **({"sample_voice": payload["sample_voice"]} if "sample_voice" in payload else {}))
             from treatment_api import _ensure_within_allowed_root
             _ensure_within_allowed_root(request_data.output_root)
             return api.jsonify(success=True, **api._phase_destinations.review(request_data))
@@ -253,7 +253,7 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
         fields = {"phase", "frames_per_his", "output_root", "run_name"}
         raw = api.request.get_json(silent=True)
         if isinstance(raw, api.Mapping):
-            fields |= {"sample_description", "reuse_bruit", "destination_token"}.intersection(raw)
+            fields |= {"sample_description", "reuse_bruit", "sample_voice", "destination_token"}.intersection(raw)
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -268,21 +268,28 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
                 payload.get("run_name"),
                 payload.get("sample_description", ""),
                 payload.get("reuse_bruit", "latest"),
+                **({"sample_voice": payload["sample_voice"]} if "sample_voice" in payload else {}),
             )
+            if "sample_voice" in payload and not payload.get("destination_token"):
+                raise api.Vd2ProtocolError("Review the voice note with the measurement destination first")
             original_request = request_data
             destination_token = payload.get("destination_token")
+            if request_data.fluorescence and (not direct or not destination_token):
+                raise api.Vd2ProtocolError("Fluorescence requires Tango and a reviewed destination")
             if "destination_token" in payload:
                 request_data = api._phase_destinations.resolve(destination_token, original_request)
             if direct:
                 if request_data.frames_per_his > 65535:
                     raise api.Vd2ProtocolError("Direct recording accepts 1–65535 HIS frames")
                 targets = [api._target(api.VD2_COORDINATOR_DEVICE, command) for command in ("StartPhase", "StopLive")]
-                targets.append(api._target(api.VD2_COORDINATOR_CCD, "BufferSequence"))
+                targets.append(api._target(api._coordinator_ccd(), "BufferSequence"))
                 if api._flash_lamp.target:
                     targets += [api._target(api._flash_lamp.target, command) for command in (
-                        ("BLOCK", "BLOCK") if request_data.phase == "BRUIT" else ("BLOCK", "ARM", "BLOCK")
+                        ("BLOCK", "BLOCK") if request_data.phase in {"BRUIT", "FLUORESCENCE"} else ("BLOCK", "ARM", "BLOCK")
                     )]
+                from vd2_sample_notes import note_metadata
                 args = dict(vars(request_data))
+                args.update(note_metadata(args.pop("sample_voice", None)))
             else:
                 targets, args = api._protocol_authorization(request_data)
             if "destination_token" in payload:

@@ -151,6 +151,21 @@ def test_shared_launcher_preserves_terminal_tabs_without_conda_activation():
     assert "PYCONLYSE_PYTHON" in resolver
 
 
+def test_bounded_server_log_can_be_cleared_while_writing(tmp_path):
+    from DeviceServers.run_bounded_server_log import BoundedLog
+
+    log = tmp_path / "device.log"
+    with BoundedLog(log, max_bytes=24) as stream:
+        stream.write("a" * 24)
+        stream.write("current error\n")
+        assert log.read_bytes() == b"current error\n"
+
+        with log.open("r+b") as editor:
+            editor.truncate(0)
+        stream.write("reading\n")
+        assert log.read_bytes() == b"reading\n"
+
+
 def test_astor_executable_contract_requires_the_batch_wrappers():
     device_servers = PROJECT_ROOT / "DeviceServers"
     compiler = (device_servers / "compile_wrapper.bat").read_text(encoding="utf-8")

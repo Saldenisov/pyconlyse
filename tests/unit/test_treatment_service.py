@@ -955,3 +955,15 @@ def test_save_result_removes_smb_temp_file_when_copy_fails(service, monkeypatch,
         )
 
     assert temp_path.exists() is False
+
+
+def test_preview_lock_converts_calibrated_time_units_on_reversed_axes():
+    from treatment_preview_ranges import resolve_locked_ranges
+
+    saved = {"wavelength_nm": [550, 570], "delay": [2, 4], "time_unit": "ns"}
+    axes = (np.array([580, 570, 560, 550, 540]), np.array([0.0, 0.002, 0.004, 0.006]))
+    bounds, status = resolve_locked_ranges(saved, *axes, "µs")
+    assert status == "applied"
+    assert bounds == {"x1": 1, "x2": 3, "y1": 1, "y2": 2}
+    assert resolve_locked_ranges(saved, *axes, "??") == (None, "incompatible_time_unit")
+    assert resolve_locked_ranges({**saved, "wavelength_nm": [800, 900]}, *axes, "µs") == (None, "outside_axes")

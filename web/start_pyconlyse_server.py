@@ -44,14 +44,22 @@ def main():
     debug_enabled = os.environ["PYCONLYSE_WEB_DEBUG"].lower() in (
         "1", "true", "yes", "on"
     )
-    print("PYCONLYSE Web Server - DEVELOPMENT MODE")
-    print(f"Backend: http://{web_host}:{web_port}")
-    print("React hot reload: http://127.0.0.1:3000")
+    tls_dir = os.environ.get("PYCONLYSE_HTTPS_DIR")
+    if not tls_dir:
+        print("PYCONLYSE Web Server - DEVELOPMENT MODE")
+        print(f"Backend: http://{web_host}:{web_port}")
+        print("React hot reload: http://127.0.0.1:3000")
     print(f"Data Root: {get_allowed_root()}")
     start_device_snapshot_monitor()
     start_camera_monitor = app.extensions.get('start_supervision_monitor')
     if start_camera_monitor:
         start_camera_monitor()
+    if tls_dir:
+        import threading
+        from pyconlyse_https import listeners
+        with listeners(app, tls_dir):
+            threading.Event().wait()
+        return
     socketio.run(
         app,
         debug=debug_enabled,

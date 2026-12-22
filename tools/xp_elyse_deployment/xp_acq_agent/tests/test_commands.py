@@ -1,0 +1,55 @@
+import os
+import shutil
+import tempfile
+import unittest
+
+from elyse_agent.audit import AuditLog
+from elyse_agent.channel_registry import ChannelRegistry
+from elyse_agent.commands import CommandRouter
+from elyse_agent.simulator import SimulatedBackend
+from elyse_agent.state import AgentState
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        config = {
+            "agent_name": "test",
+            "mode": "simulation",
+            "allow_hardware_writes": False,
+        }
+        registry = ChannelRegistry(os.path.join(ROOT, "data")).load()
+        self.router = CommandRouter(
+            SimulatedBackend(),
+            AgentState(config),
+            registry,
+            AuditLog(os.path.join(self.temp_dir, "audit.jsonl")),
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.temp_dir)
+
+    def test_ping_and_idempotency(self):
+        request = {"id": "a", "command": "ping", "params": {}}
+        first = self.router.dispatch(request)
+        second = self.router.dispatch(request)
+        self.assertTrue(first["ok"])
+        self.assertEqual(first, second)
+
+    def test_request_id_reuse_with_different_command_is_rejected(self):
+        self.router.dispatch({"id": "a", "command": "ping", "params": {}})
+        result = self.router.dispatch({"id": "a", "command": "get_status", "params": {}})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"]["code"], "command_error")
+
+    def test_no_mutating_command_is_exposed(self):
+        result = self.router.dispatch({"id": "x", "command": "write", "params": {}})
+        self.assertFalse(result["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+

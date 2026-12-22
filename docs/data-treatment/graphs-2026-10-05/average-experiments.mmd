@@ -1,0 +1,21 @@
+flowchart TD
+    IN["Выбранные эксперименты<br/>main frame 28 · call 14842"]
+    AX["Самая длинная delay axis<br/>равная длина → первая · 75 / 134"]
+    D["Каждая delay · loop 193"]
+    S["Каждый source · loop 1058<br/>Search1D exact · 1121"]
+    F["Delay найден? · 1300 / 1148"]
+    ROW["Первая совпавшая OD row<br/>Index 1571 → append 1873"]
+    R["По каждому λ · 2099<br/>remove-dev-pointsSD · 256"]
+    NEW["Новый Experiment / DVR<br/>OD · delays · name −AVERAGED"]
+    W["λ первого selected source<br/>8196 → 462 → 463"]
+    K["#point measuring ← N<br/>не N−1 · 3926"]
+    IN -->|"Average call 123"| AX
+    AX -->|"не union / interpolation"| D
+    D -->|"точное значение ps"| S
+    S -->|"Search index"| F
+    F -->|"да; нет → source пропущен"| ROW
+    ROW -->|"Transpose 2147"| R
+    R -->|"result → set_data_exp 122"| NEW
+    IN -.->|"физическое соответствие λ не проверено"| W
+    W -->|"wavelength axis"| NEW
+    NEW -->|"derived-result state"| K

@@ -1,12 +1,6 @@
 import { spectralSum, vd2OdLabels, vd2OdModes } from './treatmentOdModes';
 
 const PROFILE_PRESETS = {
-  V0: {
-    exp_type: 'HIS+NOISE',
-    selected_data_type: 'ABS+BASE',
-    calc_mode: 'individual',
-    first_map_with_electrons: true,
-  },
   VD2: {
     exp_type: 'ABS+BASE+NOISE',
     selected_data_type: 'ABS',
@@ -40,6 +34,7 @@ const MIN_TREE_WIDTH = 180;
 const MAX_TREE_WIDTH = 460;
 
 const isProjectManifest = file => String(file?.name || pathName(file?.path || '')).toLowerCase() === 'vd2-manifest.json';
+const isV0ScanFile = file => ['.dat', '.h5', '.hdf5'].includes(String(file?.suffix || '').toLowerCase());
 
 function clampNumber(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -80,6 +75,7 @@ function hasRecoverableTreatmentWork(sessionState) {
   return Object.keys(sessionState?.paths || {}).length > 0
     || Boolean(sessionState?.save_file_name)
     || Object.keys(sessionState?.selection || {}).length > 0
+    || Boolean(sessionState?.v0_preview)
     || Boolean(sessionState?.cleaning_preview_request);
 }
 
@@ -620,7 +616,7 @@ export {
   PROFILE_PRESETS, REQUIRED_DATA_TYPES, FILES_LAYOUT_STORAGE_KEY,
   SESSION_BACKUP_STORAGE_PREFIX, CLEANING_DRAFT_STORAGE_PREFIX,
   FOLDER_TREE_OPEN_STORAGE_PREFIX, DEFAULT_FILES_LAYOUT, MIN_TREE_WIDTH, MAX_TREE_WIDTH,
-  isProjectManifest, clampNumber, readFilesLayout, saveFilesLayout, sessionBackupKey,
+  isProjectManifest, isV0ScanFile, clampNumber, readFilesLayout, saveFilesLayout, sessionBackupKey,
   isEmptyTreatmentSession, hasRecoverableTreatmentWork, readSessionBackup,
   saveSessionBackup, readCleaningDraft, requiredDataTypesForExpType,
   shouldApplyAutoPreset, ParametersZone, getParentFolder, getPathParent, joinPath,

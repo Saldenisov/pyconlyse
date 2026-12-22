@@ -5,8 +5,9 @@ import json
 from flask import jsonify
 
 from DeviceServers.instruments.dg645.vd2_timing import ACCELERATOR_TRIGGER_SOURCE, uses_flash_lamp
-from vd2_direct_recording import recording_time_profile
+from vd2_direct_recording import recording_axes, recording_time_profile, require_paired_operate, verify_reference_calibration
 from vd2_measurement_protocol import Vd2ProtocolError
+from vd2_sample_notes import note_metadata
 from vd2_paired_acquisition import PairedRequest, TRIGGER_SOURCES, target_error
 
 
@@ -50,14 +51,19 @@ def install_paired_routes(api):
                 raise Vd2ProtocolError("The spectral reference needs at least two time rows")
             coordinator = api.DeviceProxy(api.VD2_COORDINATOR_DEVICE)
             coordinator.set_timeout_millis(5000)
-            time_range = json.loads(coordinator.GetState())["time_range"]
+            state = json.loads(coordinator.GetState())
+            require_paired_operate(state)
+            configuration = state.get("preview_configuration")
+            if configuration:
+                verify_reference_calibration(recording_axes(configuration), configuration, key)
+            time_range = state["time_range"]
             recording_time_profile(time_range)
             flash = uses_flash_lamp(time_range)
             if flash and not api._flash_lamp.target:
                 raise ValueError("10 Hz flash-lamp measurement requires the verified flash-lamp interlock")
             measurement = api._paired_measurement.start(
                 api, replace(plan, native_sequence=False, reference_calibration_key=key),
-                payload.get("bruit_frames"), payload.get("measure_bruit", True), requires_light_block=not flash,
+                payload.get("bruit_frames"), payload.get("measure_bruit", True), park_lamp_for_bruit=not flash,
             )
             return jsonify(success=True, measurement=measurement), 202
         except (KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
@@ -138,9 +144,11 @@ def install_paired_routes(api):
             lamp = getattr(api, "_flash_lamp", None)
             if direct and lamp and lamp.target:
                 targets += [api._target(lamp.target, command) for command in ("BLOCK", "ARM", "BLOCK")]
+            plan_info = asdict(plan)
+            plan_info.update(note_metadata(plan_info.pop("sample_voice", None)))
             blocked = api._approval_or_response(
                 "paired.start", targets,
-                {**asdict(plan), "timing": timing}, "vd2.paired.start", START_FIELDS,
+                {**plan_info, "timing": timing}, "vd2.paired.start", START_FIELDS,
             )
             if blocked is not None:
                 return blocked

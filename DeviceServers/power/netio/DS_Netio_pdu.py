@@ -19,7 +19,7 @@ import requests
 
 
 from tango import AttrWriteType, DevState, DispLevel
-from tango.server import attribute, device_property
+from tango.server import attribute, command, device_property
 
 from DeviceServers.base.pdu import DS_PDU
 from DeviceServers.power.netio.output_actions import output_actions, parse_snapshot
@@ -162,6 +162,27 @@ class DS_Netio_pdu(DS_PDU):
             if mismatches:
                 raise RuntimeError(f'NETIO output state not confirmed for IDs {mismatches}; no automatic retry')
             return 0
+
+    @command(dtype_in=[int])
+    def short_off(self, request):
+        """Switch one powered outlet OFF for [output ID, milliseconds]. NETIO restores it."""
+        output, delay_ms = map(int, request)
+        if not 100 <= delay_ms <= 60000 or delay_ms % 100:
+            raise ValueError("Short OFF duration must be 100–60000 ms in 100 ms increments")
+        with self._get_lifecycle_lock():
+            if self.get_state() != DevState.ON or self.get_channels_state_local() != 0:
+                raise RuntimeError("NETIO power state is unavailable")
+            before = dict(zip(self._ids, self._states))
+            if before.get(output) != 1:
+                raise RuntimeError(f"NETIO output {output} must be ON before Short OFF")
+            response = self._send_request({"Outputs": [{"ID": output, "Action": 2, "Delay": delay_ms}]})
+            if not isinstance(response, requests.Response):
+                raise RuntimeError("NETIO Short OFF reply unavailable; verify the outlet before retrying")
+            response.raise_for_status()
+            result = self.__set_attributes_netio(response.json())
+            expected = {**before, output: 0}
+            if result != 0 or dict(zip(self._ids, self._states)) != expected:
+                raise RuntimeError("NETIO Short OFF readback is unverified; verify the outlet before retrying")
 
     def _send_request(self, j_string) -> Union[requests.Response, bool]:
         try:

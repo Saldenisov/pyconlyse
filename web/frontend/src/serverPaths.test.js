@@ -1,4 +1,17 @@
-import { cleanServerPath, manifestTreatmentUrl, serverPathParent } from './serverPaths';
+import { cleanServerPath, fluorescenceDatPath, sampleFluorescenceUrl, manifestTreatmentUrl, serverPathParent } from './serverPaths';
+
+test('fluorescence opens the correct project-level map, including numbered runs and versions', () => {
+  const sample = {folder:'E:\\test & water\\PS_2', measurements:[
+    {phase:'FLUORESCENCE', selected:true, status:'completed'}
+  ]};
+  const params = new URL(sampleFluorescenceUrl(sample),'http://localhost').searchParams;
+  expect(params.get('folder')).toBe('E:\\test & water');
+  expect(params.get('dat')).toBe('E:\\test & water\\PS_2_fluorescence.dat');
+  expect(fluorescenceDatPath('E:/test/PS/.versions/FLUORESCENCE/2/FLUORESCENCE.h5')).toBe('E:/test/PS_fluorescence_v2.dat');
+  expect(fluorescenceDatPath('E:/test/PS/BRUIT.h5')).toBe('');
+  sample.measurements[0].status = 'processing';
+  expect(sampleFluorescenceUrl(sample)).toBe('');
+});
 
 test('Explorer quotes are removed without changing spaces, apostrophes or path identity',()=>{
   expect(cleanServerPath('  "E:\\DATA_VD2\\20261103\\vd2-manifest.json"  ')).toBe('E:\\DATA_VD2\\20261103\\vd2-manifest.json');

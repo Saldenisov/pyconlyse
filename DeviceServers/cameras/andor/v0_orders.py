@@ -45,6 +45,9 @@ def sdk_configuration_mutation(method):
     @wraps(method)
     def guarded(self, *args, **kwargs):
         with self._get_lifecycle_lock():
+            # A rejected write must not invalidate an ongoing, powered acquisition.
+            if getattr(self, "camera", None) is not None:
+                self._require_verified_power()
             book = getattr(self, "_v0_orders", None)
             if book is not None:
                 book.invalidate("CONFIG_CHANGED", method.__name__)

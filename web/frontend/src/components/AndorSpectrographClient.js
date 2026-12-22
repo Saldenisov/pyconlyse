@@ -17,8 +17,16 @@ const buildPolyline = (yData, width = 900, height = 240) => {
   }).join(' ');
 };
 
-const AndorSpectrographClient = ({ deviceName }) => {
+const slitFields = [
+  ['input_direct_slit_um', 'Direct input slit'],
+  ['input_side_slit_um', 'Side input slit'],
+  ['output_direct_slit_um', 'Direct output slit'],
+  ['output_side_slit_um', 'Side output slit'],
+];
+
+const AndorSpectrographClient = ({ deviceName, settingsOnly = false, disabled = false, pauseRequired = false }) => {
   const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     wavelength_nm: 0,
     grating: 1,
@@ -26,6 +34,9 @@ const AndorSpectrographClient = ({ deviceName }) => {
     output_side_slit_um: 0,
   });
   const [error, setError] = useState('');
+  const ready = info?.state === 'ON';
+  const commandsDisabled = disabled || busy || pauseRequired;
+  const settingsDisabled = commandsDisabled || (settingsOnly && !ready);
 
   const refresh = useCallback(async () => {
     if (!deviceName) {
@@ -41,11 +52,13 @@ const AndorSpectrographClient = ({ deviceName }) => {
       }
       setInfo(payload.spectrograph_info);
       setForm({
+        ...payload.spectrograph_info,
         wavelength_nm: payload.spectrograph_info.wavelength_nm ?? 0,
         grating: payload.spectrograph_info.grating ?? 1,
         input_side_slit_um: payload.spectrograph_info.input_side_slit_um ?? 0,
         output_side_slit_um: payload.spectrograph_info.output_side_slit_um ?? 0,
       });
+      setError('');
     } catch (err) {
       setError(err.message);
     }
@@ -53,11 +66,14 @@ const AndorSpectrographClient = ({ deviceName }) => {
 
   useEffect(() => {
     refresh();
-    const interval = window.setInterval(refresh, 1500);
+    const interval = settingsOnly ? null : window.setInterval(refresh, 1500);
     return () => window.clearInterval(interval);
-  }, [refresh]);
+  }, [refresh, settingsOnly]);
 
   const writeParameters = async (updates) => {
+    if (settingsDisabled || Object.values(updates).some(value => !Number.isFinite(value))) return;
+    if (settingsOnly && Object.entries(updates).every(([key, value]) => info?.[key] === value)) return;
+    setBusy(true);
     try {
       const url = `${API_BASE}/spectrograph/${encodeURIComponent(deviceName)}/parameters`;
       const response = await fetchWithHardwareApproval(url, {
@@ -70,13 +86,20 @@ const AndorSpectrographClient = ({ deviceName }) => {
       if (!response.ok || !payload.success) {
         throw new Error(payload.error || `HTTP ${response.status}`);
       }
-      refresh();
+      for (const [name, result] of Object.entries(payload.results || {})) {
+        if (!result.success) throw new Error(result.error || `Could not set ${name}`);
+      }
+      await refresh();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   const runCommand = async (commandName) => {
+    if (commandsDisabled) return;
+    setBusy(true);
     try {
       const url = `${API_BASE}/device/${encodeURIComponent(deviceName)}/command/${commandName}`;
       const response = await fetchWithHardwareApproval(url, {
@@ -89,35 +112,40 @@ const AndorSpectrographClient = ({ deviceName }) => {
       if (!response.ok || !payload.success) {
         throw new Error(payload.error || `HTTP ${response.status}`);
       }
-      refresh();
+      await refresh();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="spectroscopy-card">
+    <div className={`spectroscopy-card${settingsOnly ? ' spectroscopy-card-compact' : ''}`}>
       <div className="spectroscopy-card-header">
-        <h3>{deviceName}</h3>
+        <h2>{settingsOnly ? 'Andor Shamrock' : deviceName}</h2>
         <span>{info?.state || 'UNKNOWN'}</span>
+        {settingsOnly && <button type="button" disabled={busy} onClick={refresh}>Refresh</button>}
       </div>
 
       {error && <div className="error-alert"><strong>Error:</strong> {error}</div>}
+      {pauseRequired && <p className="spectroscopy-readouts">Stop Newton to adjust Shamrock.</p>}
 
       {info && (
         <>
-          <div className="spectroscopy-info-grid">
+          {!settingsOnly && <div className="spectroscopy-info-grid">
             <div><strong>Serial:</strong> {info.serial_number}</div>
             <div><strong>Wavelength:</strong> {Number(info.wavelength_nm || 0).toFixed(2)} nm</div>
             <div><strong>Grating:</strong> {info.grating}</div>
             <div><strong>Range:</strong> {info.calibration?.length ? `${info.calibration[0].toFixed(1)} - ${info.calibration[info.calibration.length - 1].toFixed(1)} nm` : 'n/a'}</div>
-          </div>
+          </div>}
 
           <div className="spectroscopy-controls">
-            <button type="button" onClick={() => runCommand('turn_on')}>On</button>
-            <button type="button" onClick={() => runCommand('turn_off')}>Off</button>
-            <button type="button" onClick={() => runCommand('RefreshCalibration')}>Refresh calibration</button>
-            <button type="button" onClick={() => runCommand('GoToZeroOrder')}>Zero order</button>
+            {(!settingsOnly || !ready) && <button type="button" disabled={commandsDisabled}
+              onClick={() => runCommand('turn_on')}>{settingsOnly ? 'Initialize' : 'On'}</button>}
+            <button type="button" disabled={settingsDisabled} onClick={() => runCommand('turn_off')}>Off</button>
+            <button type="button" disabled={settingsDisabled} onClick={() => runCommand('RefreshCalibration')}>Refresh calibration</button>
+            <button type="button" disabled={settingsDisabled} onClick={() => runCommand('GoToZeroOrder')}>Zero order</button>
           </div>
 
           <div className="spectroscopy-form-grid">
@@ -125,6 +153,7 @@ const AndorSpectrographClient = ({ deviceName }) => {
               Center wavelength (nm)
               <input
                 type="number"
+                disabled={settingsDisabled}
                 step="0.001"
                 value={form.wavelength_nm}
                 onChange={(event) => setForm((prev) => ({ ...prev, wavelength_nm: event.target.value }))}
@@ -133,18 +162,33 @@ const AndorSpectrographClient = ({ deviceName }) => {
             </label>
             <label>
               Grating
-              <input
+              {settingsOnly && info.gratings_number > 0 ? <select disabled={settingsDisabled} value={form.grating}
+                onChange={event => {
+                  const grating = Number(event.target.value);
+                  setForm(prev => ({ ...prev, grating }));
+                  writeParameters({ grating });
+                }}>
+                {Array.from({ length: info.gratings_number }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
+              </select> : <input
                 type="number"
+                disabled={settingsDisabled}
                 min="1"
                 value={form.grating}
                 onChange={(event) => setForm((prev) => ({ ...prev, grating: event.target.value }))}
                 onBlur={() => writeParameters({ grating: parseInt(form.grating, 10) })}
-              />
+              />}
             </label>
-            <label>
+            {settingsOnly ? slitFields.filter(([name]) => Number(info[name]) > 0).map(([name, label]) => (
+              <label key={name}>{label} (µm)
+                <input type="number" step="any" min="0" value={form[name] ?? ''} disabled={settingsDisabled}
+                  onChange={event => setForm(prev => ({ ...prev, [name]: event.target.value }))}
+                  onBlur={() => writeParameters({ [name]: parseFloat(form[name]) })} />
+              </label>
+            )) : <><label>
               Input slit (um)
               <input
                 type="number"
+                disabled={settingsDisabled}
                 min="0"
                 value={form.input_side_slit_um}
                 onChange={(event) => setForm((prev) => ({ ...prev, input_side_slit_um: event.target.value }))}
@@ -155,15 +199,16 @@ const AndorSpectrographClient = ({ deviceName }) => {
               Output slit (um)
               <input
                 type="number"
+                disabled={settingsDisabled}
                 min="0"
                 value={form.output_side_slit_um}
                 onChange={(event) => setForm((prev) => ({ ...prev, output_side_slit_um: event.target.value }))}
                 onBlur={() => writeParameters({ output_side_slit_um: parseFloat(form.output_side_slit_um) })}
               />
-            </label>
+            </label></>}
           </div>
 
-          <div className="spectroscopy-plot-card">
+          {!settingsOnly && <div className="spectroscopy-plot-card">
             <strong>Calibration axis</strong>
             <svg viewBox="0 0 900 240" className="spectroscopy-plot">
               <polyline
@@ -173,7 +218,7 @@ const AndorSpectrographClient = ({ deviceName }) => {
                 points={buildPolyline(info.calibration || [])}
               />
             </svg>
-          </div>
+          </div>}
         </>
       )}
     </div>

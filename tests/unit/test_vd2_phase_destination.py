@@ -59,6 +59,21 @@ def test_folder_numbering_skips_existing_paths_and_keeps_original_series(tmp_pat
     assert next_plan['choices']['new_folder']['run_name'] == 'sample_4'
 
 
+def test_fluorescence_bruit_numbers_absorption_folder_and_skips_orphan_dat(tmp_path):
+    existing(tmp_path, "PS")
+    planner = PhaseDestinations()
+    req = request(tmp_path, "PS", "FLUORESCENCE_BRUIT")
+    assert planner.review(req)["choices"]["new_folder"]["run_name"] == "PS_2"
+    (tmp_path / "PS_2_fluorescence.dat").write_text("previous")
+    assert planner.review(req)["choices"]["new_folder"]["run_name"] == "PS_3"
+    assert not planner.review(request(tmp_path, "PS_3", "FLUORESCENCE_BRUIT"))["conflict"]
+    (tmp_path / "PS_3_400nm_G3_Blaze500_1us_X10_fluo.dat").write_text("previous")
+    assert planner.review(req)["choices"]["new_folder"]["run_name"] == "PS_4"
+    assert planner.review(request(tmp_path, "PS_3", "FLUORESCENCE_BRUIT"))["conflict"]
+    (tmp_path / "PS_3").mkdir()
+    assert not planner.review(request(tmp_path, "PS_3", "FLUORESCENCE"))["conflict"]
+
+
 def test_changed_settings_changed_project_expired_or_replayed_review_never_resolves_to_a_write(tmp_path):
     old = existing(tmp_path)
     now = [0]

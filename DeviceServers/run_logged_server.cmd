@@ -63,11 +63,13 @@ echo Starting %SERVER_NAME%/%INSTANCE_NAME%...
 
 REM Start the configured interpreter directly. A separate terminal tab tails
 REM this log, so PowerShell/Tee startup is not part of Tango registration.
-if defined PYCONLYSE_DS_EXTRA_ARGUMENT (
+if defined PYCONLYSE_DS_LOG_MAX_BYTES (
+    "%PYCONLYSE_PYTHON%" "%~dp0run_bounded_server_log.py" "%PYCONLYSE_DS_LOG_FILE%" "%PYCONLYSE_DS_LOG_MAX_BYTES%" %PYCONLYSE_DS_SCRIPT% %PYCONLYSE_DS_INSTANCE% %PYCONLYSE_DS_EXTRA_ARGUMENT%
+) else if defined PYCONLYSE_DS_EXTRA_ARGUMENT (
     "%PYCONLYSE_PYTHON%" %PYCONLYSE_DS_SCRIPT% %PYCONLYSE_DS_INSTANCE% %PYCONLYSE_DS_EXTRA_ARGUMENT% >> "%PYCONLYSE_DS_LOG_FILE%" 2>&1
 ) else (
     "%PYCONLYSE_PYTHON%" %PYCONLYSE_DS_SCRIPT% %PYCONLYSE_DS_INSTANCE% >> "%PYCONLYSE_DS_LOG_FILE%" 2>&1
 )
 set "EXIT_CODE=%ERRORLEVEL%"
-echo ==== %date% %time% exited with %EXIT_CODE% ==== >> "%PYCONLYSE_DS_LOG_FILE%"
+if not defined PYCONLYSE_DS_LOG_MAX_BYTES echo ==== %date% %time% exited with %EXIT_CODE% ==== >> "%PYCONLYSE_DS_LOG_FILE%"
 exit /b %EXIT_CODE%

@@ -100,3 +100,20 @@ def test_unknown_counter_returns_owned_clock_to_standby(clock_rig):
     assert not result[-1]["ok"]
     assert settings["TSRC?"] == "5"
     assert events[-1] == "stop_grabbing"
+
+
+@pytest.mark.parametrize("unready", ["Andor CCD", "Andor Shamrock", "DG645"])
+def test_unready_dependency_blocks_arming_and_timing_writes(clock_rig, unready):
+    api, _, events, _, _ = clock_rig
+    checked = []
+
+    def check(label, *args, **kwargs):
+        checked.append(label)
+        return {"label": label, "ok": label != unready}
+
+    api._emulator._check_device = check
+    result = preparation.prepare_acquisition(api, clock_ready=unready != "DG645")
+    assert result[-1]["label"] == "V0 synchronization"
+    assert result[-1]["ok"] is False
+    assert events == []
+    assert ("Andor Shamrock" in checked) == (unready != "Andor CCD")

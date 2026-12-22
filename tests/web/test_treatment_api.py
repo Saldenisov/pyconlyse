@@ -70,6 +70,41 @@ def test_dat_preview_preserves_input_roles_and_opens_selection(client, tmp_path)
     assert session_store.snapshot('dat-preview-test')['dat_preview_path'] == state['dat_preview_path']
 
 
+def test_v0_recording_previews_saved_od_and_recalculates_accepted_raw_cycles(client):
+    client, root = client
+    h5py = pytest.importorskip('h5py')
+    recording = root / 'water.h5'
+    with h5py.File(recording, 'w') as handle:
+        handle['wavelength_nm'] = [649.8, 650.4]
+        handle['delay_ps'] = [-30.0, 1000.0]
+        handle['frame_counts'] = [1, 0]
+        handle['od'] = [[0.123, np.nan], [0.123, np.nan]]
+        handle['raw_group_names'] = [b'BGI', b'BGII', b'IeI', b'IeII', b'I0I', b'I0II']
+        raw = np.full((2, 6, 2, 2), np.nan, dtype=np.float32)
+        raw[0, :, 0] = np.repeat([[10], [10], [110], [110], [210], [110]], 2, axis=1)
+        handle['raw_data'] = raw
+        handle['metadata/raw_layout'] = 'trancon-detectors-float32-v1'
+    source_bytes = recording.read_bytes()
+    session_id = 'browser:recordings:profile:v0'
+    headers = {'X-Treatment-Session-Id': session_id}
+    source = {'file_path': str(recording)}
+    assert client.post('/api/treatment/preview/v0', json=source, headers=headers).status_code == 200
+    selection = client.get('/api/treatment/selection', headers=headers).get_json()['selection']
+    assert selection['assigned_data_types'] == ['OD']
+    assert selection['kinetics']['time_scale'] == 'ps'
+    assert selection['kinetics']['x'] == [-30.0, 1000.0]
+    assert selection['kinetics']['y'] == [0.123, None]
+    response = client.post('/api/treatment/preview/v0', json={**source, 'recalculate': True}, headers=headers)
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()['session']['v0_preview']['recalculate'] is True
+    treatment_api_module.treatment_service.reset_runtime(session_id)
+    assert client.get('/api/treatment/session', headers=headers).get_json()['session']['result_ready'] is True
+    selection = client.get('/api/treatment/selection', headers=headers).get_json()['selection']
+    assert selection['kinetics']['y'][0] == pytest.approx(np.log10(2.0))
+    assert selection['kinetics']['y'][1] is None
+    assert recording.read_bytes() == source_bytes
+
+
 def _measurement(data, wavelengths=None, timedelays=None, time_scale="ps"):
     array = np.asarray(data, dtype=float)
     return SimpleNamespace(
@@ -1177,7 +1212,7 @@ def test_folder_set_without_clean_calculates_all_maps_and_preserves_h5_masks(cli
             selection.create_dataset("included", data=[True, False])
 
     config = test_client.post(
-        "/api/treatment/session/config", json={"exp_type": "ABS+BASE+NOISE"}
+        "/api/treatment/session/config", json={"exp_type": "ABS+BASE+NOISE", "calc_mode": "averaged"}
     )
     assert config.status_code == 200, config.get_json()
     response = test_client.post(
@@ -1872,7 +1907,7 @@ def test_folder_set_auto_calculates_od_when_inputs_ready(client):
 
     config_response = test_client.post(
         "/api/treatment/session/config",
-        json={"exp_type": "ABS+BASE+NOISE"},
+        json={"exp_type": "ABS+BASE+NOISE", "calc_mode": "averaged"},
     )
     assert config_response.status_code == 200
 
@@ -1984,7 +2019,7 @@ def test_preview_and_calc_abs_work_with_server_local_files(client):
 
     config_response = test_client.post(
         "/api/treatment/session/config",
-        json={"exp_type": "ABS+BASE+NOISE", "save_file_name": "od_result.dat"},
+        json={"exp_type": "ABS+BASE+NOISE", "calc_mode": "averaged", "save_file_name": "od_result.dat"},
     )
     assert config_response.status_code == 200
 
@@ -2725,3 +2760,28 @@ def test_treatment_sessions_are_isolated_per_header(tmp_path, monkeypatch):
 
         assert fresh_v0["session"]["paths"]["ABS"] == str(abs_v0)
         assert fresh_vd2["session"]["paths"]["ABS"] == str(abs_vd2)
+
+
+def test_preview_lock_resolves_physical_axes_and_does_not_change_session(client):
+    test_client, tmp_path = client
+    sample = tmp_path / "lock_sample.dat"
+    data = np.arange(25, dtype=float).reshape(5, 5)
+    _write_dat(sample, data, [540, 550, 560, 570, 580], [1, 2, 3, 4, 5])
+    assigned = test_client.post("/api/treatment/session/path", json={
+        "data_type": "ABS", "file_path": str(sample),
+    })
+    assert assigned.status_code == 200
+    before = test_client.get("/api/treatment/selection").get_json()["selection"]
+    ranges = {"wavelength_nm": [560, 580], "delay": [3, 5], "time_unit": before["kinetics"]["time_scale"]}
+    response = test_client.get("/api/treatment/selection", query_string={"locked_ranges": json.dumps(ranges)})
+    assert response.status_code == 200
+    locked = response.get_json()["selection"]
+    assert locked["locked_ranges_status"] == "applied"
+    assert locked["cursors"] == {
+        "x1": 2, "x2": 4, "y1": 2, "y2": 4,
+        "x1_value": 560, "x2_value": 580, "y1_value": 3, "y2_value": 5,
+    }
+    assert locked["kinetics"]["y"] == data[2:4, :].mean(axis=0).tolist()
+    assert locked["spectrum"]["y"] == data[:, 2:4].mean(axis=1).tolist()
+    assert test_client.get("/api/treatment/selection").get_json()["selection"]["cursors"] == before["cursors"]
+    assert test_client.get("/api/treatment/selection?locked_ranges=[]").status_code == 400

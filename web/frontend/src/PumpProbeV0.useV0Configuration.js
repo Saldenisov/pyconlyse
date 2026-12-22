@@ -1,24 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM, SAMPLE_STAGE_SPEED_MM_PER_SEC, pumpProbeRequest, clamp, parseDelayPointsText, settingsToApi, hardwareConfigToApi, hardwareConfigFromApi } from './pump-probe-v0/shared';
+import { resolveServerFolder } from './serverPaths';
+import { qualityThreshold } from './pump-probe-v0/QualityFilterControls';
+import { loadRealZeroManifest, REAL_ZERO_MANIFEST_SCHEMA, validateRealZeroForScan } from './pump-probe-v0/realZeroSettings';
+import { SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM, pumpProbeRequest, clamp, parseDelayPointsText, settingsToApi, hardwareConfigToApi } from './pump-probe-v0/shared';
+
+function matchesScanPreview(plan, settings) {
+  const delays = settings.delay_points_ps ?? Array.from({ length: settings.point_count }, (_item, index) => (
+    Number(settings.scan_start_ps) + index * Number(settings.delay_step_ps)
+  ));
+  return plan?.delays_ps?.length === delays.length
+    && Number(settings.pulses_per_point) === plan.shots_per_point
+    && Number(settings.real_zero_ps) === plan.real_zero_ps
+    && delays.every((value, index) => Math.abs(plan.delays_ps[index] - value) < 1e-9);
+}
 
 export function useV0Configuration({
   hardwareConfigReady, setActiveTab,
-  settings, setSettings, hardwareConfig, setHardwareConfig, deviceConfig,
+  settings, setSettings, hardwareConfig, deviceConfig,
   setDeviceConfig, samplePositionMm, setSamplePositionMm, sampleTargetMm,
   setSampleTargetMm, samplePositionsMm, setSamplePositionsMm, fallbackRun, backendState,
   setBackendState, setBackendError, setConfigurationError, setActionError, setRunBusy,
   runBusyRef, setTangoRunPreview, setDelayImportError, localIndex, setLocalIndex,
   localRunning, setSelectedWavelengthRange, setSelectedDelayRange, setPlotRevision,
-  netioOpen, sampleName, setSampleName, dataBrowserOpen, dataRoot, dataPath,
-  dataSelectedPath, setDataSelectedPath, dataTopPath, setDataTopPath, dataFolderName,
-  setDataFolderName, dataLoading, loadedOdDataset, setLoadedOdDataset, odDisplayOwner,
+  sampleName, setSampleName, dataTopPath, dataFolderName, selectRunFolder, loadedOdDataset, setLoadedOdDataset, odDisplayOwner,
   setOdDisplayOwner, odDisplayEpochRef, setSourceOdDataset, treatmentPreview,
   setTreatmentPreview, setTreatmentOpen, rawDataset, setRawDataset, derivedSources,
   setDeriveBusy, setDeriveError, deriveControllerRef, setSpectraViewMode,
   refreshRequestRef, configQueueRef, configRequestRef, desiredConfigRef,
-  stateMutationRevisionRef, refreshState, postAndRefresh, loadNetioOutputs,
-  loadTangoStates, loadDataPath, createRunFolder,
+  stateMutationRevisionRef, refreshState, postAndRefresh, createRunFolder,
+  qualityFilter, setQualityFilter,
 }) {
+  const [diagnosticDark, setDiagnosticDark] = useState(false);
   const deriveDatasets = useCallback(async (method) => {
     if (derivedSources.length < 2) return;
     deriveControllerRef.current?.abort();
@@ -90,16 +102,29 @@ export function useV0Configuration({
     }
   }, [handleSettingChange, settings.realZeroPs]);
 
-  const handleHardwareModeChange = useCallback((mode) => {
-    setHardwareConfig((current) => ({
-      ...current,
-      controlMode: mode === 'tango' ? 'tango' : 'emulator',
-    }));
-  }, []);
-
   const handleConfigLoad = useCallback((text) => {
     try {
       const parsed = JSON.parse(text);
+      if (parsed.schema === REAL_ZERO_MANIFEST_SCHEMA) {
+        if (backendState?.running || backendState?.run?.status === 'stopping' || runBusyRef.current) {
+          throw new Error('Stop acquisition before loading Real Zero.');
+        }
+        const realZeroPs = loadRealZeroManifest(parsed, settings);
+        setSettings((current) => ({ ...current, realZeroPs }));
+        setBackendError('');
+        return;
+      }
+      if (Array.isArray(parsed.runs)) {
+        throw new Error('Choose a run’s .settings.json file listed in the project manifest.');
+      }
+      const restoredQuality = parsed.qualityFilter && {
+        enabled: parsed.qualityFilter.enabled === true,
+        maxMod: String(parsed.qualityFilter.maxMod ?? '5'),
+        archive: parsed.qualityFilter.archive === true,
+      };
+      if (restoredQuality && qualityThreshold(restoredQuality) === null) {
+        throw new Error('Invalid XGBoost threshold in the saved settings.');
+      }
       const loadedSettings = parsed.settings || parsed;
       setSettings((current) => ({
         ...current,
@@ -108,12 +133,6 @@ export function useV0Configuration({
       }));
       if (parsed.devices) {
         setDeviceConfig((current) => ({ ...current, ...parsed.devices }));
-      }
-      if (parsed.hardwareConfig || parsed.hardware) {
-        setHardwareConfig((current) => ({
-          ...current,
-          ...hardwareConfigFromApi(parsed.hardwareConfig || parsed.hardware),
-        }));
       }
       if (parsed.sampleStage) {
         setSamplePositionMm(clamp(Number(parsed.sampleStage.positionMm) || 0, SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM));
@@ -127,21 +146,26 @@ export function useV0Configuration({
       }
       if (parsed.data) {
         setSampleName(String(parsed.data.sampleName || ''));
-        setDataSelectedPath(String(parsed.data.selectedPath || ''));
-        setDataTopPath(String(parsed.data.topPath || parsed.data.selectedPath || ''));
-        setDataFolderName(String(parsed.data.folderName || ''));
+        const { folderPath, folderName, topPath, selectedPath } = parsed.data;
+        selectRunFolder(String(folderPath || resolveServerFolder(folderName, topPath || selectedPath) || topPath || selectedPath || ''));
       }
+      if (restoredQuality) setQualityFilter(restoredQuality);
+      if (typeof parsed.diagnosticDark === 'boolean') setDiagnosticDark(parsed.diagnosticDark);
       setBackendError('');
     } catch (error) {
       setBackendError(`Config load failed: ${error.message}`);
     }
-  }, []);
+  }, [backendState?.running, backendState?.run?.status, runBusyRef, settings,
+    setQualityFilter, selectRunFolder, setBackendError, setDeviceConfig, setSampleName,
+    setSamplePositionMm, setSamplePositionsMm, setSampleTargetMm, setSettings]);
 
   const handleConfigSave = useCallback(() => {
     const payload = {
       version: 1,
       experiment: 'pump-probe-v0',
       settings,
+      qualityFilter,
+      diagnosticDark,
       hardwareConfig,
       hardware: hardwareConfigToApi(hardwareConfig, deviceConfig),
       devices: deviceConfig,
@@ -152,10 +176,7 @@ export function useV0Configuration({
       },
       data: {
         sampleName,
-        root: dataRoot,
-        selectedPath: dataSelectedPath,
-        topPath: dataTopPath,
-        folderName: dataFolderName,
+        folderPath: dataFolderName || dataTopPath,
       },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -165,20 +186,18 @@ export function useV0Configuration({
     anchor.download = 'pump-probe-v0-config.json';
     anchor.click();
     URL.revokeObjectURL(url);
-  }, [dataFolderName, dataRoot, dataSelectedPath, dataTopPath, deviceConfig, hardwareConfig, sampleName, samplePositionMm, samplePositionsMm, sampleTargetMm, settings]);
+  }, [dataFolderName, dataTopPath, deviceConfig, hardwareConfig, sampleName, samplePositionMm, samplePositionsMm, sampleTargetMm, settings, qualityFilter, diagnosticDark]);
 
   const moveSampleStage = useCallback((positionMmValue) => {
     const next = clamp(Number(positionMmValue) || 0, SAMPLE_STAGE_MIN_MM, SAMPLE_STAGE_MAX_MM);
     setSampleTargetMm(next);
-    if (hardwareConfig.controlMode === 'tango') {
-      setBackendState((current) => (current ? {
-        ...current,
-        sample_set_position_mm: next,
-        sample_stage_moving: true,
-      } : current));
-      postAndRefresh('/sample-stage/move', { position_mm: next });
-    }
-  }, [hardwareConfig.controlMode, postAndRefresh]);
+    setBackendState((current) => (current ? {
+      ...current,
+      sample_set_position_mm: next,
+      sample_stage_moving: true,
+    } : current));
+    return postAndRefresh('/sample-stage/move', { position_mm: next });
+  }, [postAndRefresh, setBackendState, setSampleTargetMm]);
 
   const setSampleMarker = useCallback((index, positionMmValue) => {
     setSamplePositionsMm((current) => current.map((marker, markerIndex) => (
@@ -187,33 +206,8 @@ export function useV0Configuration({
   }, []);
 
   const stopSampleStage = useCallback(() => {
-    if (hardwareConfig.controlMode === 'tango') {
-      postAndRefresh('/sample-stage/stop');
-      return;
-    }
-    setSampleTargetMm(samplePositionMm);
-  }, [hardwareConfig.controlMode, postAndRefresh, samplePositionMm]);
-
-  useEffect(() => {
-    if (hardwareConfig.controlMode === 'tango') {
-      return undefined;
-    }
-    let lastTime = performance.now();
-    const timerId = window.setInterval(() => {
-      const now = performance.now();
-      const elapsedSec = Math.max(0, (now - lastTime) / 1000);
-      lastTime = now;
-      setSamplePositionMm((current) => {
-        const distance = sampleTargetMm - current;
-        const maxStep = SAMPLE_STAGE_SPEED_MM_PER_SEC * elapsedSec;
-        if (Math.abs(distance) <= maxStep) {
-          return sampleTargetMm;
-        }
-        return current + Math.sign(distance) * maxStep;
-      });
-    }, 50);
-    return () => window.clearInterval(timerId);
-  }, [hardwareConfig.controlMode, sampleTargetMm]);
+    postAndRefresh('/sample-stage/stop');
+  }, [postAndRefresh]);
 
   useEffect(() => {
     refreshState();
@@ -230,10 +224,11 @@ export function useV0Configuration({
   }), [settings, hardwareConfig, deviceConfig]);
   desiredConfigRef.current = configurationPayload;
 
-  const queueConfiguration = useCallback((payload) => {
+  const queueConfiguration = useCallback((payload, refresh = false) => {
     const signature = JSON.stringify(payload);
     const previous = configRequestRef.current;
-    if (previous?.signature === signature && previous.status !== 'rejected') {
+    if (previous?.signature === signature
+      && (previous.status === 'pending' || (previous.status === 'fulfilled' && !refresh))) {
       return previous.promise;
     }
     const pending = { signature, status: 'pending', promise: null };
@@ -261,33 +256,29 @@ export function useV0Configuration({
     return pending.promise;
   }, []);
 
-  const awaitLatestConfiguration = useCallback(async () => {
+  const awaitLatestConfiguration = useCallback(async (refresh = false) => {
     // Settings may change while an older request is pending.
     while (true) {
       const payload = desiredConfigRef.current;
       const signature = JSON.stringify(payload);
-      const state = await queueConfiguration(payload);
+      const state = await queueConfiguration(payload, refresh);
       if (signature === JSON.stringify(desiredConfigRef.current)) return state;
     }
   }, [queueConfiguration]);
+
+  const configureRealZero = useCallback(async (overrides) => {
+    if ('real_zero_ps' in overrides && !('delay_points_ps' in overrides)) {
+      validateRealZeroForScan(overrides.real_zero_ps, settings);
+    }
+    const state = await queueConfiguration({ ...desiredConfigRef.current, ...overrides }, true);
+    if (state?.control_mode !== 'tango') throw new Error('Tango hardware is unavailable.');
+    return state;
+  }, [desiredConfigRef, queueConfiguration, settings]);
 
   useEffect(() => {
     if (!hardwareConfigReady) return;
     queueConfiguration(configurationPayload).catch(() => {});
   }, [configurationPayload, hardwareConfigReady, queueConfiguration]);
-
-  useEffect(() => {
-    if (netioOpen) {
-      loadNetioOutputs();
-      loadTangoStates();
-    }
-  }, [loadNetioOutputs, loadTangoStates, netioOpen]);
-
-  useEffect(() => {
-    if (dataBrowserOpen && !dataPath && !dataLoading) {
-      loadDataPath(dataSelectedPath);
-    }
-  }, [dataBrowserOpen, dataLoading, dataPath, dataSelectedPath, loadDataPath]);
 
   const treatmentRequestEpoch = odDisplayEpochRef.current;
   const displayedOdDataset = odDisplayOwner === 'file' ? (treatmentPreview || loadedOdDataset) : null;
@@ -301,40 +292,75 @@ export function useV0Configuration({
   const currentIndex = fileOdLoaded ? localIndex : (backendState?.current_index ?? localIndex);
   const activeCurrentIndex = clamp(currentIndex, 0, Math.max(0, delays.length - 1));
   const running = backendState?.running ?? localRunning;
-  const [diagnosticDark, setDiagnosticDark] = useState(false);
-  const handleRun = useCallback(async (action = 'new') => {
+  const handleRun = useCallback(async (action = 'new', resumePath = null) => {
     if (runBusyRef.current) return;
     setActionError('');
     if (running) {
-      postAndRefresh('/run', { running: false });
+      if (!resumePath) postAndRefresh('/run', { running: false });
       return;
     }
     runBusyRef.current = true;
     setRunBusy(true);
     try {
-      await awaitLatestConfiguration();
+      const dark = !resumePath && diagnosticDark;
+      const filterNewScan = action !== 'continue' && qualityFilter.enabled;
+      const limit = filterNewScan ? qualityThreshold(qualityFilter) : null;
+      if (filterNewScan && dark) throw new Error('Disable the quality filter for a dark checkout.');
+      if (filterNewScan && limit === null) throw new Error('Enter a positive quality threshold up to 1000 mOD.');
+      const current = await awaitLatestConfiguration();
+      if (current?.control_mode !== 'tango') throw new Error('Tango hardware is unavailable.');
+      if (filterNewScan && current.reference_quality_filter_supported !== true) {
+        throw new Error('Quality filtering requires the updated Web backend.');
+      }
       const savePath = action === 'continue' ? backendState?.run?.output_dir : await createRunFolder();
-      const configured = await awaitLatestConfiguration();
+      if (action === 'new' && !savePath) return;
+      const configured = await awaitLatestConfiguration(action === 'new');
+      if (configured?.control_mode !== 'tango') throw new Error('Tango hardware is unavailable.');
+      const requestedScan = desiredConfigRef.current;
       const payload = {
         running: true, run_action: action,
-        ...(savePath ? { save_path: savePath } : {}), sample_name: sampleName,
+        ...(filterNewScan ? { reference_quality: { max_mod: limit } } : {}),
+        ...(resumePath ? { resume_path: resumePath } : {
+          ...(savePath ? { save_path: savePath } : {}), sample_name: sampleName,
+        }),
       };
-      if (configured?.control_mode === 'tango') {
-        if (diagnosticDark) {
-          const snapshot = await pumpProbeRequest('/commissioning/andor-snapshot', {
-            method: 'POST', body: JSON.stringify({ diagnostic_dark: true }),
-          });
-          payload.diagnostic_dark = true;
-          payload.diagnostic_snapshot_id = snapshot.diagnostic_snapshot_id;
-        }
-        const preview = await pumpProbeRequest('/run/plan', { method: 'POST', body: JSON.stringify(payload) });
-        setTangoRunPreview(preview);
-        if (Boolean(preview.diagnostic_dark) !== diagnosticDark) throw new Error('Run mode changed; refresh the preview.');
-        if (!preview.commissioned && !preview.diagnostic_dark) throw new Error('Tango RAW profile requires BG_level verification for the configured Andor readout.');
-        payload.plan_fingerprint = preview.fingerprint;
+      if (dark) {
+        const snapshot = await pumpProbeRequest('/commissioning/andor-snapshot', {
+          method: 'POST', body: JSON.stringify({ diagnostic_dark: true }),
+        });
+        payload.diagnostic_dark = true;
+        payload.diagnostic_snapshot_id = snapshot.diagnostic_snapshot_id;
       }
+      const preview = await pumpProbeRequest('/run/plan', { method: 'POST', body: JSON.stringify(payload) });
+      setTangoRunPreview(preview);
+      if (Boolean(preview.diagnostic_dark) !== dark) throw new Error('Run mode changed; refresh the preview.');
+      if (filterNewScan && preview.plan?.profile?.reference_quality?.max_mod !== limit) {
+        throw new Error('The server did not include the requested quality filter in the scan plan.');
+      }
+      if (!preview.commissioned && !preview.diagnostic_dark) throw new Error('Tango RAW profile requires BG_level verification for the configured Andor readout.');
+      if (action === 'new' && !matchesScanPreview(preview.plan?.scan_plan, requestedScan)) {
+        throw new Error('The server scan plan differs from the requested delays or pulses per point.');
+      }
+      payload.plan_fingerprint = preview.fingerprint;
       const startedState = await postAndRefresh('/run', payload);
       if (startedState?.running) {
+        if (resumePath) {
+          const stored = startedState.settings;
+          const recovered = {
+            pointCount: stored.point_count, scanStartPs: stored.scan_start_ps,
+            delayStepPs: stored.delay_step_ps, realZeroPs: stored.real_zero_ps,
+            pulsesPerPoint: stored.pulses_per_point, delayPointsPs: stored.delay_points_ps,
+            delayMode: stored.delay_points_ps?.length ? 'custom' : 'generated',
+          };
+          const acknowledged = { ...settingsToApi(recovered), hardware_config: desiredConfigRef.current.hardware_config };
+          configRequestRef.current = {
+            signature: JSON.stringify(acknowledged), status: 'fulfilled', promise: Promise.resolve(startedState),
+          };
+          setSettings(recovered);
+          setSampleName(startedState.run.sample_name || '');
+          setDiagnosticDark(false);
+          setActiveTab('acquisition');
+        }
         odDisplayEpochRef.current += 1;
         deriveControllerRef.current?.abort(); deriveControllerRef.current = null; setDeriveBusy(false);
         setOdDisplayOwner('live'); setSpectraViewMode('current'); setTreatmentOpen(false);
@@ -343,13 +369,14 @@ export function useV0Configuration({
       }
     } catch (error) { setActionError(error.message); }
     finally { runBusyRef.current = false; setRunBusy(false); }
-  }, [awaitLatestConfiguration, backendState, createRunFolder, postAndRefresh, running, sampleName, diagnosticDark]);
+  }, [awaitLatestConfiguration, backendState, createRunFolder, postAndRefresh, running, sampleName, diagnosticDark, qualityFilter,
+    configRequestRef, desiredConfigRef, setActiveTab, setSampleName, setSettings]);
 
   return {
-    deriveDatasets, handleSettingChange, handleDelayPointsLoad, handleHardwareModeChange,
+    deriveDatasets, handleSettingChange, handleDelayPointsLoad,
     handleConfigLoad, handleConfigSave, moveSampleStage, setSampleMarker, stopSampleStage,
     treatmentRequestEpoch, displayedOdDataset, fileOdLoaded, liveWavelengths, wavelengths,
     visibleRawDataset, delays, heatmap, liveOd, currentIndex, activeCurrentIndex, running,
-    handleRun, diagnosticDark, setDiagnosticDark,
+    handleRun, diagnosticDark, setDiagnosticDark, configureRealZero,
   };
 }

@@ -35,11 +35,13 @@ class Camera:
         self.entered = threading.Event()
         self.block = False
         self.bad_checksum = False
+        self.extra_frame_once = False
         self.start_timeout = False
         self.begin_timeout = False
         self.release_timeout = False
         self.on_release = lambda: None
         self.config_fingerprint = "c" * 64
+        self.wavelengths = [500., 600.]
         self.make_cycles = lambda count, point: [triplet(1. if i % 2 == 0 else 9.) for i in range(count)]
 
     def state(self):
@@ -52,8 +54,8 @@ class Camera:
             return json.dumps({"schema": "andor-v0-raw-order-v1", "configuration_fresh": True,
                 "track_count": 2, "external_trigger": True, "lossless": self.active,
                 "acquisition_active": self.active, "acquisition_epoch": "epoch1",
-                "config_fingerprint": self.config_fingerprint, "width": 2,
-                "wavelengths": [500., 600.], "admission_error": None if self.active else "inactive"})
+                "config_fingerprint": self.config_fingerprint, "width": len(self.wavelengths),
+                "wavelengths": self.wavelengths, "admission_error": None if self.active else "inactive"})
         if command == "start_grabbing":
             self.active = True
             if self.start_timeout:
@@ -76,15 +78,23 @@ class Camera:
             data = np.concatenate(cycles, axis=0).astype("<f4")
             ids = list(range(self.next_frame, self.next_frame + len(data)))
             self.next_frame += len(data)
+            extra = self.extra_frame_once
+            if extra:
+                self.extra_frame_once = False
+                data = np.concatenate((data, data[-1:]), axis=0)
+                ids.append(self.next_frame)
+                self.next_frame += 1
             samples = data.tobytes()
             header = {"schema": "andor-v0-raw-order-v1", "order_id": order_id,
                 **{key: value for key, value in request.items() if key != "expected_config_fingerprint"},
                 "config_fingerprint": request["expected_config_fingerprint"],
                 "state": "complete", "armed": True, "dtype": "<f4", "array_order": "C",
                 "compression": "zlib", "phase_labels": None,
-                "track_order": ["detector_I", "detector_II"], "wavelengths": [500., 600.],
+                "track_order": ["detector_I", "detector_II"], "wavelengths": self.wavelengths,
                 "shape": list(data.shape), "frame_ids": ids, "boundary_frame_id": ids[0],
                 "frames_captured": len(data), "payload_sha256": hashlib.sha256(samples).hexdigest()}
+            if extra:
+                header.update(state="failed", error={"code": "EXTRA_FRAMES"}, capture_truncated=False)
             if self.bad_checksum:
                 header["payload_sha256"] = "0" * 64
             order = {**header, "header": header, "packet": zlib.compress(samples),
@@ -96,7 +106,7 @@ class Camera:
             return json.dumps({"order_id": order_id})
         order = self.orders[argument]
         if command == "V0OrderStatus":
-            return json.dumps({"order_id": argument, "state": "capturing" if self.block else "complete"})
+            return json.dumps({"order_id": argument, "state": "capturing" if self.block else order["header"]["state"]})
         if command == "V0ReadOrder":
             return json.dumps(order["header"]), order["packet"]
         if command == "V0CancelOrder":
@@ -197,6 +207,70 @@ def finished(rig):
     return rig.controller.state()
 
 
+@pytest.mark.parametrize("position", [-701.0, 101.0])
+def test_scan_refuses_to_move_from_outside_the_delay_line_limits(rig, position):
+    rig.stage.position = position
+    start(rig)
+    state = finished(rig)
+    assert state["run"]["status"] == "fault"
+    assert "outside [-700, 100] mm" in state["run"]["error"]
+    assert rig.moves == []
+    assert not rig.camera.requests
+
+
+def test_scan_confirms_an_accepted_stage_move_after_its_reply_times_out(rig, monkeypatch):
+    command = rig.stage.command_inout
+
+    def lose_first_move_reply(name, argument):
+        result = command(name, argument)
+        if name == "move_axis" and len(rig.moves) == 1:
+            raise TimeoutError("Move accepted without a reply")
+        return result
+
+    monkeypatch.setattr(rig.stage, "command_inout", lose_first_move_reply)
+    start(rig)
+    state = finished(rig)
+    assert state["run"]["status"] == "completed", state["run"]
+    assert len(rig.moves) == 3
+    assert state["run"]["artifacts"]["frame_counts"] == [2, 2, 2]
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_continue_from_h5_recovers_a_partial_run_without_server_memory(rig, monkeypatch, interrupted):
+    command = rig.stage.command_inout
+
+    def fail_second_move(name, argument):
+        if name == "move_axis" and len(rig.moves) == 1:
+            raise RuntimeError("Stage transport failed")
+        return command(name, argument)
+
+    monkeypatch.setattr(api, "STAGE_MIN_MM", -900.0)
+    monkeypatch.setattr(rig.stage, "command_inout", fail_second_move)
+    start(rig)
+    partial = finished(rig)
+    assert partial["run"]["status"] == "fault"
+    assert partial["run"]["artifacts"]["frame_counts"] == [2, 0, 0]
+    parent = Path(partial["run"]["artifacts"]["h5"])
+    if interrupted:
+        with h5py.File(parent, "r+") as handle:
+            del handle["metadata/run_status"]
+        parent = parent.rename(parent.with_suffix(".h5.partial"))
+    parent_hash = hashlib.sha256(parent.read_bytes()).hexdigest()
+
+    monkeypatch.setattr(rig.stage, "command_inout", command)
+    monkeypatch.setattr(api, "STAGE_MIN_MM", -700.0)
+    rig.controller._resume_source = None
+    rig.controller._settings.update(delay_points_ps=None, point_count=50, pulses_per_point=5)
+    rig.payload = {"running": True, "resume_path": str(parent)}
+    response = start(rig, "continue")
+    assert response.get_json()["settings"]["pulses_per_point"] == 2
+    finished_run = finished(rig)["run"]
+    assert finished_run["status"] == "completed", finished_run
+    assert finished_run["artifacts"]["frame_counts"] == [2, 2, 2]
+    assert finished_run["artifacts"]["parent_run_id"] == partial["run"]["artifacts"]["run_id"]
+    assert [item["point_index"] for item in rig.camera.requests] == [0, 1, 2]
+    assert hashlib.sha256(parent.read_bytes()).hexdigest() == parent_hash
+
 @pytest.mark.parametrize("mapped_smb", [False, True])
 def test_full_point_batches_preserve_RAW_packets_order_repeated_delays_and_mean_logs(rig, monkeypatch, mapped_smb):
     if mapped_smb:
@@ -212,6 +286,11 @@ def test_full_point_batches_preserve_RAW_packets_order_repeated_delays_and_mean_
         assert active_file.parent == rig.tmp.resolve()
         assert active_file.name.endswith(".h5.partial")
         assert not active_file.with_suffix("").exists()
+        settings_file = active_file.parent / f"{rig.controller._run_writer.run_id}.settings.json"
+        manifest = json.loads(settings_file.read_text(encoding="utf-8"))
+        assert manifest["run"]["checkpoint"] == active_file.name
+        assert manifest["run"]["status"] == "in_progress"
+        assert manifest["dg645"]["readback"]["TRAT?"] == "5"
         files_during_acquisition.append((active_file, active_file.stat().st_ino))
 
     rig.camera.on_release = observe_file_before_camera_release
@@ -231,6 +310,12 @@ def test_full_point_batches_preserve_RAW_packets_order_repeated_delays_and_mean_
     assert not active_file.exists()
     assert Path(saved) == active_file.with_suffix("")
     assert Path(saved).stat().st_ino == inode
+    settings_path = Path(saved).with_suffix(".settings.json")
+    manifest = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert manifest["run"]["status"] == "completed"
+    assert manifest["run"]["frame_counts"] == [2, 2, 2]
+    assert manifest["settings"]["delayPointsPs"] == [0, 2, 0]
+    assert manifest["settings"]["pulsesPerPoint"] == 2
     with h5py.File(saved, "r") as handle:
         assert tuple(handle["raw_group_names"].asstr()[...]) == TRANCON_GROUPS
         np.testing.assert_allclose(handle["od"][...], np.log10(9.) / 2., atol=1e-14)
@@ -579,3 +664,74 @@ def test_manual_motion_readback_resumes_after_RAW_worker_cleanup(rig, monkeypatc
     assert state["position_mm"] == 1. and state["set_position_mm"] == 1.
     assert not state["stage_moving"]
     assert len(rig.camera.requests) == old_orders
+
+
+def test_water_calibration_plan_opens_and_restores_verified_faraday(rig, monkeypatch):
+    from pump_probe_v0_faraday import FARADAY_DAQ, FARADAY_SIGNAL
+
+    class Faraday:
+        closed = True
+        toggles = 0
+
+        def command_inout(self, command, argument):
+            if command == "read_digital_input":
+                assert argument == FARADAY_SIGNAL + " Status"
+                return int(self.closed)
+            assert command == "write_digital_output" and argument[0] == FARADAY_SIGNAL
+            if argument[1] == "1":
+                self.closed = not self.closed
+                self.toggles += 1
+
+    faraday = Faraday()
+    proxy = api._tango_proxy
+    monkeypatch.setattr(api, "_tango_proxy", lambda name, **kwargs: faraday if name == FARADAY_DAQ else proxy(name, **kwargs))
+    rig.camera.wavelengths = [645., 650., 655.]
+
+    def water_cycles(count, point):
+        assert not faraday.closed
+        run = triplet(1.0 if point < 7 else 1.10)
+        expanded = np.concatenate((run, run[:, :, :1]), axis=2)
+        return [expanded for _ in range(count)]
+
+    rig.camera.make_cycles = water_cycles
+    url = "/api/pump-probe-v0"
+    started = rig.client.post(url + "/real-zero/start", json={
+        "folder": str(rig.tmp), "center_ps": 465, "water_and_beam_confirmed": True,
+    })
+    assert started.status_code == 200, started.get_json()
+    session = started.get_json()
+    pending = session["pending"]
+    assert rig.client.post(url + "/config", json=pending["settings"]).status_code == 200
+    payload = {**rig.payload, "sample_name": pending["sample_name"], "real_zero_session": session["session"]}
+    preview = rig.client.post(url + "/run/plan", json=payload).get_json()
+    assert {"device": FARADAY_DAQ, "command": "write_digital_output"} in preview["authorization"]["targets"]
+    assert faraday.closed and faraday.toggles == 0
+    response = rig.client.post(url + "/run", json={**payload, "plan_fingerprint": preview["fingerprint"]})
+    assert response.status_code == 200, response.get_json()
+    assert rig.controller._tango_done_event.wait(6)
+    outcome = rig.controller.state()["run"]
+    assert outcome["status"] == "completed", outcome
+    assert faraday.closed and faraday.toggles == 2
+    with h5py.File(outcome["artifacts"]["h5"], "r") as source:
+        configuration = json.loads(source["metadata/config_json"].asstr()[()])
+        assert configuration["run_conditions"]["faraday_verified_open"] is True
+
+
+def test_extra_camera_frame_is_journaled_and_retries_the_same_point(rig):
+    rig.camera.extra_frame_once = True
+    response = rig.client.post("/api/pump-probe-v0/run", json=rig.payload)
+    assert response.status_code == 200
+    assert rig.controller._tango_done_event.wait(6)
+    outcome = rig.controller.state()["run"]
+    assert outcome["status"] == "completed", outcome
+    assert outcome["artifacts"]["frame_counts"] == [2, 2, 2]
+    assert outcome["rejected_cycles"] == 1
+    assert [r["point_index"] for r in rig.camera.requests] == [0, 0, 1, 2]
+    assert [r["frame_count"] for r in rig.camera.requests] == [6, 6, 6, 6]
+    assert len(rig.moves) == 3
+    with h5py.File(outcome["artifacts"]["h5"], "r") as f:
+        rejected = f["transport/rejected"]
+        assert len(rejected) == 1
+        entry = json.loads(rejected["00000000/envelope_json"].asstr()[()])
+        assert "EXTRA_FRAMES" in entry["reason"]
+        assert entry["metadata"]["source_envelope"]["frames_captured"] == 7

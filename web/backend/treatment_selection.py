@@ -7,6 +7,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from treatment_h5_conversion import h5py
+from treatment_preview_ranges import resolve_locked_ranges
 from treatment_spectral_od import paired_frames
 from utilities.dataio import H5Opener
 
@@ -16,6 +17,8 @@ class TreatmentSelection:
         self,
         session_state: Dict[str, object],
         session_id: Optional[str] = None,
+        *,
+        locked_ranges: Optional[Dict[str, object]] = None,
     ) -> Dict[str, object]:
         active_data_type = str(session_state.get("active_data_type") or "").strip()
         result_payload = None
@@ -58,6 +61,11 @@ class TreatmentSelection:
             timedelays = np.asarray(measurement.timedelays, dtype=float)
             time_scale = measurement.time_scale
             file_info = self._format_file_info(file_path, info, data.shape)
+            # VD2 fluorescence exports keep the calibrated direct-recording axis in µs.
+            if resolved_active_data_type == "DAT" and re.search(r"_(?:fluo|fluorescence(?:_v\d+)?)\.dat$", file_path.name, re.I):
+                time_scale = "us"
+                file_info["measurement_type"] = "fluorescence"
+                file_info["signal_unit"] = "counts"
         paths = session_state.get("paths") or {}
         sources = session_state.get("path_sources") or {}
         reference_source = None
@@ -73,7 +81,13 @@ class TreatmentSelection:
                 is_abs = map_index % 2 == (0 if session_state.get("first_map_with_electrons", True) else 1)
             if is_abs:
                 reference_source = sources.get("ABS+BASE") or paths.get("ABS+BASE")
-        cursor_state = self._normalize_selection(session_state.get("selection"), data.shape)
+        selection_state = session_state.get("selection")
+        lock_status = None
+        if locked_ranges is not None:
+            locked_indexes, lock_status = resolve_locked_ranges(locked_ranges, wavelengths, timedelays, time_scale)
+            if locked_indexes is not None:
+                selection_state = locked_indexes
+        cursor_state = self._normalize_selection(selection_state, data.shape)
 
         x1 = cursor_state["x1"]
         x2 = cursor_state["x2"]
@@ -93,13 +107,16 @@ class TreatmentSelection:
             for data_type, assigned_path in (session_state.get("paths") or {}).items()
             if assigned_path
         ]
-        if result_payload is not None:
+        if result_payload is not None and session_state.get("v0_preview"):
+            assigned_data_types = ["OD"]
+        elif result_payload is not None:
             assigned_data_types = ["OD", *assigned_data_types]
         if session_state.get("dat_preview_path"):
             assigned_data_types = ["DAT", *assigned_data_types]
 
         return {
             "selection_ready": True,
+            "locked_ranges_status": lock_status,
             "active_data_type": resolved_active_data_type,
             "assigned_data_types": assigned_data_types,
             "map_index": map_index,

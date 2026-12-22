@@ -1,0 +1,119 @@
+{
+  "format": "pyconlyse.trancon-client-discriminating-vectors",
+  "format_version": 1,
+  "native_execution": false,
+  "native_basis": "Static lvkit wires in Raw_data_to_data.vi and VD2_TRABS_Calc.vi",
+  "python_version": "3.12.14",
+  "numpy_version": "1.26.4",
+  "verified_cases": 5,
+  "cases": [
+    {
+      "case": "average_order",
+      "disk_group_values": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          4.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "native_static_expected_od": 0.3010299956639812,
+      "correction_utility_od": 0.3010299956639812,
+      "current_v0_emulator_od": 0.3979400098323822,
+      "difference_od": 0.096910014168401
+    },
+    {
+      "case": "detector_background_pairing",
+      "disk_group_values": [
+        [
+          10.0
+        ],
+        [
+          90.0
+        ],
+        [
+          110.0
+        ],
+        [
+          190.0
+        ],
+        [
+          210.0
+        ],
+        [
+          140.0
+        ]
+      ],
+      "native_static_expected_od": 0.6020599913279624,
+      "correction_utility_od": 0.6020599913279625,
+      "current_v0_emulator_od": 0.6354837417602539,
+      "difference_od": 0.03342375043229151
+    },
+    {
+      "case": "vd2_cerenkov_role",
+      "ABS": 6.0,
+      "BASE": 10.0,
+      "BRUIT": 1.0,
+      "CEREN": 2.0,
+      "native_static_expected_od": 0.47712125471966244,
+      "current_web_od": 0.25527250510330607,
+      "native_ceren_zero_od": 0.25527250510330607,
+      "omitted_correction_difference_od": -0.22184874961635637
+    },
+    {
+      "case": "negative_ratio_low_level_policy",
+      "disk_group_values": [
+        [
+          0.0
+        ],
+        [
+          0.0
+        ],
+        [
+          100.0
+        ],
+        [
+          100.0
+        ],
+        [
+          -100.0
+        ],
+        [
+          100.0
+        ]
+      ],
+      "native_static_result": "NaN",
+      "utility_legacy_absolute_od": 0.0,
+      "utility_positive_result": "NaN",
+      "boundary": "Low-level OD policy only; whole-shot rejection is tested separately."
+    },
+    {
+      "case": "negative_signal_whole_shot_rejection",
+      "valid_shots": 0,
+      "output": "NaN",
+      "reasons": [
+        [
+          "low_signal:reference_on"
+        ]
+      ]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ from .runtime_identity import SOURCE_PATHS
 from .control_policy import require_command, command_capabilities
 from .cooling_startup import wait_for_cooling
 
-CONTROL_MODULES = ("acquisition_remote.py", "acquisition_control_runtime.py",
+CONTROL_MODULES = ("acquisition_remote.py", "focal_trim.py", "acquisition_control_runtime.py",
                    "acquisition_control_gui.py", "cooling_safety.py",
                    "acquisition_driver_diagnostics.py", "control_policy.py", "cooling_startup.py")
 CONTROL_MODULES += ("native_telemetry.py", "shared_state.py", "labview_telemetry.py",

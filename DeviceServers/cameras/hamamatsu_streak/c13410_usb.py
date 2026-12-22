@@ -10,6 +10,31 @@ DEVICE_PATH = r"\\?\USB#VID_0661&PID_0812#1.000#{bb509ad0-6adc-4800-9f3f-7f03631
 WRITE_COMMAND = 0x8000000C
 READ_RESPONSE = 0x80000010
 MCP_GAIN_MAX = 63  # C13410 has 64 setpoints, including zero.
+GATE_MODES = {"Normal": "GMD N", "Gate": "GMD G", "Open Fixed": "GMD O"}
+TRIGGER_MODES = {"Single": "VTM S", "Cont": "VTM C"}
+
+
+def set_head_mode(head, field, value):
+    choices = {"gate_mode": GATE_MODES, "streak_trigger_mode": TRIGGER_MODES}.get(field)
+    if not choices or value not in choices:
+        raise ValueError("Unknown C13410 mode")
+    desired = choices[value]
+    register = desired.split()[0]
+    actual = head.read(register)
+    if actual not in choices.values():
+        raise RuntimeError(f"Unknown C13410 {register} readback: {actual}")
+    if actual != desired:
+        head.write(desired)
+        if head.read(register) != desired:
+            raise RuntimeError(f"C13410 did not verify {desired}")
+    return value
+
+
+def apply_head_control(head, field, value):
+    if field == "streak_trigger_status" and value == "Do Reset":
+        head.rearm()
+        return "Reset acknowledged"
+    return set_head_mode(head, field, value)
 
 
 class C13410Usb:
@@ -93,7 +118,7 @@ def set_streak_shutter(head, value):
     return value
 
 
-def configure_synchronized_sweep(head, time_range, *, accept_open=False):
+def configure_synchronized_sweep(head, time_range, *, accept_open=False, gate="Normal", trigger="Single"):
     """Changes to the sweep still require a closed shutter."""
     profile = timing_for_range(time_range)
     readbacks = {"ALL": head.read("ALL")}
@@ -101,13 +126,17 @@ def configure_synchronized_sweep(head, time_range, *, accept_open=False):
     readbacks["SHT"] = shutter
     if shutter != "SHT C" and not (accept_open and shutter == "SHT O"):
         raise RuntimeError("C13410 requires a closed shutter to configure the sweep")
-    safe = {"MCP": "MCP 0", "GMD": "GMD N",
-            "VTM": "VTM S", "VTS": "VTS P", "VTL": "VTL 1.0V"}
+    if gate not in GATE_MODES or trigger not in TRIGGER_MODES:
+        raise ValueError("Unknown C13410 sweep profile")
+    safe = {"MCP": "MCP 0", "VTS": "VTS P", "VTL": "VTL 1.0V"}
     for register, desired in safe.items():
         actual = head.read(register)
         if actual != desired:
             raise RuntimeError(f"C13410 ?{register}: expected {desired}, read {actual}")
         readbacks[register] = actual
+    set_head_mode(head, "gate_mode", gate)
+    set_head_mode(head, "streak_trigger_mode", trigger)
+    readbacks.update(GMD=GATE_MODES[gate], VTM=TRIGGER_MODES[trigger])
     sweep = profile.time_range.replace(" ", "").upper()
     changed = False
     for register, desired in (("OPE", "OPE"), ("VSR", f"VSR {sweep}")):

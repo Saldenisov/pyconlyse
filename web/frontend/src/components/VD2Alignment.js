@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fitOdKinetics } from '../vd2OdKineticFit';
 import ITestPSUClient from './ITestPSUClient';
 import { resolveDeviceFamily } from '../utils/deviceFamily';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
@@ -7,6 +8,9 @@ import { useVd2AlignmentReadout } from '../useVd2AlignmentReadout';
 import { AlignmentSignalBuffer } from '../vd2AlignmentSearch';
 import VD2AlignmentSearch from './VD2AlignmentSearch';
 import {alignmentTimeMemoryKey,useVd2Memory,validAlignmentWindows} from '../vd2AlignmentMemory';
+import { ProfilePlot } from '../PumpProbeVD2.API_BASE';
+import { PanelTools, VD2WorkspaceContext } from './VD2OperatorWorkspace';
+import { DeskIcon } from './VD2DeskGraphics';
 
 function plotPoint(svg, event) {
   const matrix = svg.getScreenCTM?.();
@@ -172,6 +176,7 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
   const [zoomAxis, setZoomAxis] = useState('xy');
   const [zoom, setZoom] = useState(null);
   const [panMode, setPanMode] = useState(false);
+  const [logRequested, setLogRequested] = useState(false);
   const graph = useRef(null);
   const axes = useRef(null);
   const drag = useRef(null);
@@ -221,15 +226,19 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
   const dataXmin = Math.min(...allPoints.map(p => p.x)), dataXmax = Math.max(...allPoints.map(p => p.x));
   const xmin = zoom?.xmin ?? dataXmin;
   const xmax = zoom?.xmax ?? dataXmax;
-  const minimum = Math.min(...allPoints.map(p => p.y));
-  const maximum = Math.max(...allPoints.map(p => p.y));
+  const positive = allPoints.every(p => p.y > 0) && (!comparable || (comparison.y > 0 && comparison.base > 0));
+  const log = logRequested && positive;
+  const toAxis = value => log ? Math.log10(value) : value;
+  const minimum = Math.min(...allPoints.map(p => toAxis(p.y)));
+  const maximum = Math.max(...allPoints.map(p => toAxis(p.y)));
   const baseYmin = minimum === maximum ? minimum - 0.5 : minimum;
   const baseYmax = minimum === maximum ? maximum + 0.5 : maximum;
-  const ymin = autoY ? baseYmin + (zoom?.yFractionMin ?? 0) * (baseYmax - baseYmin) : zoom?.ymin ?? baseYmin;
-  const ymax = autoY ? baseYmin + (zoom?.yFractionMax ?? 1) * (baseYmax - baseYmin) : zoom?.ymax ?? baseYmax;
+  const yZoom = log === logRequested ? zoom : null;
+  const ymin = autoY ? baseYmin + (yZoom?.yFractionMin ?? 0) * (baseYmax - baseYmin) : yZoom?.ymin ?? baseYmin;
+  const ymax = autoY ? baseYmin + (yZoom?.yFractionMax ?? 1) * (baseYmax - baseYmin) : yZoom?.ymax ?? baseYmax;
   axes.current = { xmin, xmax, ymin, ymax, baseYmin, baseYmax, zoomAxis };
   const px = value => 60 + 478 * (value - xmin) / (xmax - xmin || 1);
-  const py = value => 414 - 402 * (value - ymin) / (ymax - ymin);
+  const py = value => 414 - 402 * (toAxis(value) - ymin) / (ymax - ymin);
   const line = samples => samples.map(p => `${px(p.x)},${py(p.y)}`).join(' ');
   const minimumWindowWidth = (domain[1] - domain[0]) / Math.max(1, samples.length - 1);
   const captureDrag = (event, start, details) => {
@@ -278,6 +287,7 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
       {memoryError&&<small role="alert">{memoryError}</small>}
       {displayed.clipped && <p role="status">Camera covers {displayed.availableMin.toFixed(1)}–{displayed.availableMax.toFixed(1)} nm; ROI uses the available overlap.</p>}
       <div className="vd2-drop-controls">
+        <PanelTools name="kinetics" />
         <span className="vd2-window-baseline">I₀ · Before</span><span className="vd2-window-signal">I · After</span>
         <button type="button" onClick={() => setWindows(null)}>Auto zones</button>
         {windows && <details className="vd2-window-values"><summary>Zones · {timeUnit}</summary>
@@ -297,6 +307,9 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
       {!comparable && <p role="alert" className="vd2-alignment-message">Calculation unavailable: {comparison.error || comparison.reason}</p>}
       <div className="vd2-alignment-plot">
       <div className="vd2-alignment-plot-actions">
+        <button type="button" aria-pressed={log} disabled={!positive}
+          title="Log Y requires positive counts and reference levels"
+          onClick={() => { setLogRequested(!log); setZoom(null); }}>Log Y</button>
         <button type="button" aria-label="Pan kinetics" aria-pressed={panMode} title="Drag the plot to pan in X and Y"
           onClick={() => setPanMode(value => !value)}>✋</button>
         <button type="button" aria-label="Auto Y" aria-pressed={autoY}
@@ -317,15 +330,18 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
         <title>Drag the yellow I0 and green I windows or their edges. I0 is the local trend fitted BEFORE the fall and evaluated at the SAME times as the averaged I window. Relative displayed-intensity change: 100 × (I0 − I) / I0.</title>
         <defs><clipPath id={clipId.current}><rect x="60" y="12" width="478" height="402" /></clipPath></defs>
         <rect x="60" y="12" width="478" height="402" fill="#111820" />
+        {[1, 2, 3].map(i => <line key={i} className="vd2-kinetics-grid" x1={60 + 478*i/4}
+          x2={60 + 478*i/4} y1="12" y2="414" />)}
         <g aria-label="Y axis divisions">
           {Array.from({ length: 17 }, (_, i) => {
-            const value = ymin + (ymax - ymin) * i / 16;
+            const level = ymin + (ymax - ymin) * i / 16;
+            const value = log ? 10 ** level : level;
             const y = py(value);
             return <g key={i}>
               <line x1={i % 2 === 0 ? 54 : 57} y1={y} x2="60" y2={y} />
               {i % 2 === 0 && <>
                 <line className="vd2-kinetics-grid" x1="60" y1={y} x2="538" y2={y} />
-                <text x="50" y={y + 3} textAnchor="end">{value.toFixed(1)}</text>
+                <text x="50" y={y + 3} textAnchor="end">{log ? Number(value.toPrecision(4)) : value.toFixed(1)}</text>
               </>}
             </g>;
           })}
@@ -385,6 +401,56 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
   );
 }
 
+export function AlignmentOdKinetics({ preview, geometry, fresh }) {
+  const [fitEnabled, setFitEnabled] = useState(true);
+  const { bounds, timeUnit } = geometry;
+  const data = preview?.od_profiles;
+  const calibration = preview?.calibration;
+  const matches = preview?.display_mode === 'od' && bounds
+    && data?.bounds?.join(',') === Object.values(bounds).join(',');
+  const start = bounds?.y0;
+  const times = calibration?.timedelays;
+  const values = matches ? data.kinetics : null;
+  const points = useMemo(() => (values || []).map((y, index) => ({ x: times?.[start + index], y }))
+    .filter(point => Number.isFinite(point.x)), [values, times, start]);
+  const fit = useMemo(() => fitEnabled && fresh ? fitOdKinetics(points) : null, [fitEnabled, fresh, points]);
+  const hasData = points.some(point => Number.isFinite(point.y));
+  const measured = points.reduce((best, point) =>
+    Number.isFinite(point.y) && point.y > (best?.y || 0) ? point : best, null);
+  const peak = fresh ? (fitEnabled ? fit?.peak : measured) : null;
+  const wavelengthRange = bounds && calibration?.wavelengths?.slice(bounds.x0, bounds.x1 + 1);
+  const series = [{ id: 'alignment-raw', index: 0, color: '#9299a1', label: 'Measured OD', points,
+    markers: fitEnabled, strokeWidth: fitEnabled ? 2 : 1.5 }];
+  if (fit) series.push({ id: 'alignment-fit', index: 0, color: '#ffd84a', label: 'Fitted OD',
+    points: fit.curve, strokeWidth: 3 });
+  return (
+    <section className="vd2-alignment-kinetics vd2-alignment-od-kinetics" aria-label="Alignment kinetics">
+      {!hasData ? <p role="status">{matches ? 'No valid OD values in the alignment region.' : 'Waiting for an OD profile in the alignment region.'}</p>
+        : <>
+          {!fresh && <p role="status">Last OD profile · waiting for a fresh frame</p>}
+          {fresh && !measured && <p role="status">No positive peak in the selected region</p>}
+          {fresh && measured && fitEnabled && !fit && <p role="status">
+            No reliable fit. Include the rise and decay or turn off Fit curve to see the measured peak.
+          </p>}
+          <div className="vd2-od-kinetics-toolbar">
+            <PanelTools name="kinetics" />
+            <label title="Fit a Gaussian response convolved with an exponential decay and a constant baseline">
+              <input type="checkbox" checked={fitEnabled} onChange={event => setFitEnabled(event.target.checked)} /> Fit curve
+            </label>
+            {wavelengthRange?.length > 0 && <span>{Math.min(...wavelengthRange).toFixed(1)}–{Math.max(...wavelengthRange).toFixed(1)} nm</span>}
+            {peak && <strong className="vd2-od-peak" aria-label="Positive OD peak"
+              title={`${fit ? 'Fitted' : 'Measured'} peak at ${Number(peak.x.toPrecision(4))} ${timeUnit}`}>
+              <span>{fit ? 'Fit' : 'Raw'}</span> {peak.y.toFixed(1)} <span>mOD</span>
+            </strong>}
+          </div>
+          <ProfilePlot title="OD kinetics" pane="kinetics" series={series}
+            axis={`Time, ${timeUnit}`} scale={1} hideLegend unit="mOD" zero
+            peak={peak && { ...peak, timeUnit, fitted: Boolean(fit) }} />
+        </>}
+    </section>
+  );
+}
+
 export function AlignmentRegion({ region, onChange, calibrationUpdating = false, calibrated = false, calibrationError = '' }) {
   return (
     <section className="vd2-alignment-region" aria-label="Alignment ROI">
@@ -402,11 +468,12 @@ export function AlignmentRegion({ region, onChange, calibrationUpdating = false,
   );
 }
 
-export function VD2AlignmentMagnets({ measurements, live = false }) {
+export function VD2AlignmentMagnets({ measurements, live = false, readOnly = false, onRunning, zeroElyse, elyse, showAllSlots, targetBusy, renderToolbar }) {
+  const minimal = Boolean(React.useContext(VD2WorkspaceContext));
   const [devices, setDevices] = useState([]);
+  const [otherDevices, setOtherDevices] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [searchRunning,setSearchRunning]=useState(false);
   useEffect(() => {
     let disposed = false;
     (async () => {
@@ -422,7 +489,10 @@ export function VD2AlignmentMagnets({ measurements, live = false }) {
           if (!result.ok) throw new Error(config.error || `Unable to load ${name} VD2 slots`);
           return config.tab_configs?.VD2?.enabled !== false && config.tab_configs?.VD2?.slots?.length ? name : null;
         }));
-        if (!disposed) setDevices(configured.filter(Boolean));
+        if (!disposed) {
+          setDevices(configured.filter(Boolean));
+          setOtherDevices(names.filter(name => !configured.includes(name)));
+        }
       } catch (err) {
         if (!disposed) setError(err.message);
       } finally {
@@ -431,15 +501,23 @@ export function VD2AlignmentMagnets({ measurements, live = false }) {
     })();
     return () => { disposed = true; };
   }, []);
-  return (
+  const renderMagnets = actions => (
     <section className="vd2-alignment-magnets" aria-label="VD2 iTest magnets">
-      <h2>VD2 · iTest magnets</h2>
-      {!loading && devices.length===1 && measurements && <VD2AlignmentSearch device={devices[0]} measurements={measurements} live={live} onRunning={setSearchRunning} />}
+      {!actions && <h2><DeskIcon name="magnet" />VD2 · iTest magnets</h2>}
+      {actions && <ITestPSUClient deviceName={devices[0]} fixedTab="VD2" compact
+        alignmentTitle={<><DeskIcon name="magnet" />VD2 · iTest magnets</>}
+        minimal={minimal} showAllSlots={showAllSlots} readOnly={actions.readOnly} vd2Actions={actions} />}
       {loading && <p>Loading configured VD2 channels…</p>}
       {error && <p role="alert">{error}</p>}
-      {!loading && !error && !devices.length && <p>No VD2 iTest channels configured.</p>}
-      {devices.map(device => <fieldset className="vd2-search-manual" disabled={searchRunning} key={device}>
-        <ITestPSUClient deviceName={device} fixedTab="VD2" compact /></fieldset>)}
+      {!loading && !error && !devices.length && !(showAllSlots && otherDevices.length) && <p>No VD2 iTest channels configured.</p>}
+      {devices.length > 1 && devices.map(device => <ITestPSUClient key={device} deviceName={device} fixedTab="VD2"
+        compact minimal={minimal} showAllSlots={showAllSlots} readOnly={readOnly} vd2Actions={{ canZero: false }} />)}
+      {showAllSlots && otherDevices.map(device => <ITestPSUClient key={device} deviceName={device}
+        fixedTab="V0" compact minimal={minimal} showAllSlots readOnly={readOnly || Boolean(actions?.readOnly)} />)}
     </section>
   );
+  if (loading || devices.length !== 1) return <>{renderToolbar?.(null)}{renderMagnets(null)}</>;
+  return <VD2AlignmentSearch device={devices[0]} measurements={measurements}
+    live={live} readOnly={readOnly} targetBusy={targetBusy} onRunning={onRunning} zeroElyse={zeroElyse} elyse={elyse}
+    renderToolbar={renderToolbar} renderManualControls={renderMagnets} />;
 }

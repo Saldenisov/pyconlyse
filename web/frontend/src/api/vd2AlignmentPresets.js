@@ -23,10 +23,19 @@ async function json(response) {
 export async function getAlignmentSnapshots(device) {
   return request(`${endpoint}?device=${encodeURIComponent(device)}`,undefined,true);
 }
+export async function getSavedAlignmentPresets(device, before = null) {
+  const query = new URLSearchParams({ device, archive: '1' });
+  if (before !== null) query.set('before', before);
+  const data = await request(`${endpoint}?${query}`, undefined, true);
+  // The earlier backend ignores the archive query and returns recent history.
+  const presets = data.presets ?? (data.history || []).filter(({ kind }) =>
+    ['manual_best', 'search_best'].includes(kind));
+  return { presets, nextBefore: data.next_before ?? null, completeArchive: Array.isArray(data.presets) };
+}
 export function expectedCurrents(channels) {
   return channels.map(({id,name,value})=>({id,name,value}));
 }
-export async function captureAlignmentSnapshot({device,kind,channels,context={},parent_id=null,quality=null}) {
+export async function captureAlignmentSnapshot({device,kind,channels,context={},parent_id=null,quality=null,includeElyse=false}) {
   // DB-only POST, protected by normal authentication/CSRF. Hardware writes
   // continue to use the separate, existing iTest authorization route.
   const bytes=window.crypto.getRandomValues(new Uint8Array(16));
@@ -34,10 +43,14 @@ export async function captureAlignmentSnapshot({device,kind,channels,context={},
   const hex=Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
   const operation_id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
   const data=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({device,kind,expected:expectedCurrents(channels),context,parent_id,quality,operation_id})});
+    body:JSON.stringify({device,kind,expected:expectedCurrents(channels),context,parent_id,quality,operation_id,
+      ...(includeElyse && { include_elyse: true })})});
   if(!data.snapshot?.id||data.snapshot.kind!==kind||data.snapshot.device.toLowerCase()!==device.toLowerCase())throw new Error('Database did not confirm this return point. No further action.');
   const actual=data.snapshot.channels;
   if(!Array.isArray(actual)||actual.length!==8||actual.some((channel,index)=>channel.id!==channels[index].id||channel.name!==channels[index].name
     ||!Number.isFinite(channel.value)||Math.abs(channel.value-channels[index].value)>0.0005))throw new Error('Database did not confirm the reviewed currents. No further action.');
+  if (includeElyse && (!Array.isArray(data.snapshot.elyse) || data.snapshot.elyse.length !== 5)) {
+    throw new Error('The saved point is missing Elyse setpoints. Reload Web before continuing.');
+  }
   return data.snapshot;
 }

@@ -1,4 +1,4 @@
-import {ALIGNMENT_CHANNELS,AlignmentSignalBuffer,AlignmentSearchStopped,makeRestorePlan,makeSearchPlan,restoreAlignmentSettings,runAlignmentSearch,searchChannels,signalStatistics} from './vd2AlignmentSearch';
+import {ALIGNMENT_CHANNELS,AlignmentSignalBuffer,AlignmentSearchStopped,makeRestorePlan,makeSearchPlan,restoreAlignmentSettings,runAlignmentSearch,searchChannels,signalStatistics,zeroAlignmentCurrents} from './vd2AlignmentSearch';
 
 const payload=()=>({success:true,ids:ALIGNMENT_CHANNELS.map((_,i)=>i+11),names:ALIGNMENT_CHANNELS,
   states:Array(8).fill(1),currents_setpoint:Array(8).fill(0),currents_meas:Array(8).fill(0),current_limits:Array(8).fill([-15,15]).flat()});
@@ -15,6 +15,88 @@ function restoreRig(value=0.11) {
   return {native,controller,callbacks};
 }
 
+function zeroRig(initial = Array(8).fill(0.1)) {
+  const rig = restoreRig(0);
+  rig.native.currents_setpoint = [...initial];
+  rig.native.currents_meas = [...initial];
+  rig.callbacks.plan = makeRestorePlan(rig.callbacks.plan.snapshot, searchChannels(rig.native));
+  return rig;
+}
+
+test('Zero all sends one 0 A target per active slot concurrently and verifies the whole supply', async () => {
+  const {native, callbacks} = zeroRig([3.1, -3.2, -1, -1, 9.7, 9.7, 0.5, 0.3]);
+  const apply = callbacks.write;
+  let active = 0, peak = 0;
+  const write = async (id, value) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await Promise.resolve();
+    await apply(id, value);
+    active -= 1;
+  };
+  const read = () => {
+    expect(active).toBe(0);
+    return callbacks.read();
+  };
+  const onProgress = jest.fn();
+  const result = await zeroAlignmentCurrents({...callbacks, write, read, onProgress});
+  expect(result.position).toEqual(Array(8).fill(0));
+  expect(peak).toBe(8);
+  expect(apply.mock.calls).toEqual(native.ids.map(id => [id, 0]));
+  expect(callbacks.read).toHaveBeenCalledTimes(2);
+});
+
+test('Zero all only reads while iTest internally ramps for longer than 10 s', async () => {
+  const {native, callbacks} = zeroRig([12, 0, 0, 0, 0, 0, 0, 0]);
+  const write = jest.fn(async () => { native.currents_setpoint[0] = 0; });
+  const sleep = async ms => {
+    await callbacks.sleep(ms);
+    native.currents_meas[0] -= 0.5;
+  };
+  await expect(zeroAlignmentCurrents({...callbacks, write, sleep})).resolves.toMatchObject({status:'zeroed'});
+  expect(callbacks.now()).toBe(12000);
+  expect(write.mock.calls).toEqual([[1, 0]]);
+});
+
+test('Zero all waits for outstanding writes on failure and never starts another round', async () => {
+  const {callbacks} = zeroRig([0.11, -0.07, 0, 0, 0, 0, 0, 0]);
+  let finished = false;
+  callbacks.write.mockRejectedValueOnce(new Error('RPC timeout')).mockImplementationOnce(async () => {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    finished = true;
+  });
+  await expect(zeroAlignmentCurrents(callbacks)).rejects.toMatchObject({uncertain:true,message:expect.stringMatching(/T1-1: RPC timeout/)});
+  expect(finished).toBe(true);
+  expect(callbacks.write.mock.calls).toEqual([[1, 0], [3, 0]]);
+});
+
+test('Zero all stops on cancellation, drift or stale readback with no retries', async () => {
+  const cancelled = zeroRig();
+  cancelled.callbacks.write.mockImplementationOnce(async () => {
+    await Promise.resolve();
+    cancelled.controller.abort();
+  });
+  await expect(zeroAlignmentCurrents(cancelled.callbacks)).rejects.toBeInstanceOf(AlignmentSearchStopped);
+  expect(cancelled.callbacks.write).toHaveBeenCalledTimes(8);
+  const drift = zeroRig();
+  drift.callbacks.write.mockImplementationOnce(async () => { drift.native.currents_setpoint[0] = 0.3; });
+  await expect(zeroAlignmentCurrents(drift.callbacks)).rejects.toThrow(/Unexpected iTest/);
+  expect(drift.callbacks.write).toHaveBeenCalledTimes(8);
+  const stalled = zeroRig();
+  stalled.callbacks.write.mockImplementationOnce(async () => { stalled.native.currents_setpoint[0] = 0; });
+  await expect(zeroAlignmentCurrents(stalled.callbacks)).rejects.toThrow(/did not settle/);
+  expect(stalled.callbacks.write).toHaveBeenCalledTimes(8);
+});
+
+test('Zero all refuses non-zero plans and does not rewrite channels already at zero', async () => {
+  const invalid = restoreRig();
+  await expect(zeroAlignmentCurrents(invalid.callbacks)).rejects.toThrow(/eight zero targets/);
+  expect(invalid.callbacks.write).not.toHaveBeenCalled();
+  const done = zeroRig(Array(8).fill(0));
+  await expect(zeroAlignmentCurrents(done.callbacks)).resolves.toMatchObject({status:'zeroed'});
+  expect(done.callbacks.write).not.toHaveBeenCalled();
+});
+
 test('restore validates every channel, saved identity and current native limits before any write',async()=>{
   const test=restoreRig();
   test.native.current_limits[15]=0.1;
@@ -26,22 +108,42 @@ test('restore validates every channel, saved identity and current native limits 
   expect(()=>makeRestorePlan(snapshot,channels)).toThrow(/IDs\/names/);
 });
 
-test('restore uses nonsequential native IDs, limits each change to 0.05 A and verifies all readbacks',async()=>{
-  const test=restoreRig();
-  const result=await restoreAlignmentSettings(test.callbacks);
-  expect(result.status).toBe('restored');expect(result.position).toEqual(Array(8).fill(0.11));
-  expect(test.callbacks.write.mock.calls.slice(0,3)).toEqual([[1,0.05],[1,0.1],[1,0.11]]);
-  expect(test.callbacks.write.mock.calls.slice(-3)).toEqual([[12,0.05],[12,0.1],[12,0.11]]);
-  expect(test.callbacks.read.mock.calls.length).toBeGreaterThan(test.callbacks.write.mock.calls.length);
+test('restore dispatches one final target per native slot before checking settled currents',async()=>{
+  const {native,callbacks}=restoreRig();
+  let active=0, peak=0;
+  const write=async(id,value)=>{
+    peak=Math.max(peak,++active);
+    await callbacks.write(id,value);
+    active--;
+  };
+  const result=await restoreAlignmentSettings({...callbacks,write});
+  expect(result.status).toBe('restored');
+  expect(result.position).toEqual(Array(8).fill(0.11));
+  expect(peak).toBe(8);
+  expect(callbacks.write.mock.calls).toEqual(native.ids.map(id=>[id,0.11]));
+});
+
+test.each([true,false])('Elyse starts after acknowledgement while iTest is still ramping, zero=%s',async zero=>{
+  const {native,callbacks}=zero ? zeroRig() : restoreRig();
+  const write=async(id,value)=>{native.currents_setpoint[native.ids.indexOf(id)]=value;};
+  let started=false;
+  const duringRamp=async()=>{
+    expect(native.currents_setpoint).toEqual(callbacks.plan.targets);
+    expect(native.currents_meas).toEqual(callbacks.plan.start);
+    started=true;
+    native.currents_meas=[...callbacks.plan.targets];
+  };
+  await (zero ? zeroAlignmentCurrents : restoreAlignmentSettings)({...callbacks,write,duringRamp});
+  expect(started).toBe(true);
 });
 
 test('restore stops after an uncertain write without retry or automatic rollback',async()=>{
   const test=restoreRig();test.callbacks.write.mockRejectedValue(new Error('RPC timeout'));
   await expect(restoreAlignmentSettings(test.callbacks)).rejects.toMatchObject({uncertain:true,result:{status:'failed',uncertain:true}});
-  expect(test.callbacks.write).toHaveBeenCalledTimes(1);
+  expect(test.callbacks.write.mock.calls).toEqual(test.native.ids.map(id=>[id,0.11]));
 });
 
-test('Stop during a restore lets at most one pending write finish and never advances another channel',async()=>{
+test('synchronous Stop during dispatch prevents submission of the remaining slots',async()=>{
   const test=restoreRig();
   test.callbacks.write.mockImplementation(async()=>{test.controller.abort();});
   await expect(restoreAlignmentSettings(test.callbacks)).rejects.toBeInstanceOf(AlignmentSearchStopped);
@@ -166,4 +268,17 @@ test('too few frames do not supply a score to the optimizer',async()=>{
   const test=rig();test.callbacks.measure=()=>({mean:50,sd:0,n:1});
   await expect(runAlignmentSearch(test.callbacks)).rejects.toThrow(/Not enough fresh/);
   expect(test.writes).toHaveLength(0);
+});
+
+test('a failed VI branch stops monitoring, with no replay of accepted targets',async()=>{
+  const {callbacks,controller,native}=restoreRig();
+  let stopped=false;
+  await expect(restoreAlignmentSettings({...callbacks,
+    write:async(id,v)=>{native.currents_setpoint[native.ids.indexOf(id)]=v;},
+    stopBoth:()=>{controller.abort();stopped=true;},
+    duringRamp:async()=>{throw new Error('VI rejected');},
+  })).rejects.toThrow('VI rejected');
+  expect(stopped).toBe(true);
+  expect(callbacks.signal.aborted).toBe(true);
+  expect(native.currents_setpoint).toEqual(callbacks.plan.targets);
 });

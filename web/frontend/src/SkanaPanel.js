@@ -27,8 +27,8 @@ function AnalysisPlot({ traces, title, xLabel, yLabel }) {
     setFailure('');
     try {
       Promise.resolve(Plotly.react(target, traces, { title, margin: { t: 45, r: 15, b: 50, l: 65 },
-        xaxis: { title: xLabel }, yaxis: { title: yLabel }, height: 300, autosize: true },
-      { responsive: true, displaylogo: false })).catch((error) => { if (current) setFailure(error.message); });
+        dragmode: 'pan', xaxis: { title: xLabel }, yaxis: { title: yLabel }, height: 300, autosize: true },
+      { responsive: true, displaylogo: false, scrollZoom: true })).catch((error) => { if (current) setFailure(error.message); });
     } catch (error) { setFailure(error.message); }
     return () => { current = false; Plotly.purge(target); };
   }, [traces, title, xLabel, yLabel]);

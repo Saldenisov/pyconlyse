@@ -1,6 +1,7 @@
 // Navbar.js
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AccountAppearance from './components/AccountAppearance';
 
 const Navbar = () => {
   const [account, setAccount] = useState(null);
@@ -51,12 +52,11 @@ const Navbar = () => {
         <li><Link to="/pump-probe-v0">Pump-Probe V0</Link></li>
         <li><Link to="/pump-probe-vd2">Pump-Probe VD2</Link></li>
         <li><Link to="/experiment-preparation">Prepare Experiment</Link></li>
+        <li><Link to="/help">Help</Link></li>
       </ul>
       {account && (
         <div className="navbar-account">
-          {account.account_url ? (
-            <a href={account.account_url} aria-label={`Account: ${account.username}`}>{account.username}</a>
-          ) : <span>{account.username}</span>}
+          <AccountAppearance account={account} />
           <button type="button" onClick={signOut} disabled={signingOut}>Sign out</button>
           {signOutError && <span className="navbar-account-error" role="alert">{signOutError}</span>}
         </div>

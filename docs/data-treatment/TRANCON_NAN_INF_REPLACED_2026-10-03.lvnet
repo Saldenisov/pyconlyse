@@ -1,0 +1,57 @@
+vi Nan_Inf_replaced.vi :
+  uses :
+    subVI Search 1D Array (DBL)__ogtk.vi
+    subVI Search Array__ogtk.vi
+  front-panel :
+    pattern : 4802
+    in   IN with Inf and NaN           : [DBL] recommended @2
+    in   Value                         : DBL   default "2.0" @1
+    out  Out with NaN and Inf replaced : [DBL] @0
+  block-diagram :
+    subVI Search_Array__ogtk_43 : Search 1D Array (DBL)__ogtk.vi
+      in   0 : [DBL] = IN with Inf and NaN
+      in   2 : DBL   = "nan"
+      in   3 : I32   default 0
+      out  7 : [I32]
+    subVI Search_Array__ogtk_99 : Search 1D Array (DBL)__ogtk.vi
+      in   0 : [DBL] = IN with Inf and NaN
+      in   2 : DBL   = "inf"
+      in   3 : I32   default 0
+      out  7 : [I32]
+    subVI Search_Array__ogtk_132 : Search 1D Array (DBL)__ogtk.vi
+      in   0 : [DBL] = IN with Inf and NaN
+      in   2 : DBL   = "-inf"
+      in   3 : I32   default 0
+      out  7 : [I32]
+    for-loop (id 204) :
+      function Replace_Array_Subset_985 : Replace Array Subset
+        in   array        : [DBL] = loop_204::shift0
+        in   new element  : DBL   = Value
+        in   index        : I32   = Search_Array__ogtk_43::7
+        out  output array : [DBL]
+      shift-register loop_204::shift0 :
+        init = IN with Inf and NaN
+        each = Replace_Array_Subset_985::output array
+    for-loop (id 933) :
+      function Replace_Array_Subset_1136 : Replace Array Subset
+        in   array        : [DBL] = loop_933::shift0
+        in   new element  : DBL   = Value
+        in   index        : I32   = Search_Array__ogtk_99::7
+        out  output array : [DBL]
+      shift-register loop_933::shift0 :
+        init = loop_204::shift0
+        each = Replace_Array_Subset_1136::output array
+    for-loop (id 959) :
+      function Multiply_924 : Multiply
+        in   y       : DBL = Value
+        in   x       : DBL = "-1.0"
+        out  product : DBL
+      function Replace_Array_Subset_1432 : Replace Array Subset
+        in   array        : [DBL] = loop_959::shift0
+        in   new element  : DBL   = Multiply_924::product
+        in   index        : I32   = Search_Array__ogtk_132::7
+        out  output array : [DBL]
+      shift-register loop_959::shift0 :
+        init = loop_933::shift0
+        each = Replace_Array_Subset_1432::output array
+    Out with NaN and Inf replaced = loop_959::shift0

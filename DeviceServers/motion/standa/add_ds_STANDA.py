@@ -23,6 +23,19 @@ ALIGNMENT_STANDA_POWER_PROPERTIES = {
     "power_dependency_auto_turn_on": 1,
 }
 
+V0_STANDA_POWER_DEVICES = ALIGNMENT_STANDA_DEVICES | {
+    "manip/v0/dv01",
+    "manip/v0/dv02",
+    "manip/v0/dv03",
+    "manip/v0/dv04",
+    "manip/v0/s1",
+    "manip/v0/s2",
+    "manip/v0/s3",
+    "manip/v0/l-2_1",
+    "manip/v0/opa_x",
+    "manip/v0/opa_y",
+}
+
 STANDA_RELIABILITY_PROPERTIES = {
     # One host-level scan is shared briefly by all Standa server processes.
     "usb_discovery_lock_timeout_s": 15.0,
@@ -269,10 +282,10 @@ names = {
 
 
 def register_alignment_standa_power_dependencies(database=None):
-    """Register the shared output-3 dependency for exactly eight mount axes."""
+    """Register output-3 recovery for the alignment and required V0 axes."""
 
     target_db = database or db
-    for device_name in sorted(ALIGNMENT_STANDA_DEVICES):
+    for device_name in sorted(V0_STANDA_POWER_DEVICES):
         target_db.put_device_property(
             device_name, dict(ALIGNMENT_STANDA_POWER_PROPERTIES)
         )
@@ -322,7 +335,7 @@ def main(power_dependencies_only=False, reliability_properties_only=False):
             "always_on": 1,
             **STANDA_RELIABILITY_PROPERTIES,
         }
-        if dev_name.lower() in ALIGNMENT_STANDA_DEVICES:
+        if dev_name.lower() in V0_STANDA_POWER_DEVICES:
             properties.update(ALIGNMENT_STANDA_POWER_PROPERTIES)
         db.put_device_property(dev_name, properties)
 
@@ -335,7 +348,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--power-dependencies-only",
         action="store_true",
-        help="Only register PDU output 3 for the eight alignment Standas.",
+        help="Only register PDU output 3 and automatic recovery for alignment and required V0 Standas.",
     )
     parser.add_argument(
         "--reliability-properties-only",

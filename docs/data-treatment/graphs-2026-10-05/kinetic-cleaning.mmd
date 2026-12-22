@@ -1,0 +1,19 @@
+flowchart TD
+    OD["OD[D,W] + оси"]
+    K["Calc_clean<br/>K[i]=mean выбранных λ"]
+    P["P: delay-pixel range<br/>K вне [ODmin,ODmax]"]
+    DEL["Delete: OD и delays<br/>index=P[j]−j"]
+    APP["Approx: соседи<br/>последовательное обновление"]
+    TR["Helper[W,D] → transpose 348"]
+    PRE["Preview<br/>delay axis уже временно изменена"]
+    OK["Apply · case 984<br/>OD 4539 · suffix −C · saved=False"]
+    NO["Cancel<br/>old delays 5110 · selection 7610"]
+    OD -->|"выбранный λ interval"| K
+    K -->|"строгие OD bounds"| P
+    P -->|"mode 0"| DEL
+    P -->|"mode 1"| APP
+    DEL -->|"новые OD + delays"| TR
+    APP -->|"задержки сохранены"| TR
+    TR -->|"кандидат"| PRE
+    PRE -->|"принять"| OK
+    PRE -->|"отменить"| NO

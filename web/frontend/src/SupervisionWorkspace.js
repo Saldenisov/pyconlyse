@@ -17,6 +17,13 @@ export function lineValue(binding, telemetry = EMPTY) {
   return readBankField(telemetry.payload, binding.bank, binding.index, 'number', telemetry.elapsed, telemetry.failure);
 }
 
+export function lineSourceTitle(row, field, quality) {
+  const {bank, index} = row[field];
+  const phase = row.label === 'Phase HF / Laser';
+  const source = field === 'consigne' ? 'HF / Laser phase setpoint' : 'Measured HF1 phase';
+  return `${phase ? source + ' · ' : ''}${bank}[${index}] · ${quality}`;
+}
+
 export function lineNumber(value, format) {
   const fixed = /^%\.(\d)f$/.exec(format);
   if (fixed) return value.toFixed(Number(fixed[1])).replace('.', ',');
@@ -44,20 +51,22 @@ export function lineButtonPurpose(control) {
   return `${direction} la consigne — ${scale}${choices ? ` : ${choices} ${control.unit}` : ''}. Le pas dépend de X1/X10 ; position non transmise.`;
 }
 
-function LineCommand({ row, control, line }) {
+export function LineCommand({ row, control, line, readOnly = false }) {
   const name = control.role === 'power' ? 'Marche / Arrêt'
     : control.role === 'step_mode' ? 'X1 / X10' : control.label;
-  const operation = `magnets.${row.commandLine || line}.${row.index}.${LINE_ACTIONS[control.role]}`;
+  const operation = readOnly ? undefined : `magnets.${row.commandLine || line}.${row.index}.${LINE_ACTIONS[control.role]}`;
   return <AcquisitionCommand name={`${row.label} · ${name}`} title={lineButtonPurpose(control)}
     operation={operation} data-native-uid={control.native_uid} data-action-code={control.action_code}>{control.label}</AcquisitionCommand>;
 }
 
-function LineReading({ row, field, telemetry }) {
+export function LineReading({ row, field, telemetry, labelOverride }) {
   const binding = row[field];
   const result = lineValue(binding, telemetry);
-  const label = field === 'consigne' ? 'Consigne ACQ' : 'Lecture';
+  // The HF1 pickup is a separate signal, not feedback on the HF/Laser command.
+  const label = field === 'lecture' && row.label === 'Phase HF / Laser'
+    ? 'HF1' : labelOverride || (field === 'consigne' ? 'Consigne ACQ' : 'Lecture');
   return <div className={`sup-line__value sup-line__value--${field}`}
-    title={`${binding.bank}[${binding.index}] · ${result.quality} · format VI ${row.native_formats[field]}`}>
+    title={`${lineSourceTitle(row, field, result.quality)} · format VI ${row.native_formats[field]}`}>
     <small>{label}</small><output aria-label={`${row.label} · ${label}`}>
       {result.quality === 'FRESH' ? lineNumber(result.value, row.native_formats[field]) : '—'}
     </output><span>{row.unit}</span>

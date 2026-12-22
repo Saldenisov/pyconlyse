@@ -364,7 +364,7 @@ export default function Elyse({ client = elyseSupervisionClient, persistUi = cli
   const diagnosticsView = activeTab === 'diagnostics';
   const videoView = activeTab === 'ni1409';
   const liveView = !telemetryView && !diagnosticsView && !videoView && liveAvailable;
-  return <AcquisitionCommands client={client}><div className="elyse-console elyse-console--extended" ref={consoleRef}>
+  return <AcquisitionCommands client={client} onVICommand={telemetry.refresh}><div className="elyse-console elyse-console--extended" ref={consoleRef}>
     {liveAvailable && <CoolingOperationalAlert telemetry={telemetry} onOpenJournal={() => setActiveTab('journal')} />}
     <header className={`elyse-console__header${liveAvailable ? ' elyse-console__header--live' : ''}`}>
     <div className="elyse-brand"><span className="elyse-brand__mark">E</span><div><strong>ELYSE</strong><small>SuperVision Web</small></div></div>

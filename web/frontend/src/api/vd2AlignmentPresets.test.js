@@ -1,4 +1,4 @@
-import {captureAlignmentSnapshot,getAlignmentSnapshots} from './vd2AlignmentPresets';
+import {captureAlignmentSnapshot,getAlignmentSnapshots,getSavedAlignmentPresets} from './vd2AlignmentPresets';
 import {fetchWithCsrfToken} from './csrfRequest';
 import {ALIGNMENT_CHANNELS} from '../vd2AlignmentSearch';
 
@@ -17,6 +17,19 @@ test('GET reads saved DB settings without hardware authorization or mutation',as
   expect(await getAlignmentSnapshots('ELYSE/pdu/iTest')).toEqual({success:true,recommended:null});
   expect(fetchWithCsrfToken.mock.calls[0][0]).toBe('/api/pump-probe-vd2/alignment/snapshots?device=ELYSE%2Fpdu%2FiTest');
   expect(fetchWithCsrfToken.mock.calls[0][1].method).toBeUndefined();
+});
+
+test('reads an archive page and falls back to saved points on an older Web process', async () => {
+  const saved = { id: 'a', kind: 'manual_best' };
+  fetchWithCsrfToken.mockResolvedValueOnce(reply({ success: true, presets: [saved], next_before: '2' }))
+    .mockResolvedValueOnce(reply({ success: true, history: [{ kind: 'before_restore' }, saved] }));
+  expect(await getSavedAlignmentPresets('ELYSE/pdu/iTest', '5')).toEqual({
+    presets: [saved], nextBefore: '2', completeArchive: true,
+  });
+  expect(fetchWithCsrfToken.mock.calls[0][0]).toContain('&archive=1&before=5');
+  expect(await getSavedAlignmentPresets('ELYSE/pdu/iTest')).toEqual({
+    presets: [saved], nextBefore: null, completeArchive: false,
+  });
 });
 
 test('old Web missing the new DB route reports unavailable; POST cannot claim a saved return point',async()=>{

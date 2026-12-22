@@ -12,8 +12,8 @@ from DeviceServers.control.vd2_lamp_gate.status_monitor import EthernetLampMonit
 from DeviceServers.control.vd2_lamp_gate.usb_gate import LampGateTransportError
 
 
-@pytest.mark.parametrize(("authorized", "latched"), [(True, False), (True, True), (False, False)])
-def test_ethernet_session_authenticates_before_any_relay_command(tmp_path, monkeypatch, authorized, latched):
+@pytest.mark.parametrize(("authorized", "profile"), [(True, b""), (True, b" LATCHED"), (True, b" IGNITION"), (False, b"")])
+def test_ethernet_session_authenticates_before_any_relay_command(tmp_path, monkeypatch, authorized, profile):
     key = b"a" * 32
     key_file = tmp_path / "key"
     key_file.write_bytes(key)
@@ -34,7 +34,7 @@ def test_ethernet_session_authenticates_before_any_relay_command(tmp_path, monke
                 commands.append(stream.readline())
                 if not authorized:
                     return
-                conn.sendall(b"VD2-LAMP/1 AUTH OK" + (b" LATCHED" if latched else b"") + b"\r\n")
+                conn.sendall(b"VD2-LAMP/1 AUTH OK" + profile + b"\r\n")
                 relay = False
                 for command in stream:
                     commands.append(command)
@@ -61,7 +61,7 @@ def test_ethernet_session_authenticates_before_any_relay_command(tmp_path, monke
     assert not thread.is_alive()
     expected = [b"VD2-LAMP/1 AUTH " + key + b"\n"]
     if authorized:
-        readback = b"STATUS" if latched else b"KEEP"
+        readback = b"STATUS" if profile else b"KEEP"
         expected += [b"VD2-LAMP/1 " + command + b"\n" for command in (b"STATUS", b"BLOCK", b"ARM", readback, b"BLOCK")]
     assert commands == expected
 
@@ -108,10 +108,13 @@ def test_read_only_monitor_receives_d2_edges_and_answers_one_manual_status(tmp_p
 
         try:
             wait_for_level(False)
+            assert monitor.edges() == {"last_d2_fall": None, "d2_falls": 0}
             edge.set()
             wait_for_level(True)
             state, _ = monitor.status(refresh=True)
             assert state.glow_present and not state.relay_requested
+            assert monitor.edges()["d2_falls"] == 1
+            assert monitor.edges()["last_d2_fall"]
             monitor.status(refresh=True)  # Rapid clicks share the last reply.
         finally:
             monitor.close()
@@ -187,3 +190,39 @@ def test_idle_diagnostics_distinguish_a_prior_d2_drop_from_current_high(monkeypa
     assert state.glow_present and not state.relay_requested
     assert cause == "D2_LOW"
     assert commands == [b"VD2-LAMP/1 STATUS\n", b"VD2-LAMP/1 DIAG\n"]
+
+
+def test_reconnect_replaces_monitor_and_verifies_new_status_only(tmp_path, monkeypatch):
+    key = b"b" * 32
+    key_file = tmp_path / "key"
+    key_file.write_bytes(key)
+    commands = []
+    with socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        server.settimeout(7)
+        monkeypatch.setattr(ethernet_gate, "STATUS_PORT", server.getsockname()[1])
+
+        def serve():
+            for value in (b"0", b"1"):
+                conn, _ = server.accept()
+                with conn, conn.makefile("rb") as stream:
+                    conn.settimeout(7)
+                    commands.append(stream.readline())
+                    conn.sendall(b"VD2-LAMP/1 AUTH OK MONITOR\r\n")
+                    commands.append(stream.readline())
+                    conn.sendall(b"VD2-LAMP/1 STATUS " + value + b" 0\r\n")
+                    commands.extend(stream)
+
+        thread = Thread(target=serve, daemon=True)
+        thread.start()
+        monitor = EthernetLampMonitor(EthernetLampGate("127.0.0.1", key_file))
+        try:
+            assert monitor.reconnect()
+            assert not monitor.status()[0].glow_present
+            assert monitor.reconnect()
+            assert monitor.status()[0].glow_present
+        finally:
+            monitor.close()
+            thread.join(2)
+        assert commands == [b"VD2-LAMP/1 AUTH " + key + b"\n", b"VD2-LAMP/1 STATUS\n"] * 2

@@ -30,6 +30,16 @@
   gap: 10px;
 }
 
+.itest-client .itest-reconnect {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  padding: 4px 8px;
+  font: inherit;
+  white-space: nowrap;
+}
+
 .status.connected {
   color: #28a745;
 }
@@ -425,6 +435,85 @@
   font-size: 9px;
 }
 
+.itest-client.is-compact:not(.itest-beamline) {
+  color-scheme: dark;
+  margin: 7px 0 0;
+  padding: 6px;
+  border: 1px solid #48515b;
+  border-radius: 6px;
+  background: #1b222b;
+  color: #e1e8f1;
+  font-size: 11px;
+}
+
+.itest-client.is-compact:not(.itest-beamline) .client-header {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 5px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid #526170;
+  background: transparent;
+  color: inherit;
+}
+
+.itest-client.is-compact:not(.itest-beamline) .client-header h2 {
+  color: inherit;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.itest-client.is-compact .slots-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 5px;
+}
+
+.itest-client.is-compact .slot-card {
+  min-width: 0;
+  margin: 0;
+  padding: 6px;
+  border-color: #485767;
+  background: #293340;
+}
+
+.itest-client.is-compact .slot-header {
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-bottom: 3px;
+  border-color: #485767;
+}
+
+.itest-client.is-compact .slot-header h4 { color: #f1d177; font-size: 11px; }
+.itest-client.is-compact .slot-readings { gap: 2px; margin-bottom: 5px; }
+.itest-client.is-compact .reading { gap: 3px; font-size: 10px; }
+.itest-client.is-compact .reading .label { color: #bdcad8; }
+.itest-client.is-compact .reading .value { color: #eef6ff; white-space: nowrap; }
+.itest-client.is-compact .slot-card .slot-limits { border-color: #485767; }
+
+.itest-client.is-compact .slot-card .toggle-switch { flex: 0 0 30px; width: 30px; height: 17px; }
+.itest-client.is-compact .slot-card .toggle-slider { background: #667383; }
+.itest-client.is-compact .slot-card .toggle-slider::before { width: 11px; height: 11px; }
+.itest-client.is-compact .slot-card .toggle-switch input:checked + .toggle-slider { background: #28a745; }
+.itest-client.is-compact .slot-card .toggle-switch input:checked + .toggle-slider::before { transform: translateX(13px); }
+
+.itest-client.is-compact .slot-card .current-input,
+.itest-client.is-compact .slot-card .itest-step-menu {
+  border-color: #657587;
+  background: #111820;
+  color: #eef6ff;
+}
+
+.itest-client.is-compact .slot-card .itest-current-arrows button,
+.itest-client.is-compact .slot-card .itest-step-menu button,
+.itest-client.is-compact .slot-card .btn-set-current {
+  border: 1px solid #657587;
+  background: #344353;
+  color: #eef6ff;
+}
+
+.itest-client.is-compact .slot-card .itest-current-editor button:not(:disabled):hover,
+.itest-client.is-compact .slot-card .itest-step-menu button[aria-pressed="true"] {
+  background: #4a5e72;
+}
 
 .loading {
   text-align: center;

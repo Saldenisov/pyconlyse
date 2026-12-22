@@ -1,0 +1,81 @@
+.vd2-measure-action {
+  position: relative;
+}
+
+.vd2-measure-action .vd2-measure-button:disabled {
+  pointer-events: none;
+}
+
+.vd2-demo-menu {
+  position: absolute;
+  z-index: 20;
+  inset: auto 0 calc(100% + 4px) auto;
+  width: max-content;
+  padding: 4px;
+  border: 1px solid #657687;
+  border-radius: 5px;
+  background: #101923;
+  box-shadow: 0 4px 14px #0008;
+}
+
+.vd2-demo-menu button {
+  padding: 8px;
+}
+
+.vd2-demo-dialog {
+  box-sizing: border-box;
+  width: min(990px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid #657687;
+  border-radius: 8px;
+  background: #202a35;
+  color: #eef4fa;
+}
+
+.vd2-demo-dialog::backdrop {
+  background: #080e17d9;
+}
+
+.vd2-demo-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vd2-demo-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.vd2-demo-dialog video {
+  display: block;
+  width: 100%;
+  max-height: min(62vh, 550px);
+  background: #0b1118;
+}
+
+.vd2-demo-dialog nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.vd2-demo-dialog button {
+  padding: 5px 8px;
+  border: 1px solid #617486;
+  border-radius: 4px;
+  background: #2f3d4b;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.vd2-demo-dialog time {
+  color: #f0c568;
+  font-variant-numeric: tabular-nums;
+}

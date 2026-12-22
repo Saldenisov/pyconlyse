@@ -1,0 +1,2870 @@
+{
+  "vi": "C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\ReadDet_G.vi",
+  "connector_pane": {
+    "pattern": 4815,
+    "terminals": [
+      {
+        "name": "Control-Client in",
+        "type": "Control-Client.lvclass",
+        "direction": "input",
+        "index": 11,
+        "required": false,
+        "default": null
+      },
+      {
+        "name": "data",
+        "type": "Variant",
+        "direction": "input",
+        "index": 9,
+        "required": false,
+        "default": null
+      },
+      {
+        "name": "error in (no error)",
+        "type": "Error",
+        "direction": "input",
+        "index": 8,
+        "required": false,
+        "default": null
+      },
+      {
+        "name": "Control-Client out",
+        "type": "Control-Client.lvclass",
+        "direction": "output",
+        "index": 3,
+        "required": false,
+        "default": null
+      },
+      {
+        "name": "error out",
+        "type": "Error",
+        "direction": "output",
+        "index": 0,
+        "required": false,
+        "default": null
+      },
+      {
+        "name": "control_968",
+        "type": "Det-Reply-to-Read{Signals so Send, error}",
+        "direction": "input",
+        "index": null,
+        "required": false,
+        "default": null
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "Control-Client in",
+      "type": "Control-Client.lvclass"
+    },
+    {
+      "name": "data",
+      "type": "Variant"
+    },
+    {
+      "name": "error in (no error)",
+      "type": "Error"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Control-Client out",
+      "type": "Control-Client.lvclass",
+      "source": {
+        "node": null,
+        "terminal": "sequence_752.out1",
+        "occurrence": null,
+        "bare": "sequence_752.out1"
+      }
+    },
+    {
+      "name": "error out",
+      "type": "Error",
+      "source": {
+        "node": null,
+        "terminal": "sequence_752.out0",
+        "occurrence": null,
+        "bare": "sequence_752.out0"
+      }
+    }
+  ],
+  "components": [
+    {
+      "name": "Add WCM value.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "SGL"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Array Size",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "size",
+          "type": "I32"
+        }
+      ]
+    },
+    {
+      "name": "Build Array",
+      "inputs": [
+        {
+          "name": "element",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "2",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "3",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "4",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "5",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "6",
+          "type": "[[SGL]]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "appended array",
+          "type": "[[[SGL]]]"
+        }
+      ]
+    },
+    {
+      "name": "Bundle/Unbundle By Name",
+      "inputs": [
+        {
+          "name": "0",
+          "type": "Det-Reply-to-Read{Signals so Send, error}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Signals so Send",
+          "type": "Def_signals_from_DET{xscale, TRABS, BGI, BGII, IeI, IeII, I0I, I0II, repump mean}"
+        }
+      ]
+    },
+    {
+      "name": "Bundle/Unbundle By Name (2)",
+      "inputs": [
+        {
+          "name": "0",
+          "type": "Def_signals_from_DET{xscale, TRABS, BGI, BGII, IeI, IeII, I0I, I0II, repump mean}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "xscale",
+          "type": "[SGL]"
+        },
+        {
+          "name": "TRABS",
+          "type": "[SGL]"
+        },
+        {
+          "name": "BGI",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "BGII",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "IeI",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "IeII",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "I0I",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "I0II",
+          "type": "[[SGL]]"
+        },
+        {
+          "name": "repump mean",
+          "type": "DBL"
+        }
+      ]
+    },
+    {
+      "name": "Bundle/Unbundle By Name (3)",
+      "inputs": [
+        {
+          "name": "0",
+          "type": "Delays-refs_CLIENT{# points, Step, ps, OZ, ps, # current, RDT, ps, Total length, ps, Kinetics length, ps, Real zero, ps, # par point}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "# current",
+          "type": "LVObjCtl refnum{I32}"
+        },
+        {
+          "name": "RDT, ps",
+          "type": "LVObjCtl refnum{DBL}"
+        }
+      ]
+    },
+    {
+      "name": "Bundle/Unbundle By Name (4)",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Def_Vis_Addrow{row, timedelays}"
+        },
+        {
+          "name": "row",
+          "type": "[SGL]"
+        },
+        {
+          "name": "timedelays",
+          "type": "[DBL]"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Def_Vis_Addrow{row, timedelays}"
+        }
+      ]
+    },
+    {
+      "name": "Experiment.lvclass:Read # point measuring.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "Void"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "2",
+          "type": "I32"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Experiment.lvclass:Write # point measuring.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "I32"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Experiment.lvclass:add_data_line#_exp.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "I32"
+        },
+        {
+          "name": "10",
+          "type": "[SGL]"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Experiment.lvclass:add_data_raw_line_exp.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "[[[I32]]]"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Experiment.lvclass:get_timedelays_exp.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "Void"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "2",
+          "type": "[DBL]"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Experiment.lvclass:set_wavelengths_exp.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "TF"
+        },
+        {
+          "name": "10",
+          "type": "[DBL]"
+        },
+        {
+          "name": "11",
+          "type": "Experiment.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Experiment.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Get measuring exp.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "Void"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "2",
+          "type": "Experiment.lvclass"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Greater Or Equal?",
+      "inputs": [
+        {
+          "name": "y",
+          "type": "I32"
+        },
+        {
+          "name": "x",
+          "type": "I32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "greater_or_equal",
+          "type": "TF"
+        }
+      ]
+    },
+    {
+      "name": "Increment",
+      "inputs": [
+        {
+          "name": "x",
+          "type": "I32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "x+1",
+          "type": "I32"
+        }
+      ]
+    },
+    {
+      "name": "Index Array",
+      "inputs": [
+        {
+          "name": "array",
+          "type": "[DBL]"
+        },
+        {
+          "name": "index",
+          "type": "I32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "element",
+          "type": "DBL"
+        }
+      ]
+    },
+    {
+      "name": "Move Axis_G.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "DBL"
+        },
+        {
+          "name": "10",
+          "type": "I32"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Read Exp param ref.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "Void"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "2",
+          "type": "Delays-refs_CLIENT{# points, Step, ps, OZ, ps, # current, RDT, ps, Total length, ps, Kinetics length, ps, Real zero, ps, # par point}"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Read optical zero.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "Void"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "2",
+          "type": "DBL"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "SendCommand.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "String"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Variant"
+        },
+        {
+          "name": "10",
+          "type": "String"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "Set_measuring_ exp.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "Experiment.lvclass"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "To Variant",
+      "inputs": [
+        {
+          "name": "anything",
+          "type": "Def_Vis_Addrow{row, timedelays}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "variant",
+          "type": "Variant"
+        }
+      ]
+    },
+    {
+      "name": "Variant To Data",
+      "inputs": [
+        {
+          "name": "error in",
+          "type": "Error"
+        },
+        {
+          "name": "variant",
+          "type": "Variant"
+        },
+        {
+          "name": "type",
+          "type": "Det-Reply-to-Read{Signals so Send, error}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "error out",
+          "type": "Error"
+        },
+        {
+          "name": "data",
+          "type": "Det-Reply-to-Read{Signals so Send, error}"
+        }
+      ]
+    },
+    {
+      "name": "Write Start Meas.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "Void"
+        },
+        {
+          "name": "2",
+          "type": "Void"
+        },
+        {
+          "name": "4",
+          "type": "Void"
+        },
+        {
+          "name": "5",
+          "type": "Void"
+        },
+        {
+          "name": "6",
+          "type": "Void"
+        },
+        {
+          "name": "7",
+          "type": "Void"
+        },
+        {
+          "name": "8",
+          "type": "Error"
+        },
+        {
+          "name": "9",
+          "type": "Void"
+        },
+        {
+          "name": "10",
+          "type": "TF"
+        },
+        {
+          "name": "11",
+          "type": "Control-Client.lvclass"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "Error"
+        },
+        {
+          "name": "3",
+          "type": "Control-Client.lvclass"
+        }
+      ]
+    },
+    {
+      "name": "convertps-to-mm.vi",
+      "inputs": [
+        {
+          "name": "1",
+          "type": "DBL"
+        },
+        {
+          "name": "2",
+          "type": "DBL"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "0",
+          "type": "DBL"
+        }
+      ]
+    }
+  ],
+  "body": [
+    {
+      "kind": "scope",
+      "uid": "752",
+      "scope_kind": "sequence",
+      "selector": null,
+      "frames": [
+        {
+          "label": "0",
+          "value": "0",
+          "is_default": false,
+          "passthrough": false,
+          "body": [
+            {
+              "kind": "instance",
+              "uid": "43",
+              "name": "Variant To Data",
+              "qualified_name": "Variant To Data",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "error in",
+                  "net": {
+                    "node": null,
+                    "terminal": "error in (no error)",
+                    "occurrence": null,
+                    "bare": "error in (no error)"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "variant",
+                  "net": {
+                    "node": null,
+                    "terminal": "data",
+                    "occurrence": null,
+                    "bare": "data"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "type",
+                  "net": {
+                    "node": "control_968",
+                    "terminal": "C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\ReadDet_G.vi::970",
+                    "occurrence": null,
+                    "bare": "control_968.C:\\dev\\TRANCON\\Classes\\Control\\Control-Client\\ReadDet_G.vi::970"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Variant To Data",
+                  "terminal": "error out",
+                  "occurrence": null,
+                  "bare": "error out"
+                },
+                {
+                  "node": "Variant To Data",
+                  "terminal": "data",
+                  "occurrence": null,
+                  "bare": "data"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "272",
+              "name": "Bundle/Unbundle By Name",
+              "qualified_name": "Bundle/Unbundle By Name",
+              "occurrence": 1,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "0",
+                  "net": {
+                    "node": "Variant To Data",
+                    "terminal": "data",
+                    "occurrence": null,
+                    "bare": "data"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "Signals so Send",
+                  "occurrence": 1,
+                  "bare": "Signals so Send"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "8",
+              "name": "Bundle/Unbundle By Name",
+              "qualified_name": "Bundle/Unbundle By Name",
+              "occurrence": 2,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "0",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "Signals so Send",
+                    "occurrence": 1,
+                    "bare": "Signals so Send"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "xscale",
+                  "occurrence": 2,
+                  "bare": "xscale"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "TRABS",
+                  "occurrence": 2,
+                  "bare": "TRABS"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "BGI",
+                  "occurrence": 2,
+                  "bare": "BGI"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "BGII",
+                  "occurrence": 2,
+                  "bare": "BGII"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "IeI",
+                  "occurrence": 2,
+                  "bare": "IeI"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "IeII",
+                  "occurrence": 2,
+                  "bare": "IeII"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "I0I",
+                  "occurrence": 2,
+                  "bare": "I0I"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "I0II",
+                  "occurrence": 2,
+                  "bare": "I0II"
+                },
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "repump mean",
+                  "occurrence": 2,
+                  "bare": "repump mean"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1154",
+              "name": "Get measuring exp.vi",
+              "qualified_name": "Get measuring exp.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "Variant To Data",
+                    "terminal": "error out",
+                    "occurrence": null,
+                    "bare": "error out"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": null,
+                    "terminal": "Control-Client in",
+                    "occurrence": null,
+                    "bare": "Control-Client in"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Get measuring exp.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "Get measuring exp.vi.0"
+                },
+                {
+                  "node": "Get measuring exp.vi",
+                  "terminal": "2",
+                  "occurrence": null,
+                  "bare": "Get measuring exp.vi.2"
+                },
+                {
+                  "node": "Get measuring exp.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "Get measuring exp.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "362",
+              "name": "Read # point measuring.vi",
+              "qualified_name": "Experiment.lvclass:Read # point measuring.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "Get measuring exp.vi",
+                    "terminal": "0",
+                    "occurrence": null,
+                    "bare": "Get measuring exp.vi.0"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": "Get measuring exp.vi",
+                    "terminal": "2",
+                    "occurrence": null,
+                    "bare": "Get measuring exp.vi.2"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Read # point measuring.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "Read # point measuring.vi.0"
+                },
+                {
+                  "node": "Read # point measuring.vi",
+                  "terminal": "2",
+                  "occurrence": null,
+                  "bare": "Read # point measuring.vi.2"
+                },
+                {
+                  "node": "Read # point measuring.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "Read # point measuring.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "401",
+              "name": "Increment",
+              "qualified_name": "Increment",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "x",
+                  "net": {
+                    "node": "Read # point measuring.vi",
+                    "terminal": "2",
+                    "occurrence": null,
+                    "bare": "Read # point measuring.vi.2"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Increment",
+                  "terminal": "x+1",
+                  "occurrence": null,
+                  "bare": "x+1"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "882",
+              "name": "add_data_line#_exp.vi",
+              "qualified_name": "Experiment.lvclass:add_data_line#_exp.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "Read # point measuring.vi",
+                    "terminal": "0",
+                    "occurrence": null,
+                    "bare": "Read # point measuring.vi.0"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "9",
+                  "net": {
+                    "node": "Read # point measuring.vi",
+                    "terminal": "2",
+                    "occurrence": null,
+                    "bare": "Read # point measuring.vi.2"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "10",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "TRABS",
+                    "occurrence": 2,
+                    "bare": "TRABS"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": "Read # point measuring.vi",
+                    "terminal": "3",
+                    "occurrence": null,
+                    "bare": "Read # point measuring.vi.3"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "add_data_line#_exp.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "add_data_line#_exp.vi.0"
+                },
+                {
+                  "node": "add_data_line#_exp.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "add_data_line#_exp.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1302",
+              "name": "Build Array",
+              "qualified_name": "Build Array",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "element",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "BGI",
+                    "occurrence": 2,
+                    "bare": "BGI"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "2",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "BGII",
+                    "occurrence": 2,
+                    "bare": "BGII"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "3",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "IeI",
+                    "occurrence": 2,
+                    "bare": "IeI"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "4",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "IeII",
+                    "occurrence": 2,
+                    "bare": "IeII"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "5",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "I0I",
+                    "occurrence": 2,
+                    "bare": "I0I"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "6",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "I0II",
+                    "occurrence": 2,
+                    "bare": "I0II"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Build Array",
+                  "terminal": "appended array",
+                  "occurrence": null,
+                  "bare": "appended array"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1364",
+              "name": "add_data_raw_line_exp.vi",
+              "qualified_name": "Experiment.lvclass:add_data_raw_line_exp.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "add_data_line#_exp.vi",
+                    "terminal": "0",
+                    "occurrence": null,
+                    "bare": "add_data_line#_exp.vi.0"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "10",
+                  "net": {
+                    "node": "Build Array",
+                    "terminal": "appended array",
+                    "occurrence": null,
+                    "bare": "appended array"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": "add_data_line#_exp.vi",
+                    "terminal": "3",
+                    "occurrence": null,
+                    "bare": "add_data_line#_exp.vi.3"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "add_data_raw_line_exp.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "add_data_raw_line_exp.vi.0"
+                },
+                {
+                  "node": "add_data_raw_line_exp.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "add_data_raw_line_exp.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1030",
+              "name": "Add WCM value.vi",
+              "qualified_name": "Add WCM value.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "add_data_raw_line_exp.vi",
+                    "terminal": "0",
+                    "occurrence": null,
+                    "bare": "add_data_raw_line_exp.vi.0"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "10",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "repump mean",
+                    "occurrence": 2,
+                    "bare": "repump mean"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": "add_data_raw_line_exp.vi",
+                    "terminal": "3",
+                    "occurrence": null,
+                    "bare": "add_data_raw_line_exp.vi.3"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Add WCM value.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "Add WCM value.vi.0"
+                },
+                {
+                  "node": "Add WCM value.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "Add WCM value.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "409",
+              "name": "get_timedelays_exp.vi",
+              "qualified_name": "Experiment.lvclass:get_timedelays_exp.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "Add WCM value.vi",
+                    "terminal": "0",
+                    "occurrence": null,
+                    "bare": "Add WCM value.vi.0"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": "Add WCM value.vi",
+                    "terminal": "3",
+                    "occurrence": null,
+                    "bare": "Add WCM value.vi.3"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "get_timedelays_exp.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "get_timedelays_exp.vi.0"
+                },
+                {
+                  "node": "get_timedelays_exp.vi",
+                  "terminal": "2",
+                  "occurrence": null,
+                  "bare": "get_timedelays_exp.vi.2"
+                },
+                {
+                  "node": "get_timedelays_exp.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "get_timedelays_exp.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "630",
+              "name": "Array Size",
+              "qualified_name": "Array Size",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "array",
+                  "net": {
+                    "node": "get_timedelays_exp.vi",
+                    "terminal": "2",
+                    "occurrence": null,
+                    "bare": "get_timedelays_exp.vi.2"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Array Size",
+                  "terminal": "size",
+                  "occurrence": null,
+                  "bare": "size"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "879",
+              "name": "Greater Or Equal?",
+              "qualified_name": "Greater Or Equal?",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "y",
+                  "net": {
+                    "node": "Array Size",
+                    "terminal": "size",
+                    "occurrence": null,
+                    "bare": "size"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "x",
+                  "net": {
+                    "node": "Increment",
+                    "terminal": "x+1",
+                    "occurrence": null,
+                    "bare": "x+1"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Greater Or Equal?",
+                  "terminal": "greater_or_equal",
+                  "occurrence": null,
+                  "bare": "greater_or_equal"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1065",
+              "name": "set_wavelengths_exp.vi",
+              "qualified_name": "Experiment.lvclass:set_wavelengths_exp.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": "get_timedelays_exp.vi",
+                    "terminal": "0",
+                    "occurrence": null,
+                    "bare": "get_timedelays_exp.vi.0"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "10",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "xscale",
+                    "occurrence": 2,
+                    "bare": "xscale"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": "get_timedelays_exp.vi",
+                    "terminal": "3",
+                    "occurrence": null,
+                    "bare": "get_timedelays_exp.vi.3"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "set_wavelengths_exp.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "set_wavelengths_exp.vi.0"
+                },
+                {
+                  "node": "set_wavelengths_exp.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "set_wavelengths_exp.vi.3"
+                }
+              ]
+            },
+            {
+              "kind": "scope",
+              "uid": "627",
+              "scope_kind": "case",
+              "selector": {
+                "node": "Greater Or Equal?",
+                "terminal": "greater_or_equal",
+                "occurrence": null,
+                "bare": "greater_or_equal"
+              },
+              "frames": [
+                {
+                  "label": "False",
+                  "value": "False",
+                  "is_default": false,
+                  "passthrough": true,
+                  "body": [
+                    {
+                      "kind": "instance",
+                      "uid": "323",
+                      "name": "Write # point measuring.vi",
+                      "qualified_name": "Experiment.lvclass:Write # point measuring.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "set_wavelengths_exp.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "set_wavelengths_exp.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "10",
+                          "net": {
+                            "node": "Increment",
+                            "terminal": "x+1",
+                            "occurrence": null,
+                            "bare": "x+1"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "set_wavelengths_exp.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "set_wavelengths_exp.vi.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Write # point measuring.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "Write # point measuring.vi.0"
+                        },
+                        {
+                          "node": "Write # point measuring.vi",
+                          "terminal": "3",
+                          "occurrence": null,
+                          "bare": "Write # point measuring.vi.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "284",
+                      "name": "Set_measuring_ exp.vi",
+                      "qualified_name": "Set_measuring_ exp.vi",
+                      "occurrence": 1,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "Write # point measuring.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "Write # point measuring.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "10",
+                          "net": {
+                            "node": "Write # point measuring.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "Write # point measuring.vi.3"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "Get measuring exp.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "Get measuring exp.vi.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Set_measuring_ exp.vi",
+                          "terminal": "0",
+                          "occurrence": 1,
+                          "bare": "Set_measuring_ exp.vi#1.0"
+                        },
+                        {
+                          "node": "Set_measuring_ exp.vi",
+                          "terminal": "3",
+                          "occurrence": 1,
+                          "bare": "Set_measuring_ exp.vi#1.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "107",
+                      "name": "Read optical zero.vi",
+                      "qualified_name": "Read optical zero.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "Set_measuring_ exp.vi",
+                            "terminal": "0",
+                            "occurrence": 1,
+                            "bare": "Set_measuring_ exp.vi#1.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "Set_measuring_ exp.vi",
+                            "terminal": "3",
+                            "occurrence": 1,
+                            "bare": "Set_measuring_ exp.vi#1.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Read optical zero.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "Read optical zero.vi.0"
+                        },
+                        {
+                          "node": "Read optical zero.vi",
+                          "terminal": "2",
+                          "occurrence": null,
+                          "bare": "Read optical zero.vi.2"
+                        },
+                        {
+                          "node": "Read optical zero.vi",
+                          "terminal": "3",
+                          "occurrence": null,
+                          "bare": "Read optical zero.vi.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "487",
+                      "name": "Index Array",
+                      "qualified_name": "Index Array",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "array",
+                          "net": {
+                            "node": "get_timedelays_exp.vi",
+                            "terminal": "2",
+                            "occurrence": null,
+                            "bare": "get_timedelays_exp.vi.2"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "index",
+                          "net": {
+                            "node": "Increment",
+                            "terminal": "x+1",
+                            "occurrence": null,
+                            "bare": "x+1"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Index Array",
+                          "terminal": "element",
+                          "occurrence": null,
+                          "bare": "element"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "3195",
+                      "name": "convertps-to-mm.vi",
+                      "qualified_name": "convertps-to-mm.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "1",
+                          "net": {
+                            "node": "Index Array",
+                            "terminal": "element",
+                            "occurrence": null,
+                            "bare": "element"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "2",
+                          "net": {
+                            "node": "Read optical zero.vi",
+                            "terminal": "2",
+                            "occurrence": null,
+                            "bare": "Read optical zero.vi.2"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "convertps-to-mm.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "convertps-to-mm.vi.0"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "2451",
+                      "name": "Move Axis_G.vi",
+                      "qualified_name": "Move Axis_G.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "Read optical zero.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "Read optical zero.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "9",
+                          "net": {
+                            "node": "convertps-to-mm.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "convertps-to-mm.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "10",
+                          "net": {
+                            "node": "globalVarII.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "globalVarII.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "Read optical zero.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "Read optical zero.vi.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Move Axis_G.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "Move Axis_G.vi.0"
+                        },
+                        {
+                          "node": "Move Axis_G.vi",
+                          "terminal": "3",
+                          "occurrence": null,
+                          "bare": "Move Axis_G.vi.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "1060",
+                      "name": "Read Exp param ref.vi",
+                      "qualified_name": "Read Exp param ref.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "Move Axis_G.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "Move Axis_G.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "Move Axis_G.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "Move Axis_G.vi.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Read Exp param ref.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "Read Exp param ref.vi.0"
+                        },
+                        {
+                          "node": "Read Exp param ref.vi",
+                          "terminal": "2",
+                          "occurrence": null,
+                          "bare": "Read Exp param ref.vi.2"
+                        },
+                        {
+                          "node": "Read Exp param ref.vi",
+                          "terminal": "3",
+                          "occurrence": null,
+                          "bare": "Read Exp param ref.vi.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "1340",
+                      "name": "Bundle/Unbundle By Name",
+                      "qualified_name": "Bundle/Unbundle By Name",
+                      "occurrence": 3,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "0",
+                          "net": {
+                            "node": "Read Exp param ref.vi",
+                            "terminal": "2",
+                            "occurrence": null,
+                            "bare": "Read Exp param ref.vi.2"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Bundle/Unbundle By Name",
+                          "terminal": "# current",
+                          "occurrence": 3,
+                          "bare": "# current"
+                        },
+                        {
+                          "node": "Bundle/Unbundle By Name",
+                          "terminal": "RDT, ps",
+                          "occurrence": 3,
+                          "bare": "RDT, ps"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "1385",
+                      "name": "Property Node",
+                      "qualified_name": "Property Node",
+                      "occurrence": 1,
+                      "operation": null,
+                      "object": "DigNum (strict)",
+                      "method": null,
+                      "properties": [
+                        {
+                          "name": "Value",
+                          "direction": "write",
+                          "net": {
+                            "node": "Increment",
+                            "terminal": "x+1",
+                            "occurrence": null,
+                            "bare": "x+1"
+                          }
+                        }
+                      ],
+                      "inputs": [
+                        {
+                          "terminal": "0",
+                          "net": {
+                            "node": "Bundle/Unbundle By Name",
+                            "terminal": "# current",
+                            "occurrence": 3,
+                            "bare": "# current"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "Value",
+                          "net": {
+                            "node": "Increment",
+                            "terminal": "x+1",
+                            "occurrence": null,
+                            "bare": "x+1"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Property Node",
+                          "terminal": "1",
+                          "occurrence": 1,
+                          "bare": "Property Node#1.1"
+                        },
+                        {
+                          "node": "Property Node",
+                          "terminal": "3",
+                          "occurrence": 1,
+                          "bare": "Property Node#1.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "2763",
+                      "name": "Property Node",
+                      "qualified_name": "Property Node",
+                      "occurrence": 2,
+                      "operation": null,
+                      "object": "DigNum (strict)",
+                      "method": null,
+                      "properties": [
+                        {
+                          "name": "Value",
+                          "direction": "write",
+                          "net": {
+                            "node": "Index Array",
+                            "terminal": "element",
+                            "occurrence": null,
+                            "bare": "element"
+                          }
+                        }
+                      ],
+                      "inputs": [
+                        {
+                          "terminal": "0",
+                          "net": {
+                            "node": "Bundle/Unbundle By Name",
+                            "terminal": "RDT, ps",
+                            "occurrence": 3,
+                            "bare": "RDT, ps"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "Value",
+                          "net": {
+                            "node": "Index Array",
+                            "terminal": "element",
+                            "occurrence": null,
+                            "bare": "element"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Property Node",
+                          "terminal": "1",
+                          "occurrence": 2,
+                          "bare": "Property Node#2.1"
+                        },
+                        {
+                          "node": "Property Node",
+                          "terminal": "3",
+                          "occurrence": 2,
+                          "bare": "Property Node#2.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "1493",
+                      "name": "globalVarII.vi",
+                      "qualified_name": "globalVarII.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [],
+                      "outputs": [
+                        {
+                          "node": "globalVarII.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "globalVarII.vi.0"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "label": "True",
+                  "value": "True",
+                  "is_default": false,
+                  "passthrough": true,
+                  "body": [
+                    {
+                      "kind": "instance",
+                      "uid": "1258",
+                      "name": "Set_measuring_ exp.vi",
+                      "qualified_name": "Set_measuring_ exp.vi",
+                      "occurrence": 2,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "set_wavelengths_exp.vi",
+                            "terminal": "0",
+                            "occurrence": null,
+                            "bare": "set_wavelengths_exp.vi.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "10",
+                          "net": {
+                            "node": "set_wavelengths_exp.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "set_wavelengths_exp.vi.3"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "Get measuring exp.vi",
+                            "terminal": "3",
+                            "occurrence": null,
+                            "bare": "Get measuring exp.vi.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Set_measuring_ exp.vi",
+                          "terminal": "0",
+                          "occurrence": 2,
+                          "bare": "Set_measuring_ exp.vi#2.0"
+                        },
+                        {
+                          "node": "Set_measuring_ exp.vi",
+                          "terminal": "3",
+                          "occurrence": 2,
+                          "bare": "Set_measuring_ exp.vi#2.3"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "instance",
+                      "uid": "2313",
+                      "name": "Write Start Meas.vi",
+                      "qualified_name": "Write Start Meas.vi",
+                      "occurrence": null,
+                      "operation": null,
+                      "object": null,
+                      "method": null,
+                      "properties": [],
+                      "inputs": [
+                        {
+                          "terminal": "8",
+                          "net": {
+                            "node": "Set_measuring_ exp.vi",
+                            "terminal": "0",
+                            "occurrence": 2,
+                            "bare": "Set_measuring_ exp.vi#2.0"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "10",
+                          "net": {
+                            "node": null,
+                            "terminal": "False",
+                            "occurrence": null,
+                            "bare": "False"
+                          },
+                          "inverted": false
+                        },
+                        {
+                          "terminal": "11",
+                          "net": {
+                            "node": "Set_measuring_ exp.vi",
+                            "terminal": "3",
+                            "occurrence": 2,
+                            "bare": "Set_measuring_ exp.vi#2.3"
+                          },
+                          "inverted": false
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "node": "Write Start Meas.vi",
+                          "terminal": "0",
+                          "occurrence": null,
+                          "bare": "Write Start Meas.vi.0"
+                        },
+                        {
+                          "node": "Write Start Meas.vi",
+                          "terminal": "3",
+                          "occurrence": null,
+                          "bare": "Write Start Meas.vi.3"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "outputs": [
+                {
+                  "net": "case_627.out0",
+                  "kind": "gamma",
+                  "selector": {
+                    "node": "Greater Or Equal?",
+                    "terminal": "greater_or_equal",
+                    "occurrence": null,
+                    "bare": "greater_or_equal"
+                  },
+                  "cases": [
+                    {
+                      "frame": "False",
+                      "source": {
+                        "node": "Read Exp param ref.vi",
+                        "terminal": "3",
+                        "occurrence": null,
+                        "bare": "Read Exp param ref.vi.3"
+                      }
+                    },
+                    {
+                      "frame": "True",
+                      "source": {
+                        "node": "Write Start Meas.vi",
+                        "terminal": "3",
+                        "occurrence": null,
+                        "bare": "Write Start Meas.vi.3"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "net": "case_627.out1",
+                  "kind": "gamma",
+                  "selector": {
+                    "node": "Greater Or Equal?",
+                    "terminal": "greater_or_equal",
+                    "occurrence": null,
+                    "bare": "greater_or_equal"
+                  },
+                  "cases": [
+                    {
+                      "frame": "False",
+                      "source": {
+                        "node": "Read Exp param ref.vi",
+                        "terminal": "0",
+                        "occurrence": null,
+                        "bare": "Read Exp param ref.vi.0"
+                      }
+                    },
+                    {
+                      "frame": "True",
+                      "source": {
+                        "node": "Write Start Meas.vi",
+                        "terminal": "0",
+                        "occurrence": null,
+                        "bare": "Write Start Meas.vi.0"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1107",
+              "name": "Bundle/Unbundle By Name",
+              "qualified_name": "Bundle/Unbundle By Name",
+              "occurrence": 4,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "1",
+                  "net": {
+                    "node": null,
+                    "terminal": "{'row': [], 'timedelays': []}",
+                    "occurrence": null,
+                    "bare": "{'row': [], 'timedelays': []}"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "row",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "TRABS",
+                    "occurrence": 2,
+                    "bare": "TRABS"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "timedelays",
+                  "net": {
+                    "node": "get_timedelays_exp.vi",
+                    "terminal": "2",
+                    "occurrence": null,
+                    "bare": "get_timedelays_exp.vi.2"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "Bundle/Unbundle By Name",
+                  "terminal": "0",
+                  "occurrence": 4,
+                  "bare": "Bundle/Unbundle By Name#4.0"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1664",
+              "name": "To Variant",
+              "qualified_name": "To Variant",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "anything",
+                  "net": {
+                    "node": "Bundle/Unbundle By Name",
+                    "terminal": "0",
+                    "occurrence": 4,
+                    "bare": "Bundle/Unbundle By Name#4.0"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "To Variant",
+                  "terminal": "variant",
+                  "occurrence": null,
+                  "bare": "variant"
+                }
+              ]
+            },
+            {
+              "kind": "instance",
+              "uid": "1162",
+              "name": "SendCommand.vi",
+              "qualified_name": "SendCommand.vi",
+              "occurrence": null,
+              "operation": null,
+              "object": null,
+              "method": null,
+              "properties": [],
+              "inputs": [
+                {
+                  "terminal": "7",
+                  "net": {
+                    "node": null,
+                    "terminal": "'Extra'",
+                    "occurrence": null,
+                    "bare": "'Extra'"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "8",
+                  "net": {
+                    "node": null,
+                    "terminal": "case_627.out1",
+                    "occurrence": null,
+                    "bare": "case_627.out1"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "9",
+                  "net": {
+                    "node": "To Variant",
+                    "terminal": "variant",
+                    "occurrence": null,
+                    "bare": "variant"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "10",
+                  "net": {
+                    "node": null,
+                    "terminal": "'ADDROW'",
+                    "occurrence": null,
+                    "bare": "'ADDROW'"
+                  },
+                  "inverted": false
+                },
+                {
+                  "terminal": "11",
+                  "net": {
+                    "node": null,
+                    "terminal": "case_627.out0",
+                    "occurrence": null,
+                    "bare": "case_627.out0"
+                  },
+                  "inverted": false
+                }
+              ],
+              "outputs": [
+                {
+                  "node": "SendCommand.vi",
+                  "terminal": "0",
+                  "occurrence": null,
+                  "bare": "SendCommand.vi.0"
+                },
+                {
+                  "node": "SendCommand.vi",
+                  "terminal": "3",
+                  "occurrence": null,
+                  "bare": "SendCommand.vi.3"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "outputs": []
+    }
+  ],
+  "properties": {
+    "lv_version": "20.0.0",
+    "vi_type": "Control",
+    "lock_state": "unlocked",
+    "execution": {
+      "priority": "normal",
+      "reentrancy": "non_reentrant",
+      "exec_system": "same_as_caller",
+      "run_when_opened": false,
+      "show_fp_when_loaded": false,
+      "show_fp_when_called": false,
+      "close_fp_after_call": false,
+      "auto_preallocate_arrays": false,
+      "inline": false,
+      "inlinable": true,
+      "auto_error_handling": false,
+      "allow_debugging": true,
+      "always_calls_parent": false,
+      "print_after_exec": false
+    },
+    "window": {
+      "show_title_bar": true,
+      "show_menu_bar": true,
+      "show_toolbar": true,
+      "show_scrollbar": 3,
+      "auto_center": false,
+      "size_to_screen": false,
+      "no_runtime_popup_menu": false,
+      "scale_with_window": false,
+      "mark_return_button": false,
+      "auto_handle_menus": true,
+      "can_close": true,
+      "can_resize": true,
+      "can_minimize": true,
+      "transparent": false
+    },
+    "toolbar": {
+      "hide_run_button": false,
+      "hide_abort_button": false,
+      "hide_free_run_button": false
+    },
+    "instance": {
+      "is_system_vi": false,
+      "show_poly_selector": false,
+      "hide_instance_caption": false,
+      "draw_instance_icon": false,
+      "remote_panel": false
+    },
+    "kind": {
+      "typedef_status": "not_a_typedef",
+      "dynamic_dispatch": false,
+      "source_only": false,
+      "has_no_block_diagram": false,
+      "is_instance_vi": false
+    }
+  },
+  "health": {
+    "bad_node": false,
+    "bad_subvi": false,
+    "bad_subvi_link": false,
+    "bad_compile": false,
+    "broken_poly": false,
+    "is_broken": false
+  },
+  "class_context": null
+}

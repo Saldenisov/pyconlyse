@@ -28,6 +28,7 @@ class Equipment:
         self.states = {}
         self.outputs = {"manip/V0/PDU_VO": [1, 0, 0, 1], "manip/SD2/PDU_SD2": [0, 0, 0, 0]}
         self.streaming = dict.fromkeys(V0_CAMERA_DEVICES, False)
+        self.trigger_modes = dict.fromkeys(V0_CAMERA_DEVICES, 1)
         self.timings = {"BURM?": "1", "DLAY?1": "0,+0.0004"}
         self.counter = 0
         self.broken = set()
@@ -68,11 +69,17 @@ class Equipment:
                 elif attr == "names": value = ["kept", "DG645", "control", "current"]
                 elif attr == "states": value = list(world.outputs[name])
                 elif attr == "isgrabbing": value = world.streaming[name]
-                elif attr == "trigger_mode": value = 0
+                elif attr == "trigger_mode": value = world.trigger_modes[name]
                 elif attr == "image": value = np.ones((4, 4))
                 elif attr == "last_error": value = world.errors.get(name, "")
                 else: raise RuntimeError(f"Unexpected attribute {name}/{attr}")
                 return SimpleNamespace(value=value)
+
+            def write_attribute(self, attr, value):
+                world.calls.append((name, attr, value))
+                if attr != "trigger_mode":
+                    pytest.fail(f"Unexpected attribute write: {name}/{attr}")
+                world.trigger_modes[name] = value
 
             def command_inout(self, cmd, arg=None):
                 world.calls.append((name, cmd, arg))
@@ -122,7 +129,46 @@ def test_andor_cold_initialization_uses_one_bounded_sdk_deadline(rig, monkeypatc
         assert [command for device, command, _ in world.calls if device == name] == ['recover']
     name = controller._hardware_config['dg645_device']
     assert controller._check_device('DG645', name, fix=True)['ok']
-    assert (name, 5000) in observed
+    assert (name, 3000) in observed
+
+
+def test_power_recovery_finishes_before_operational_recovery(rig, monkeypatch):
+    world, controller = rig
+    name = controller._hardware_config['dg645_device']
+    world.states[name] = 'INIT'
+    now = [0.0]
+    original_proxy = world.proxy
+
+    def proxy(device, **kwargs):
+        result = original_proxy(device, **kwargs)
+        result.read_attribute = lambda attr: SimpleNamespace(
+            value='PENDING' if world.states[device] == 'INIT' else 'NOT_REQUESTED')
+        return result
+
+    def settle(delay):
+        assert world.calls == []
+        now[0] += delay
+        world.states[name] = 'STANDBY'
+
+    monkeypatch.setattr(api, '_tango_proxy', proxy)
+    monkeypatch.setattr(api, 'time', SimpleNamespace(monotonic=lambda: now[0], sleep=settle))
+    result = controller._check_device('DG645', name, fix=True)
+    assert result['ok']
+    assert world.calls == [(name, 'recover', None), (name, 'scpi_query', '*IDN?')]
+
+
+def test_unfinished_initialization_blocks_reentrant_init(rig, monkeypatch):
+    world, controller = rig
+    name = controller._hardware_config['dg645_device']
+    world.states[name] = 'INIT'
+    now = [0.0]
+    monkeypatch.setattr(api, 'time', SimpleNamespace(monotonic=lambda: now[0],
+                        sleep=lambda delay: now.__setitem__(0, now[0] + delay)))
+    result = controller._check_device('DG645', name, fix=True)
+    assert not result['ok']
+    assert 'did not finish before its deadline' in result['detail']
+    assert now[0] == 60
+    assert world.calls == []
 
 
 def test_preparation_powers_only_explicit_outputs_and_verifies_laser_dependencies(rig):
@@ -132,6 +178,7 @@ def test_preparation_powers_only_explicit_outputs_and_verifies_laser_dependencie
     assert result["success"]
     assert world.outputs == {"manip/V0/PDU_VO": [1, 1, 1, 1], "manip/SD2/PDU_SD2": [0, 1, 1, 1]}
     assert all(world.streaming.values())
+    assert world.trigger_modes == dict.fromkeys(V0_CAMERA_DEVICES, 1)
     assert world.timings == timings
     assert all(cmd != "scpi_write" for _, cmd, _ in world.calls)
     power = [arg for _, cmd, arg in world.calls if cmd == "set_channels_states"]
@@ -332,3 +379,52 @@ def test_full_initialize_permissions_include_detector_and_clock_without_server_s
 ])
 def test_owis_numeric_fault_off_and_stale_positions_are_not_ready(state, position, ready):
     assert api._axis_is_ready(state, position) is ready
+
+
+def test_cold_dg_transport_failure_is_retried_before_recovery(rig, monkeypatch):
+    world, controller = rig
+    name = controller._hardware_config["dg645_device"]
+    world.states[name] = "STANDBY"
+    now = [0.0]
+
+    def probe(device, **options):
+        proxy = world.proxy(device, **options)
+        def state():
+            if now[0] < 4:
+                raise RuntimeError("API_CorbaException API_CommunicationFailed")
+            return world.states[device]
+        proxy.state = state
+        return proxy
+
+    monkeypatch.setattr(api, "_tango_proxy", probe)
+    monkeypatch.setattr(api, "time", SimpleNamespace(monotonic=lambda: now[0],
+                        sleep=lambda delay: now.__setitem__(0, now[0] + delay)))
+    assert controller._check_device("DG645", name, fix=True)["ok"]
+    assert now[0] >= 4
+    assert world.calls == [(name, "recover", None), (name, "scpi_query", "*IDN?")]
+
+
+def test_uncertain_sdk_recovery_is_observed_without_replaying_commands(rig, monkeypatch):
+    world, controller = rig
+    name = controller._hardware_config["andor_device"]
+    world.states[name] = "STANDBY"
+    now = [0.0]
+
+    def probe(device, **options):
+        proxy = world.proxy(device, **options)
+        if options["timeout_ms"] == 60000:
+            def recover(command):
+                world.calls.append((device, command, None))
+                world.states[device] = "INIT"
+                raise RuntimeError("API_CommandTimedOut")
+            proxy.command_inout = recover
+        return proxy
+
+    def settle(delay):
+        now[0] += delay
+        world.states[name] = "ON"
+
+    monkeypatch.setattr(api, "_tango_proxy", probe)
+    monkeypatch.setattr(api, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=settle))
+    assert controller._check_device("CCD", name, fix=True)["ok"]
+    assert world.calls == [(name, "recover", None)]

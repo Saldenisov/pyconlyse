@@ -8,10 +8,27 @@ from dataclasses import replace
 from pathlib import Path
 from threading import RLock
 import time
+import re
 from uuid import uuid4
 
 from vd2_measurement_protocol import Vd2ProtocolError
 from vd2_project_manifest import MANIFEST_NAME, load_manifest
+
+
+def _fluorescence_samples(root):
+    """Reserve standalone DAT names even when the corresponding H5 folder was moved."""
+    if not root.is_dir():
+        return set()
+    names = set()
+    for path in root.glob("*.dat"):
+        stem = path.stem.casefold()
+        for suffix in ("_fluorescence", "_fluo"):
+            if stem.endswith(suffix):
+                sample = stem[:-len(suffix)]
+                names.add(sample)
+                # The sample itself may contain underscores or a repeat number.
+                names.add(re.sub(r"_[0-9.]+nm_g[0-9]+(?:_blaze[0-9.]+)?_[0-9.]+[pnum]?s_x[0-9]+$", "", sample))
+    return names
 
 
 def _stat(path):
@@ -63,6 +80,11 @@ class PhaseDestinations:
         sample = data["samples"].get(request.run_name, {})
         previous = sample.get("phases", {}).get(request.phase)
         conflict = bool(previous or Path(request.his_path).exists() or Path(request.his_path).with_suffix(".h5").exists())
+        existing_dat = _fluorescence_samples(root) if request.fluorescence else set()
+        if request.fluorescence_bruit:
+            # A fresh Bruit starts a new fluorescence run, even if the existing
+            # folder contains only an absorption measurement or an old DAT.
+            conflict = conflict or bool(sample) or folder.exists() or request.run_name.casefold() in existing_dat
         choices = {}
         targets = {}
         if not conflict:
@@ -83,7 +105,8 @@ class PhaseDestinations:
             def numbered(index):
                 suffix = f"_{index}"
                 return series[:120-len(suffix)].rstrip(". ") + suffix
-            while (root / numbered(number)).exists() or numbered(number) in data["samples"]:
+            while ((root / numbered(number)).exists() or numbered(number) in data["samples"]
+                   or numbered(number).casefold() in existing_dat):
                 number += 1
             name = numbered(number)
             destination = _inside(root, root / name / Path(request.his_path).name)

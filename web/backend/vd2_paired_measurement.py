@@ -6,6 +6,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
+from vd2_bruit_mirror import require_continuous_mirror
 from vd2_direct_recording import stop_live_for_paired
 from vd2_measurement_protocol import Vd2ProtocolError
 from vd2_paired_acquisition import TRIGGER_SOURCES
@@ -35,14 +36,15 @@ def _reserve_sample_folder(root, requested):
         return folder
 
 
-def _start_bruit(api, plan, frames):
+def _start_bruit(api, plan, frames, *, park_lamp_for_bruit=False):
     folder = _reserve_sample_folder(Path(plan.output_root), plan.sample_name)
     try:
         dark = api._measurement_protocol._build_request(
             "BRUIT", frames, plan.output_root, folder.name, plan.sample_description, "none"
         )
-        dark = replace(dark, paired_dark_trigger=TRIGGER_SOURCES[plan.trigger_source],
-                       reference_calibration_key=plan.reference_calibration_key)
+        dark = replace(dark, sample_voice=plan.sample_voice, paired_dark_trigger=TRIGGER_SOURCES[plan.trigger_source],
+                       reference_calibration_key=plan.reference_calibration_key,
+                       park_lamp_for_bruit=park_lamp_for_bruit)
         review = api._phase_destinations.review(dark)
         if review["conflict"]:
             raise Vd2ProtocolError("The new sample folder was claimed; start the measurement again")
@@ -73,7 +75,9 @@ class PairedMeasurement:
                         state.update(status="awaiting_faraday", bruit_artifact_id=artifact)
                     else:
                         state.update(status="failed", error="A verified 10 Hz Bruit artifact is required")
-                elif dark["status"] in {"failed", "stopped", "cancelled"}:
+                elif dark["status"] in {"stopped", "cancelled"}:
+                    state.update(status="stopped", error="")
+                elif dark["status"] == "failed":
                     state.update(status="failed", error=dark.get("error") or "Bruit recording did not complete")
             if (state["status"] == "paired" and paired.get("job_id") == state["paired_job_id"]
                     and not paired["active"]):
@@ -81,7 +85,7 @@ class PairedMeasurement:
                 state.update(status=final, close_faraday=True, h5_path=paired.get("h5_path"), error=paired.get("error"))
             return state.copy()
 
-    def start(self, api, plan, frames, measure_bruit=True, *, requires_light_block=False):
+    def start(self, api, plan, frames, measure_bruit=True, *, requires_light_block=False, park_lamp_for_bruit=False):
         state = self.status(api._measurement_protocol.status(), api._paired_acquisition.status())
         if state["status"] in ACTIVE or state.get("close_faraday"):
             raise Vd2ProtocolError("Finish the current 10 Hz measurement before starting another")
@@ -92,9 +96,10 @@ class PairedMeasurement:
             raise Vd2ProtocolError(f"10 Hz Bruit requires {minimum}–65535 frames")
         plan = replace(plan, guided=True)
         requires_light_block = measure_bruit and requires_light_block
+        park_lamp_for_bruit = measure_bruit and park_lamp_for_bruit
         state = {"job_id": uuid4().hex, "status": "awaiting_faraday", "sample_name": plan.sample_name,
                  "bruit_frames": frames if measure_bruit else 0, "requires_light_block": requires_light_block,
-                 "close_faraday": False, "error": ""}
+                 "park_lamp_for_bruit": park_lamp_for_bruit, "close_faraday": False, "error": ""}
         if not measure_bruit:
             root = Path(plan.output_root)
             select_dark_artifact(root, plan.sample_name, "latest")
@@ -114,7 +119,7 @@ class PairedMeasurement:
         elif requires_light_block:
             state["status"] = "awaiting_bruit_block"
         else:
-            plan, bruit_job_id = _start_bruit(api, plan, frames)
+            plan, bruit_job_id = _start_bruit(api, plan, frames, park_lamp_for_bruit=park_lamp_for_bruit)
             state.update(status="bruit", bruit_job_id=bruit_job_id, sample_name=plan.sample_name)
         with self._lock:
             self._plan, self._state = plan, state
@@ -136,6 +141,8 @@ class PairedMeasurement:
                 raise Vd2ProtocolError("This measurement is not waiting for Faraday confirmation")
             if state["requires_light_block"] and light_restored is not True:
                 raise Vd2ProtocolError("Remove the physical light block and confirm before starting ABS/BASE")
+            if state["park_lamp_for_bruit"]:
+                require_continuous_mirror(api)
             plan = replace(self._plan, reuse_bruit=state.get("bruit_artifact_id", "latest"))
             try:
                 paired = api._paired_acquisition.start(api, plan)

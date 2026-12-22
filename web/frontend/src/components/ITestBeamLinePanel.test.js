@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
 import ITestBeamLinePanel from './ITestBeamLinePanel';
 
@@ -77,6 +77,28 @@ test('shows measured and target current and delegates writes to the existing iTe
   await screen.findByRole('region', { name: 'Q3' });
   expect(fetchWithHardwareApproval).toHaveBeenLastCalledWith(`/api/device/itest/${device}/slot/3/output`,
     expect.objectContaining({ body: JSON.stringify({ state: 0 }) }));
+});
+
+test('Voie directe uses immediate wheel writes and preserves the focused value during readback', async () => {
+  const view = render(<ITestBeamLinePanel tab="V0" readOnly />);
+  const card = within(await screen.findByRole('region', { name: 'Q3' }));
+  const input = card.getByRole('spinbutton');
+  input.focus();
+  fireEvent.wheel(input, { deltaY: -100 });
+  expect(input).toHaveValue(1);
+  expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
+
+  view.rerender(<ITestBeamLinePanel tab="V0" />);
+  fetchWithHardwareApproval.mockResolvedValueOnce(response({ success: true, slot_id: 3, current_setpoint: 1.09 }));
+  fireEvent.wheel(input, { deltaY: -100 });
+  expect(fetchWithHardwareApproval).toHaveBeenCalledWith(`/api/device/itest/${device}/slot/3/current`,
+    expect.objectContaining({ body: JSON.stringify({ value: 1.1 }) }));
+  await waitFor(() => expect(card.getByLabelText('Q3 · Consigne')).toHaveTextContent('1.090'));
+  expect(input).toHaveValue(1.1);
+
+  act(() => input.blur());
+  expect(input).toHaveValue(1.09);
+  expect(fetchWithHardwareApproval).toHaveBeenCalledTimes(1);
 });
 
 test('shows the configured physical slots without values or controls while the device is in fault', async () => {

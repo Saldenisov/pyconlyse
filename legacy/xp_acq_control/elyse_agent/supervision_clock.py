@@ -14,7 +14,7 @@ import urllib.request
 
 
 CLOCK_PATH = "/api/elyse/supervision/clock"
-EVEREST_CLOCK = "http://10.20.30.202:5000" + CLOCK_PATH
+EVEREST_CLOCK = "https://10.20.30.202:5443" + CLOCK_PATH
 DAY_SECONDS = 86400
 RETRY_SECONDS = 3600
 

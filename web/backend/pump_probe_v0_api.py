@@ -4,6 +4,10 @@ from pump_probe_v0_api_files import bind as _bind_files
 from pump_probe_v0_api_controller import bind as _bind_controller
 from pump_probe_v0_api_lifecycle import bind as _bind_lifecycle
 from pump_probe_v0_api_routes import bind as _bind_routes
+from pump_probe_v0_real_zero import bind as _bind_real_zero
+from pump_probe_v0_alignment import bind as _bind_alignment
+from v0_reference_quality import predict_reference_quality
+from v0_live_quality_archive import evaluate_live_cycle
 
 import ast
 import math
@@ -117,12 +121,13 @@ def _gaussian(x_value, center, width):
 
 
 _bind_files(_sys.modules[__name__])
+_bind_real_zero(_sys.modules[__name__])
 
 
 _bind_controller(_sys.modules[__name__])
 
 
-_emulator = PumpProbeV0Controller()
+_emulator = PumpProbeV0Controller(hardware_only=True)
 _v0_lifecycle_instance = None
 _v0_lifecycle_factory_lock = threading.Lock()
 
@@ -140,7 +145,14 @@ _bind_lifecycle(_sys.modules[__name__])
 
 
 _bind_routes(_sys.modules[__name__])
+_bind_alignment(_sys.modules[__name__])
 pump_probe_state = (pump_probe_v0_api.route("/state", methods=["GET"]))(pump_probe_state)
+pump_probe_v0_api.post("/quality/predict")(predict_reference_quality)
+
+@pump_probe_v0_api.post("/quality/live-cycle")
+def pump_probe_live_quality_cycle():
+    return evaluate_live_cycle(_emulator.quality_cycle)
+
 
 
 pump_probe_configure = (pump_probe_v0_api.route("/config", methods=["POST"]))(pump_probe_configure)
@@ -199,6 +211,9 @@ pump_probe_reset = (pump_probe_v0_api.route("/reset", methods=["POST"]))(pump_pr
 
 pump_probe_data_list = (pump_probe_v0_api.route("/data/list", methods=["GET"]))(pump_probe_data_list)
 
+pump_probe_recordings = pump_probe_v0_api.route("/data/recordings", methods=["GET"])(pump_probe_recordings)
+pump_probe_recording_summary = pump_probe_v0_api.route("/data/recordings/summary", methods=["GET"])(pump_probe_recording_summary)
+pump_probe_completion_sound = pump_probe_v0_api.route("/data/completion-sound", methods=["GET"])(pump_probe_completion_sound)
 
 pump_probe_data_create_folder = (pump_probe_v0_api.route("/data/folder", methods=["POST"]))(pump_probe_data_create_folder)
 

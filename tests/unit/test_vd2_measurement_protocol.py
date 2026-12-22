@@ -35,6 +35,7 @@ class FakeProxy:
 
 def test_repeat_with_corrected_frame_count_runs_full_his_h5_manifest_pipeline_without_touching_old_data(tmp_path):
     import h5py
+    import json
     import numpy as np
     from vd2_phase_destination import PhaseDestinations
     from vd2_project_manifest import MANIFEST_NAME, Vd2ProjectManifest, load_manifest
@@ -109,6 +110,10 @@ def test_repeat_with_corrected_frame_count_runs_full_his_h5_manifest_pipeline_wi
     for stem,count in [('BRUIT',3),('BASE',5),('ABS',2)]:
         with h5py.File(tmp_path/'parallel'/f'{stem}.h5','r') as handle:
             assert handle['raw_data'].shape[0]==count
+            attrs = handle['metadata'].attrs
+            assert json.loads(attrs['machine_before'])['frames'] == count
+            assert json.loads(attrs['machine_after'])['frames'] == count
+            assert attrs['measurement_type'] == 'absorption'
         assert not (tmp_path/'parallel'/f'{stem}.his').exists()
     manifest=load_manifest(tmp_path/MANIFEST_NAME)
     sample=manifest['samples']['parallel']

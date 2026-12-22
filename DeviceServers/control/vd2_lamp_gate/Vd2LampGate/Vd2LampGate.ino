@@ -2,6 +2,22 @@
 #include <avr/wdt.h>
 #include <string.h>
 
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+#if !defined(VD2_ENABLE_ETHERNET) || !defined(VD2_SIMMER_A0) || !defined(VD2_A0_THRESHOLD_ADC)
+#error "Simmer ignition needs the authenticated Ethernet profile and qualified A0 feedback"
+#endif
+#if !defined(__AVR_ATmega328P__) || F_CPU != 16000000UL
+#error "Simmer ignition uses Timer1 and D8/PB0 on the 16 MHz Uno"
+#endif
+#include <util/atomic.h>
+#include "SimmerIgnition.h"
+#if defined(VD2_SIMMER_THREE_ATTEMPTS)
+static_assert(VD2_SIMMER_IGNITION_PULSE_MS == 50, "Retry profile requires the 50 ms driver pulse");
+#endif
+static_assert(VD2_SIMMER_IGNITION_PULSE_MS > 0 && VD2_SIMMER_IGNITION_PULSE_MS <= 2000,
+              "Specify a qualified momentary pulse, at most 2000 ms");
+#endif
+
 #if defined(VD2_ENABLE_ETHERNET)
 #include <Ethernet.h>
 #include <utility/w5100.h>
@@ -16,7 +32,52 @@
 static_assert(VD2_RELAY_ACTIVE == HIGH || VD2_RELAY_ACTIVE == LOW, "Invalid relay polarity");
 
 namespace {
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+// D8 is a logic signal for the external ignition driver with a reset-safe LOW default.
+constexpr uint8_t ignition_pin = 8;
+constexpr uint16_t ignition_timer_ticks = (F_CPU / 1000UL * VD2_SIMMER_IGNITION_PULSE_MS + 1023) / 1024;
+SimmerIgnition ignition;
+bool ignition_block_verified = false;
+
+void stop_ignition_output() {
+  PORTB &= ~_BV(PB0);
+  TCCR1B = 0;
+  TIMSK1 &= ~_BV(OCIE1A);
+}
+
+void start_ignition_output() {
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    TCCR1A = 0;
+    TCCR1B = 0;
+    TCNT1 = 0;
+    OCR1A = ignition_timer_ticks - 1;
+    TIFR1 = _BV(OCF1A);
+    TIMSK1 |= _BV(OCIE1A);
+    PORTB |= _BV(PB0);
+    // End the pulse even if an Ethernet operation delays loop().
+    TCCR1B = _BV(WGM12) | _BV(CS12) | _BV(CS10);
+  }
+}
+#endif
+#if defined(VD2_SIMMER_A0)
+constexpr uint8_t glow_pin = A0;
+#if defined(VD2_A0_MIN_ADC) || defined(VD2_A0_MAX_ADC)
+#error "Use the qualified single VD2_A0_THRESHOLD_ADC or omit it for monitoring only"
+#endif
+#if defined(VD2_A0_THRESHOLD_ADC)
+static_assert(VD2_A0_THRESHOLD_ADC > 0 && VD2_A0_THRESHOLD_ADC < 1023,
+              "Invalid simmer ADC threshold");
+constexpr bool threshold_configured = true;
+#else
+constexpr bool threshold_configured = false;
+#endif
+unsigned int adc_now = 0;
+unsigned int adc_min = 1023;
+unsigned int adc_max = 0;
+bool glow_ok = false;
+#else
 constexpr uint8_t glow_pin = 2;
+#endif
 #if defined(VD2_ENABLE_ETHERNET)
 // Ethernet Shield 2 uses D4 for SD chip select and D10 for W5500.
 constexpr uint8_t relay_pins[] = {3, 7, 5, 6};
@@ -69,19 +130,49 @@ bool valid_authentication(const char *command) {
 }
 #endif
 
+#if defined(VD2_SIMMER_A0)
+void sample_simmer() {
+  adc_now = analogRead(glow_pin);
+  if (adc_now < adc_min) adc_min = adc_now;
+  if (adc_now > adc_max) adc_max = adc_now;
+#if defined(VD2_A0_THRESHOLD_ADC)
+  // Min/max are telemetry only. A clipped ADC value cannot verify the input.
+  // Removing the signal revokes permission. Recovery still requires a new ARM.
+  glow_ok = adc_now >= VD2_A0_THRESHOLD_ADC && adc_now != 1023;
+#else
+  glow_ok = false;
+#endif
+}
+#endif
+
 bool glow_present() {
+#if defined(VD2_SIMMER_A0)
+  return glow_ok;
+#else
   return digitalRead(glow_pin) == HIGH;
+#endif
 }
 
 void revoke(DropCause cause) {
   if (permitted) last_drop = cause;
   permitted = false;
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+  ignition_block_verified = false;
+  ignition.cancel();
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    stop_ignition_output();
+  }
+#endif
 }
 
 const char *drop_cause_name() {
   switch (last_drop) {
     case DropCause::Block: return "BLOCK";
+#if defined(VD2_SIMMER_A0)
+    case DropCause::GlowLow: return threshold_configured ? "A0_LOW" : "A0_UNSET";
+#else
     case DropCause::GlowLow: return "D2_LOW";
+#endif
     case DropCause::LeaseExpired: return "LEASE_EXPIRED";
     case DropCause::Disconnect: return "DISCONNECT";
     case DropCause::InvalidCommand: return "INVALID_COMMAND";
@@ -90,12 +181,18 @@ const char *drop_cause_name() {
 }
 
 void drive_relays() {
+#if defined(VD2_SIMMER_A0)
+  sample_simmer();
+#endif
   if (permitted) {
     if (!glow_present()) revoke(DropCause::GlowLow);
 #if !defined(VD2_ENABLE_ETHERNET)
     else if (millis() - renewed_at >= lease_ms) revoke(DropCause::LeaseExpired);
 #endif
   }
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+  ignition.update(millis(), glow_present(), PORTB & _BV(PB0), adc_now != 1023);
+#endif
   const uint8_t level = permitted ? VD2_RELAY_ACTIVE : relay_off;
   for (const uint8_t pin : relay_pins) digitalWrite(pin, level);
 }
@@ -104,6 +201,12 @@ bool send_response(Stream &transport, const char *response) {
   const size_t length = strlen(response);
   return transport.availableForWrite() >= static_cast<int>(length)
       && transport.write(response, length) == length;
+}
+
+bool send_state(Stream &transport, const char *command, bool glow) {
+  char response[32];
+  snprintf(response, sizeof(response), "%s%s %d %d\r\n", prefix, command, glow, permitted);
+  return send_response(transport, response);
 }
 
 bool handle_line(Stream &transport) {
@@ -115,14 +218,51 @@ bool handle_line(Stream &transport) {
 #if defined(VD2_ENABLE_ETHERNET)
   if (!authenticated) {
     if (!valid_authentication(command)) return false;
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+    authenticated = send_response(transport, "VD2-LAMP/1 AUTH OK IGNITION\r\n");
+#else
     authenticated = send_response(transport, "VD2-LAMP/1 AUTH OK LATCHED\r\n");
+#endif
     return authenticated;
+  }
+#endif
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+  if (strcmp(command, "IGNITE") == 0) {
+    drive_relays();
+    if (!ignition_block_verified || permitted || !ignition.idle() || adc_now == 1023) return false;
+    ignition_block_verified = false;
+    if (!send_state(transport, command, glow_present())) return false;
+    sample_simmer();
+    if (adc_now == 1023) return false;
+    ignition.start(millis(), glow_present());
+    if (ignition.pulsing()) start_ignition_output();
+    return true;
+  }
+  if (strcmp(command, "IGNITION") == 0) {
+    drive_relays();
+    if (!send_state(transport, command, ignition.ready())) return false;
+#if defined(VD2_SIMMER_THREE_ATTEMPTS)
+    ignition.polled(millis());
+#endif
+    return true;
   }
 #endif
   if (strcmp(command, "BLOCK") == 0) {
     revoke(DropCause::Block);
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+    drive_relays();
+    ignition_block_verified = send_state(transport, command, glow_present());
+    return ignition_block_verified;
+#endif
   } else if (strcmp(command, "ARM") == 0) {
+#if defined(VD2_SIMMER_A0)
+    sample_simmer();
+#endif
     permitted = glow_present();
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+    ignition_block_verified = false;
+    permitted = permitted && ignition.can_arm();
+#endif
     if (!permitted) last_drop = DropCause::GlowLow;
 #if !defined(VD2_ENABLE_ETHERNET)
     renewed_at = millis();
@@ -140,9 +280,7 @@ bool handle_line(Stream &transport) {
     return false;
   }
   drive_relays();
-  char response[32];
-  snprintf(response, sizeof(response), "%s%s %d %d\r\n", prefix, command, glow_present(), permitted);
-  return send_response(transport, response);
+  return send_state(transport, command, glow_present());
 }
 
 void reset_line() {
@@ -203,7 +341,20 @@ void poll_ethernet() {
     }
     connected_at = millis();
   }
-  if (!poll_line(client)) disconnect_client();
+  if (!poll_line(client)) {
+    disconnect_client();
+    return;
+  }
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS) && defined(VD2_SIMMER_THREE_ATTEMPTS)
+  // Process BLOCK/disconnect first. Do not retry while a command is arriving.
+  if (authenticated && !permitted && !ignition.idle() && !ignition.ready()
+      && !ignition.pulsing() && !used && !discard && !client.available()) {
+    sample_simmer();
+    const unsigned long now = millis();
+    ignition.update(now, glow_present(), PORTB & _BV(PB0), adc_now != 1023);
+    if (!(PORTB & _BV(PB0)) && ignition.retry(now)) start_ignition_output();
+  }
+#endif
 }
 
 void disconnect_monitor() {
@@ -214,9 +365,19 @@ void disconnect_monitor() {
 }
 
 bool send_monitor_state(const char *kind, bool glow, bool permit) {
+#if defined(VD2_SIMMER_A0)
+  char response[48];
+  snprintf(response, sizeof(response), "%s%s %d %d A0 %u %u %u %d\r\n",
+           prefix, kind, glow, permit, adc_now, adc_min, adc_max, threshold_configured);
+#else
   char response[32];
   snprintf(response, sizeof(response), "%s%s %d %d\r\n", prefix, kind, glow, permit);
+#endif
   if (!send_response(monitor_client, response)) return false;
+#if defined(VD2_SIMMER_A0)
+  adc_min = 1023;
+  adc_max = 0;
+#endif
   monitor_last_glow = glow;
   monitor_last_permit = permit;
   monitor_last_sent = millis();
@@ -276,13 +437,28 @@ void poll_monitor() {
 #endif
 }
 
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+ISR(TIMER1_COMPA_vect) {
+  stop_ignition_output();
+}
+#endif
+
 void setup() {
+#if defined(VD2_SIMMER_IGNITION_PULSE_MS)
+  digitalWrite(ignition_pin, LOW);
+  pinMode(ignition_pin, OUTPUT);
+#endif
   for (const uint8_t pin : relay_pins) {
     digitalWrite(pin, relay_off);
     pinMode(pin, OUTPUT);
   }
   // The signal interface must drive or pull the input LOW when disconnected.
   pinMode(glow_pin, INPUT);
+#if defined(VD2_SIMMER_A0)
+  analogReference(DEFAULT); // AVcc, nominally 5 V on the Uno
+  analogRead(glow_pin);      // Discard the first conversion after reset.
+  sample_simmer();
+#endif
 #if defined(VD2_ENABLE_ETHERNET)
   digitalWrite(sd_select_pin, HIGH);
   pinMode(sd_select_pin, OUTPUT);

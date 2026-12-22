@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import AcquisitionCommands from './AcquisitionCommands';
+import AcquisitionCommands, {useAcquisitionConnection} from './AcquisitionCommands';
 
 const first = '1'.repeat(32), second = '2'.repeat(32), future = '3'.repeat(32);
 const candidates = () => [
@@ -11,11 +11,16 @@ const state = (change = {}) => ({ source_selected: true, source_mode: 'PYTHON_NA
   session_id: 'a'.repeat(32), revision: 7, state: 'RUNNING', commands: [],
   capabilities: { 'cooling.confirm_circulation': { enabled: true, reason: '' } },
   cooling_safety: { confirmation_required: true, countdown_required: true, confirmation_candidates: candidates() }, ...change });
+// Wait for the first fresh controller snapshot even when there are no alerts to render.
+function ConnectionProbe() {
+  const {fresh, view} = useAcquisitionConnection();
+  return <span data-testid="controller-state">{fresh && view?.state}</span>;
+}
 const setup = (value = state()) => {
   const client = { controlState: jest.fn().mockResolvedValue(value),
     command: jest.fn().mockResolvedValue({ receipt: { outcome: 'COMPLETED',
       operator_confirmation_only: true, hardware_writes: false } }) };
-  render(<AcquisitionCommands client={client}><span>Supervision existante</span></AcquisitionCommands>);
+  render(<AcquisitionCommands client={client}><ConnectionProbe /></AcquisitionCommands>);
   return client;
 };
 const open = async () => {
@@ -49,7 +54,7 @@ test('server incident prompts require an explicit physical observation and send 
 test('startup red and already confirmed episodes do not create a confirmation action', async () => {
   const client = setup(state({ cooling_safety: { confirmation_required: false, countdown_required: false,
     confirmation_candidates: [], circuits: [{ circuit: 'CANON', water_confirmation_received: true }] } }));
-  await screen.findByText('Acquisition Python : RUNNING');
+  await waitFor(() => expect(screen.getByTestId('controller-state')).toHaveTextContent('RUNNING'));
   expect(screen.queryByRole('button', { name: 'Confirmer la circulation physique de l’eau' })).not.toBeInTheDocument();
   expect(client.command).not.toHaveBeenCalled();
 });
@@ -96,7 +101,7 @@ test('lost confirmation reply never triggers an automatic retry', async () => {
 test('invalid incident candidates never provide an enabled acknowledgement', async () => {
   const client = setup(state({ cooling_safety: { confirmation_required: true,
     confirmation_candidates: [{ incident_id: 'not-an-incident', circuit: 'CANON', deadline_utc: '2026-10-26T14:02:00Z' }] } }));
-  await screen.findByText('Acquisition Python : RUNNING');
+  await waitFor(() => expect(screen.getByTestId('controller-state')).toHaveTextContent('RUNNING'));
   expect(screen.queryByRole('button', { name: 'Confirmer la circulation physique de l’eau' })).not.toBeInTheDocument();
   expect(client.command).not.toHaveBeenCalled();
 });

@@ -24,11 +24,13 @@ const buildPolyline = (xData, yData, width = 900, height = 260) => {
 
 const trackColors = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd'];
 
-const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
+const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settingsOnly = false,
+  disabled = false, onInfo, beforeStop }) => {
   const [cameraInfo, setCameraInfo] = useState(null);
   const [imageData, setImageData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
   const [form, setForm] = useState({
     exposure_time: 0.001,
     gain: 0,
@@ -47,22 +49,27 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
       try {
         const [infoResponse, imageResponse] = await Promise.all([
           fetch(`${API_BASE}/camera/${encodeURIComponent(cameraName)}/info`, { credentials: 'include' }),
-          fetch(`${API_BASE}/camera/${encodeURIComponent(cameraName)}/image`, { credentials: 'include' }),
+          settingsOnly ? null : fetch(`${API_BASE}/camera/${encodeURIComponent(cameraName)}/image`, { credentials: 'include' }),
         ]);
 
         const infoPayload = await infoResponse.json();
+        if (!infoResponse.ok || !infoPayload.success) throw new Error(infoPayload.error || 'Camera readback unavailable');
         if (!cancelled && infoPayload.success) {
           setCameraInfo(infoPayload.camera_info);
+          onInfo?.(infoPayload.camera_info);
+          setError('');
           setForm({
             exposure_time: infoPayload.camera_info.exposure_time ?? 0.001,
             gain: infoPayload.camera_info.gain ?? 0,
             number_kinetics: infoPayload.camera_info.number_kinetics ?? 1,
             trigger_mode: infoPayload.camera_info.trigger_mode ?? 1,
+            temperature_target: infoPayload.camera_info.temperature_target ?? '',
+            track_count: infoPayload.camera_info.track_count ?? '',
           });
         }
 
-        const imagePayload = await imageResponse.json();
-        if (!cancelled && imagePayload.success) {
+        const imagePayload = await imageResponse?.json();
+        if (!cancelled && imagePayload?.success) {
           setImageData(Array.isArray(imagePayload.image) ? imagePayload.image : []);
         }
       } catch (err) {
@@ -73,31 +80,59 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
     };
 
     refresh();
-    const interval = window.setInterval(refresh, 1000);
+    const interval = settingsOnly ? null : window.setInterval(refresh, 1000);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [cameraName]);
+  }, [cameraName, revision, settingsOnly, onInfo]);
 
   const runGrabbingAction = async (action) => {
-    if (!cameraName) {
+    if (!cameraName || disabled) {
       return;
     }
     setLoading(true);
     setError('');
     try {
-      const url = `${API_BASE}/camera/${encodeURIComponent(cameraName)}/grabbing`;
+      if (action === 'stop') await beforeStop?.();
+      const initializing = action === 'initialize';
+      const name = encodeURIComponent(cameraName);
+      const url = initializing ? `${API_BASE}/device/${name}/command/turn_on`
+        : `${API_BASE}/camera/${name}/grabbing`;
       const response = await fetchWithHardwareApproval(url, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(initializing ? {} : {
+          action, ...(settingsOnly && { command_variant: `${action}_grabbing` }),
+        }),
       });
       const payload = await response.json();
       if (!response.ok || !payload.success) {
         throw new Error(payload.error || `HTTP ${response.status}`);
       }
+      if (settingsOnly) setRevision(value => value + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const writeSetting = async (name, value) => {
+    if (disabled || loading || cameraInfo?.[name] === value) return;
+    setLoading(true);
+    setError('');
+    try {
+      const response = await fetchWithHardwareApproval(
+        `${API_BASE}/device/${encodeURIComponent(cameraName)}/attribute/${name}`, {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value }),
+        });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.error || `HTTP ${response.status}`);
+      if (payload.value !== value) throw new Error(`${name} readback did not confirm the requested value`);
+      setRevision(current => current + 1);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -106,9 +141,10 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
   };
 
   const writeParameters = async (updates) => {
-    if (!cameraName) {
+    if (!cameraName || disabled || Object.values(updates).some(value => !Number.isFinite(value))) {
       return;
     }
+    if (settingsOnly && Object.entries(updates).every(([key, value]) => cameraInfo?.[key] === value)) return;
     setLoading(true);
     setError('');
     try {
@@ -123,6 +159,10 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
       if (!response.ok || !payload.success) {
         throw new Error(payload.error || `HTTP ${response.status}`);
       }
+      for (const [name, result] of Object.entries(payload.results || {})) {
+        if (!result.success) throw new Error(result.error || `Could not set ${name}`);
+      }
+      if (settingsOnly) setRevision(value => value + 1);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -143,40 +183,78 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
     return { wavelengths, tracks };
   }, [cameraInfo, imageData]);
 
+  const ready = ['ON', 'RUNNING'].includes(cameraInfo?.state);
+  const settingsDisabled = disabled || loading || (settingsOnly && !ready);
   return (
-    <div className="spectroscopy-card">
+    <div className={`spectroscopy-card${settingsOnly ? ' spectroscopy-card-compact' : ''}`}>
       <div className="spectroscopy-card-header">
         <h2>{panelTitle}</h2>
-        <span>{cameraName || 'No camera selected'}</span>
+        <span>{settingsOnly ? cameraInfo?.state : cameraName || 'No camera selected'}</span>
+        {settingsOnly && <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</button>}
       </div>
 
       {error && <div className="error-alert"><strong>Error:</strong> {error}</div>}
 
       {cameraInfo && (
         <>
-          <div className="spectroscopy-info-grid">
+          {!settingsOnly && <div className="spectroscopy-info-grid">
             <div><strong>Model:</strong> {cameraInfo.camera_model_name}</div>
             <div><strong>Serial:</strong> {cameraInfo.camera_serial_number}</div>
             <div><strong>State:</strong> {cameraInfo.state}</div>
             <div><strong>Tracks:</strong> {cameraInfo.track_count}</div>
             <div><strong>Pixels:</strong> {cameraInfo.width}</div>
             <div><strong>Cooling:</strong> {String(cameraInfo.cooler_on)}</div>
-          </div>
+          </div>}
+          {settingsOnly && <div className="spectroscopy-readouts">
+            <span>CCD {Number.isFinite(cameraInfo.temperature_current)
+              ? `${cameraInfo.temperature_current.toFixed(1)} °C` : '—'}</span>
+            <span>{cameraInfo.temperature_status}</span>
+          </div>}
 
           <div className="spectroscopy-controls">
-            <button type="button" disabled={loading} onClick={() => runGrabbingAction('start')}>
-              Start
-            </button>
-            <button type="button" disabled={loading} onClick={() => runGrabbingAction('stop')}>
+            {settingsOnly && !ready ? <button type="button" disabled={disabled || loading}
+              onClick={() => runGrabbingAction('initialize')}>Initialize</button>
+              : <button type="button" disabled={settingsDisabled || (settingsOnly && cameraInfo.isgrabbing)}
+                onClick={() => runGrabbingAction('start')}>Start</button>}
+            <button type="button" disabled={settingsDisabled || (settingsOnly && !cameraInfo.isgrabbing)}
+              onClick={() => runGrabbingAction('stop')}>
               Stop
             </button>
+            {settingsOnly && <button type="button" aria-pressed={cameraInfo.cooler_on === true}
+              disabled={settingsDisabled || typeof cameraInfo.cooler_on !== 'boolean'}
+              onClick={() => writeSetting('cooler_on', !cameraInfo.cooler_on)}>
+              Cooler {cameraInfo.cooler_on ? 'on' : 'off'}
+            </button>}
           </div>
 
           <div className="spectroscopy-form-grid">
+            {settingsOnly && <>
+              <label>Setpoint (°C)
+                <input type="number" step="1" value={form.temperature_target} disabled={settingsDisabled}
+                  onChange={event => setForm(prev => ({ ...prev, temperature_target: event.target.value }))}
+                  onBlur={() => {
+                    if (form.temperature_target !== '' && Number.isInteger(Number(form.temperature_target))) {
+                      writeSetting('temperature_target', Number(form.temperature_target));
+                    }
+                  }} />
+              </label>
+              <label>Tracks
+                <input type="number" min="1" step="1" value={form.track_count}
+                  disabled={settingsDisabled || cameraInfo.isgrabbing !== false}
+                  title="Stop Newton before changing tracks. V0 spectra use two tracks."
+                  onChange={event => setForm(prev => ({ ...prev, track_count: event.target.value }))}
+                  onBlur={() => {
+                    if (Number.isInteger(Number(form.track_count)) && Number(form.track_count) > 0) {
+                      writeSetting('track_count', Number(form.track_count));
+                    }
+                  }} />
+              </label>
+            </>}
             <label>
               Exposure (s)
               <input
                 type="number"
+                disabled={settingsDisabled}
                 step="0.000001"
                 value={form.exposure_time}
                 onChange={(event) => setForm((prev) => ({ ...prev, exposure_time: event.target.value }))}
@@ -187,6 +265,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
               Gain
               <input
                 type="number"
+                disabled={settingsDisabled}
                 value={form.gain}
                 onChange={(event) => setForm((prev) => ({ ...prev, gain: event.target.value }))}
                 onBlur={() => writeParameters({ gain: parseInt(form.gain, 10) })}
@@ -196,6 +275,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
               Kinetics
               <input
                 type="number"
+                disabled={settingsDisabled}
                 min="1"
                 value={form.number_kinetics}
                 onChange={(event) => setForm((prev) => ({ ...prev, number_kinetics: event.target.value }))}
@@ -205,6 +285,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
             <label>
               Trigger
               <select
+                disabled={settingsDisabled}
                 value={form.trigger_mode}
                 onChange={(event) => {
                   const nextValue = parseInt(event.target.value, 10);
@@ -214,12 +295,15 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
               >
                 <option value={0}>Internal</option>
                 <option value={1}>External</option>
+                <option value={6}>External start</option>
+                <option value={7}>External exposure</option>
+                <option value={9}>External FVB EM</option>
                 <option value={10}>Software</option>
               </select>
             </label>
           </div>
 
-          <div className="spectroscopy-plot-card">
+          {!settingsOnly && <div className="spectroscopy-plot-card">
             <div className="spectroscopy-plot-header">
               <strong>Live spectral tracks</strong>
               <span>
@@ -237,7 +321,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD' }) => {
                 />
               ))}
             </svg>
-          </div>
+          </div>}
         </>
       )}
     </div>

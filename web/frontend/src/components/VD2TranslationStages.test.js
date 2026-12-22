@@ -27,6 +27,20 @@ beforeEach(() => {
 
 afterEach(() => { global.fetch = originalFetch; });
 
+test('personal mirror rail uses the 25 mm Bruit position and respects the acquisition lock', async () => {
+  const view = render(<VD2TranslationStages workspace locked />);
+  const bruit = await screen.findByRole('button', { name: /Bruit.*25 mm/ });
+  expect(bruit).toBeDisabled();
+  expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
+  view.rerender(<VD2TranslationStages workspace />);
+  await waitFor(() => expect(bruit).toBeEnabled());
+  fireEvent.click(bruit);
+  await waitFor(() => expect(fetchWithHardwareApproval).toHaveBeenCalledTimes(1));
+  const [url, options] = fetchWithHardwareApproval.mock.calls[0];
+  expect(url).toBe('/api/device/manip/VD2/Zaber/command/MoveAbsoluteMm');
+  expect(JSON.parse(options.body)).toEqual({args: 25});
+});
+
 test('reads two translation stages without moving either one', async () => {
   render(<VD2TranslationStages />);
   expect(await screen.findByText('12.5000 mm')).toBeInTheDocument();
@@ -76,6 +90,21 @@ test('compact position follows readbacks and hides the previous value when readi
     expect(screen.getByRole('button', { name: 'Move to Position' })).toBeEnabled();
     expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
   } finally { view.unmount(); jest.useRealTimers(); }
+});
+
+test.each([['Flash lamp',0],['Continuous lamp',50],['Off',25]])('measurement mirror %s uses verified position', async (lamp, mm) => {
+  const view = render(<VD2SampleHolder mirror />);
+  const field = screen.getByLabelText('Lamp mirror');
+  await waitFor(() => expect(field).toHaveValue('Between presets'));
+  expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
+  global.fetch.mockResolvedValue(response({success:true, zaber_mirror:{state:'ON',position_mm:mm}}));
+  fireEvent.change(field, {target:{value:lamp}});
+  await waitFor(() => expect(field).toHaveValue(lamp));
+  expect(fetchWithHardwareApproval.mock.calls[0][0]).toContain('/Zaber/command/MoveAbsoluteMm');
+  expect(JSON.parse(fetchWithHardwareApproval.mock.calls[0][1].body)).toEqual({args:mm});
+  view.rerender(<VD2SampleHolder mirror disabled />);
+  expect(field).toBeDisabled();
+  expect(field).toHaveValue(lamp);
 });
 
 test('sends an absolute Zaber target in millimetres', async () => {
@@ -152,4 +181,19 @@ test('stops VD2 sample axis two on the IP controller', async () => {
   await waitFor(() => expect(fetchWithHardwareApproval).toHaveBeenCalledTimes(1));
   expect(fetchWithHardwareApproval.mock.calls[0][0]).toBe('/api/device/manip/general/DS_OWIS_PS90_IP/command/stop_axis');
   expect(JSON.parse(fetchWithHardwareApproval.mock.calls[0][1].body)).toEqual({ args: 2 });
+});
+
+test('the measurement sample target accepts Enter only, once, within the axis limits', async () => {
+  render(<VD2SampleHolder measurement />);
+  await screen.findByText('Sample stage (36.0000 mm)');
+  const field = screen.getByLabelText('Sample stage target (mm)');
+  fireEvent.change(field, {target:{value:'261'}});
+  fireEvent.keyDown(field, {key:'Enter'});
+  fireEvent.change(field, {target:{value:'41.5'}});
+  fireEvent.keyDown(field, {key:'Enter',repeat:true});
+  fireEvent.blur(field);
+  expect(fetchWithHardwareApproval).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, {key:'Enter'});
+  await waitFor(()=>expect(fetchWithHardwareApproval).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(fetchWithHardwareApproval.mock.calls[0][1].body)).toEqual({args:[2,41.5]});
 });

@@ -6,9 +6,9 @@ jest.mock('./api/treatmentClient',()=>({...jest.requireActual('./api/treatmentCl
 jest.mock('./DataWindowVD2', () => {
   const React = require('react');
   return {__esModule:true,buildTreatmentSessionId:(profile,workspace,windowId)=>`browser:test-browser:window:${windowId}:profile:${profile.toLowerCase()}:workspace:${workspace}`,
-    default:function MockWindow({ profile, layoutMode, workspace, initialFolder }) {
+    default:function MockWindow({ profile, layoutMode, workspace, initialFolder, initialDat }) {
       return React.createElement('div', { 'data-testid': 'treatment-window', 'data-profile': profile,
-        'data-layout-mode': layoutMode, 'data-workspace': workspace, 'data-folder': initialFolder });
+        'data-layout-mode': layoutMode, 'data-workspace': workspace, 'data-folder': initialFolder, 'data-dat': initialDat });
     }};
 });
 
@@ -24,7 +24,7 @@ test('Studio is the only layout, including an old Classic preference', () => {
   expect(screen.queryByRole('button', { name: 'Studio' })).not.toBeInTheDocument();
   expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-layout-mode', 'studio');
   expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-workspace', 'main');
-  fireEvent.click(screen.getByRole('button', { name: 'V0 legacy' }));
+  fireEvent.click(screen.getByRole('button', { name: 'V0', exact: true }));
   expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-profile', 'V0');
 });
 
@@ -39,8 +39,20 @@ test('workspaces switch independently and persist across reload', () => {
   unmount();
   render(<DataTreatment />);
   expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-workspace', second);
-  fireEvent.click(screen.getByRole('button', { name: 'V0 legacy' }));
+  fireEvent.click(screen.getByRole('button', { name: 'V0', exact: true }));
   expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-workspace', 'main');
+});
+
+test('fluorescence DAT opens only in the linked VD2 project', () => {
+  const folder='E:\\DATA_VD2\\20261216-NP_CEA';
+  const dat=folder+'\\PS_2_fluorescence.dat';
+  window.history.replaceState({}, '', '/datatreatment?' + new URLSearchParams({profile:'VD2', folder, dat}));
+  render(<DataTreatment />);
+  expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-dat',dat);
+  fireEvent.click(screen.getByRole('button', {name:'New workspace'}));
+  expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-dat','');
+  fireEvent.click(screen.getByRole('button', {name:'V0', exact:true}));
+  expect(screen.getByTestId('treatment-window')).toHaveAttribute('data-dat','');
 });
 
 test('measurement folder opens a separate VD2 workspace and preserves main', () => {

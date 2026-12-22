@@ -17,10 +17,12 @@ import zlib
 from dataclasses import dataclass
 
 import numpy as np
+from experiment_readiness import is_transient_transport_error
+from pump_probe_v0_phase import LEGACY_CLASSIFIER, LIT_CLASSIFIERS, ELECTRON_NEXT_CLASSIFIER
 
 
 PACKET_SCHEMA = "andor-v0-raw-order-v1"
-CLASSIFIER_VERSION = "trancon-clean-both-channels-sgl-v1"
+CLASSIFIER_VERSION = LEGACY_CLASSIFIER
 TRACK_ORDER = ["detector_I", "detector_II"]
 
 
@@ -72,7 +74,7 @@ def _mapping(background):
     return {"BG": background, "Ie": (background + 2) % 3, "I0": (background + 1) % 3}
 
 
-def classify_trancon_cycle(frames, background_level, all_cycles=False):
+def classify_trancon_cycle(frames, background_level, all_cycles=False, *, classifier_version=LEGACY_CLASSIFIER):
     """Map one measured triplet to [BGI,BGII,IeI,IeII,I0I,I0II].
 
     The legacy SGL reduction/comparison is modeled explicitly. Near-threshold
@@ -82,6 +84,8 @@ def classify_trancon_cycle(frames, background_level, all_cycles=False):
     All=False rejects the complete physical triplet, an explicit Web admission
     rule preventing unequal detector sequences from being paired later.
     """
+    if classifier_version not in LIT_CLASSIFIERS:
+        raise ValueError("Unsupported V0 phase classifier")
     data = np.asarray(frames)
     if data.ndim != 3 or data.shape[:2] != (3, 2) or data.shape[2] == 0:
         raise ValueError("A detector cycle requires three frames x two tracks x wavelengths")
@@ -102,7 +106,7 @@ def classify_trancon_cycle(frames, background_level, all_cycles=False):
     candidates = np.flatnonzero(sums < np.float32(background_level)).tolist()
     ambiguous = len(candidates) != 1
     details = {
-        "version": CLASSIFIER_VERSION, "anchor_track": "detector_II",
+        "version": classifier_version, "anchor_track": "detector_II",
         "background_level": background_level, "detector_II_sums": sums.tolist(),
         "background_candidates": candidates, "all_cycles": all_cycles,
         "ambiguous": ambiguous, "reduction": "sequential_float32_compare_float32_threshold",
@@ -114,6 +118,10 @@ def classify_trancon_cycle(frames, background_level, all_cycles=False):
     g = candidates[0] if not ambiguous else 0
     first = _mapping(g)
     second = _mapping(g) if not ambiguous else {"BG": 1, "Ie": 0, "I0": 2}
+    if classifier_version == ELECTRON_NEXT_CLASSIFIER:
+        # The water absorption identifies the illuminated frame after BG as Ie.
+        for mapping in (first, second):
+            mapping["Ie"], mapping["I0"] = mapping["I0"], mapping["Ie"]
     phases = {"detector_I": first, "detector_II": second}
     details["source_fallback_quirk"] = ambiguous
     details["phase_mapping"] = phases
@@ -140,7 +148,7 @@ class TangoBatch:
 
 def decode_tango_batch(encoded, *, order_id, run_id, point_index, acquisition_epoch,
                        config_fingerprint, wavelengths, background_level, all_cycles=False, diagnostic_dark=False,
-                       cycle_count=1):
+                       cycle_count=1, phase_classifier_version=LEGACY_CLASSIFIER):
     """Validate DevEncoded and retain the original compressed transport bytes."""
     if not isinstance(encoded, (tuple, list)) or len(encoded) != 2:
         raise TangoPacketError("V0ReadOrder must return DevEncoded(header, payload)")
@@ -160,7 +168,10 @@ def decode_tango_batch(encoded, *, order_id, run_id, point_index, acquisition_ep
             raise ValueError("RAW packet belongs to a different acquisition context")
         if not _integer(envelope.get("point_index")):
             raise ValueError("RAW point index must be an integer")
-        if envelope.get("state") != "complete" or envelope.get("armed") is not True:
+        failure = envelope.get("error")
+        extra_frames = (envelope.get("state") == "failed" and isinstance(failure, dict)
+                        and failure.get("code") == "EXTRA_FRAMES")
+        if envelope.get("armed") is not True or (envelope.get("state") != "complete" and not extra_frames):
             raise ValueError("RAW order is incomplete or was not armed")
         sample_dtype = envelope.get("dtype")
         if sample_dtype not in {"<u2", "<i4", "<f4"} or envelope.get("array_order") != "C" or envelope.get("compression") != "zlib":
@@ -173,8 +184,17 @@ def decode_tango_batch(encoded, *, order_id, run_id, point_index, acquisition_ep
             raise ValueError("RAW wavelength axis changed during acquisition")
         if not _integer(cycle_count) or not 1 <= cycle_count <= 200:
             raise ValueError("A RAW batch requires 1..200 detector cycles")
-        frame_count = cycle_count * 3
-        if envelope.get("frame_count") != frame_count or envelope.get("frames_captured") != frame_count:
+        requested_frames = cycle_count * 3
+        frame_count = envelope.get("frames_captured")
+        if envelope.get("frame_count") != requested_frames or not _integer(frame_count):
+            raise ValueError("RAW order frame counts disagree with the requested batch")
+        if extra_frames:
+            # Retry a bounded, verifiably oversized packet as one rejected order.
+            # None of its frames can be used to form phase triplets.
+            if (not requested_frames < frame_count <= requested_frames + 3
+                    or envelope.get("capture_truncated") is not False):
+                raise ValueError("Unverifiable EXTRA_FRAMES packet")
+        elif frame_count != requested_frames:
             raise ValueError("RAW order frame counts disagree with the requested batch")
         shape = envelope.get("shape")
         if (not isinstance(shape, list) or not all(_integer(v) for v in shape)
@@ -210,6 +230,9 @@ def decode_tango_batch(encoded, *, order_id, run_id, point_index, acquisition_ep
             "canonicalization": "TRANCON_SGL; original SDK bytes retained in transport packet",
             "samples_rounded_to_sgl": bool(np.any(data.astype(np.float64) != canonical_data.astype(np.float64))),
         }
+        if extra_frames:
+            message = f"EXTRA_FRAMES: received {frame_count} instead of {requested_frames}; retrying this delay point"
+            return TangoBatch((), (RejectedCycle(message, packet, base),), packet, envelope)
         cycles, rejected = [], []
         for index in range(cycle_count):
             metadata = {**base, "packet_cycle_index": index, "frame_indices": frame_ids[3*index:3*index+3]}
@@ -222,7 +245,9 @@ def decode_tango_batch(encoded, *, order_id, run_id, point_index, acquisition_ep
                                       "physical_phases_verified": False,
                                       "phase_mapping": {"detector_I": mapping, "detector_II": mapping}}
                 else:
-                    groups, classification = classify_trancon_cycle(triplet, background_level, all_cycles)
+                    groups, classification = classify_trancon_cycle(
+                        triplet, background_level, all_cycles, classifier_version=phase_classifier_version,
+                    )
             except RejectedCycle as exc:
                 rejected.append(RejectedCycle(str(exc), packet, {**metadata, **exc.metadata}))
             else:
@@ -280,6 +305,7 @@ class TangoRawAdapter:
         self.on_order = on_order or (lambda *_args: None)
         self.camera = self.stage = self.dg645 = None
         self.capabilities = None
+        self.timing_readbacks = {}
         self.pending_order = None
         self.pending_request = None
         self.pending_journaled = False
@@ -302,7 +328,7 @@ class TangoRawAdapter:
     def open(self):
         self._check_cancel()
         self.camera = self.proxy_factory(self.hardware["andor_device"], timeout_ms=2500)
-        self.stage = self.proxy_factory(self.hardware["owis_aggregator_device"], timeout_ms=2500)
+        self.stage = self.proxy_factory(self.hardware["owis_aggregator_device"], timeout_ms=6000)
         self.dg645 = self.proxy_factory(self.hardware["dg645_device"], timeout_ms=2500)
         state = str(self.camera.state()).upper().split(".")[-1]
         if state not in {"ON", "RUNNING", "STANDBY"}:
@@ -355,25 +381,57 @@ class TangoRawAdapter:
             actual = str(self._command(self.dg645, "scpi_query", query)).strip()
             if not _scpi_equal(actual, str(wanted)):
                 raise ValueError("DG645 timing mismatch: " + query)
+            self.timing_readbacks[query] = actual
+
+    def _read_stage_position(self, axis):
+        positions = _dict_attribute(self.stage.read_attribute("positions").value)
+        position = positions.get(axis, positions.get(str(axis)))
+        if isinstance(position, bool) or not isinstance(position, (int, float)) or not math.isfinite(position):
+            raise ValueError("OWIS delay readback is missing or invalid")
+        self._check_travel(position)
+        return position
+
+    def _check_travel(self, position):
+        scan = self.plan.scan_plan
+        if not scan.stage_min_mm <= position <= scan.stage_max_mm:
+            raise ValueError(
+                f"OWIS delay position {position:.4f} mm is outside "
+                f"[{scan.stage_min_mm:g}, {scan.stage_max_mm:g}] mm"
+            )
 
     def move_to(self, point_index):
         target = self.plan.scan_plan.positions[point_index]
         axis = self.hardware["delay_line_axis"]
         self._check_cancel()
-        self.owns_stage_motion = True
-        self._command(self.stage, "move_axis", [float(axis), float(target)])
+        if not self.owns_stage_motion:
+            self._read_stage_position(axis)
         deadline = self.monotonic() + self.profile["move_timeout_s"]
+        self.owns_stage_motion = True
+        last_transport_error = None
+        try:
+            self._command(self.stage, "move_axis", [float(axis), float(target)])
+        except Exception as exc:
+            if not (isinstance(exc, TimeoutError) or is_transient_transport_error(exc)):
+                raise
+            # A missed reply leaves the motion outcome uncertain. Read back the
+            # axis without sending a second movement command.
+            last_transport_error = exc
         stable = 0
         while True:
             self._check_cancel()
             if self.monotonic() >= deadline:
-                raise TimeoutError("Delay stage did not settle before the scan deadline")
-            positions = _dict_attribute(self.stage.read_attribute("positions").value)
-            states = _dict_attribute(self.stage.read_attribute("states").value)
-            position = positions.get(axis, positions.get(str(axis)))
+                raise TimeoutError("Delay stage did not settle before the scan deadline") from last_transport_error
+            try:
+                position = self._read_stage_position(axis)
+                states = _dict_attribute(self.stage.read_attribute("states").value)
+            except Exception as exc:
+                if not (isinstance(exc, TimeoutError) or is_transient_transport_error(exc)):
+                    raise
+                last_transport_error = exc
+                stable = 0
+                self._wait()
+                continue
             status = states.get(axis, states.get(str(axis)))
-            if isinstance(position, bool) or not isinstance(position, (int, float)) or not math.isfinite(position):
-                raise ValueError("OWIS delay readback is missing or invalid")
             status = str(status).upper().split(".")[-1]
             if status not in {"ON", "STANDBY", "MOVING", "RUNNING"}:
                 raise ValueError("OWIS delay axis is not ready: " + status)
@@ -422,6 +480,7 @@ class TangoRawAdapter:
                         wavelengths=caps["wavelengths"], background_level=self.profile["background_level"],
                         all_cycles=self.profile["all_cycles"], diagnostic_dark=self.profile.get("diagnostic_dark", False),
                         cycle_count=cycle_count,
+                        phase_classifier_version=self.profile.get("classifier_version", LEGACY_CLASSIFIER),
                     )
                 self._check_cancel()
                 if self.monotonic() >= deadline:

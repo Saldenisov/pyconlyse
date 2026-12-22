@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ExperimentPreparation, { prepareV0, prepareVD2, shutdownVD2 } from './ExperimentPreparation';
 
@@ -92,7 +92,9 @@ afterEach(() => { global.fetch = originalFetch; jest.useRealTimers(); });
       steps: [], message: 'Optical supplies OFF; OWIS axis 2 unverified.',
     }));
     const updateStep = jest.fn();
-    const result = await shutdownVD2(updateStep);
+    await expect(shutdownVD2(updateStep)).rejects.toThrow('Confirm 0 V');
+    expect(global.fetch).not.toHaveBeenCalled();
+    const result = await shutdownVD2(updateStep, true);
     expect(result.warnings).toHaveLength(1);
     expect(updateStep).toHaveBeenCalledWith(1, 'warning', 'OWIS axis 2 unverified; shared power unchanged');
     expect(updateStep).toHaveBeenCalledWith(2, 'complete',
@@ -121,18 +123,48 @@ test('compact preparation page shows one action line and no operation log or che
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });
 
-test('one Unprepare VD2 click submits once and restores the verified result', async () => {
+function vd2ShutdownDialog() {
+  fireEvent.click(screen.getByRole('button', { name: 'Unprepare VD2', exact: true }));
+  return within(screen.getByRole('alertdialog', { name: 'Set the VD2 flash lamp supply to 0 V' }));
+}
+
+function confirmVD2Shutdown() {
+  const dialog = vd2ShutdownDialog();
+  fireEvent.click(dialog.getByRole('checkbox', { name: 'I verified 0 V on the power supply.' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Confirm and Unprepare VD2' }));
+}
+
+test('Unprepare VD2 requires a fresh 0 V confirmation and submits once', async () => {
   let accept;
   global.fetch.mockResolvedValueOnce(idleJob()).mockImplementationOnce(() => new Promise(resolve => { accept = resolve; }));
   show();
   const button = screen.getByRole('button', { name: 'Unprepare VD2' });
   await waitFor(() => expect(button).toBeEnabled());
-  fireEvent.click(button);
-  fireEvent.click(button);
+  let dialog = vd2ShutdownDialog();
+  const checked = () => dialog.getByRole('checkbox', { name: 'I verified 0 V on the power supply.' });
+  const confirm = () => dialog.getByRole('button', { name: 'Confirm and Unprepare VD2' });
+  expect(confirm()).toBeDisabled();
+  fireEvent.keyDown(dialog.getByRole('button', { name: 'Cancel' }), { key: 'Enter' });
+  fireEvent.click(confirm());
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(checked());
+  expect(confirm()).toBeEnabled();
+  fireEvent.keyDown(checked(), { key: 'Escape' });
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  dialog = vd2ShutdownDialog();
+  expect(checked()).not.toBeChecked();
+  expect(confirm()).toBeDisabled();
+  fireEvent.click(checked());
+  const submission = confirm();
+  fireEvent.click(submission);
+  fireEvent.click(submission);
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('Starting safe shutdown');
   expect(global.fetch).toHaveBeenCalledTimes(2);
-  expect(global.fetch).toHaveBeenLastCalledWith('/api/pump-probe-vd2/deinitialize?background=1', expect.objectContaining({ method: 'POST' }));
+  expect(global.fetch).toHaveBeenLastCalledWith('/api/pump-probe-vd2/deinitialize?background=1', expect.objectContaining({
+    method: 'POST', headers: { 'X-VD2-Zero-Voltage-Confirmed': 'true' },
+  }));
   await act(async () => { accept(completedJob({ message: 'VD2 supplies verified OFF; Xe cooling retained.' }, 'shutdown')); });
   expect(screen.getByRole('status')).toHaveTextContent('VD2 supplies verified OFF');
   expect(screen.getByRole('button', { name: 'Prepare VD2' })).toBeEnabled();
@@ -239,6 +271,9 @@ test('accepted job replaces previous result while start request is in flight', a
   show('V0');
   await act(async () => { await Promise.resolve(); });
   fireEvent.click(screen.getByRole('button', { name: 'Prepare V0' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(global.fetch).toHaveBeenLastCalledWith('/api/pump-probe-v0/hardware/initialize?background=1', expect.objectContaining({ method: 'POST' }));
   await act(async () => { jest.advanceTimersByTime(1500); });
   expect(global.fetch).toHaveBeenCalledTimes(2);
   expect(screen.queryByText(/Previous result/)).not.toBeInTheDocument();
@@ -252,9 +287,9 @@ test('failed request exposes reason and a later operator click rechecks', async 
     .mockResolvedValueOnce(completedJob({ message: 'Stopped' }, 'shutdown'));
   show();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Unprepare VD2' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: 'Unprepare VD2' }));
+  confirmVD2Shutdown();
   expect(await screen.findByRole('alert')).toHaveTextContent('Camera shutter unverified');
-  fireEvent.click(screen.getByRole('button', { name: 'Unprepare VD2' }));
+  confirmVD2Shutdown();
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Stopped'));
 });
 
@@ -263,11 +298,48 @@ test('V0 retains shutdown confirmation and its existing power scope', async () =
   show('V0');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Unprepare V0' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Unprepare V0' }));
-  expect(screen.getByRole('alertdialog')).toHaveTextContent('Andor power is retained until CCD warm-up and SDK release are verified');
+  const dialog = screen.getByRole('alertdialog', { name: 'Unprepare V0?' });
+  expect(dialog).toHaveTextContent('Andor power is retained until CCD warm-up and SDK release are verified');
+  expect(dialog).not.toHaveTextContent(/VD2|Xe lamp/);
   expect(global.fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'OK', exact: true }));
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('V0 stopped'));
   expect(global.fetch).toHaveBeenLastCalledWith('/api/pump-probe-v0/deinitialize?background=1', expect.objectContaining({ method: 'POST' }));
+});
+
+test('VD2 defaults to DCAM and sends an explicit dark-only LIMA choice on confirmation', async () => {
+  const options = { camera_backend: 'dcam', camera_switchable: true, dark_checkout_available: true };
+  global.fetch.mockResolvedValueOnce(idleJob()).mockResolvedValueOnce(response({ success: true, options }))
+    .mockResolvedValueOnce(completedJob({ message: 'Prepared LIMA' }));
+  show('VD2');
+  const prepare = screen.getByRole('button', { name: 'Prepare VD2' });
+  await waitFor(() => expect(prepare).toBeEnabled());
+  fireEvent.click(prepare);
+  const dialog = within(screen.getByRole('dialog'));
+  const selector = await dialog.findByRole('combobox', { name: 'Camera server' });
+  expect(selector).toHaveValue('dcam');
+  fireEvent.change(selector, { target: { value: 'lima' } });
+  expect(dialog.getByRole('radio', { name: /Dark checkout/ })).toBeChecked();
+  expect(dialog.getByRole('radio', { name: /Standard preparation/ })).toBeDisabled();
+  expect(dialog.getByRole('radio', { name: /Return to Alignment/ })).toBeDisabled();
+  expect(global.fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
+  fireEvent.click(dialog.getByRole('button', { name: 'Prepare VD2' }));
+  await screen.findByText(/Prepared LIMA/);
+  expect(JSON.parse(global.fetch.mock.calls[2][1].body)).toEqual({
+    restore_mode: 'dark', restore_id: null, camera_backend: 'lima',
+  });
+});
+
+test('Prepare VD2 shows the Xe cooling notice with its preparation choices', async () => {
+  global.fetch.mockResolvedValueOnce(idleJob()).mockResolvedValueOnce(response({ success: true, options: {} }));
+  show('VD2');
+  const button = screen.getByRole('button', { name: 'Prepare VD2' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  const dialog = screen.getByRole('dialog', { name: 'Prepare VD2 · return to' });
+  expect(within(dialog).getByRole('note')).toHaveTextContent('Xe lamp cooling uses VD2 PDU output 2');
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Prepare VD2' })).toBeEnabled());
+  expect(global.fetch.mock.calls.every(([, options]) => !options.method)).toBe(true);
 });
 
 test('switching experiment uses the correct lifecycle and clears previous result', async () => {

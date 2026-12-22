@@ -1,5 +1,9 @@
 """V0 emulator controller operations."""
 
+from pump_probe_v0_processing import trancon_cycle_spectra, trancon_shot_od
+from pump_probe_v0_tango import RejectedCycle, classify_trancon_cycle
+from DeviceServers.cameras.andor.v0_live_triplets import LIVE_TRIPLET_ATTR, decode_live_triplet
+
 
 def bind(api):
     class V0Emulator:
@@ -133,11 +137,28 @@ def bind(api):
             return wavelengths, tracks
 
         def _sync_andor_spectra_locked(self):
-            """Pull completed three-shot Andor orders without fabricating spectra."""
+            """Read the camera's latest published triplet, with older server compatibility."""
             try:
-                camera = api._tango_proxy(self._hardware_config["andor_device"], timeout_ms=5000)
-                if "FAULT" in str(camera.state()).upper() or "OFF" in str(camera.state()).upper():
-                    raise RuntimeError(f"Andor state is {camera.state()}")
+                device = self._hardware_config["andor_device"]
+                camera = api._tango_proxy(device, timeout_ms=5000)
+                if self._andor_live_source is None or self._andor_live_source[0] != device:
+                    list_attributes = getattr(camera, "get_attribute_list", None)
+                    attributes = list_attributes() if list_attributes is not None else []
+                    published = LIVE_TRIPLET_ATTR in {str(name).lower() for name in attributes}
+                    self._andor_live_source = device, published
+                    if published:
+                        camera_state = str(camera.state()).upper()
+                        if camera_state.endswith(("FAULT", "OFF")):
+                            raise RuntimeError(f"Andor state is {camera_state}")
+                        if not camera_state.endswith("RUNNING"):
+                            camera.command_inout("start_grabbing")
+                if self._andor_live_source[1]:
+                    self._read_published_andor_triplet_locked(device, camera)
+                    return
+
+                camera_state = str(camera.state()).upper()
+                if camera_state.endswith(("FAULT", "OFF")):
+                    raise RuntimeError(f"Andor state is {camera_state}")
 
                 if self._andor_order is None:
                     camera.command_inout("start_grabbing")
@@ -153,23 +174,92 @@ def bind(api):
                     camera.command_inout("give_order", self._andor_order), axis.size
                 )
                 self._andor_order = None
-                if self._wavelengths != wavelengths.tolist():
-                    self._wavelengths = [float(value) for value in wavelengths]
-                    self._heatmap = [[None for _ in self._wavelengths] for _ in self._delays]
-                    self._live_od = [None for _ in self._wavelengths]
-
-                averaged = api.np.mean(frames, axis=0)
-                self._last_spectra = {
-                    "reference": [float(value) for value in averaged[0]],
-                    "signal": [float(value) for value in averaged[1]],
-                    # Dark/background has to be acquired separately; do not emulate it in Tango mode.
-                    "background": [0.0 for _ in self._wavelengths],
-                    "background_available": False,
-                }
-                self._spectrometer_frames += int(frames.shape[0])
-                self._andor_error = ""
+                self._consume_andor_frames_locked(wavelengths, frames)
             except Exception as exc:
+                self._andor_live_source = None
                 self._andor_error = str(exc)
+                self._live_od = [None] * len(self._wavelengths)
+
+        def _read_published_andor_triplet_locked(self, device, camera):
+            packet = decode_live_triplet(camera.read_attribute(LIVE_TRIPLET_ATTR).value)
+            now = api.time.monotonic()
+            if packet is not None:
+                (epoch, sequence), wavelengths, frames = packet
+                token = device, epoch, sequence
+                if token != self._andor_live_token:
+                    self._andor_live_token = token
+                    self._andor_last_triplet = now
+                    self._consume_andor_frames_locked(wavelengths, frames)
+                    return
+            if self._andor_last_triplet is None or now - self._andor_last_triplet > 1.0 or packet is None:
+                self._andor_error = ""
+                self._live_od = [None] * len(self._wavelengths)
+                self._last_spectra = {
+                    **{key: self._live_od for key in ("signal", "reference", "background")},
+                    "background_available": False,
+                    "phase_status": "Waiting for a fresh camera triplet",
+                }
+
+        def _consume_andor_frames_locked(self, wavelengths, frames):
+            if self._wavelengths != wavelengths.tolist():
+                self._wavelengths = [float(value) for value in wavelengths]
+                self._heatmap = [[None for _ in self._wavelengths] for _ in self._delays]
+            self._spectrometer_frames += int(frames.shape[0])
+            self._andor_error = ""
+            self._update_tango_live_spectra_locked(frames)
+
+        def _update_tango_live_spectra_locked(self, frames):
+            # Each hardware trigger delivers two detector tracks. Interpret
+            # temporal phases with the same strict classifier as RAW recording.
+            averaged = api.np.mean(frames, axis=0)
+            self._live_od = [None] * len(self._wavelengths)
+            self._last_spectra = {
+                "reference": averaged[0].tolist(),
+                "signal": averaged[1].tolist(),
+                "background": [None] * len(self._wavelengths),
+                "background_available": False,
+                "reference_label": "Detector I",
+                "signal_label": "Detector II",
+                "phase_status": "Waiting for a three-frame trigger cycle",
+            }
+            if frames.shape[0] != 3:
+                return
+
+            try:
+                if self._andor_live_profile is None:
+                    self._andor_live_profile = self._load_tango_profile_locked()
+                profile = self._andor_live_profile
+                groups, _ = classify_trancon_cycle(
+                    frames, profile["background_level"], classifier_version=profile["classifier_version"],
+                )
+            except RejectedCycle:
+                self._last_spectra["phase_status"] = "No unique dark frame in the trigger cycle"
+                return
+            except (OSError, ValueError):
+                self._last_spectra["phase_status"] = "Cannot classify the trigger cycle. Check the detector profile."
+                return
+
+            dark_i, dark_ii, electrons_i, electrons_ii, base_i, base_ii = groups
+            valid = ((electrons_i > dark_i) & (electrons_ii > dark_ii)
+                     & (base_i > dark_i) & (base_ii > dark_ii))
+            od = trancon_shot_od(groups)
+            self._live_od = [float(value) if good and api.np.isfinite(value) else None
+                             for value, good in zip(od, valid)]
+            status = "Dark corrected · measured cycle" if profile["commissioned"] else "Measured cycle · provisional dark threshold"
+            if not any(value is not None for value in self._live_od):
+                status = "No positive dark-corrected data"
+            self._last_spectra = {**trancon_cycle_spectra(groups), "phase_status": status,
+                                  "phase_classifier_version": profile["classifier_version"]}
+            self._quality_cycles.append({
+                "id": f"{self._quality_epoch}:{self._spectrometer_frames}",
+                "frame": self._spectrometer_frames,
+                "time": api.time.time(),
+                "faraday_closed": self._faraday_closed,
+                "camera": self._hardware_config["andor_device"],
+                "wavelengths": tuple(self._wavelengths),
+                "groups": groups,
+                "phase_classifier_version": profile["classifier_version"],
+            })
 
         def _sync_sample_stage_locked(self):
             now = api.time.monotonic()

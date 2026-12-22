@@ -54,6 +54,15 @@ def test_direct_50us_uses_its_native_time_axis_and_reference_identity(tmp_path):
     assert delays[[0, 30, -1]] == pytest.approx([0, 2.938921, 49.519047])
     key = reference_calibration_key(axes, configuration)
     verify_reference_calibration(axes, configuration, key)
+    for channel in "ae":
+        changed = {**configuration, "dg_delay_seconds": {channel: 0.1}}
+        with pytest.raises(Vd2ProtocolError, match="calibration changed"):
+            verify_reference_calibration(axes, changed, key)
+    for channel in "bcdfgh":
+        verify_reference_calibration(axes, {**configuration, "dg_delay_seconds": {channel: 0.1}}, key)
+    shifted_spectrum = {**configuration, "optics": {**configuration["optics"], "wavelength_nm": 390}}
+    with pytest.raises(Vd2ProtocolError, match="calibration changed"):
+        verify_reference_calibration(recording_axes(shifted_spectrum), shifted_spectrum, key)
 
     path = tmp_path / "sequence.his"
     frame = np.zeros((len(delays), len(spectral[0])), dtype=np.uint16)
@@ -95,12 +104,14 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
 ):
     import vd2_direct_recording
     import vd2_paired_export
+    from vd2_project_manifest import MANIFEST_NAME, SCHEMA, load_manifest, record_paired_project_run
     from DeviceServers.cameras.hamamatsu_streak import spectral_calibration
 
     wave, delays = np.linspace(490, 610, 7), np.linspace(0, 1, 36)
     configuration = json.dumps({"time_range": time_range})
+    operating_state = json.dumps({"time_range": time_range, "values": {"streak_mode": "Operate"}})
     coordinator = SimpleNamespace(
-        set_timeout_millis=lambda _: None, GetState=lambda: configuration, ArmPaired=lambda _: configuration,
+        set_timeout_millis=lambda _: None, GetState=lambda: operating_state, ArmPaired=lambda _: configuration,
         FirePaired=lambda: None, PairedConfiguration=lambda: configuration, StopPaired=lambda: None,
     )
     lamp_actions = []
@@ -115,8 +126,12 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
                               _flash_lamp=SimpleNamespace(recording=flash_session, warm_available=lambda: False))
     axes = ("", (tuple(wave), "mock", measured_columns), delays, {"id": "time-profile"})
     monkeypatch.setattr(vd2_direct_recording, "recording_axes", lambda _: axes)
-    monkeypatch.setattr(vd2_direct_recording, "_machine",
-                        lambda *_: {"streak_control": {"values": {}}})
+    optics = {"grating": 3, "wavelength_nm": 500.0, "active_input_slit_um": None}
+    camera = {"mcp_gain": 25, "streak_head_arm_readbacks": {"MCP": "MCP 0"}}
+    monkeypatch.setattr(vd2_direct_recording, "_machine", lambda *_: {
+        "streak_control": {"values": {"mcp_gain": 25, "time_range": time_range}},
+        "direct_tango": {"kymera_device": "mock-kymera", "optics": optics, "camera": camera},
+    })
     monkeypatch.setattr(vd2_direct_recording, "_sequence_frames", lambda *_: (
         (100_000 * index, index, np.full((len(delays), len(wave)), 100, dtype=np.uint16))
         for index in range(104)
@@ -126,12 +141,11 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
 
     dark = DarkReference("dark", {"h5": {"path": "BRUIT.h5"}}, np.zeros((len(wave), len(delays))),
                          (), wave, delays, "us", "")
-    manifest_rows = []
-    def write_manifest(_root, _sample, _path, result):
-        manifest_rows.append(result["spectral_reference"])
-        return "manifest"
-    run = PairedAcquisition(dark_reader=lambda *_, **_options: dark, project_writer=write_manifest)
-    key = vd2_direct_recording.reference_calibration_key(axes, {})
+    manifest_path = tmp_path / MANIFEST_NAME
+    manifest_path.write_text(json.dumps({"schema": SCHEMA, "version": 1, "project_id": "project",
+                                         "samples": {}, "artifacts": {}}), encoding="utf-8")
+    run = PairedAcquisition(dark_reader=lambda *_, **_options: dark, project_writer=record_paired_project_run)
+    key = vd2_direct_recording.reference_calibration_key(axes, json.loads(configuration))
     request = PairedRequest(str(tmp_path), "sample", "latest", "fixed", True, 2, None, "external_rising", None,
                             band=SpectralBand(550., half_width, 4, monitor_start=1),
                             method=SPECTRAL_METHOD, guided=True, reference_calibration_key=key)
@@ -144,18 +158,34 @@ def test_direct_fixed_count_records_resolved_band_in_h5(
     assert result["warmup_frames_recorded"] == warmup_frames
     assert lamp_actions == (["BLOCK", "ARM"] if warmup_frames else [])
     assert result["h5_path"].endswith("sample.h5")
+    assert result["manifest_path"] == str(manifest_path)
+    record = load_manifest(manifest_path)["samples"]["sample"]["paired_runs"][0]
     with h5py.File(result["h5_path"]) as file:
         assert json.loads(file["metadata"].attrs["configuration"])["band"] == expected_band
+        assert record["measurement_type"] == file["metadata"].attrs["measurement_type"] == "absorption"
+        assert record["machine_before"] == json.loads(file["metadata"].attrs["machine_before"])
+        assert record["machine_after"] == json.loads(file["metadata"].attrs["machine_after"])
+        assert record["machine_after"]["direct_tango"]["camera"] == camera
+        assert record["machine_before"]["direct_tango"]["optics"] == optics
+        assert record["machine_before"]["direct_tango"]["camera"] == camera
+        assert json.loads(file["metadata"].attrs["kymera_settings"]) == optics
+        assert json.loads(file["metadata"].attrs["streak_camera_settings"]) == camera
+        assert json.loads(file["metadata"].attrs["streak_control_values"])["mcp_gain"] == 25
+        assert file["metadata"].attrs["kymera_device"] == "mock-kymera"
+        assert file["metadata"].attrs["time_range"] == time_range
         reference = json.loads(file["metadata"].attrs["spectral_reference"])
-        assert reference == manifest_rows[0]
+        assert reference == record["spectral_reference"]
         assert (reference["start"], reference["stop"], reference["column_start"], reference["column_stop"]) == (1, 4, 1, 6)
         assert reference["wavelength_axis_extrapolated"] is extrapolated
     assert key != vd2_direct_recording.reference_calibration_key(axes, {"dg_delay_seconds": {"a": 0.1}})
 
 
-@pytest.mark.parametrize("record_bruit,requires_light_block", [(True, False), (True, True), (False, True)])
+@pytest.mark.parametrize("record_bruit,requires_light_block,park_mirror", [
+    (True, False, False), (True, True, False), (False, True, False),
+    (True, False, True), (False, False, True),
+])
 def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
-    tmp_path, monkeypatch, record_bruit, requires_light_block
+    tmp_path, monkeypatch, record_bruit, requires_light_block, park_mirror
 ):
     import vd2_paired_measurement
 
@@ -171,6 +201,7 @@ def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
 
     def start_dark(plan):
         assert plan.paired_dark_trigger == 1
+        assert plan.park_lamp_for_bruit is park_mirror
         assert plan.run_name in {"sample_1", "sample_2"}
         dark_requests.append(plan)
         return {"job_id": "dark"}
@@ -182,7 +213,8 @@ def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
 
     coordinator = SimpleNamespace(set_timeout_millis=lambda _: None, StopLive=lambda: stopped.append(True),
                                   GetState=lambda: json.dumps(
-                                      {"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us"}))
+                                      {"state": "RUNNING", "phase": "live", "prepared": True, "time_range": "1 us",
+                                       "values": {"streak_mode": "Operate"}}))
     control = SimpleNamespace(
         VD2_COORDINATOR_DEVICE="coordinator",
         DeviceProxy=lambda _: coordinator,
@@ -196,8 +228,11 @@ def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
         ),
     )
     monkeypatch.setattr(vd2_paired_measurement, "select_dark_artifact", lambda *_: {"id": "previous"})
+    mirror_checks = []
+    monkeypatch.setattr(vd2_paired_measurement, "require_continuous_mirror", lambda _: mirror_checks.append(True))
     def start():
-        return workflow.start(control, request, 100, record_bruit, requires_light_block=requires_light_block)
+        return workflow.start(control, request, 100, record_bruit, requires_light_block=requires_light_block,
+                              park_lamp_for_bruit=park_mirror)
 
     started = start()
     job = started["job_id"]
@@ -239,6 +274,7 @@ def test_guided_handoff_waits_for_confirmation_then_prompts_to_close(
             workflow.confirm(control, job)
         assert not paired_requests
     workflow.confirm(control, job, light_restored=expect_operator)
+    assert mirror_checks == ([True] if park_mirror and record_bruit else [])
     assert paired_requests == [replace(request, sample_name="sample_1", guided=True,
                                        reuse_bruit="fresh" if record_bruit else "latest")]
     paired_status.update(active=False, status="completed", h5_path="Absorption_Base.h5")
@@ -345,6 +381,7 @@ def test_fixed_pairs_keep_native_raw_and_operator_phase(rig, first, pairs):
         np.testing.assert_allclose(file["paired_od"][:, 0],
                                    np.log10([100 / 80, 75 / 95]) * (1 if first else -1))
         assert file["metadata"].attrs["status"] == "completed"
+        assert file["metadata"].attrs["measurement_type"] == "absorption"
 
 
 def test_precision_stops_after_enough_completed_blocks(rig):
@@ -468,6 +505,8 @@ def test_real_bruit_and_paired_history_round_trip(rig, tmp_path):
     sample = next(item for item in inspect_project(manifest)["samples"] if item["name"] == "sample")
     recorded = sample["paired_runs"][0]
     assert recorded["pairs_recorded"] == 3 and recorded["bruit_artifact_id"] == "dark"
+    with h5py.File(status["h5_path"]) as file:
+        assert recorded["machine_before"] == json.loads(file["metadata"].attrs["machine_before"])
     assert recorded["h5"]["sha256"] == fingerprint(status["h5_path"])["sha256"]
 
 def test_native_sequence_records_exact_pairs_and_saves_after_burst_off(rig):

@@ -1,5 +1,6 @@
 import importlib
 import json
+import struct
 import sys
 import threading
 import time
@@ -109,7 +110,7 @@ class FakeCamera:
 
     def start_acquisition(self, *, mode, nframes):
         self.record_thread()
-        assert mode == "sequence" and nframes == 8
+        assert mode == "sequence" and nframes == (16 if self.trigger == "int" else 8)
         self.running = True
         self.buffer_allocated = True
 
@@ -233,7 +234,8 @@ def test_dark_software_trigger_uses_the_selected_sweep(session, monkeypatch, shu
                                  "open_shutter": shutter == "Open"})]
 
 
-def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(session, monkeypatch):
+@pytest.mark.parametrize("recording", [False, True])
+def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(session, monkeypatch, recording):
     dcam, proxy, camera, _ = session
     camera.properties = dict.fromkeys(dcam.SWEEP_SENSOR_PROPERTIES, 0)
     head_values = {"ALL": "verified", "OPE": "OPE", "VSR": "VSR 1US", "SHT": "SHT C", "MCP": "MCP 0",
@@ -268,9 +270,11 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     armed = json.loads(proxy.ReadoutConfiguration())["streak_head_arm_readbacks"]
     assert armed == head_values
     assert [reads.count(key) for key in ("VSR", "GMD", "VTM", "VTS", "VTL")] == [1, 1, 1, 1, 1]
+    if recording:
+        proxy.BufferContinuousSequence()
     for stamp in (7, 8):
-        frame = np.ones((2, 2), dtype=np.uint16)
-        camera.pending_frames.append((frame, SimpleNamespace(timestamp_us=stamp * 200_000, framestamp=stamp)))
+        frame = np.full((2, 2), 10 if stamp == 7 else 100, dtype=np.uint16)
+        camera.pending_frames.append((frame, SimpleNamespace(timestamp_us=stamp * 100_000, framestamp=stamp)))
     assert received.wait(1)
     deadline = time.monotonic() + 1
     while proxy.sweep_frame_count() != 2 and time.monotonic() < deadline:
@@ -279,6 +283,21 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     for _ in range(2):
         np.testing.assert_array_equal(proxy.raw_frame(), frame)
     assert proxy.frame_stamp() == 8
+    encoding, display = proxy.ReadLiveDisplay([5, 1, 1, 0])
+    assert encoding == "vd2-live-display-v1"
+    assert dcam.LIVE_DISPLAY_HEADER.unpack_from(display) == (800_000, 8, 2, 2, 1)
+    np.testing.assert_array_equal(np.frombuffer(display, dtype="<f4", offset=dcam.LIVE_DISPLAY_HEADER.size),
+                                  np.full(4, 1000))
+    assert proxy.ReadOpticalDensityFrames([2, 1, 1, 1, 0]) == ("vd2-live-wait", b"")
+    encoding, alternate = proxy.ReadOpticalDensityFrames([1, 1, 1, 1, 0])
+    assert encoding == "vd2-od-means-v1"
+    np.testing.assert_array_equal(np.frombuffer(alternate, dtype="<f4", offset=dcam.LIVE_DISPLAY_HEADER.size),
+                                  [10] * 4 + [100] * 4)
+    if recording:
+        encoding, captured = proxy.ReadSequenceFrame()
+        assert encoding == "vd2-frame-v1"
+        assert struct.unpack_from("<qq", captured) == (700_000, 7)
+        np.testing.assert_array_equal(np.frombuffer(captured, dtype="<u2", offset=16), np.full(4, 10))
     assert proxy.sweep_vrt_count() == 3
     proxy.StopLive()
     assert commands == ["SHT O", "VRT", "VRT", "VRT", "SHT C", "closed"]
@@ -287,7 +306,7 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
 
 
 @pytest.fixture
-def gain_live(session, monkeypatch):
+def ready_with_head(session, monkeypatch):
     dcam, device, camera, _ = session
 
     class Head:
@@ -324,8 +343,129 @@ def gain_live(session, monkeypatch):
     monkeypatch.setattr(dcam, "C13410Usb", lambda: head)
     device.OpenReadout()
     device.write_exposure_ms(10)
+    return dcam, device, camera, head
+
+
+@pytest.fixture
+def gain_live(ready_with_head):
+    dcam, device, camera, head = ready_with_head
     device.StartSynchronizedLive()
     return dcam, device, camera, head
+
+
+@pytest.mark.parametrize("synchronized", [False, True])
+def test_late_start_stops_on_sdk_thread_and_never_arms_after_timeout(
+        ready_with_head, monkeypatch, synchronized):
+    dcam, device, camera, head = ready_with_head
+    released = threading.Event()
+    start = camera.start_acquisition
+    camera.properties = dict.fromkeys(dcam.SWEEP_SENSOR_PROPERTIES, 0)
+    previous = camera.properties.copy()
+    camera.trigger = "software"
+    initial = camera.trigger
+    status = []
+    monkeypatch.setattr(device, "set_status", status.append)
+
+    def late_start(**kwargs):
+        assert released.wait(3)
+        start(**kwargs)
+
+    monkeypatch.setattr(camera, "start_acquisition", late_start)
+    monkeypatch.setattr(dcam, "SDK_TIMEOUT_S", .05)
+    try:
+        with pytest.raises(RuntimeError, match="timed out"):
+            (device.StartSynchronizedLive if synchronized else device.StartLive)()
+        assert device.get_state() == dcam.DevState.FAULT
+        with pytest.raises(RuntimeError, match="still running"):
+            device.CloseReadout()
+        with pytest.raises(RuntimeError, match="fault"):
+            device.StartLive()
+    finally:
+        released.set()
+    device._pending.result(timeout=2)
+    assert not camera.running and not camera.closed
+    assert camera.trigger == initial and camera.properties == previous
+    assert head.events == (["close"] if synchronized else [])
+    assert head.values["SHT"] == "SHT C"
+    assert device._sweep_token is None and device._sweep_head is None
+    assert device.get_state() == dcam.DevState.FAULT
+    assert "Acquisition stopped" in status[-1]
+    device.CloseReadout()
+    assert device.get_state() == dcam.DevState.OFF
+    assert len(camera.threads) == 1
+
+
+def test_timeout_reading_sensor_settings_skips_later_writes(ready_with_head, monkeypatch):
+    dcam, device, camera, head = ready_with_head
+    released = threading.Event()
+    writes = []
+    camera.trigger = "software"
+
+    def delayed_read(name):
+        assert released.wait(3)
+        return -1
+
+    monkeypatch.setattr(camera, "get_attribute_value", delayed_read)
+    monkeypatch.setattr(camera, "set_attribute_value", lambda *args: writes.append(args))
+    monkeypatch.setattr(dcam, "SDK_TIMEOUT_S", .05)
+    try:
+        with pytest.raises(RuntimeError, match="timed out"):
+            device.StartSynchronizedLive()
+    finally:
+        released.set()
+    device._pending.result(timeout=2)
+    assert not writes and not camera.running and head.events == ["close"]
+    assert camera.trigger == "software"
+
+
+def test_timeout_during_shutter_open_closes_it_and_skips_rearm(ready_with_head, monkeypatch):
+    dcam, device, camera, head = ready_with_head
+    released = threading.Event()
+    write = head.write
+
+    def late_write(value):
+        if value == "SHT O":
+            assert released.wait(3)
+        write(value)
+
+    monkeypatch.setattr(head, "write", late_write)
+    monkeypatch.setattr(dcam, "SDK_TIMEOUT_S", .05)
+    try:
+        with pytest.raises(RuntimeError, match="timed out"):
+            device.StartSynchronizedLive()
+    finally:
+        released.set()
+    device._pending.result(timeout=2)
+    assert head.events == ["SHT O", "SHT C", "close"]
+    assert not camera.running and device.get_state() == dcam.DevState.FAULT
+
+
+def test_late_start_cleanup_failure_is_visible_and_can_be_retried(ready_with_head, monkeypatch):
+    dcam, device, camera, _ = ready_with_head
+    released = threading.Event()
+    start, stop = camera.start_acquisition, camera.stop_acquisition
+    status = []
+    monkeypatch.setattr(device, "set_status", status.append)
+
+    def delayed(**kwargs):
+        assert released.wait(3)
+        start(**kwargs)
+
+    monkeypatch.setattr(camera, "start_acquisition", delayed)
+    monkeypatch.setattr(camera, "stop_acquisition", lambda: None)
+    monkeypatch.setattr(dcam, "SDK_TIMEOUT_S", .05)
+    try:
+        with pytest.raises(RuntimeError, match="timed out"):
+            device.StartLive()
+    finally:
+        released.set()
+    with pytest.raises(RuntimeError, match="still acquiring"):
+        device._pending.result(timeout=2)
+    assert device.get_state() == dcam.DevState.FAULT
+    assert "cleanup failed" in status[-1]
+    monkeypatch.setattr(camera, "stop_acquisition", stop)
+    device.CloseReadout()
+    assert not camera.running and camera.closed
 
 
 def test_live_mcp_gain_requires_a_configured_limit_and_uses_the_live_owner(gain_live):

@@ -1,0 +1,135 @@
+.treatment-preview-plot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.treatment-preview-plot__controls,
+.treatment-preview-plot__saved {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.treatment-preview-plot__controls { justify-content: flex-end; }
+button.treatment-log-signal { white-space: nowrap; }
+button.treatment-log-signal[aria-pressed="true"] {
+  color: #fff;
+  background: #155e75;
+  border-color: #67e8f9;
+}
+.treatment-preview-plot__saved { flex-wrap: wrap; max-height: 4rem; overflow: auto; }
+
+.treatment-preview-plot button {
+  font-size: 11px;
+  padding: 3px 6px;
+}
+
+.treatment-preview-plot__saved button { display: flex; gap: 4px; max-width: 100%; }
+.treatment-preview-plot__saved span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.treatment-preview-plot > .xy-plot { flex: 1 1 0; min-height: 0; }
+
+.treatment-floating-plot {
+  --plot-side: min(680px, calc(100vw - 24px), calc(100dvh - 60px));
+  position: fixed;
+  z-index: 1000;
+  top: 32px;
+  left: 20px;
+  width: var(--plot-side);
+  border: 1px solid #475569;
+  border-radius: 6px;
+  background: #111827;
+  color: #e5e7eb;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
+}
+
+.treatment-floating-plot--spectrum {
+  top: 80px;
+  left: min(30vw, 320px);
+}
+
+.treatment-floating-plot.is-front { z-index: 1001; }
+
+.treatment-floating-plot__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.treatment-floating-plot__title strong { flex: 1; }
+.treatment-floating-plot__title button { cursor: pointer; }
+
+.treatment-floating-plot__body {
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.treatment-floating-plot__body .xy-plot {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.treatment-curve-export {
+  position: fixed;
+  z-index: 1002;
+  display: grid;
+  gap: 5px;
+  box-sizing: border-box;
+  width: min(226px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 7px;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  background: #111827;
+  color: #e5e7eb;
+  box-shadow: 0 8px 18px rgb(0 0 0 / 35%);
+  font-size: 12px;
+}
+
+.treatment-curve-export label {
+  display: grid;
+  gap: 3px;
+}
+
+.treatment-curve-export select,
+.treatment-curve-export textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.treatment-curve-export textarea {
+  font-family: monospace;
+  min-height: 3rem;
+}
+
+.treatment-layout-studio .selection-controls .treatment-lock-ranges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  min-height: 24px;
+  white-space: nowrap;
+}
+
+.selection-controls .treatment-lock-ranges input {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .right-column.treatment-preview-plots {
+    display: flex;
+    flex-direction: row;
+  }
+
+  .treatment-preview-plot { min-height: 26px; }
+  .treatment-preview-plot > .xy-plot { display: none; }
+}

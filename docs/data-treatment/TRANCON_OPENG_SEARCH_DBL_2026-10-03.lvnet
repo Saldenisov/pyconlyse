@@ -1,0 +1,37 @@
+vi Search 1D Array (DBL).vi :
+  front-panel :
+    pattern : 4820
+    in   Array               : [DBL] @0
+    in   Element Data        : DBL   @2
+    in   Start Index (0)     : I32   recommended @3
+    out  Indices of Elements : [I32] recommended @7
+  block-diagram :
+    constant Initial_Elements_232 : [I32] = []
+    while-loop (id 112) :
+      function Search_1D_Array_154 : Search 1D Array
+        in   start_index      : I32   = loop_112::shift0
+        in   element          : DBL   = Element Data
+        in   array            : [DBL] = Array
+        out  index_of_element : I32
+      case Search_1D_Array_154::index_of_element (id 172) :
+        frame "-1" :
+          case_172::out0 = loop_112::shift1
+        frame default :
+          function Build_Array_177 : Build Array
+            in   element        : [I32] = loop_112::shift1
+            in   2              : I32   = Search_1D_Array_154::index_of_element
+            out  appended array : [I32]
+          case_172::out0 = Build_Array_177::appended array
+      function Greater_Or_Equal_To_0?_249 : Greater Or Equal To 0?
+        in   x      : I32 = Search_1D_Array_154::index_of_element
+        out  result : TF
+      function Increment_288 : Increment
+        in   x   : I32 = Search_1D_Array_154::index_of_element
+        out  x+1 : I32
+      shift-register loop_112::shift0 :
+        init = Start Index (0)
+        each = Increment_288::x+1
+      shift-register loop_112::shift1 :
+        init = Initial_Elements_232
+        each = case_172::out0
+    Indices of Elements = loop_112::shift1

@@ -81,7 +81,8 @@ def writes(setup):
     return [call for call in setup[4] if call[0] == "command"]
 
 
-def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api, monkeypatch, tmp_path):
+@pytest.mark.parametrize("operation", ["ht_voltage.decrease", "cooling.canon.increase"])
+def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api, monkeypatch, tmp_path, operation):
     app, client, _, _, calls, _ = setup_api
     read_key, command_key = tmp_path / "read.key", tmp_path / "command.key"
     read_key.write_bytes(b"r" * 32)
@@ -99,7 +100,6 @@ def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api,
                       ACQ_LOCAL_CONSOLE_ENABLED=True, ACQ_LOCAL_CONSOLE_ORIGIN=origin,
                       ACQ_LOCAL_CONSOLE_KEY_FILE=str(local_key),
                       ACQ_LOCAL_CONSOLE_DB_FILE=str(tmp_path / "approvals.sqlite3"))
-    operation = "ht_voltage.decrease"
     runtime = dict(session_id="a" * 32, state_revision=7, build_id="d" * 64, state="VI_BRIDGE_READY",
                    control=dict(enabled=True, capabilities={operation: dict(enabled=True, reason="")},
                                 results=[]))
@@ -120,6 +120,7 @@ def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api,
 
     monkeypatch.setattr(api, "SupervisionVICommandClient", Bridge)
     local = dict(base_url=origin, headers={"Origin": origin})
+    inline = dict(base_url=origin, headers={"Origin": origin, api.SUPERVISION_INTENT_HEADER: "confirm"})
     lab = dict(base_url=lab_origin, headers={"Origin": lab_origin},
                environ_overrides={"REMOTE_ADDR": "10.20.30.99"})
 
@@ -135,6 +136,7 @@ def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api,
     assert visible["topology"]["telemetry_and_commands_same_device"] is False
     command = request_command(operation=operation)
     assert client.post(ROOT + "/commands", json=command, **local).json["receipt"]["dispatch_attempted"] is False
+    assert client.post(ROOT + "/commands", json=command, **inline).status_code == 403
     assert client.post(ROOT + "/approvals", json=command, **local).status_code == 403
     for user in ("elyse", "zjiang"):
         login(user, roles=["admin"])
@@ -158,6 +160,7 @@ def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api,
         visible = client.get(ROOT, **local).json
         assert visible["execution_allowed"] is True
         assert visible["approval_mode"] == "LOCAL_CONSOLE"
+        assert visible["supervision_access"]["inline_approval"] is True
     assert client.post(ROOT + "/supervision/unlock", json={"password": "old-password"}, **local).status_code == 404
     assert client.post(ROOT + "/supervision/lock", **local).status_code == 404
     approval = client.post(ROOT + "/approvals", json=command, **local)
@@ -180,6 +183,16 @@ def test_supervision_vi_backend_preserves_approval_and_dispatch_fence(setup_api,
     assert first.json["receipt"]["hardware_acknowledged"] is False
     assert again.json["duplicate"] is True
     assert len(dispatched) == 1
+    second = request_command(operation=operation, command_id="c" * 32)
+    assert client.post(ROOT + "/commands", json=second, **local).status_code == 428
+    stale = {**second, "expected_revision": 6}
+    refused = client.post(ROOT + "/commands", json=stale, **inline)
+    assert refused.status_code == 409 and refused.json["receipt"]["dispatch_attempted"] is False
+    fast = client.post(ROOT + "/commands", json=second, **inline)
+    assert fast.status_code == 200 and fast.json["receipt"]["outcome"] == "DISPATCHED"
+    assert "vi;dur=" in fast.headers["Server-Timing"]
+    assert client.post(ROOT + "/commands", json=second, **inline).json["duplicate"] is True
+    assert len(dispatched) == 2
     client.delete_cookie("access_token_cookie", domain="127.0.0.1")
     client.set_cookie("supervision_control", "legacy-cookie", domain="127.0.0.1")
     assert client.get(ROOT, **local).json["supervision_access"]["unlocked"] is False
