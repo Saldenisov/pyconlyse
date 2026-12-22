@@ -1,7 +1,14 @@
 """Translate the PS90 DLL-style interface to the direct TCP controller."""
 
 import time
+from threading import Lock, local
 from typing import Optional
+
+
+class _Readback(local):
+    # The vendor wrapper requests the error separately, after a delay.
+    error = 0
+    ready_axis = None
 
 
 class _PS90TcpAdapter:
@@ -27,9 +34,11 @@ class _PS90TcpAdapter:
 
         self._controller = OwisPS90TCP(ip=host, port=port, timeout=timeout)
         self._controller.command_delay = max(0.0, float(command_delay))
-        self._last_error = 0
+        # No request ID is carried on the wire. Keep drain, send and receive
+        # together, but release between queries so stop can interrupt polling.
+        self._controller.exchange_lock = Lock()
+        self._readback = _Readback()
         self._target_modes = {}
-        self._axis_ready = {}
         self._stage_attrs = {}
         self._limits = {}
         self._microsteps = {}
@@ -69,11 +78,11 @@ class _PS90TcpAdapter:
         return float(value)
 
     def _ok(self) -> int:
-        self._last_error = 0
+        self._readback.error = 0
         return 0
 
     def _fail(self, code: int = -2) -> int:
-        self._last_error = int(code)
+        self._readback.error = int(code)
         return int(code)
 
     def _ensure_connected(self) -> None:
@@ -236,7 +245,7 @@ class _PS90TcpAdapter:
             return self._ok()
         except Exception:
             # DLL convention: positive connection errors (caller flips sign)
-            self._last_error = -5
+            self._readback.error = -5
             return 5
 
     def PS90_Disconnect(self, *_args):
@@ -247,7 +256,7 @@ class _PS90TcpAdapter:
             return self._fail(-2)
 
     def PS90_GetReadError(self, *_args):
-        return int(self._last_error)
+        return int(self._readback.error)
 
     def PS90_GetSerNumber(self, _control_unit, buf, length):
         try:
@@ -269,16 +278,18 @@ class _PS90TcpAdapter:
 
     def axis_ready_for_follow(self, axis: int) -> bool:
         """The DLL-compatible power state 3 also represents moving axes."""
-        return self._axis_ready.get(axis, False)
+        return self._readback.ready_axis == axis
 
     def PS90_GetAxisState(self, _control_unit, axis):
+        self._readback.ready_axis = None
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
             # On some PS90 TCP firmware, ?AXISx reports 1 even while the axis moves.
             # Use ASTAT first as the effective runtime indicator.
             ch = self._astat_axis_char(axis_i)
-            self._axis_ready[axis_i] = ch == "R"
+            if ch == "R":
+                self._readback.ready_axis = axis_i
             if ch in ("R", "T", "M"):
                 self._ok()
                 return 3

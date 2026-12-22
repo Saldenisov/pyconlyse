@@ -17,8 +17,18 @@ Example:
 """
 import socket
 import time
+from contextlib import nullcontext
+from functools import wraps
 from math import isfinite
 from typing import Optional, Tuple, Union
+
+
+def _serialized(function):
+    @wraps(function)
+    def exchange(self, *args, **kwargs):
+        with self.exchange_lock:
+            return function(self, *args, **kwargs)
+    return exchange
 
 
 class OwisPS90TCP:
@@ -41,12 +51,15 @@ class OwisPS90TCP:
         self.port = port
         self.timeout = timeout
         self.command_delay = float(self.COMMAND_DELAY)
+        # Shared Tango clients opt in. Standalone callers keep their own policy.
+        self.exchange_lock = nullcontext()
         self._socket: Optional[socket.socket] = None
         
     @property
     def connected(self) -> bool:
         return self._socket is not None
     
+    @_serialized
     def connect(self) -> bool:
         """
         Connect to the controller.
@@ -68,6 +81,7 @@ class OwisPS90TCP:
             print(f"Connection failed: {e}")
             return False
     
+    @_serialized
     def disconnect(self):
         """Disconnect from the controller."""
         if self._socket:
@@ -102,6 +116,7 @@ class OwisPS90TCP:
         finally:
             sock.settimeout(prev_timeout)
     
+    @_serialized
     def send_command(self, command: str, expect_response: bool = True) -> str:
         """
         Send ASCII command and receive response.

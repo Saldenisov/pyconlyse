@@ -52,9 +52,13 @@ class Follow:
     operation_id: Optional[int]
     parameters: dict
     transport: object
+    # DLL power status cannot identify motion. For TCP keep the last
+    # observed ASTAT separately from whether a fresh R arrived this tick.
+    tcp_ready: Optional[bool] = None
     window: PositionWindow = field(default_factory=PositionWindow)
     pending: int = 0
     ready: bool = False
+    overlapping: bool = False
 
 
 def retire_followers(device):
@@ -77,6 +81,7 @@ def track_axis_update(device, axis):
         owner = getattr(device, "follow", {}).get(axis)
         if owner is not None:
             owner.pending += 1
+            owner.overlapping = owner.pending > 1
     if owner is None:
         yield None
         return
@@ -89,10 +94,14 @@ def track_axis_update(device, axis):
             owner.pending -= 1
             if sample.superseded and device.follow.get(axis) is owner:
                 device.follow.pop(axis)
-            elif not sample.valid or owner.pending:
+            elif not sample.valid or owner.overlapping:
                 owner.window.reset()
                 owner.ready = False
+                if owner.tcp_ready is not None:
+                    owner.tcp_ready = False
             elif sample.position is None:
                 owner.ready = True
-            else:
+                if owner.tcp_ready is not None:
+                    owner.tcp_ready = True
+            elif owner.tcp_ready is not False:
                 owner.window.observe(sample.position)

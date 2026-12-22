@@ -461,3 +461,18 @@ def test_tcp_position_seen_during_motion_cannot_seed_ready_window(tcp):
     tcp.poll = interrupt
     tcp.workers[0]()
     assert tcp.off == [(1, 10)]
+
+
+def test_tcp_readiness_can_be_paired_with_a_different_position_reader(tcp):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        def poll():
+            assert tcp.device.get_status_axis_local(1) == 0
+            assert pool.submit(tcp.device.read_position_axis_local, 1).result(timeout=5) == 0
+
+        tcp.poll = poll
+        assert tcp.device.move_axis([1, 0.0]) == "0"
+        tcp.workers[0]()
+    assert tcp.off == [(1, 5)]
+    assert tcp.commands == ["?ASTAT", "?CNT1"] * 6

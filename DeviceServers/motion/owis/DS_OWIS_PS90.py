@@ -409,9 +409,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
             self._delay_lines_parameters[axis]["position"] = res
             self.info(f"Reading position localy for axis {axis}: {res}", False)
             if sample is not None:
-                sample.valid = self._delay_lines_parameters[axis]["state"] == DevState.ON and (
-                    not self._is_tcp_backend_active() or self.lib.axis_ready_for_follow(axis)
-                )
+                sample.valid = self._delay_lines_parameters[axis]["state"] == DevState.ON
                 sample.position = float(res)
             return 0
 
@@ -694,7 +692,11 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                     try:
                         worker = Thread(target=self.follow_after_moving, args=(axis,), daemon=True)
                         session[axis] = Follow(
-                            worker, operation_id, self._delay_lines_parameters[axis], _transport(self)
+                            worker, operation_id, self._delay_lines_parameters[axis], _transport(self),
+                            tcp_ready=(
+                                self.lib.axis_ready_for_follow(axis)
+                                if self._is_tcp_backend_active() else None
+                            ),
                         )
                         worker.start()
                     except Exception as error:
@@ -734,7 +736,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                     owner.ready = False
                     if (
                         owner.pending
-                        or (self._is_tcp_backend_active() and not ready)
+                        or (owner.tcp_ready is not None and not ready)
                         or self.get_state() != DevState.ON
                         or owner.parameters["state"] != DevState.ON
                         or axis in getattr(self, "_axis_stop_in_progress", {})
