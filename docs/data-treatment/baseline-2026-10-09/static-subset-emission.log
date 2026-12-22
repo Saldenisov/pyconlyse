@@ -1,0 +1,14 @@
+{
+  "upstream": {
+    "returncode": 0,
+    "stdout": "{\"hint\": {\"node_type\": \"subset\", \"prim_id\": null, \"python_code\": \"_lv.array_subset(array, index, length)\", \"confidence\": \"node_type\"}, \"emission\": \"subarray = _lv.array_subset(transposed_data, axis0_start, delay_min, None, requested_n)\", \"error\": null}\n",
+    "stderr": "",
+    "converter": "C:\\dev\\TRANCON-analysis\\converter\\upstream-2026-10-09-46c492d"
+  },
+  "frozen_oct4": {
+    "returncode": 0,
+    "stdout": "{\"hint\": {\"node_type\": \"subset\", \"prim_id\": null, \"python_code\": \"_lv.array_subset(array, index, length)\", \"confidence\": \"node_type\"}, \"emission\": \"subarray = _lv.array_subset_nd(transposed_data, [(axis0_start, None), (delay_min, requested_n)])\", \"error\": null}\n",
+    "stderr": "",
+    "converter": "C:\\dev\\TRANCON-analysis\\converter\\replay-baseline-2026-10-04"
+  }
+}

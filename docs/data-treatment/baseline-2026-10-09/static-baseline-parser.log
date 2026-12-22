@@ -1,0 +1,8 @@
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VICD' section 0 patches parse exception: No parsing made for MCLVRTPatches.
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VICD' section 0 size is 13540 and does not match parsed size 13488
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VITS' section 0 parse exception: LVVariant has ver set to size=0x001A57, but file version is above LV8.0.
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VITS' section 0 size is 6768 and does not match parsed size 25
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VICD' section 1 patches parse exception: No parsing made for MCLVRTPatches.
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VICD' section 1 size is 524 and does not match parsed size 500
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VICD' section 2 patches parse exception: No parsing made for MCLVRTPatches.
+C:\dev\TRANCON\dependecies\BG_corrSD.vi: Warning: Block b'VICD' section 2 size is 304 and does not match parsed size 280

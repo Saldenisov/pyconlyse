@@ -1,0 +1,6 @@
+{
+  "source_uid": "43",
+  "emission_after": "subarray = _lv.array_subset_nd(transposed_data, [(axis0_start, None), (delay_min, requested_n)])",
+  "subset_code_executed": false,
+  "native_numeric_execution": false
+}

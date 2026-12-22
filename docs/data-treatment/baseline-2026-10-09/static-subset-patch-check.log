@@ -1,0 +1,122 @@
+{
+  "base_HEAD": "46c492d1571d8d0581ca04435a9f74cdc8dd82ea",
+  "temporary_checkout": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+  "patch_sha256": "9b0cac72d0f7205f281d14150ec7047bf23eef27b94e5ef736e2d5f72f46a0ca",
+  "patch_newline": "LF; raw subprocess bytes preserved",
+  "checks": [
+    {
+      "argv": [
+        "git",
+        "clone",
+        "--no-hardlinks",
+        "--no-checkout",
+        "C:\\dev\\TRANCON-analysis\\converter\\upstream-2026-10-09-46c492d",
+        "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base"
+      ],
+      "cwd": null,
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "Cloning into 'C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base'...\n"
+    },
+    {
+      "argv": [
+        "git",
+        "checkout",
+        "--detach",
+        "46c492d1571d8d0581ca04435a9f74cdc8dd82ea"
+      ],
+      "cwd": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "HEAD is now at 46c492d fix(graph): symbolic path roots never resolve against the caller\n"
+    },
+    {
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "cwd": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+      "returncode": 0,
+      "stdout": "46c492d1571d8d0581ca04435a9f74cdc8dd82ea\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "apply",
+        "--check",
+        "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\static-subset-fix.patch"
+      ],
+      "cwd": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "apply",
+        "--reverse",
+        "--check",
+        "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\static-subset-fix.patch"
+      ],
+      "cwd": "C:\\dev\\TRANCON-analysis\\converter\\upstream-2026-10-09-46c492d",
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "apply",
+        "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\static-subset-fix.patch"
+      ],
+      "cwd": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "git",
+        "apply",
+        "--reverse",
+        "--check",
+        "C:\\dev\\pyconlyse\\docs\\data-treatment\\baseline-2026-10-09\\static-subset-fix.patch"
+      ],
+      "cwd": "C:\\dev\\TRANCON-analysis\\cache\\baseline-2026-10-09-static\\subset-receipt-jt64iq4g\\base",
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "files": [
+    {
+      "path": "src/lvkit/codegen/nodes/primitive.py",
+      "normalized_lf_equal": true,
+      "working_sha256": "80c79aa2ccd18274a1ab439d4d9b2a7f82f3c4ab1706f12e8b2b374ead82fb1e",
+      "replayed_sha256": "baf0276200bbb60465d2194a9409e97d8dc1c88dcb688e28fad295fb1100e03d"
+    },
+    {
+      "path": "src/lvkit/runtime/lv.py",
+      "normalized_lf_equal": true,
+      "working_sha256": "6100af90405b7c25f4003240dfa812e351b4c877bc43cda8c21895b12a994b0f",
+      "replayed_sha256": "96415717240d3f995a9b0066d2c72af2cfa7872b57f311c7d2e0004e12d65cf9"
+    },
+    {
+      "path": "src/lvkit/codegen/nodes/array_subset_node.py",
+      "normalized_lf_equal": true,
+      "working_sha256": "a71b26e6a76985607e7dc1c73448e5df528c91c83d68613cabb0ef01bad0f5a6",
+      "replayed_sha256": "4a5833a37c8fe04b13474c00a9608d755e5829339479de151b2910120218f50d"
+    },
+    {
+      "path": "tests/test_array_subset_codegen.py",
+      "normalized_lf_equal": true,
+      "working_sha256": "18ecfbeca0bb3c8058bc2d967ecb6b6315dc46445527eb9e2748612a0439045e",
+      "replayed_sha256": "c9b2b1a2f2eeb28d3d0be31b407d7f55e8cfc58ebabfa586b770035c2d1953ac"
+    }
+  ],
+  "working_source_modified": false,
+  "new_tests_run": false
+}
