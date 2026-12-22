@@ -3509,6 +3509,11 @@ class DS_LaserPointing(DS_ControlPosition):
             "height": int(profile["height"]),
         }
         frames = []
+        frame_ids = []
+        check_duplicates = (
+            config.get("alignment_objective") == "centering"
+            or config.get("mode") == "capture_staged"
+        )
         for sample_index in range(config["samples"]):
             if getattr(self, "cgc", False):
                 self._search_progress.update({
@@ -3533,7 +3538,7 @@ class DS_LaserPointing(DS_ControlPosition):
                     frame = self._fresh_camera_image(camera)
                     if frame.size == 0 or frame.ndim < 2:
                         raise ValueError("camera returned an empty frame")
-                    if config.get("alignment_objective") == "centering" or config.get("mode") == "capture_staged":
+                    if check_duplicates:
                         hashes = getattr(self, "_alignment_frame_hashes", None)
                         if hashes is None:
                             hashes = self._alignment_frame_hashes = deque(maxlen=64)
@@ -3545,8 +3550,11 @@ class DS_LaserPointing(DS_ControlPosition):
                     # frame poison the median profile; consume the existing
                     # invalid-frame retry budget and wait for another frame.
                     beam_contour_symmetry([frame], **profile_arguments)
-                    if config.get("alignment_objective") == "centering" or config.get("mode") == "capture_staged":
+                    if check_duplicates:
                         hashes.append(digest)
+                        # _fresh_camera_image owns a copy. Keep the identity of
+                        # this accepted snapshot through aperture verification.
+                        frame_ids.append(digest.hex())
                     frames.append(frame)
                     break
                 except Exception as error:
@@ -3589,7 +3597,10 @@ class DS_LaserPointing(DS_ControlPosition):
         self._last_beam_shape = shape
         if config.get("centering_strategy") == "learned_response":
             self._last_profile_image = np.median(np.stack(frames), axis=0)
-            self._last_profile_frame_ids = [hashlib.blake2b(frame.tobytes(), digest_size=16).hexdigest() for frame in frames]
+            self._last_profile_frame_ids = frame_ids if check_duplicates else [
+                hashlib.blake2b(frame.tobytes(), digest_size=16).hexdigest()
+                for frame in frames
+            ]
             if config.get('shape_metric') == 'elliptical_intensity':
                 self._last_profile_frames = [np.array(frame,copy=True) for frame in frames]
         return tuple(shape["alignment_centroid"] if config.get("alignment_objective") == "centering"

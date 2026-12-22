@@ -91,6 +91,11 @@ def _grayscale_camera_image(image, width=None, height=None):
     raise ValueError(f"unsupported colour camera image shape {array.shape}")
 
 
+def _median_grayscale(frames):
+    """Grayscale conversion already returns float64. One frame is its own median."""
+    return frames[0] if len(frames) == 1 else np.median(np.stack(frames), axis=0)
+
+
 def _fitted_contour(contour):
     """Fit a subpixel circle and ellipse to one iso-intensity border."""
 
@@ -139,6 +144,10 @@ def _visibility_from_gray(gray, threshold):
         raise ValueError("camera frame contains non-finite intensities")
 
     smoothed = cv2.GaussianBlur(gray.astype(np.float32), (3, 3), 0)
+    return _visibility_from_smoothed(gray, smoothed, threshold)
+
+
+def _visibility_from_smoothed(gray, smoothed, threshold):
     height, width = smoothed.shape
     border_width = max(2, min(height, width) // 12)
     border_mask = np.zeros(smoothed.shape, dtype=bool)
@@ -394,17 +403,17 @@ def beam_contour_symmetry(
               for frame in images]
     if not frames or any(frame.shape != frames[0].shape for frame in frames):
         raise ValueError("camera frames are missing or have inconsistent sizes")
-    gray = np.median(np.stack(frames), axis=0)
+    gray = _median_grayscale(frames)
     if not np.isfinite(gray).all():
         raise ValueError("camera frame contains non-finite intensities")
     if min(gray.shape) < 12:
         raise ValueError("camera image is too small for contour analysis")
 
-    visibility = _visibility_from_gray(gray, threshold)
+    smoothed = cv2.GaussianBlur(gray.astype(np.float32), (3, 3), 0)
+    visibility = _visibility_from_smoothed(gray, smoothed, threshold)
     if visibility["ambient_light_high"]:
         raise ValueError(visibility["message"])
 
-    smoothed = cv2.GaussianBlur(gray.astype(np.float32), (3, 3), 0)
     border = np.concatenate(
         (smoothed[0], smoothed[-1], smoothed[:, 0], smoothed[:, -1])
     )

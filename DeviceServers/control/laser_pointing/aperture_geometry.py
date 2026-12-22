@@ -7,7 +7,7 @@ from math import isfinite
 
 import numpy as np
 
-from .beam_metrics import _grayscale_camera_image, cv2
+from .beam_metrics import _grayscale_camera_image, _median_grayscale, cv2
 
 
 class ApertureGeometryUnavailable(ValueError):
@@ -38,7 +38,7 @@ def aperture_image_residual(open_images, closed_images, threshold, *,
         frames = [_grayscale_camera_image(f, width=width, height=height) for f in images]
         if not frames or any(f.shape != frames[0].shape for f in frames):
             raise ApertureGeometryUnavailable("missing or mismatched aperture images")
-        image = np.median(np.stack(frames), axis=0).astype(np.float32)
+        image = _median_grayscale(frames).astype(np.float32)
         if not np.isfinite(image).all() or min(image.shape) < 12:
             raise ApertureGeometryUnavailable("invalid aperture image")
         return cv2.GaussianBlur(image, (3, 3), 0)
@@ -96,15 +96,18 @@ def aperture_image_residual(open_images, closed_images, threshold, *,
 
     open_weights = np.where(mask, open_signal, 0.)
     closed_weights = np.where(mask, normalized, 0.)
-    yy, xx = np.indices(opened.shape, dtype=float)
+    # Broadcast the two coordinate vectors without allocating two full images.
+    yy, xx = np.indices(opened.shape, dtype=float, sparse=True)
 
-    def centroid(weights):
-        total = float(weights.sum())
+    def centroid(weights, mass):
+        total = float(mass)
         if total <= 0:
             raise ApertureGeometryUnavailable("aperture image has no positive beam mass")
         return np.array([np.sum(weights * xx) / total, np.sum(weights * yy) / total])
 
-    open_centre, closed_centre = centroid(open_weights), centroid(closed_weights)
+    open_mass, closed_mass = open_weights.sum(), closed_weights.sum()
+    open_centre = centroid(open_weights, open_mass)
+    closed_centre = centroid(closed_weights, closed_mass)
     intensity_centres = dict(open=open_centre.tolist(), closed=closed_centre.tolist())
     gaussian_fits = None
     profile_fits = None
@@ -137,8 +140,8 @@ def aperture_image_residual(open_images, closed_images, threshold, *,
                             for name, fit in fits.items()}
             estimator_version = RADIAL_CENTRE_VERSION
     missing = np.maximum(open_weights - closed_weights, 0.)
-    clipped_fraction = float(missing.sum() / open_weights.sum())
-    transmission = float(closed_weights.sum() / open_weights.sum())
+    clipped_fraction = float(missing.sum() / open_mass)
+    transmission = float(closed_mass / open_mass)
     residual = closed_centre - open_centre
     identifiable = bool(clipped_fraction >= minimum_clipped_fraction and transmission >= .15)
     return {
