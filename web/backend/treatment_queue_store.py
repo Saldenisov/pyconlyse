@@ -1,12 +1,13 @@
 """Per-session treatment queues, job execution, and output reservations."""
 
+import logging
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime, timezone
-from threading import BoundedSemaphore, Lock, Thread, local
+from threading import BoundedSemaphore, Lock, Thread, current_thread, local
 from time import monotonic
 from typing import Dict, List, Optional
 from uuid import uuid4
@@ -161,16 +162,15 @@ class TreatmentQueueStore:
             "recipe": deepcopy(recipe),
         } for recipe in recipes]
         with self._lock:
-            outputs = [str((job["recipe"].get("output") or {}).get("path") or "") for job in new_jobs]
-            keys = [self._output_reservation_key(output) for output in outputs if output]
+            reservations = [
+                (self._output_reservation_key(path), f"queue:{job['job_id']}")
+                for job in new_jobs if (path := self._output_path(job))
+            ]
+            keys = [key for key, _ in reservations]
             if len(keys) != len(set(keys)) or any(key in self._output_reservations for key in keys):
                 raise ValueError("Output path is already reserved by an active queue or save operation")
-            jobs = self._queues.setdefault(session_id, [])
-            self._prune_terminal_jobs(session_id, jobs)
-            for job, output in zip(new_jobs, outputs):
-                self._reserve_output_locked(output, f"queue:{job['job_id']}")
-            jobs.extend(new_jobs)
-            self._persist_locked(session_id)
+            self._commit_edit_locked(session_id, self._queues.get(session_id, []) + new_jobs)
+            self._output_reservations.update(reservations)
             return [self._public_job(job) for job in new_jobs]
 
     def snapshot(self, session_id: str) -> Dict[str, object]:
@@ -202,25 +202,32 @@ class TreatmentQueueStore:
                     continue
                 if job["status"] != "queued":
                     raise RuntimeError("Only queued jobs can be removed")
-                removed = jobs.pop(index)
-                output_path = str(
-                    (removed.get("recipe", {}).get("output") or {}).get("path") or ""
-                )
-                self._release_output_locked(output_path, f"queue:{removed['job_id']}")
-                self._persist_locked(session_id)
-                return self._public_job(removed)
+                self._commit_edit_locked(session_id, jobs[:index] + jobs[index + 1:])
+                self._release_output_locked(self._output_path(job), f"queue:{job_id}")
+                return self._public_job(job)
         raise KeyError(job_id)
 
-    def _prune_terminal_jobs(self, session_id: str, jobs: List[Dict[str, object]]) -> None:
+    @staticmethod
+    def _output_path(job):
+        return str((job["recipe"].get("output") or {}).get("path") or "")
+
+    def _commit_edit_locked(self, session_id, jobs):
+        """Publish membership, history and reservations only after the queue is durable."""
         terminal = [job for job in jobs if job["status"] in {"completed", "failed", "interrupted"}]
-        excess = len(terminal) - self._history_limit
-        if excess <= 0:
-            return
-        stale_ids = {job["job_id"] for job in terminal[:excess]}
-        jobs[:] = [job for job in jobs if job["job_id"] not in stale_ids]
-        self._discarded_terminal_jobs[session_id] = (
-            self._discarded_terminal_jobs.get(session_id, 0) + excess
-        )
+        excess = max(0, len(terminal) - self._history_limit)
+        if excess:
+            stale_ids = {job["job_id"] for job in terminal[:excess]}
+            jobs = [job for job in jobs if job["job_id"] not in stale_ids]
+        discarded = self._discarded_terminal_jobs.get(session_id, 0) + excess
+        if self._repository:
+            self._repository.save_queue(session_id, jobs, discarded)
+        self._queues[session_id] = jobs
+        self._discarded_terminal_jobs[session_id] = discarded
+
+    def _replace_job_locked(self, session_id, current, replacement):
+        self._commit_edit_locked(session_id, [
+            replacement if item is current else item for item in self._queues[session_id]
+        ])
 
     def start(self, session_id: str, executor) -> bool:
         """Start one drain worker. Returns False when it is already draining."""
@@ -234,7 +241,11 @@ class TreatmentQueueStore:
                 name=f"treatment-queue-{session_id[:8]}",
             )
             self._workers[session_id] = worker
-            worker.start()
+            try:
+                worker.start()
+            except Exception:
+                self._workers.pop(session_id, None)
+                raise
             return True
 
     def update_job(self, job_id: str, **updates) -> None:
@@ -251,6 +262,18 @@ class TreatmentQueueStore:
                         return
 
     def _drain(self, session_id: str, executor) -> None:
+        try:
+            self._drain_jobs(session_id, executor)
+        except Exception:
+            logging.getLogger(__name__).exception("Treatment queue worker stopped")
+        finally:
+            # The normal empty-queue path unregisters while still under the lock.
+            # A new worker may already be draining this session by now.
+            with self._lock:
+                if self._workers.get(session_id) is current_thread():
+                    self._workers.pop(session_id)
+
+    def _drain_jobs(self, session_id, executor):
         while True:
             with self._lock:
                 jobs = self._queues.get(session_id, [])
@@ -280,16 +303,15 @@ class TreatmentQueueStore:
 
     def _execute_job(self, session_id, job, executor, parallel):
         with self._lock:
-            if job["status"] != "queued":
+            # A user can remove a selected job while it waits for a sample slot.
+            if job["status"] != "queued" or not any(item is job for item in self._queues[session_id]):
                 return
-            job["status"] = "running"
-            job["phase"] = "preparing"
-            job["message"] = "Preparing immutable treatment recipe."
-            job["started_at"] = datetime.now(timezone.utc).isoformat()
-            job["error"] = None
             recipe = deepcopy(job["recipe"])
             job_id = str(job["job_id"])
-            self._persist_locked(session_id)
+            active = dict(job, status="running", phase="preparing", error=None,
+                          message="Preparing immutable treatment recipe.",
+                          started_at=datetime.now(timezone.utc).isoformat())
+            self._replace_job_locked(session_id, job, active)
 
         try:
             _treatment_thread_context.parallel_sample = parallel
@@ -297,33 +319,33 @@ class TreatmentQueueStore:
                 outcome = executor(job_id, recipe)
             finally:
                 _treatment_thread_context.parallel_sample = False
+
+            if not isinstance(outcome, dict):
+                raise TypeError("Treatment executor must return a dictionary")
+            changes = {
+                "status": "completed", "phase": "complete",
+                "message": str(outcome.get("message") or "Optical-density result saved."),
+                **{key: deepcopy(outcome.get(key)) for key in ("result", "saved", "preparation")},
+            }
         except Exception as exc:  # Job failures must remain observable.
-            with self._lock:
-                job["status"] = "failed"
-                job["phase"] = "error"
-                job["message"] = "Processing failed; inspect error."
-                job["error"] = str(exc)
-                job["completed_at"] = datetime.now(timezone.utc).isoformat()
-                output_path = str(
-                    (job.get("recipe", {}).get("output") or {}).get("path") or ""
-                )
-                self._release_output_locked(output_path, f"queue:{job['job_id']}")
-                self._prune_terminal_jobs(session_id, self._queues.get(session_id, []))
-                self._persist_locked(session_id)
-        else:
-            with self._lock:
-                job["status"] = "completed"
-                job["phase"] = "complete"
-                job["message"] = str(
-                    outcome.get("message") or "Optical-density result saved."
-                )
-                job["result"] = deepcopy(outcome.get("result"))
-                job["saved"] = deepcopy(outcome.get("saved"))
-                job["preparation"] = deepcopy(outcome.get("preparation"))
-                job["completed_at"] = datetime.now(timezone.utc).isoformat()
-                output_path = str(
-                    (job.get("recipe", {}).get("output") or {}).get("path") or ""
-                )
-                self._release_output_locked(output_path, f"queue:{job['job_id']}")
-                self._prune_terminal_jobs(session_id, self._queues.get(session_id, []))
-                self._persist_locked(session_id)
+            changes = {
+                "status": "failed", "phase": "error",
+                "message": "Processing failed; inspect error.", "error": str(exc),
+            }
+
+        with self._lock:
+            finished = dict(active, **changes, completed_at=datetime.now(timezone.utc).isoformat())
+            try:
+                self._replace_job_locked(session_id, active, finished)
+            except Exception as exc:
+                # The executor already ran. Retain the output evidence and never
+                # return this job to the pending list for automatic execution.
+                active.update(finished, status="interrupted", phase="interrupted", error=str(exc),
+                              message="Queue update failed. Inspect the output before retrying.")
+                try:
+                    self._persist_locked(session_id)
+                except Exception:
+                    logging.getLogger(__name__).exception("Could not persist interrupted treatment")
+                raise
+            finally:
+                self._release_output_locked(self._output_path(active), f"queue:{job_id}")
