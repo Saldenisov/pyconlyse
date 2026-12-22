@@ -16,6 +16,8 @@ import pump_probe_vd2_api as vd2
 
 @pytest.fixture(autouse=True)
 def empty_preview_cache(monkeypatch):
+    monkeypatch.setattr(vd2, "VD2_CAMERA_ONLY", False)
+    monkeypatch.setattr(vd2, "VD2_COORDINATOR_DEVICE", "")
     monkeypatch.setattr(vd2, "_preview_cache", None)
     monkeypatch.setattr(vd2, "_preview_cache_until", 0.0)
 
@@ -124,7 +126,11 @@ def test_flash_lamp_rejects_faults_motion_invalid_position_or_limits(monkeypatch
 def test_camera_setup_actions_do_not_race_active_measurement(monkeypatch, url):
     monkeypatch.setattr(vd2, "_approval_or_response", lambda *args: None)
     monkeypatch.setattr(vd2, "_proxy", lambda: object())
-    monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda _: (_ for _ in ()).throw(RuntimeError("Measurement busy")))
+    def busy(proxy, *, allow_live=False):
+        assert allow_live is False
+        raise RuntimeError("Measurement busy")
+
+    monkeypatch.setattr(vd2, "_assert_preparation_idle", busy)
     monkeypatch.setattr(vd2, "_zaber_stage_state", lambda: pytest.fail("must not touch mirror"))
     response = client().post("/api/pump-probe-vd2/alignment/" + url, json={})
     assert response.status_code == 503
@@ -137,7 +143,10 @@ def test_open_shutters_verifies_each_readback_without_starting_acquisition(monke
     proxy = SimpleNamespace(write_attribute=lambda *args: writes.append(args))
     monkeypatch.setattr(vd2, "_approval_or_response", lambda *args: None)
     monkeypatch.setattr(vd2, "_proxy", lambda: proxy)
-    monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda _: None)
+    def verify_idle(camera, *, allow_live):
+        assert camera is proxy and allow_live is False
+
+    monkeypatch.setattr(vd2, "_assert_preparation_idle", verify_idle)
     monkeypatch.setattr(vd2, "_remoteex_readback", lambda _, query: first_readback if "TD" in query else "Open")
     response = client().post("/api/pump-probe-vd2/alignment/open-shutters", json={})
     assert response.status_code == code
@@ -159,12 +168,12 @@ def test_align_verifies_settings_before_live_and_never_writes_magnets(monkeypatc
     monkeypatch.setattr(vd2, "_assert_preparation_idle", lambda _: calls.append("idle verified"))
     monkeypatch.setattr(vd2, "_remoteex_readback", lambda _, query: "Operate" if "Mode" in query else "1 us")
     monkeypatch.setattr(vd2, "_apply_vd2_timing", lambda *_: calls.append("timing applied"))
-    monkeypatch.setattr(vd2, "_verify_vd2_timing_ready", lambda _: calls.append("timing verified"))
+    monkeypatch.setattr(vd2, "_verify_vd2_timing_ready", lambda _, *, live: calls.append(("timing verified", live)))
     monkeypatch.setattr(vd2, "_snapshot", lambda _: {})
     assert client().post("/api/pump-probe-vd2/alignment/start", json={}).status_code == 200
     assert calls == ["idle verified", ("streak_mode", "Operate"), ("time_range", "1 us"),
-                     "timing applied", ("streak_shutter", "Open"),
-                     ("spectrograph_shutter", "Open"), "timing verified", ("StartLive", None)]
+                     ("timing verified", True), ("streak_shutter", "Open"),
+                     ("spectrograph_shutter", "Open"), ("StartLive", None)]
 
 
 @pytest.mark.parametrize("status,code", [("idle", 200), ("busy,Live", 200), ("busy,Acquire", 503)])
@@ -426,51 +435,48 @@ def test_save_phase_overrides_an_otherwise_fresh_cached_preview(monkeypatch):
 
 
 @pytest.mark.parametrize("failure", [False, True])
-def test_parallel_viewer_shares_pending_frame_or_its_failure_without_another_native_read(monkeypatch, failure):
-    from threading import Event, Lock, Thread
-    started, waiting, release = Event(), Event(), Event()
-    native_lock = Lock()
-    class ObservedLock:
-        def acquire(self, **kwargs):
-            if "timeout" in kwargs:
-                waiting.set()
-            return native_lock.acquire(**kwargs)
-        def release(self):
-            native_lock.release()
-    monkeypatch.setattr(vd2, "_preview_lock", ObservedLock())
+def test_parallel_viewer_gets_completed_frame_or_error_on_next_poll(monkeypatch, failure):
+    from threading import Event, Thread
+
+    started, release = Event(), Event()
+    monkeypatch.setattr(vd2, "time", SimpleNamespace(monotonic=lambda: 20.0, time=vd2.time.time))
     monkeypatch.setattr(vd2, "_preview_cache", ({"success": True, "width": 1}, 200))
     reads, responses = [], []
+
     def read(_):
         reads.append(True)
         started.set()
-        assert release.wait(2)
+        assert release.wait(5)
         if failure:
             raise RuntimeError("Camera read failed")
         return {"width": 2, "height": 3}
+
     preview_reader(monkeypatch, read)
-    def request():
-        response = client().get("/api/pump-probe-vd2/preview")
-        responses.append((response.status_code, response.json))
-    owner, viewer = Thread(target=request), Thread(target=request)
+    url = "/api/pump-probe-vd2/preview"
+    viewer = client()
+    owner = Thread(target=lambda: responses.append(client().get(url)))
     owner.start()
     try:
-        assert started.wait(2)
-        viewer.start()
-        assert waiting.wait(2)
-        release.set()
+        assert started.wait(5)
+        pending = viewer.get(url)
+        assert pending.status_code == 200
+        assert pending.json == {"success": True, "frame_available": False, "stream_state": "waiting_for_frame"}
+        assert owner.is_alive() and reads == [True]
     finally:
         release.set()
-        owner.join(2)
-        if viewer.ident is not None:
-            viewer.join(2)
-    assert len(reads) == 1
-    assert len(responses) == 2
-    assert responses[0] == responses[1]
+        owner.join(5)
+
+    assert not owner.is_alive()
+    first, = responses
+    completed = viewer.get(url)
+    assert reads == [True]
+    assert (completed.status_code, completed.json) == (first.status_code, first.json)
     if failure:
-        assert responses[0] == (503, {"success": False, "error": "Camera read failed"})
+        assert completed.status_code == 503
+        assert completed.json == {"success": False, "error": "Camera read failed"}
     else:
-        assert responses[0][1]["width"] == 2
-        assert "received_at" in responses[0][1]
+        assert completed.status_code == 200 and completed.json["width"] == 2
+        assert "received_at" in completed.json
 
 
 def test_snapshot_batches_cached_attributes_and_preserves_individual_faults(monkeypatch):
