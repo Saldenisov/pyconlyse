@@ -235,6 +235,41 @@ async function waitForSample(refresh, target, tolerance = 0.02) {
   throw new Error('Sample position unconfirmed. Verify the stage before recording.');
 }
 
+async function readPlanStage() {
+  const response = await fetch(API, { credentials: 'include', cache: 'no-store' });
+  return jsonResponse(response, 'Could not verify OWIS position');
+}
+
+export async function verifyPlanStage(targets, atTarget = false) {
+  const state = await readPlanStage();
+  const axis = state?.owis_sample;
+  if (state?.error || axis?.error || axis?.state !== 'ON' || axis.axis_state !== 'ON'
+      || !Number.isFinite(axis.position_mm))
+    throw new Error(state?.error || axis?.error || 'OWIS sample stage is not ready.');
+  for (const mm of targets) {
+    const error = travelError(axis, mm);
+    if (error) throw new Error(error + ' (' + mm + ' mm)');
+    if (atTarget && Math.abs(axis.position_mm - mm) > 0.02)
+      throw new Error('Sample position changed. Verify the holder before recording.');
+  }
+  return axis.position_mm;
+}
+
+export async function movePlanStage(target, check, setStop) {
+  const position = await verifyPlanStage([target]);
+  check();
+  if (Math.abs(position - target) <= 0.0001) return;
+  setStop(() => command(OWIS, 'stop_axis', SAMPLE_AXIS));
+  try {
+    const result = await command(OWIS, 'move_axis', [SAMPLE_AXIS, target]);
+    if (String(result.result) !== '0') throw new Error(String(result.result || 'OWIS move failed'));
+    await waitForSample(() => { check(); return readPlanStage(); }, target,
+      Math.min(0.02, Math.abs(position - target) / 2));
+  } finally {
+    setStop(null);
+  }
+}
+
 function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measurement = false, disabled = false, readError = '', workspace = false }) {
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);

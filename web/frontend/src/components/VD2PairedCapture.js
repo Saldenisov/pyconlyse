@@ -1,3 +1,4 @@
+import useMeasurementPlan from './VD2MeasurementPlan';
 import { confirmExperimentFolder } from '../experimentFolders';
 import { useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -65,7 +66,7 @@ function measurementProgress(measurement, protocol, run, pending) {
 }
 
 export default function VD2PairedCapture({
-  available, directTango = false, mode, onModeChange, run, settings, disabled, roi, preview, protocol, onUpdate, onStop, onBruit,
+  available, sampleMap, directTango = false, mode, onModeChange, run, settings, disabled, roi, preview, protocol, onUpdate, onStop, onBruit,
   cameraIdle, live, liveStarting, liveBlocked, onLive, flashLamp, dg645, sampleHolder, instrumentSettings,
   correction, correctionRange, correctionFixed,
   referenceConfirmed, canFixCorrection, canConfirmReference,
@@ -128,6 +129,10 @@ export default function VD2PairedCapture({
     if (run?.active && run?.mode === 'precision') setTarget(String(run.target_mod));
   }, [run?.active, run?.mode, run?.target_mod]);
 
+  const bruitFrames = Number(settings.framesPerHis ?? 100);
+  const blocked = active || disabled || pending || guidedActive || Boolean(measurement?.close_faraday);
+  const plan = useMeasurementPlan({sampleMap:directTango && sampleMap, mode, values:instrumentSettings?.values,
+    measureBruit, defaultCount:pairLimit, noiseFrames:bruitFrames, disabled:blocked, update:onUpdate});
   if (!available) return null;
   const send = async (action, body) => {
     setPending(true);
@@ -147,19 +152,7 @@ export default function VD2PairedCapture({
       setPending(false);
     }
   };
-  const bruitFrames = Number(settings.framesPerHis ?? 100);
-  const start = async () => {
-    setPending(true);
-    setError('');
-    let folder;
-    try {
-      folder = await confirmExperimentFolder('vd2', settings.outputRoot);
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setPending(false);
-    }
-    if (!folder) return;
+  const buildBody = folder => {
     const analysisBand = corrected ? { delay_range: delayRange, precision_axis: fixedCorrection ? 'kinetics' : precisionAxis } : {};
     const body = {
       output_root: folder,
@@ -179,6 +172,22 @@ export default function VD2PairedCapture({
       ...(directTango && { measure_bruit: measureBruit, bruit_frames: measureBruit ? bruitFrames : null,
         reference_calibration_key: referenceCalibrationKey }),
     };
+    return body;
+  };
+  const start = async () => {
+    if (plan.selected) return plan.start(buildBody(settings.outputRoot));
+    setPending(true);
+    setError('');
+    let folder;
+    try {
+      folder = await confirmExperimentFolder('vd2', settings.outputRoot);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setPending(false);
+    }
+    if (!folder) return;
+    const body = buildBody(folder);
     return send(directTango ? 'measurement/start' : 'start', body);
   };
   const control = async (path, body, next) => {
@@ -209,14 +218,15 @@ export default function VD2PairedCapture({
     await start();
   };
   const resume = () => directTango ? resumePaired() : control('/alignment/open-shutters', {}, resumePaired);
-  const locked = active || disabled || pending || guidedActive || Boolean(measurement?.close_faraday);
+  const locked = blocked || plan.running;
   const displayedCenter = active ? band?.center_nm : correctionRange.center ?? correction.center;
   const displayedBandwidth = active && band ? 2 * band.half_width_nm : correctionRange.bandwidth ?? correction.bandwidth;
   const validLimit = pairLimit === null || (Number.isInteger(pairLimit) && pairLimit >= 1 && pairLimit <= 10000);
   const validBruit = !directTango || !measureBruit
     || (Number.isInteger(bruitFrames) && bruitFrames >= (mode === 'precision' ? 8 : 2) && bruitFrames <= 65535);
   const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
-  const cannotStart = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live)) || !settings.runName?.trim() || !validLimit || !validBruit
+  const cannotStart = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live)) || plan.stale
+    || (!plan.selected && (!settings.runName?.trim() || !validLimit)) || !validBruit
     || !hasReference
     || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
     || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
@@ -291,10 +301,12 @@ export default function VD2PairedCapture({
       <div className="vd2-paired-live">
         {desk?.liveSlot ? createPortal(liveButton, desk.liveSlot) : liveButton}
         {!desk && switches}
+        {plan.button}
         {directTango && <VD2MeasurementDemo disabled={cannotStart} onStart={start}>
           {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}
         </VD2MeasurementDemo>}
       </div>
+      {plan.warning && <small role="alert">{plan.warning}</small>}
       {measurement?.status === 'stopped' && !measurement.close_faraday && !active &&
         <small role="status">Stopped. Check the sample and Faraday, then use Do Measurement for a fresh run.</small>}
       {progress && <small className="vd2-measure-status" role="status">{progress.label}</small>}
@@ -371,7 +383,7 @@ export default function VD2PairedCapture({
       {run?.export_warning && <small role="alert">{run.export_warning}</small>}
       {run?.treatment_status === 'processing' && <small role="status">Calculating DAT files…</small>}
       {run?.treatment_warning && <small role="alert">{run.treatment_warning}</small>}
-      {showOperatorPrompt && <div className="vd2-modal-backdrop">
+      {!plan.running && showOperatorPrompt && <div className="vd2-modal-backdrop">
         <section className="vd2-phase-dialog" role="dialog" aria-modal="true" aria-label={operatorTitle}>
           <header><h2>{operatorTitle}</h2></header>
           {waitingForLightBlock ? <p>Physically block the light at the entrance slit. Keep it blocked until Bruit is saved.</p>

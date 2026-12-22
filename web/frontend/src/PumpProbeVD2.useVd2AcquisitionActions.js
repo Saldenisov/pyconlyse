@@ -260,6 +260,7 @@ export function useVd2AcquisitionActions({
       let response, payload;
       for (let attempt = 0; attempt <= 3; attempt += 1) {
         if (!protocolAlive.current) return;
+        resolution?.checkPlan?.();
         response = await fetchVd2(url, options);
         payload = await response.json();
         // The server emits this code before consuming the plan or calling Tango.
@@ -283,6 +284,7 @@ export function useVd2AcquisitionActions({
     } catch (requestError) {
       if(!protocolAlive.current)return;
       setRepeatConflict(null);setPreparedPhase(null);
+      if (resolution?.checkPlan) throw requestError;
       reportError(requestError.message, `Start ${phase}`);
     } finally {
       protocolStartActive.current=false;

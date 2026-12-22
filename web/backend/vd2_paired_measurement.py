@@ -102,7 +102,9 @@ class PairedMeasurement:
                  "park_lamp_for_bruit": park_lamp_for_bruit, "close_faraday": False, "error": ""}
         if not measure_bruit:
             root = Path(plan.output_root)
-            select_dark_artifact(root, plan.sample_name, "latest")
+            artifact = select_dark_artifact(root, plan.sample_name, plan.reuse_bruit)
+            if plan.reuse_bruit not in ("latest", "none"):
+                state["bruit_artifact_id"] = artifact["id"]
             folder = _reserve_sample_folder(root, plan.sample_name)
             plan = replace(plan, sample_name=folder.name)
             try:

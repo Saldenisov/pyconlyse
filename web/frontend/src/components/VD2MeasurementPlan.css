@@ -1,0 +1,44 @@
+.vd2-paired-live .vd2-plan-trigger { flex: 0 1 auto; font-size: 12px; }
+.vd2-plan {
+  color-scheme: dark;
+  color: #e6eff7;
+  background: #131d28;
+  border: 1px solid #425974;
+  border-radius: 12px;
+  padding: 18px;
+  width: min(515px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  font: 14px/1.45 system-ui, sans-serif;
+  box-shadow: 0 16px 70px #0008;
+  overflow-wrap: anywhere;
+}
+.vd2-plan::backdrop { background: #080f1666; }
+.vd2-plan header, .vd2-plan footer, .vd2-plan label { display: flex; align-items: center; gap: 8px; }
+.vd2-plan header { justify-content: space-between; font-size: 17px; }
+.vd2-plan footer { justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+.vd2-plan small { color: #a9bfd5; display: block; margin-top: 4px; }
+.vd2-plan button, .vd2-plan input[type=number] {
+  border-radius: 5px;
+  border: 1px solid #415771;
+  color: inherit;
+  background: #233346;
+  padding: 5px 10px;
+  font: inherit;
+}
+.vd2-plan button:not(:disabled) { cursor:pointer; }
+.vd2-plan button:not(:disabled):hover { border-color:#70c8ff; }
+.vd2-plan button:disabled { opacity:.42; }
+.vd2-plan button.primary { background:#12694e; border-color:#289776; }
+.vd2-plan button.stop, .vd2-plan [role=alert] { color:#ffa799; }
+.vd2-plan-table { max-height: 42vh; overflow:auto; margin:14px 0; }
+.vd2-plan table { border-collapse:collapse; width:100%; text-align:left; font-variant-numeric:tabular-nums; }
+.vd2-plan th { position:sticky; top:0; background:#1b2939; font-size:12px; color:#bcd3ec; }
+.vd2-plan th, .vd2-plan td { padding:5px; border-bottom:1px solid #354354; }
+.vd2-plan td:nth-child(2) { min-width:72px; }
+.vd2-plan td:last-child { white-space:nowrap; }
+.vd2-plan td button { padding:3px 8px; margin-right:3px; }
+.vd2-plan tr[data-selected=true] { background:#173545; }
+.vd2-plan input[type=number] { width:82px; box-sizing:border-box; background:#0b1521; }
+.vd2-plan input[aria-invalid=true] { border-color:#ff8a80; }
+.vd2-plan input[type=checkbox] { accent-color:#48bfad; width:15px; height:15px; }

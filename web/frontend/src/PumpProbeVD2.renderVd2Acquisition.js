@@ -482,7 +482,7 @@ export function renderVd2Acquisition({
             <Vd2PhaseProtocol
               pairedMode={pairedMode}
               fluorescence={fluorescence ? {
-                values: acquisitionValues,
+                sampleMap, values: acquisitionValues,
                 output: <VD2Dg645Output compact {...manualOutput} />,
                 panels: locked => <>
                   <VD2AcquisitionReference {...referenceControls} live={live} preview={preview}
@@ -512,7 +512,7 @@ export function renderVd2Acquisition({
                 enableBlocked={flashLamp.enableBlocked || !state.coordinator.prepared} />}
               sampleHolder={!pairedMode && <VD2SampleHolder sampleMap={sampleMap} disabled={stageLocked} measurement mirror sweepLamp={sweepLamp} />}
             />
-            {pairedMode && <VD2PairedCapture available={protocol?.paired_available} run={protocol?.paired} settings={protocolSettings}
+            {pairedMode && <VD2PairedCapture sampleMap={sampleMap} available={protocol?.paired_available} run={protocol?.paired} settings={protocolSettings}
               directTango={directTango} mode={pairedStopMode} onModeChange={setPairedStopMode}
               protocol={protocol} onBruit={() => prepareProtocolPhase('BRUIT')}
               onBruitFrames={value => updateProtocolSetting('framesPerHis', value)}

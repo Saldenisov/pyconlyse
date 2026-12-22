@@ -344,3 +344,41 @@ test('only the current Bruit job can be stopped before saving', () => {
   view.rerender(panel('dark','saving'));
   expect(stop).toBeDisabled();
 });
+
+test('plan uses defined samples instead of a typed name and honors operator confirmation', async () => {
+  const positions = require('./vd2SamplePositions');
+  const stages = require('./VD2TranslationStages');
+  const layout = {...positions.newLayout(),slots:[positions.slot('water'), positions.slot('gap'),
+    {...positions.slot('sample'),name:'Test'},positions.slot('lanex')].slice(0,3),lanex:'90'};
+  const read = jest.spyOn(positions,'layoutStore').mockResolvedValue(layout);
+  const verify = jest.spyOn(stages,'verifyPlanStage').mockResolvedValue(0);
+  const move = jest.spyOn(stages,'movePlanStage').mockResolvedValue(undefined);
+  try {
+    const settings = {...props.settings,runName:''};
+    render(<VD2PairedCapture {...props} settings={settings} directTango
+      sampleMap={{folder:settings.outputRoot,account:{username:'test'}}} />);
+    const run = screen.getByRole('button',{name:'Do Measurement'});
+    expect(run).toBeDisabled();
+    fireEvent.click(screen.getByText('Plan Measurement'));
+    fireEvent.click(await screen.findByLabelText('Select all samples'));
+    expect(screen.queryByLabelText('Include LANEX')).toBeNull();
+    expect(screen.queryByLabelText('Include Empty')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Pairs for Test'),{target:{value:'300'}});
+    fireEvent.click(screen.getByLabelText('Move Test up'));
+    expect(screen.getByText(/500 pairs/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Apply plan'));
+    expect(run).toBeEnabled();
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.click(run);
+    await screen.findByText('Faraday is closed');
+    expect(verify).toHaveBeenCalledWith([36,0]);
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Stop plan'));
+    await screen.findByText('Plan interrupted');
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Done'));
+    fireEvent.click(screen.getByText('Plan Measurement (2)'));
+    fireEvent.click(screen.getByText('Clear plan'));
+    expect(run).toBeDisabled();
+  } finally { read.mockRestore(); verify.mockRestore(); move.mockRestore(); }
+});

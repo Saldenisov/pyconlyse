@@ -573,3 +573,26 @@ def test_missing_bruit_requests_a_reference_without_arming_dg645(rig):
     run.wait(5)
     assert run.status()["status"] == "bruit_required"
     assert not run.status()["active"] and not events
+
+def test_guided_plan_pins_explicit_bruit(tmp_path, monkeypatch):
+    import vd2_paired_measurement as module
+
+    ref = "a" * 32
+    chosen, started = [], []
+    monkeypatch.setattr(module, "select_dark_artifact",
+                        lambda root, name, reuse: chosen.append(reuse) or {"id": reuse})
+    monkeypatch.setattr(module, "stop_live_for_paired", lambda coordinator: None)
+    api = SimpleNamespace(
+        VD2_COORDINATOR_DEVICE="controller",
+        DeviceProxy=lambda _: SimpleNamespace(set_timeout_millis=lambda _: None),
+        _measurement_protocol=SimpleNamespace(status=lambda: {}),
+        _paired_acquisition=SimpleNamespace(status=lambda: {"active": False},
+                                            start=lambda _, req: started.append(req) or {"job_id": "new"}),
+    )
+    plan = PairedRequest(str(tmp_path), "sample", ref, "fixed", True, 50, None, "external_rising", ROI)
+    flow = PairedMeasurement()
+    job = flow.start(api, plan, None, False)
+    assert job["bruit_artifact_id"] == ref
+    flow.confirm(api, job["job_id"])
+    assert chosen == [ref]
+    assert started[0].reuse_bruit == ref
