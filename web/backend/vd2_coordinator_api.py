@@ -775,7 +775,7 @@ def install_vd2_coordinator_routes(api):
 
     def lifecycle(prepare):
         authorization_required = api.authorization_required()
-        fields = {"restore_id", "restore_mode", "camera_backend"} if prepare and not authorization_required else set()
+        fields = {"restore_id", "restore_mode", "camera_backend", "prepare_scope"} if prepare and not authorization_required else set()
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -783,6 +783,9 @@ def install_vd2_coordinator_routes(api):
             return api._exact_plan_required()
         mode = payload.get("restore_mode", "default")
         requested = payload.get("camera_backend", "dcam")
+        with_scope = payload.get("prepare_scope", False)
+        if not isinstance(with_scope, bool) or (with_scope and (not prepare or mode == "dark")):
+            return jsonify(success=False, error="WaveSurfer is only available for standard VD2 or Alignment"), 400
         if requested not in ("dcam", "lima") or (requested == "lima" and mode != "dark"):
             return jsonify(success=False, error="Choose DCAM or use LIMA with Dark checkout"), 400
         if set(payload) - fields or mode not in ("default", "alignment", "dark") or payload.get("restore_id") is not None:
@@ -891,7 +894,11 @@ def install_vd2_coordinator_routes(api):
                          "restore_direct_clock": not initial["coordinator"]["prepared"]}
             if mode == "dark":
                 arguments["dark_checkout"] = True
-            result = api._initialize_equipment(steps, **arguments)
+            if with_scope:
+                from web.backend.vd2_scope_prepare import initialize_with_scope
+                result = initialize_with_scope(api, proxy, steps, arguments)
+            else:
+                result = api._initialize_equipment(steps, **arguments)
             if mode == "alignment":
                 result["restored"] = {"ui": {"tab": "alignment"}}
             return {**result, "readout_backend": "tango", "camera_backend": requested}
@@ -899,6 +906,8 @@ def install_vd2_coordinator_routes(api):
         operation = "prepare" if prepare else "shutdown"
         if request.args.get("background") == "1":
             intent = {"restore_mode": mode, "camera_backend": requested} if prepare else None
+            if with_scope:
+                intent["prepare_scope"] = True
             return api._start_lifecycle(operation, action, intent=intent)
         if not api._preparation_lock.acquire(blocking=False):
             return jsonify(success=False, error=api._vd2_busy_message()), 409
@@ -948,7 +957,7 @@ def install_vd2_coordinator_routes(api):
                 return jsonify(success=True, options={"previous": None, "alignment": None, "point": None,
                                                       "camera_backend": camera_backend(state),
                                                       "camera_switchable": state.get("camera_switchable") is True,
-                                                      "dark_checkout_available": True})
+                                                      "prepare_scope_available": True, "dark_checkout_available": True})
             if (request.method, path) in {
                 ("GET", "/state"), ("POST", "/refresh"), ("GET", "/runtime/state"), ("GET", "/preview")
             }:

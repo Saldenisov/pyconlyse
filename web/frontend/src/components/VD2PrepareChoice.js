@@ -13,6 +13,7 @@ const choices = [
 export default function VD2PrepareChoice({onCancel, onConfirm}) {
   const [options, setOptions] = useState(null);
   const [selected, setSelected] = useState('alignment');
+  const [scope, setScope] = useState(true);
   const [backend, setBackend] = useState('dcam');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -44,7 +45,9 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
   const confirm = () => {
     if (loading || (selected !== 'default' && !options)) return;
     const choice = selected === 'default' ? undefined : {restore_mode: selected, restore_id: options[selected]?.id || null};
-    onConfirm(options?.camera_backend ? {...choice, camera_backend: backend} : choice);
+    const setup = options?.camera_backend ? {...choice, camera_backend: backend} : choice;
+    onConfirm(options?.prepare_scope_available && selected !== 'dark' && scope
+      ? {...setup, prepare_scope: true} : setup);
   };
   const keyDown = event => {
     if (event.key === 'Escape') {event.preventDefault(); onCancel();}
@@ -80,6 +83,13 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
               : key === 'dark' ? 'Focus · shutters closed · dark test recording' : 'No saved return point yet'}</small></span>
         </label>;
       })}
+      {options?.prepare_scope_available && selected !== 'dark' &&
+        <label className="experiment-restore-option">
+          <input type="checkbox" checked={scope} onChange={event => setScope(event.target.checked)} />
+          <span>Prepare WaveSurfer 10 · photodiode
+            <small>Switch on the oscilloscope now. Allow up to 3 minutes while VD2 starts. Check C1 (DG645 E, 50 Ω) and C2 (photodiode, 1 MΩ). Settings are verified last. Clear to skip.</small>
+          </span>
+        </label>}
       <p>Live stops before preparation. Preparation finishes in Focus with both shutters closed. Magnets and stages are not moved.</p>
       <p role="note">Xe lamp cooling uses VD2 PDU output 2. Switch off the Xe lamp manually. Keep output 2 powered for cooling during and after Unprepare.</p>
       <div className="experiment-confirmation-actions">
