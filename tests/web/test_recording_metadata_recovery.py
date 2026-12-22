@@ -49,15 +49,15 @@ def _v0(root, boundary=None, shots=6, *, intent=None, settings=None):
     return writer.h5_path
 
 
-def _vd2(root, *, precision=False, guided=True, tail=False):
-    folder = root / "water"
+def _vd2(root, *, precision=False, guided=True, tail=False, folder_name="water", voice=None):
+    folder = root / folder_name
     folder.mkdir()
     path = folder / ("signal.h5" if guided else "Absorption_Base-test.h5")
     dark_path = folder / "bruit.h5"
     shape = (4, 5)
     with h5py.File(dark_path, "x") as handle:
         handle["raw_data"] = np.full((2, *shape), 10, dtype=np.uint16)
-    dark = DarkReference("dark-1", {"h5": {"path": "water/bruit.h5", **fingerprint(dark_path)}},
+    dark = DarkReference("dark-1", {"h5": {"path": f"{folder_name}/bruit.h5", **fingerprint(dark_path)}},
                          np.full(shape, 10.), (), np.arange(4.) + 500., np.arange(5.), "us", "")
     settings = {"sample_name": "signal", "mode": "fixed", "sample_description": "test",
                 "guided": guided, "pair_limit": 1,
@@ -67,7 +67,7 @@ def _vd2(root, *, precision=False, guided=True, tail=False):
     if precision:
         settings.update(mode="precision", target_mod=5.)
     machine = {"readout_backend": "tango", "streak_control": {"values": {"gain": 12}}}
-    run = PairedRecording(path, dark, settings, machine)
+    run = PairedRecording(path, dark, dict(settings, sample_voice=voice), machine)
     reference = {"start": 0, "stop": 3}
     run.metadata.attrs["spectral_reference"] = json.dumps(reference)
     images = [np.full(shape, value, dtype=np.uint16) for value in (90, 110)]

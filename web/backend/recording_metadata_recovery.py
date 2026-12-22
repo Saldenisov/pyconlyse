@@ -16,6 +16,7 @@ from vd2_paired_recovery import (
     CAMERA_ROWS, SCOPE_ROWS, _check_dark, _check_frame, _check_metadata, _check_sync, _replay,
 )
 from vd2_paired_request import target_error
+from vd2_project_files import file_identity
 from vd2_publication import new_artifact
 from vd2_waveform_evidence import check_waveform_summary
 
@@ -177,9 +178,22 @@ def _matches(existing, expected):
     return False
 
 
-def reconcile_metadata(source, *, publish=False):
+def _sidecar_stamp(path):
+    if path.is_symlink():
+        raise ValueError("Linked recording sidecar")
+    try:
+        return file_identity(path.stat())
+    except FileNotFoundError:
+        return None
+
+
+def reconcile_metadata(source, *, publish=False, check_project=False):
     """Inspect by default. Write only a new sibling after verifying the H5."""
+    if check_project and publish:
+        raise ValueError("Project review is read-only")
     path = Path(source).resolve(strict=True)
+    if check_project and path.as_posix().startswith("//"):
+        raise ValueError("Use a local project copy for review")
     if not path.name.endswith((".h5", ".h5.partial")):
         raise ValueError("Select an H5 recording")
     before = path.stat()
@@ -187,6 +201,7 @@ def reconcile_metadata(source, *, publish=False):
         v0 = "metadata/tango_profile_fingerprint" in h5
         target, expected = (_v0_document if v0 else _vd2_document)(h5, path)
         state = "missing"
+        observed = {target: _sidecar_stamp(target)} if check_project else {}
         if target.exists():
             current = _document(target.read_text(encoding="utf-8"))
             if _matches(current, expected):
@@ -201,12 +216,20 @@ def reconcile_metadata(source, *, publish=False):
                 # Keep the source settings even if another writer is finishing.
                 target = path.with_name(f"{run_id}.recovered.settings.json")
                 state = "stale"
+                if check_project:
+                    observed[target] = _sidecar_stamp(target)
                 if target.exists():
                     if not _matches(_document(target.read_text(encoding="utf-8")), expected):
                         raise ValueError("Conflicting recovered settings already exist")
                     state = "current"
             else:
                 raise ValueError("Existing metadata conflicts with the H5")
+        if check_project:
+            from recording_project_review import review_project
+            review = review_project(h5, path, target, expected, state)
+            if (not before.st_ino or file_identity(before) != file_identity(path.stat())
+                    or any(_sidecar_stamp(item) != stamp for item, stamp in observed.items())):
+                raise ValueError("Recording or sidecar changed during project review")
         if publish and state != "current":
             with new_artifact(target) as staged:
                 staged.write_text(json.dumps(expected, indent=2, allow_nan=False, ensure_ascii=False) + "\n",
@@ -217,4 +240,7 @@ def reconcile_metadata(source, *, publish=False):
                            (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)):
                     raise ValueError("Recording changed during verification")
             state = "created"
-    return {"recording": str(path), "experiment": "V0" if v0 else "VD2", "sidecar": str(target), "state": state}
+    report = {"recording": str(path), "experiment": "V0" if v0 else "VD2", "sidecar": str(target), "state": state}
+    if check_project:
+        report["project_review"] = review
+    return report

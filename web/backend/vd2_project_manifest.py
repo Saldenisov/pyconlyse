@@ -4,13 +4,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import tempfile
 from threading import RLock
 from uuid import uuid4
 
 from vd2_project_files import (
-    BRUIT_SETTINGS, MANIFEST_NAME, MAX_MANIFEST_BYTES, SCHEMA, artifact_file, fingerprint, is_bruit_id, load_manifest,
+    BRUIT_SETTINGS, MANIFEST_NAME, MAX_MANIFEST_BYTES, SCHEMA, artifact_file, file_identity,
+    fingerprint, is_bruit_id, load_manifest,
 )
 from vd2_project_inspection import inspect_project as inspect_project
 
@@ -239,9 +240,8 @@ class Vd2ProjectManifest:
             _write(path, data)
 
 
-def record_paired_project_run(root, sample_name, file, result):
-    """Append a paired acquisition without replacing the sample's legacy phases."""
-    path = root / MANIFEST_NAME
+def paired_project_record(root, file, result):
+    """Use the same portable run evidence for publication and offline review."""
     identity = {"path": _relative(root, file), **fingerprint(file)}
     record = {key: result[key] for key in (
         "job_id", "status", "pairs_recorded", "frames_recorded", "stop_reason", "completed_at",
@@ -256,14 +256,62 @@ def record_paired_project_run(root, sample_name, file, result):
         record["capture_rate_hz"] = 10
     if result.get("spectral_reference"):
         record["spectral_reference"] = result["spectral_reference"]
+    record["h5"] = identity
+    return record
+
+
+def paired_record_state(data, sample_name, record):
+    """A retry must match both the job and its evidence across the whole project."""
+    target = PureWindowsPath(record["h5"]["path"])
+    job = record["job_id"]
+    if not isinstance(job, str) or not job.strip():
+        raise ValueError("Missing paired job identity")
+
+    def same_path(entry):
+        h5 = entry.get("h5") or {}
+        if not isinstance(h5, dict) or not isinstance(h5.get("path", ""), str):
+            raise ValueError("Invalid project H5 reference")
+        return PureWindowsPath(h5.get("path", "")) == target
+
+    if any(same_path(artifact) for artifact in data["artifacts"].values()):
+        raise ValueError("Paired H5 already used by another acquisition")
+    found = False
+    for name, sample in data["samples"].items():
+        if name != sample_name and PureWindowsPath(name) == PureWindowsPath(sample_name):
+            raise ValueError("Ambiguous paired sample folder")
+        runs = sample.get("paired_runs", [])
+        if not isinstance(runs, list):
+            raise ValueError("Invalid paired project history")
+        for entry in runs:
+            if not isinstance(entry, dict):
+                raise ValueError("Invalid paired project record")
+            if entry.get("job_id") != job and not same_path(entry):
+                continue
+            if (found or name != sample_name or json.dumps(entry, sort_keys=True, allow_nan=False)
+                    != json.dumps(record, sort_keys=True, allow_nan=False)):
+                raise ValueError("Conflicting paired job or H5 evidence in project history")
+            found = True
+    return "current" if found else "missing"
+
+
+def record_paired_project_run(root, sample_name, file, result):
+    """Append once, preserving later sample edits on a retry in the same writer."""
+    path = root / MANIFEST_NAME
+    file = Path(file)
+    before = file.stat()
+    record = paired_project_record(root, file, result)
     with _lock:
         data = load_manifest(path)
+        if file_identity(before) != file_identity(file.stat()):
+            raise ValueError("Paired H5 changed while waiting to update project history")
+        if paired_record_state(data, sample_name, record) == "current":
+            return str(path)
         sample = data["samples"].setdefault(sample_name, {
             "name": sample_name, "folder": sample_name, "description": "", "phases": {}, "bruit_reference": None,
         })
         if result.get("sample_description"):
             sample["description"] = result["sample_description"]
-        sample.setdefault("paired_runs", []).append({**record, "h5": identity})
+        sample.setdefault("paired_runs", []).append(record)
         _write(path, data)
     return str(path)
 

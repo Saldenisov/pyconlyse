@@ -39,7 +39,7 @@ def load_manifest(path):
     return data
 
 
-def _identity(stat):
+def file_identity(stat):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
@@ -58,7 +58,7 @@ def fingerprint(path):
     # On Windows, descriptor and path ctime can mean different things.
     # Compare ctime only between snapshots taken through the same API.
     current = path.stat()
-    if (total != initial.st_size or _identity(initial) != _identity(final)
+    if (total != initial.st_size or file_identity(initial) != file_identity(final)
             or not os.path.samestat(final, current)
             or (final.st_size, final.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
         raise ValueError(f"Manifest input changed: {path}")
@@ -79,14 +79,14 @@ class InspectionFiles:
         return _artifact_file(self.root, artifact, kind, self.allowed, verify, digest)
 
     def _noise_fingerprint(self, path):
-        stamp = _identity(path.stat())
+        stamp = file_identity(path.stat())
         if not stamp[1] or path.as_posix().startswith("//"):
             return fingerprint(path)
         cached = self._noise.get(path)
         if cached is not None and cached[0] == stamp:
             return cached[1]
         result = fingerprint(path)
-        if stamp != _identity(path.stat()):
+        if stamp != file_identity(path.stat()):
             raise ValueError(f"Manifest input changed: {path}")
         self._noise[path] = stamp, result
         return result
