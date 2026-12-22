@@ -293,3 +293,76 @@ def test_tango_requires_profile_plan_and_explicit_transport_recording(writer):
     with pytest.raises(ValueError, match="record_tango_cycle"):
         writer.record_cycle(0, frames(), 0, 0)
     assert V0EmulatorRunWriter.raw_layout != V0TangoRunWriter.raw_layout
+
+
+@pytest.mark.parametrize("tail", ["new", "shared", "unfinished"])
+def test_interrupt_before_count_preserves_only_committed_cycle(writer, tail):
+    record(writer, frames(), b"first")
+    record(writer, frames(3.), b"first" if tail == "shared" else b"next")
+    writer._h5["frame_counts"][0] = 1
+    if tail == "unfinished":
+        del writer._h5["transport/accepted/00000001/envelope_json"]
+    writer.close()
+    original = Path(writer.h5_path).read_bytes()
+    child = V0TangoRunWriter.resume_from(writer.h5_path, config(), expected_plan=plan())
+    try:
+        assert child.artifacts()["frame_counts"] == [1, 0, 0]
+        assert list(child._h5["transport/accepted"]) == ["00000000"]
+        assert len(child._h5["transport/packets"]) == 1
+        assert np.isnan(child._h5["raw_data"][0, :, 1, :]).all()
+        np.testing.assert_allclose(child._h5["od"][:, 0], 0.)
+        record(child, frames(9.), b"replacement")
+        np.testing.assert_allclose(child._h5["od"][:, 0], np.log10(9.) / 2)
+        assert Path(writer.h5_path).read_bytes() == original
+    finally:
+        child.close()
+
+
+@pytest.mark.parametrize("damage", ["finite_raw", "lost_digest", "wrong_position", "missing_packet",
+                                     "two_extra", "stopped_tail"])
+def test_invalid_checkpoint_never_seeds_child(writer, damage, monkeypatch):
+    record(writer, frames())
+    handle = writer._h5
+    item = handle["transport/accepted/00000000"]
+    if damage == "finite_raw":
+        handle["raw_data"][0, 0, 0, 0] += 1
+    elif damage in {"lost_digest", "wrong_position"}:
+        saved = envelope(item)
+        if damage == "lost_digest":
+            saved.pop("raw_sha256", None)
+        else:
+            saved["target_position_mm"] = 1.
+        item["envelope_json"][()] = json.dumps(saved)
+    elif damage == "missing_packet":
+        del item["packet"]
+    else:
+        record(writer, frames())
+        handle["frame_counts"][0] = 0 if damage == "two_extra" else 1
+        if damage == "stopped_tail":
+            handle.create_dataset("metadata/run_status", data="stopped")
+    writer.close()
+    monkeypatch.setattr(V0TangoRunWriter, "__init__", lambda *_a, **_kw: pytest.fail("Invalid resume created a child"))
+    with pytest.raises(ValueError):
+        V0TangoRunWriter.resume_from(writer.h5_path, config(), expected_plan=plan())
+
+
+def test_legacy_digest_boundary_survives_multiple_continuations(writer):
+    record(writer, frames())
+    del writer._h5["metadata/raw_hash_from"]
+    item = writer._h5["transport/accepted/00000000"]
+    saved = envelope(item)
+    del saved["raw_sha256"]
+    item["envelope_json"][()] = json.dumps(saved)
+    writer.close()
+    child = V0TangoRunWriter.resume_from(writer.h5_path, config(), expected_plan=plan())
+    try:
+        assert child._h5["metadata/raw_hash_from"][()] == 1
+        record(child, frames(3.))
+    finally:
+        child.close()
+    next_child = V0TangoRunWriter.resume_from(child.h5_path, config(), expected_plan=plan())
+    try:
+        assert next_child._h5["metadata/raw_hash_from"][()] == 1
+        assert next_child.artifacts()["frame_counts"] == [2, 0, 0]
+    finally:
+        next_child.close()

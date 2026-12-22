@@ -12,6 +12,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
+from pump_probe_v0_checkpoint import raw_digest, raw_hash_from, read_checkpoint, validate_tango_transport
 from pump_probe_v0_processing import (
     OD_ALGORITHM, TRANCON_FLOAT_LAYOUT, TRANCON_GROUPS, V0_LAYOUT, V0_RAW_GROUPS,
     float32_detector_counts, trancon_shot_od, v0_shot_od,
@@ -146,7 +147,7 @@ class V0EmulatorRunWriter:
                 or any(saved[key] != value for key, value in current.items() if key not in limit_fields)
                 or expected_plan.stage_min_mm < original.stage_min_mm
                 or expected_plan.stage_max_mm > original.stage_max_mm):
-            raise ValueError("Continue requires the stored scan and calibration within the active travel limits")
+            raise ValueError("Continue requires the same scan plan and calibration within the active travel limits")
 
     @staticmethod
     def _checkpoint_position(counts, plan):
@@ -172,38 +173,11 @@ class V0EmulatorRunWriter:
         if not isinstance(expected_plan, ScanPlan):
             raise ValueError("Resume requires an immutable expected scan plan")
         with h5py.File(source_h5, "r") as source:
-            required = {"raw_data", "frame_counts", "wavelength_nm", "delay_ps", "position_mm",
-                        "raw_group_names", "od", "metadata/run_id",
-                        "metadata/raw_layout", "metadata/od_algorithm", "metadata/scan_plan_json",
-                        "metadata/scan_plan_fingerprint"}
-            if any(name not in source for name in required):
-                raise ValueError("Stopped run lacks resumable scan-plan metadata")
-            cls._checkpoint_status(source)
-            cls._check_checkpoint_plan(source, expected_plan)
-            groups = tuple(cls._text(v) for v in source["raw_group_names"])
-            if (groups != tuple(cls.raw_groups) or cls._text(source["metadata/raw_layout"][()]) != cls.raw_layout
-                    or cls._text(source["metadata/od_algorithm"][()]) != OD_ALGORITHM):
-                raise ValueError("Stopped run RAW layout or OD algorithm is incompatible")
-            waves = np.asarray(source["wavelength_nm"], dtype=np.float64)
-            delays = np.asarray(source["delay_ps"], dtype=np.float64)
-            positions = np.asarray(source["position_mm"], dtype=np.float64)
+            saved = read_checkpoint(cls, source, config, expected_plan, expected_wavelengths)
+            waves, delays, positions = saved.waves, saved.delays, saved.positions
+            counts, parent = saved.counts, saved.parent
+            next_point, next_shot = saved.next_point, saved.next_shot
             raw = source["raw_data"]
-            counts = np.asarray(source["frame_counts"])
-            if (waves.ndim != 1 or not waves.size or not np.isfinite(waves).all()
-                    or not cls._same_axis(delays, expected_plan.delays)
-                    or not cls._same_axis(positions, expected_plan.positions)
-                    or raw.shape != (len(delays), len(cls.raw_groups), expected_plan.shots_per_point, len(waves))
-                    or raw.dtype != np.dtype("float32")
-                    or source["od"].shape != (len(waves), len(delays))):
-                raise ValueError("Stopped run axes, RAW dimensions or frame counts are invalid")
-            if expected_wavelengths is not None and not cls._same_axis(waves, expected_wavelengths):
-                raise ValueError("Stopped run wavelength axis differs from the active spectrometer")
-            next_point, next_shot = cls._checkpoint_position(counts, expected_plan)
-            counts = counts.astype(np.int32)
-            cls._validate_resume_extra(source, config, counts)
-            parent = cls._text(source["metadata/run_id"][()])
-            if not parent:
-                raise ValueError("Stopped run has no parent run identity")
             writer = cls(waves, delays, positions, expected_plan.shots_per_point, config,
                          plan=expected_plan, parent_run_id=parent, h5_directory=h5_directory)
             try:
@@ -216,8 +190,9 @@ class V0EmulatorRunWriter:
                             writer._od_sums[point] += writer._shot_od(frames)
                     writer._counts[point] = count
                     writer._h5["od"][:, point] = writer.od_for_delay(point)
-                writer._h5["frame_counts"][...] = writer._counts
                 writer._seed_resume_extra(source)
+                writer._h5.flush()
+                writer._h5["frame_counts"][...] = writer._counts
                 writer._event("run_resumed", parent_run_id=parent,
                               frame_counts=counts.tolist(), next_point_index=next_point,
                               next_shot_index=next_shot,
@@ -368,15 +343,14 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
     def inspect_checkpoint(cls, path, *, mm_per_ps, stage_min_mm, stage_max_mm):
         """Read a local checkpoint without writing to it or contacting hardware."""
         with h5py.File(path, "r") as source:
-            status = cls._checkpoint_status(source)
             config = json.loads(cls._text(source["metadata/config_json"][()]))
             if (config.get("mode") != "tango" or config.get("tango_profile", {}).get("diagnostic_dark")
                     or config.get("tango_run_plan", {}).get("real_zero_session")):
                 raise ValueError("Select an incomplete V0 Tango measurement")
             plan = build_scan_plan(config["settings"], mm_per_ps, stage_min_mm, stage_max_mm)
-            cls._check_checkpoint_plan(source, plan)
-            counts = np.asarray(source["frame_counts"])
-            next_point, next_shot = cls._checkpoint_position(counts, plan)
+            saved = read_checkpoint(cls, source, config, plan)
+            counts, status = saved.counts, saved.status
+            next_point, next_shot = saved.next_point, saved.next_shot
             camera = config["tango_run_plan"]["profile"]["expected_config_fingerprint"]
             return {
                 "h5_path": str(path), "plan": plan, "status": status, "settings": config["settings"],
@@ -418,6 +392,7 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
         if frozen_config["tango_profile"].get("diagnostic_dark"):
             self._h5.create_dataset("metadata/diagnostic_dark", data=True)
             self._h5.create_dataset("metadata/od_quality", data="diagnostic_only_not_physical_absorption")
+        self._h5.create_dataset("metadata/raw_hash_from", data=0)
         self._h5.create_group("transport/accepted")
         self._h5.create_group("transport/rejected")
         self._h5.create_group("transport/packets")
@@ -581,6 +556,7 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
             # No HDF5/accumulator mutation precedes all value/JSON/hash checks.
             shot_od = self._shot_od(frames)
             envelope = {"packet_sha256": digest, "packet_size": len(packet), "metadata": detached,
+                        "raw_sha256": raw_digest(frames),
                         "raw_slot": {"delay_index": delay_index, "shot_index": shot_index},
                         "delay_ps": float(self.delays[delay_index]), "target_position_mm": float(target_mm),
                         "readback_position_mm": float(readback_mm), "raw_groups": list(self.raw_groups),
@@ -602,6 +578,8 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
                 self._od_sums[delay_index] += shot_od
             self._counts[delay_index] += 1
             self._h5["od"][:, delay_index] = self.od_for_delay(delay_index)
+            # Publish the prefix only after both packet and RAW are on disk.
+            self._h5.flush()
             self._h5["frame_counts"][...] = self._counts
             self._h5.flush()
         except Exception:
@@ -621,47 +599,24 @@ class V0TangoRunWriter(V0EmulatorRunWriter):
 
     @classmethod
     def _validate_resume_extra(cls, source, config, counts):
-        expected = cls.profile_fingerprint(config)
-        if ("metadata/tango_profile_fingerprint" not in source
-                or cls._text(source["metadata/tango_profile_fingerprint"][()]) != expected
-                or "metadata/tango_profile_json" not in source
-                or cls._text(source["metadata/tango_profile_json"][()]) != cls._json(config["tango_profile"])):
-            raise ValueError("Continue requires exactly the same Tango profile and track mapping")
-        if "transport/accepted" not in source or "transport/rejected" not in source:
-            raise ValueError("Stopped Tango run lacks original transport records")
-        slots = set()
-        checked_packets = {}
-        for category in ("accepted", "rejected"):
-            for record in source[f"transport/{category}"].values():
-                if "packet" not in record or "envelope_json" not in record or record["packet"].dtype != np.dtype("uint8"):
-                    raise ValueError("Invalid stored transport record")
-                packet_dataset = record["packet"]
-                address = h5py.h5o.get_info(packet_dataset.id).addr
-                if address not in checked_packets:
-                    packet = packet_dataset[...].tobytes()
-                    checked_packets[address] = (hashlib.sha256(packet).hexdigest(), len(packet))
-                packet_digest, packet_length = checked_packets[address]
-                envelope = json.loads(cls._text(record["envelope_json"][()]))
-                if (envelope.get("packet_sha256") != packet_digest
-                        or envelope.get("packet_size") != packet_length):
-                    raise ValueError("Stored transport packet hash/length mismatch")
-                if category == "accepted":
-                    cls._validate_cycle_metadata(envelope.get("metadata", {}))
-                    slot = envelope.get("raw_slot", {})
-                    point, shot = slot.get("delay_index"), slot.get("shot_index")
-                    if (type(point) is not int or type(shot) is not int or not 0 <= point < len(counts)
-                            or not 0 <= shot < counts[point] or (point, shot) in slots
-                            or envelope.get("tango_profile_fingerprint") != expected):
-                        raise ValueError("Stored transport RAW slot mapping is invalid")
-                    slots.add((point, shot))
-        if len(slots) != int(counts.sum()):
-            raise ValueError("Acquired RAW slots lack original transport packets")
-        for point, count in enumerate(counts):
-            float32_detector_counts(source["raw_data"][point, :, :int(count), :])
+        validate_tango_transport(cls, source, config, counts)
 
     def _seed_resume_extra(self, source):
         del self._h5["transport"]
         source.copy("transport", self._h5)
+        committed = int(self._counts.sum())
+        self._h5["metadata/raw_hash_from"][()] = raw_hash_from(source, committed)
+        accepted = self._h5["transport/accepted"]
+        if len(accepted) > committed:
+            tail = f"{committed:08d}"
+            del accepted[tail]
+            # Packet batches can also link to earlier accepted or rejected slots.
+            pool = self._h5.get("transport/packets")
+            if pool is not None:
+                for key in list(pool):
+                    if "packet" not in pool[key] or h5py.h5o.get_info(pool[key]["packet"].id).rc == 1:
+                        del pool[key]
+            self._event("discarded_uncommitted_transport", record=tail)
 
     def artifacts(self):
         result = super().artifacts()
