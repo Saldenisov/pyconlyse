@@ -109,7 +109,7 @@ class PairedMeasurement:
                 return settings.get("mcp_gain") == plan.expected_mcp_gain and artifact.get("measurement_type") != "fluorescence"
             filters = {"compatible": compatible} if plan.expected_mcp_gain is not None else {}
             artifact = select_dark_artifact(root, plan.sample_name, plan.reuse_bruit, **filters)
-            if plan.reuse_bruit not in ("latest", "none"):
+            if plan.expected_mcp_gain is not None or plan.reuse_bruit not in ("latest", "none"):
                 state["bruit_artifact_id"] = artifact["id"]
             folder = _reserve_sample_folder(root, plan.sample_name)
             plan = replace(plan, sample_name=folder.name)

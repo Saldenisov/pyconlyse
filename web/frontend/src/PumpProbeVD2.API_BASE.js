@@ -350,12 +350,13 @@ function phaseProgress(job) {
   return { label: `ACQ ≈${percent}%`, percent };
 }
 
-function fluorescenceBruit(project, sample, values) {
+function fluorescenceBruit(project, sample, values, plannedGain) {
   if (sample?.pending_bruit_reference) return null;
   const options = project?.bruit_options || [];
   const matches = item => {
     if (item.status !== 'completed') return false;
     const saved = item.fluorescence_settings;
+    if (plannedGain != null && (saved?.mcp_gain == null || String(saved.mcp_gain) !== String(plannedGain))) return false;
     if (!saved) return item.id === sample?.bruit_reference && item.sample === sample?.name;
     return ['time_range', 'gate_mode', 'mcp_gain', 'wavelength_nm', 'grating'].every(key => {
       const current = key === 'grating' ? values.grating_index : values[key];
@@ -388,7 +389,7 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
   const batch = useMeasurementPlan({sampleMap:controls.sampleMap, mode:'fluorescence', values:controls.values,
     measureBruit, defaultCount:settings.framesPerHis, noiseFrames, disabled:locked || waiting,
     reference:projectBruit?.id, referenceForGain:gain =>
-      fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain})?.id, onRecord:controls.onRecord});
+      fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain}, gain)?.id, onRecord:controls.onRecord});
   const invalid = batch.warning ? batch.warning
     : !batch.selected && !settings.runName.trim() ? 'Enter a sample name.'
     : !settings.outputRoot.trim() ? 'Select a project folder.'

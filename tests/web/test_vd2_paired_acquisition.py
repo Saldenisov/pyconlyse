@@ -632,13 +632,23 @@ def test_missing_bruit_requests_a_reference_without_arming_dg645(rig):
     assert run.status()["status"] == "bruit_required"
     assert not run.status()["active"] and not events
 
-def test_guided_plan_pins_explicit_bruit(tmp_path, monkeypatch):
+@pytest.mark.parametrize("reuse, gain", [("a" * 32, None), ("latest", 0), ("latest", 10)])
+def test_guided_plan_pins_matching_bruit(tmp_path, monkeypatch, reuse, gain):
     import vd2_paired_measurement as module
 
     ref = "a" * 32
     chosen, started = [], []
-    monkeypatch.setattr(module, "select_dark_artifact",
-                        lambda root, name, reuse: chosen.append(reuse) or {"id": reuse})
+    def select(root, name, source, *, compatible=None):
+        chosen.append(source)
+        if gain is not None:
+            def artifact(value):
+                return {"machine_before": {"streak_control": {"values": {"mcp_gain": value}}}}
+            assert compatible(artifact(gain))
+            assert not compatible(artifact(10 - gain))
+            assert not compatible(dict(artifact(gain), measurement_type="fluorescence"))
+        return {"id": ref}
+
+    monkeypatch.setattr(module, "select_dark_artifact", select)
     monkeypatch.setattr(module, "stop_live_for_paired", lambda coordinator: None)
     api = SimpleNamespace(
         VD2_COORDINATOR_DEVICE="controller",
@@ -647,10 +657,11 @@ def test_guided_plan_pins_explicit_bruit(tmp_path, monkeypatch):
         _paired_acquisition=SimpleNamespace(status=lambda: {"active": False},
                                             start=lambda _, req: started.append(req) or {"job_id": "new"}),
     )
-    plan = PairedRequest(str(tmp_path), "sample", ref, "fixed", True, 50, None, "external_rising", ROI)
+    plan = PairedRequest(str(tmp_path), "sample", reuse, "fixed", True, 50, None, "external_rising", ROI,
+                         expected_mcp_gain=gain)
     flow = PairedMeasurement()
     job = flow.start(api, plan, None, False)
     assert job["bruit_artifact_id"] == ref
     flow.confirm(api, job["job_id"])
-    assert chosen == [ref]
+    assert chosen == [reuse]
     assert started[0].reuse_bruit == ref
