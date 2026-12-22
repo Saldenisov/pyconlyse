@@ -52,11 +52,30 @@ For a local DAT, the writer flushes the temporary file, commits its identity and
 | Missing, replaced or modified DAT, unavailable saved root, conflicting evidence, or no publication checkpoint | Leave the job interrupted for inspection. Do not recalculate, overwrite the DAT or start a measurement. |
 | SMB output or an older running job without a receipt | Retain the previous interrupted-job behavior. Queued work still waits for Run. |
 
-The file and both manifests are separate commits. A project-manifest failure can leave a valid folder receipt. Recovery does not coordinate two independently started Web servers sharing one database. Separate their state files.
+The file and both manifests are separate commits. A project-manifest failure can leave a valid folder receipt. The fourth pass adds an exclusive service lock per SQLite file. Production and development still need separate state files.
 
 ### LaserPointing handoff
 
 The alignment worker publishes a candidate before its final verification and automatic acceptance. During that interval, `Stop` and `Cancel` return the existing busy code `-1` so they cannot start a second restore worker or discard the candidate. A pending result that still requires review can be restored or kept after the worker exits. Cancellation while moving retains the original stop and readback checks.
+
+## Fourth maintenance pass from `ca9126cd1`
+
+The main costs measured here are repeated JSON serialization, repeated processing of identical images and small writes spread across H5 chunks. The comparisons below used temporary files or generated frames on Everest. They measure the named software operations. They do not predict acquisition frequency, exposure time or physical motion latency.
+
+| Path | Change and offline evidence |
+|---|---|
+| Data Treatment | Keep encoded terminal records within 16 MiB and 256 entries across sessions. Snapshot hits before inserting misses. On a synthetic queue with 32 previews of 64 × 64 pixels, ten progress commits, a publication checkpoint and a receipt took a median 315.16 ms across three runs, down from 2,205.22 ms. SQLite retained WAL and `synchronous=FULL`. A separate 100-entry Unicode fixture re-encoded only two records with 98 cached. |
+| V0 Tango | Store OD in delay columns and reuse the immutable plan fingerprint and transport evidence. The first 80 cycles of a 400-point, 10-shot scan with 1,024 wavelengths took a median 3.666 ms per cycle across five timed passes, down from 10.698 ms. The comparison included flushes and matched RAW, counts, OD and the last cycle response. |
+| VD2 preview | `vd2_coordinator_api.py` went from 704 to 271 lines. `vd2_coordinator_preview.py` owns the frame and two-region cache. `vd2_od_background.py` owns background state. The wire encoder can share PNG pixels between distinct regions. On 24 requests for six generated frames, PNG encodes fell from 24 to 6 and profile calculations from 24 to 12. All 24 camera reads remained. |
+| VD2 recovery | A private recovery file receives exactly the camera rows just verified. A replay of 40 synthetic copies with 1,300 committed frames reduced RAW reads from 2,600 to 1,300 and matched all compared datasets and attributes. See [finalization and interrupted recording recovery](INTERRUPTED_H5.md) for the separate read-only check and optional JSON publication. |
+| LaserPointing | Reuse image filters and hashes, and broadcast two coordinate vectors instead of allocating two dense grids. On six synthetic 640 × 480 beam cases with single-threaded OpenCV, contour processing fell from 21.158 to 14.790 ms per image and aperture analysis from 34.082 to 22.373 ms per pair. Coordinate arrays occupied 8,960 bytes instead of 4,915,200. No archived pointing frames were used. |
+
+### Ownership, recovery and motion
+
+- Only one serving process can own a local treatment database. The OS releases the lock on exit. The `.owner.lock` file can remain in place. A second owner fails startup before recovery. The development launcher defers ownership to the serving child. Direct execution of `web/backend/app.py` disables the reloader when a durable queue is configured. If the saved root was unavailable, verification can be retried on restart with that same restored root. No acquisition or treatment job is replayed.
+- Each unconfirmed OWIS stop remains pending until that device and axis are verified. Failed samples break the stability window. Invalid restore positions and changed axis mappings block restoration before the first movement.
+- For configured axes, denied reads and failed refreshes now surface as errors instead of returning the previous value. The inherited read-only position and status methods accept `MOVING`. Write permissions and public Tango command signatures stay unchanged. Update PS90, the aggregator and LaserPointing together in an idle window. An older upstream server can still supply an apparently valid cached position.
+- The independent PS90 `follow_after_moving` power-off timer still compares cached positions when automatic power-off is enabled. Five equal comparisons can occur without a fresh read. Its power policy requires separate review and hardware verification.
 
 ## Next reviewable changes
 
@@ -64,10 +83,10 @@ Follow dependency order within a row. Work on unrelated rows can proceed indepen
 
 | Priority | Start here | Boundary and acceptance test |
 |---|---|---|
-| 1 | `treatment_queue_store.py`, `treatment_state_repository.py` | Check service ownership changes and recovery when the allowed project root becomes temporarily unavailable. Keep network files out of automatic recovery until remote file identity and rename behavior have been verified. |
-| 1 | `vd2_paired_storage.py`, `vd2_paired_export.py`, V0 recording and resume | Extend the process-exit matrix to finalization and manifest publication. Verify missing or stale JSON can be reconciled against the H5 without replacing a newer result. |
-| 1 | `DS_VD2.py`, `vd2_coordinator_api.py` (704), `pump_probe_vd2_api.py` (888) | Separate preview caching and OD background state from route dispatch. Replay interleaved tabs, interrupted paired capture, stale frames and reconnects. Compare burst phase, persisted gain and command order. |
-| 1 | `DS_LaserPointing.py` and OWIS / Standa motion | Replay recorded image sequences and delayed, missing or conflicting axis readbacks. Verify that recovery waits for confirmed stop and one worker retains ownership of motion. |
+| 1 | `DS_OWIS_PS90.follow_after_moving` | Establish the required maximum powered duration and the expected response to lost position telemetry with the operator. Test frozen polling, real stationary samples, disconnect and reconnect before changing automatic power-off. |
+| 1 | `vd2_project_manifest.py`, V0 project history | Verify how a run missing from shared history can be proposed for import. Preserve newer entries and detect conflicting job IDs. Cover concurrent publications. Keep network files out of automatic recovery until remote file identity and rename behavior have been verified. |
+| 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Profile status polling under multiple viewers and isolate remaining device coordination from route dispatch. Compare burst phase, persisted gain and command order through disconnects. |
+| 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
 | 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. DAT accepts descending wavelengths while interpolation expects ascending input. Decide the intended behavior in a dedicated scientific change. |
 | 2 | `elyse_supervision_service.py` (1,161), `Supervision`, `legacy/xp_acq_control` | Separate telemetry decoding from command planning and execution. Replay stale ACK, missing phase readback, duplicate requests and reconnects. Assert that lost acknowledgement never causes blind command replay. |
 | 2 | `pump_probe_v0_scanplan.py`, V0 controller and file routes, VD2 measurement protocol | Share path validation and manifest I/O only where schemas match. Keep roots, sample selection, units and control state independent. Open an archived sample while a simulated scan continues. Verify stop and restart at the correct point. |
@@ -86,6 +105,7 @@ $env:OPENBLAS_NUM_THREADS = '1'
 python -m pytest -q --deny-network '@docs/refactoring/everest-master.pytest-args'
 python -m pytest -q --deny-network '@docs/refactoring/everest-web-extra.pytest-args'
 python scripts/refactor/check_tango_declarations.py --base dd645db7e DeviceServers/cameras/andor/DS_ANDOR_CCD.py DeviceServers/control/laser_pointing/DS_LaserPointing.py DeviceServers/experiments/DS_VD2.py
+python scripts/refactor/check_tango_declarations.py --base ca9126cd1 DeviceServers/experiments/DS_VD2.py DeviceServers/control/laser_pointing/DS_LaserPointing.py DeviceServers/motion/owis/DS_OWIS_Aggregator.py DeviceServers/motion/owis/DS_OWIS_PS90.py
 git diff --check dd645db7e HEAD
 ```
 
@@ -122,6 +142,14 @@ The declaration comparison parses top-level `DS_` classes, bases, decorators, me
 - Against `9351acc25`, 31 VD2 routes produced the same arguments or exceptions in 2,201 comparisons, including 813 rejections. All 320 status payloads or errors matched. Each baseline status read issued one `GetState`. The expanded camera suite also passed all 29 cases against the original coordinator.
 - The scheduler comparison matched 800 synthetic LaserPointing traces across five modes, with simulated hardware callbacks. Four additional tests stop the worker at publication and exercise both operator commands on converged and nonconverged results. All four reproduced the previous race before the guard was added. These tests do not establish physical stop latency.
 - The Tango declaration comparison against `9351acc25` found no changes in `DS_VD2.py` or `DS_LaserPointing.py`.
+
+### Fourth pass verification
+
+- The final Windows run passed 1,753 tests in 177.53 s in the main selection and 378 tests in 49.13 s in the separate Web selection. Both used Python 3.12.14, pytest 8.4.2 and `--deny-network`. Each reported one warning.
+- The metadata comparison matched all 40 V0 documents in 20 parent and child pairs. The plans included descending, repeated and nonuniform delays and signed zero. All 20 completed children rejected a second continuation.
+- All 48 VD2 terminal documents matched the live JSON builder across both first-frame phases, both naming modes, fixed and precision stops, even and odd lengths and optional WaveSurfer recording. This comparison isolated Bruit lookup. Separate filesystem tests used a real temporary Bruit H5 and compared direct acquisition and recovery at simulated 1, 5 and 50 µs sweeps.
+- On 120 synthetic pointing cases, 206 results and 34 rejections agreed with the baseline across the two analyses, excluding elapsed time. The cross-device failure test submitted one move, then injected three failed reads while the cached value equalled the target. It observed one stop and three fresh positions at 7.5 instead of accepting the cached 42.0. No second move was submitted.
+- The declaration checks against `ca9126cd1` covered `DS_VD2.py`, `DS_LaserPointing.py`, `DS_OWIS_PS90.py` and `DS_OWIS_Aggregator.py`. The two inherited read permission changes are described above. No services were restarted or hardware accessed.
 
 ## Release and rollback
 

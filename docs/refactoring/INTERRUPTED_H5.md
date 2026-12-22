@@ -27,10 +27,32 @@ Check `pairs_recorded`, `discarded_frames`, `waveforms` and `source_status`. An 
 - For older recordings without a pair counter or RAW digests, use `--legacy` only after confirming the old format. This mode requires equal camera dataset lengths and verifies the even prefix. It can discard one unpaired frame. Legacy data cannot establish that the last even pair reached the original online analysis. An ambiguous count or missing synchronized trace stops recovery.
 - Completed, already recovered, fluorescence and independent 5 Hz sequences are outside this tool's scope. A subsequent acquisition starts a separate run with its own first-frame confirmation.
 
+## H5 finished before the JSON was written
+
+Use `recover_recording_metadata.py` only after the recording process has stopped. A terminal H5 can survive a process exit before the live writer publishes the per-run JSON. This tool opens the H5 read-only. Inspect first, then use `--publish` to create a missing file beside it.
+
+```powershell
+python scripts/recover_recording_metadata.py 'E:\DATA_VD2\project\sample\sample.h5'
+python scripts/recover_recording_metadata.py 'E:\DATA_VD2\project\sample\sample.h5' --publish
+```
+
+| Report | Meaning |
+|---|---|
+| `current` | A matching document already exists. The command leaves it unchanged. |
+| `missing` | The usual V0 `<run>.settings.json` or VD2 `<recording>.json` can be created. |
+| `stale` | V0 settings still say `in_progress`. All original settings must match. Publication preserves that file and writes `<run>.recovered.settings.json` separately. |
+| `created` | Publication succeeded. The report names the new file in `sidecar`. |
+
+For **V0 Tango**, the terminal event, saved scan plan, settings, accepted packet mapping, RAW evidence, mean spectra and OD must agree. The check rebuilds the delay grid a settings reload would use, including regular scans with a null delay list. A terminal `.h5.partial` is eligible only if the corresponding final H5 is absent. The document records the actual filename. The tool leaves the H5 name unchanged. Earlier writers could timestamp the settings after closing the H5. A later valid finish timestamp alone does not require rewriting otherwise identical settings.
+
+For **VD2 direct Tango**, use the original guided sample filename or `Absorption_Base-<job>.h5`. The tool requires a completed or operator-stopped recording with at least one committed pair. It checks capture metadata, calibration, camera sequence, RAW digests, Bruit and any WaveSurfer timing, then compares mean pair OD and valid counts with a replay. One final unpaired frame after operator stop is checked, including any associated trace. It contributes to the frame count only. Ordinary photodiode treatment still requires complete pairs. A precision target may have changed during acquisition. The terminal target must satisfy the same range check as the live request.
+
+A conflict, missing dependency or mismatched replay stops publication. The command cannot recreate missing RAW, establish physical beam phase, reconstruct unrecorded settings or establish that a timestamp is correct. It neither edits the shared project manifest nor publishes DAT, restarts acquisition or contacts hardware. Preserve all originals when investigating a conflict.
+
 ## Reproducing failure boundaries
 
 ```powershell
-python -m pytest -q --deny-network tests/web/test_interrupted_h5.py tests/web/test_trancon_tango_storage.py tests/web/test_vd2_paired_recovery.py tests/web/test_vd2_publication.py
+python -m pytest -q --deny-network tests/web/test_interrupted_h5.py tests/web/test_trancon_tango_storage.py tests/web/test_vd2_paired_recovery.py tests/web/test_vd2_publication.py tests/web/test_recording_metadata_recovery.py
 ```
 
-The subprocess tests exit immediately after selected HDF5 flushes without closing the writer. Two cases span the V0 count update. Four cases interrupt VD2 after one through four camera frames, including a confirmed pair followed by another camera pair whose final trace has not arrived. These tests exercise process termination on a working filesystem. They do not simulate loss of power.
+The subprocess tests exit immediately after selected HDF5 flushes without closing the writer. Two cases span the V0 count update. Four cases interrupt VD2 after one through four camera frames, including a confirmed pair followed by another camera pair whose final trace has not arrived. Three additional cases interrupt finalization after the V0 terminal flush, after its rename, and after the paired VD2 H5 closes. These tests exercise process termination on a working filesystem. They do not simulate loss of power.

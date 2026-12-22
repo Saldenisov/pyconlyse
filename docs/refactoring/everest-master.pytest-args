@@ -53,3 +53,11 @@ tests/web/test_hardware_authorization_vd2.py
 tests/web/test_vd2_source_switch.py
 tests/web/test_vd2_live_average.py
 tests/web/test_vd2_processing_concurrency.py
+tests/web/test_vd2_preview_cache.py
+tests/web/test_recording_metadata_recovery.py
+tests/web/test_browser_workspaces.py
+tests/web/test_development_startup.py
+tests/device_servers/base/test_base_behaviors.py
+tests/device_servers/base/test_base_extended_contracts.py
+tests/device_servers/base/test_base_guardrails.py
+tests/device_servers/motion/test_motion_recovery.py
