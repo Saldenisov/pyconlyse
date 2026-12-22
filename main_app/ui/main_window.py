@@ -6,7 +6,6 @@ Non-blocking GUI that starts immediately and handles all connections asynchronou
 
 import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 from typing import Dict
 
@@ -19,8 +18,7 @@ from taurus_warnings_fix import suppress_taurus_deprecation_warnings
 # Suppress warnings as early as possible
 suppress_taurus_deprecation_warnings()
 
-from PyQt5.QtCore import QObject, Qt, QThread, QTimer, pyqtSignal, pyqtSlot
-from PyQt5.QtGui import QFont
+from PyQt5.QtCore import Qt, QTimer, pyqtSlot
 from PyQt5.QtWidgets import (
     QAction,
     QApplication,
@@ -40,7 +38,6 @@ from PyQt5.QtWidgets import (
     QSplitter,
     QStatusBar,
     QTabWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -61,7 +58,9 @@ from main_app.core.async_manager import (
 )
 from main_app.core.config import OFFLINE_MODE
 from main_app.core.logging_config import setup_pyconlyse_logging
+from main_app.ui.elyse_data_thread import ElyseDataThread
 from main_app.ui.experiment_preparation import open_preparation_window
+from main_app.ui.status_widgets import LedIndicator, LogViewer, StatusIndicator, ThreadSafeSignals
 
 # Optional DS visualization type
 try:
@@ -70,242 +69,6 @@ except Exception:
     DSVisType = None
 
 logger = logging.getLogger(__name__)
-
-
-class ThreadSafeSignals(QObject):
-    """Thread-safe signals for GUI updates."""
-
-    # Signal for log messages: (level, message, timestamp)
-    log_message = pyqtSignal(str, str, float)
-
-    # Signal for status updates: (component, status_str, message)
-    status_update = pyqtSignal(str, str, str)
-
-
-class StatusIndicator(QLabel):
-    """Visual status indicator widget."""
-
-    def __init__(self, name: str):
-        super().__init__()
-        self.name = name
-        self.setFixedSize(150, 30)
-        self.setAlignment(Qt.AlignCenter)
-        self.setStyleSheet(
-            """
-            QLabel {
-                border: 2px solid #ccc;
-                border-radius: 5px;
-                font-weight: bold;
-                font-size: 11px;
-            }
-        """
-        )
-        self.set_status(ConnectionStatus.DISCONNECTED)
-
-    def set_status(self, status: ConnectionStatus):
-        """Update the visual status."""
-        if status == ConnectionStatus.CONNECTED:
-            color = "#4CAF50"  # Green
-            text_color = "white"
-            text = "CONNECTED"
-        elif status == ConnectionStatus.RUNNING:
-            color = "#2196F3"  # Blue
-            text_color = "white"
-            text = "RUNNING"
-        elif status == ConnectionStatus.STARTING:
-            color = "#FF9800"  # Orange
-            text_color = "white"
-            text = "STARTING"
-        elif status == ConnectionStatus.CONNECTING:
-            color = "#FF9800"  # Orange
-            text_color = "white"
-            text = "CONNECTING"
-        elif status == ConnectionStatus.STOPPING:
-            color = "#9E9E9E"  # Grey
-            text_color = "white"
-            text = "STOPPING"
-        elif status == ConnectionStatus.STOPPED:
-            color = "#757575"  # Dark Grey
-            text_color = "white"
-            text = "STOPPED"
-        elif status == ConnectionStatus.ERROR:
-            color = "#F44336"  # Red
-            text_color = "white"
-            text = "ERROR"
-        else:  # DISCONNECTED
-            color = "#E0E0E0"  # Light Grey
-            text_color = "black"
-            text = "DISCONNECTED"
-
-        self.setStyleSheet(
-            f"""
-            QLabel {{
-                background-color: {color};
-                color: {text_color};
-                border: 2px solid #ccc;
-                border-radius: 5px;
-                font-weight: bold;
-                font-size: 11px;
-            }}
-        """
-        )
-        self.setText(f"{self.name.title()}\n{text}")
-
-
-class LedIndicator(QLabel):
-    """Small circular LED indicator for on/off states."""
-
-    def __init__(self, diameter: int = 14):
-        super().__init__()
-        self._diameter = diameter
-        self.setFixedSize(diameter + 4, diameter + 4)
-        self.set_off()
-
-    def _set_color(self, color: str):
-        d = self._diameter
-        self.setStyleSheet(
-            f"""
-            QLabel {{
-                background-color: {color};
-                border-radius: {d // 2 + 2}px;
-                border: 1px solid #444;
-            }}
-        """
-        )
-        self.setText("")
-
-    def set_on(self):
-        self._set_color("#2ECC71")  # green
-
-    def set_off(self):
-        self._set_color("#CCCCCC")  # grey
-
-    def set_error(self):
-        self._set_color("#E74C3C")  # red
-
-
-class LogViewer(QTextEdit):
-    """Log viewer widget with auto-scroll."""
-
-    def __init__(self):
-        super().__init__()
-        self.setReadOnly(True)
-        self.max_lines = 1000
-        self.line_count = 0
-
-        # Setup font
-        font = QFont("Consolas", 9)
-        if not font.exactMatch():
-            font = QFont("Courier New", 9)
-        self.setFont(font)
-
-        # Setup colors
-        self.setStyleSheet(
-            """
-            QTextEdit {
-                background-color: #1E1E1E;
-                color: #FFFFFF;
-                border: 1px solid #555;
-                selection-background-color: #404040;
-            }
-        """
-        )
-
-    def add_log_entry(self, level: str, message: str, timestamp: float):
-        """Add a log entry with proper formatting."""
-        dt = datetime.fromtimestamp(timestamp)
-        time_str = dt.strftime("%H:%M:%S")
-
-        # Color based on log level
-        if level == "DEBUG":
-            color = "#808080"  # Grey
-        elif level == "INFO":
-            color = "#00FF00"  # Green
-        elif level == "WARNING":
-            color = "#FFFF00"  # Yellow
-        elif level == "ERROR":
-            color = "#FF0000"  # Red
-        elif level == "CRITICAL":
-            color = "#FF00FF"  # Magenta
-        else:
-            color = "#FFFFFF"  # White
-
-        html_message = (
-            f'<span style="color: {color};">[{time_str}] {level}: {message}</span><br>'
-        )
-
-        # Check if we need to remove old lines
-        if self.line_count >= self.max_lines:
-            # Remove first few lines to keep under limit
-            cursor = self.textCursor()
-            cursor.movePosition(cursor.Start)
-            cursor.movePosition(cursor.Down, cursor.KeepAnchor, 100)  # Remove 100 lines
-            cursor.removeSelectedText()
-            self.line_count -= 100
-
-        # Add to text edit
-        self.moveCursor(self.textCursor().End)
-        self.insertHtml(html_message)
-        self.ensureCursorVisible()
-        self.line_count += 1
-
-
-class ElyseDataThread(QThread):
-    """Thread handling ELYSE ZMQ data (legacy-compatible)."""
-
-    data_signal = pyqtSignal(str)
-
-    def __init__(self, zmq_address: str = "tcp://129.175.100.128:6050"):
-        super().__init__()
-        self.zmq_address = zmq_address
-        self.running = False
-
-    def run(self):
-        context = None
-        socket = None
-        try:
-            context = zmq.Context()
-            socket = context.socket(zmq.PULL)
-            # Proper cleanup options
-            socket.setsockopt(zmq.LINGER, 1000)
-            socket.setsockopt(zmq.RCVTIMEO, 1000)
-            try:
-                socket.bind(self.zmq_address)
-            except zmq.ZMQError:
-                # Fallback to local
-                alt = "tcp://127.0.0.1:6051"
-                try:
-                    socket.bind(alt)
-                    self.zmq_address = alt
-                except zmq.ZMQError:
-                    return
-            self.running = True
-            while self.running:
-                try:
-                    msg = socket.recv_string(flags=0)
-                    if self.running:
-                        self.data_signal.emit(msg)
-                except zmq.Again:
-                    continue
-                except zmq.ZMQError as e:
-                    if e.errno == zmq.ETERM:
-                        break
-                except Exception:
-                    self.msleep(100)
-        finally:
-            try:
-                if socket:
-                    socket.close()
-            except Exception:
-                pass
-            try:
-                if context:
-                    context.term()
-            except Exception:
-                pass
-
-    def stop(self):
-        self.running = False
 
 
 class PyConlyseMainWindow(QMainWindow):
