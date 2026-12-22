@@ -305,9 +305,14 @@ if __name__ == '__main__':
     # DEVELOPMENT MODE ONLY
     # For production, use start_production.py which sets debug=False
     # Use socketio.run instead of app.run for WebSocket support
+    debug = _env_bool('PYCONLYSE_WEB_DEBUG', True)
+    # This process has already imported and claimed the durable queue. A
+    # reloader child would compete with it for the same database.
+    durable_queue = bool(os.environ.get("PYCONLYSE_TREATMENT_STATE_DB", "").strip())
     socketio.run(
         app,
-        debug=_env_bool('PYCONLYSE_WEB_DEBUG', True),
+        debug=debug,
+        use_reloader=debug and not durable_queue,
         port=int(os.environ.get('PYCONLYSE_WEB_PORT', '5000')),
         host=os.environ.get('PYCONLYSE_WEB_HOST', '127.0.0.1'),
         allow_unsafe_werkzeug=True,

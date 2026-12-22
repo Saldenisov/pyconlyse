@@ -32,11 +32,18 @@ def _backend_import_environment(environ, use_reloader):
     # spawns Werkzeug's serving child, which owns the queue and restart checks.
     key = "PYCONLYSE_TREATMENT_STATE_DB"
     supervisor = use_reloader and environ.get("WERKZEUG_RUN_MAIN") != "true"
-    database = environ.pop(key, None) if supervisor else None
+    if not supervisor:
+        yield
+        return
+    database = environ.get(key)
+    # Keep the key present so app.py cannot repopulate it from web/.env.
+    environ[key] = ""
     try:
         yield
     finally:
-        if database is not None:
+        if database is None:
+            environ.pop(key, None)
+        else:
             environ[key] = database
 
 
