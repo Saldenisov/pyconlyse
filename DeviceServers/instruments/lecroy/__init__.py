@@ -1,0 +1,1 @@
+"""WaveSurfer oscilloscope support."""
