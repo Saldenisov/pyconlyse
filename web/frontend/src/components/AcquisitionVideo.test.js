@@ -17,13 +17,136 @@ function payload(sequence = 1, capture = 'c'.repeat(32)) {
 let context;
 beforeEach(() => {
   jest.useFakeTimers();
-  context = { createImageData: jest.fn((width, height) => ({ data: new Uint8ClampedArray(width * height * 4) })),
+  context = { createImageData: jest.fn((width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) })),
     putImageData: jest.fn() };
   jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
 });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 const flush = async () => { await act(async () => { await Promise.resolve(); }); };
 const advance = async (ms) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
+
+test('one canvas buffer is reused until the preview geometry changes', () => {
+  const client = { subscribe: jest.fn() };
+  const { unmount } = render(<AcquisitionVideo client={client} />);
+  const { onFrame } = client.subscribe.mock.calls[0][0];
+  for (let sequence = 1; sequence <= 25; sequence += 1) {
+    const value = payload(sequence);
+    value.frame.data = Buffer.from([sequence, sequence]).toString('base64');
+    act(() => onFrame(value));
+  }
+  expect(context.createImageData).toHaveBeenCalledTimes(1);
+  expect(context.putImageData).toHaveBeenCalledTimes(25);
+  const first = context.putImageData.mock.calls[0][0];
+  expect(context.putImageData.mock.calls[24][0]).toBe(first);
+  expect([...first.data]).toEqual([25, 25, 25, 255]);
+  const bigger = payload(26);
+  bigger.width = bigger.frame.width = 4;
+  bigger.frame.data = 'AAD//w==';
+  act(() => onFrame(bigger));
+  expect(context.createImageData).toHaveBeenCalledTimes(2);
+  expect(context.createImageData).toHaveBeenLastCalledWith(2, 1);
+  expect([...context.putImageData.mock.calls[25][0].data]).toEqual([0, 0, 0, 255, 255, 255, 255, 255]);
+  unmount();
+});
+
+function mockVisibility(initiallyHidden) {
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(initiallyHidden);
+  return value => act(() => {
+    hidden.mockReturnValue(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+test.each([true, false])('visibility changes before the listener mounts (initially hidden: %s)', initiallyHidden => {
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(initiallyHidden);
+  const client = { subscribe: jest.fn() };
+  function Parent() {
+    React.useLayoutEffect(() => {
+      hidden.mockReturnValue(!initiallyHidden);
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, []);
+    return <AcquisitionVideo client={client} />;
+  }
+  const { unmount } = render(<Parent />);
+  expect(client.subscribe).toHaveBeenCalledTimes(initiallyHidden ? 1 : 0);
+  unmount();
+});
+
+test('a frame batched with a visibility pause is painted only on resume', () => {
+  const hide = mockVisibility(false);
+  const client = { subscribe: jest.fn() };
+  const { unmount } = render(<AcquisitionVideo client={client} />);
+  const first = client.subscribe.mock.calls[0][0];
+  act(() => {
+    first.onFrame(payload(1));
+    hide(true);
+  });
+  expect(first.signal.aborted).toBe(true);
+  expect(context.createImageData).not.toHaveBeenCalled();
+  expect(context.putImageData).not.toHaveBeenCalled();
+  hide(false);
+  expect(context.putImageData).toHaveBeenCalledTimes(1);
+  const second = client.subscribe.mock.calls[1][0];
+  act(() => second.onFrame(payload(2)));
+  expect(context.putImageData).toHaveBeenCalledTimes(2);
+  expect(context.createImageData).toHaveBeenCalledTimes(1);
+  unmount();
+});
+
+test('hidden document closes the stream and resumes once without refreshing a frozen frame', async () => {
+  const hide = mockVisibility(true);
+  const stop = jest.fn();
+  const client = { subscribe: jest.fn(() => stop) };
+  const { unmount } = render(<AcquisitionVideo client={client} />);
+  expect(client.subscribe).not.toHaveBeenCalled();
+  hide(false);
+  const first = client.subscribe.mock.calls[0][0];
+  act(() => first.onFrame(payload(2)));
+  const canvas = screen.getByRole('img');
+  hide(true);
+  expect(first.signal.aborted).toBe(true);
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(jest.getTimerCount()).toBe(0);
+  await advance(2500);
+  hide(false);
+  hide(false);
+  expect(client.subscribe).toHaveBeenCalledTimes(2);
+  const second = client.subscribe.mock.calls[1][0];
+  act(() => first.onFrame(payload(4)));
+  act(() => second.onFrame(payload(2)));
+  expect(screen.getByRole('status')).toHaveTextContent('Image périmée');
+  expect(screen.getByRole('img')).toBe(canvas);
+  expect(context.putImageData).toHaveBeenCalledTimes(1);
+  act(() => second.onFrame(payload(1)));
+  expect(screen.getByRole('alert')).toHaveTextContent('Séquence vidéo antérieure');
+  act(() => second.onFrame(payload(3)));
+  expect(screen.getByRole('status')).toHaveTextContent('Image récente');
+  expect(context.putImageData).toHaveBeenCalledTimes(2);
+  unmount();
+  hide(true);
+  hide(false);
+  expect(stop).toHaveBeenCalledTimes(2);
+  expect(client.subscribe).toHaveBeenCalledTimes(2);
+});
+
+test('hiding cancels a fallback read and its late completion cannot restart polling', async () => {
+  const hide = mockVisibility(false);
+  let finish;
+  const client = { video: jest.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValue(payload(2)) };
+  const { unmount } = render(<AcquisitionVideo client={client} />);
+  hide(true);
+  expect(client.video.mock.calls[0][0].aborted).toBe(true);
+  await advance(2000);
+  expect(client.video).toHaveBeenCalledTimes(1);
+  hide(false);
+  await flush();
+  await act(async () => finish(payload(1)));
+  expect(screen.getByText(/aperçu/)).toHaveTextContent('observation 2');
+  await advance(40);
+  expect(client.video).toHaveBeenCalledTimes(3);
+  unmount();
+});
 
 test('display Hz counts drawn frames, ignores repeated sequences and resets on stalls or capture changes', async () => {
   let callbacks;

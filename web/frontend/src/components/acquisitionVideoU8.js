@@ -132,11 +132,14 @@ export function decodeSupervisionVideo(payload, { preview = false } = {}) {
     identity: `${stream}:${frame.sequence}` };
 }
 
-export function grayscaleRgba(pixels) {
+export function grayscaleRgba(pixels, destination) {
   if (!(pixels instanceof Uint8Array) || pixels.length === 0 || pixels.length > MAX_U8_BYTES) {
     throw new Error('Tableau U8 borné requis pour l’affichage.');
   }
-  const rgba = new Uint8ClampedArray(pixels.length * 4);
+  const rgba = destination ?? new Uint8ClampedArray(pixels.length * 4);
+  if (!(rgba instanceof Uint8ClampedArray) || rgba.length !== pixels.length * 4) {
+    throw new Error('Tampon RGBA incompatible avec la taille de l’image.');
+  }
   for (let index = 0; index < pixels.length; index += 1) {
     const offset = index * 4;
     rgba[offset] = pixels[index];

@@ -27,6 +27,15 @@ test('decodes raw row-major U8 and maps black/midtones/white to opaque grayscale
   ]);
 });
 
+test('fills a caller-owned RGBA buffer directly and rejects incompatible destinations', () => {
+  const pixels = new Uint8Array([5, 230]);
+  const rgba = new Uint8ClampedArray(8);
+  expect(grayscaleRgba(pixels, rgba)).toBe(rgba);
+  expect([...rgba]).toEqual([5, 5, 5, 255, 230, 230, 230, 255]);
+  expect(() => grayscaleRgba(pixels, new Uint8ClampedArray(4))).toThrow('RGBA');
+  expect(() => grayscaleRgba(pixels, new Uint8Array(8))).toThrow('RGBA');
+});
+
 test('actual channels cannot share a pixel-cache identity even within one capture/sequence', () => {
   const first = decodeSupervisionVideo(payload(frame()));
   const second = decodeSupervisionVideo(payload({ ...frame(), channel: 1 }));

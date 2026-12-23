@@ -21,23 +21,45 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
   onSaveReference, savingReference = false, radiusPx = 10, onRadiusChange }) {
   const [view, setView] = useState(initial);
   const [now, setNow] = useState(() => performance.now());
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const active = enabled && visible;
   const canvas = useRef(null);
+  const scratch = useRef(null);
+  const lastFrame = useRef(null);
+  const paintedFrame = useRef(null);
   const notify = useRef(onObservation);
   notify.current = onObservation;
   useEffect(() => {
+    const visibility = () => {
+      setNow(performance.now());
+      setVisible(!document.hidden);
+    };
+    document.addEventListener('visibilitychange', visibility);
+    visibility();
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, []);
+  // Keep the frame identity and its age across a visibility pause. Resuming
+  // must not make a frozen image current or allow a sequence regression.
+  useEffect(() => {
+    lastFrame.current = null;
     setView(initial());
-    if (!enabled) return undefined;
+  }, [client, enabled, channel, targetFps]);
+  useEffect(() => {
+    if (!active || document.hidden) {
+      scratch.current = null;
+      return undefined;
+    }
     if (typeof client?.video !== 'function' && typeof client?.subscribe !== 'function') {
       setView({ ...initial(), state: 'UNAVAILABLE', error: 'Client vidéo indisponible.' });
       return undefined;
     }
     const abort = new AbortController();
     let timer;
-    let previous = null;
     const fps = targetFps === 12.5 ? 12.5 : 25;
     const accept = (payload, started = performance.now()) => {
       if (abort.signal.aborted) return;
       const decoded = decodeSupervisionVideo(payload, { preview: true });
+      let previous = lastFrame.current;
       const completed = performance.now();
       let age = decoded.age === null ? null : decoded.age + Math.max(0, completed - started) / 1000;
       if (decoded.frame) {
@@ -54,6 +76,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
           : { ...decoded.frame, ownerSessionId: payload.session_id, processing: payload.frame.processing };
         previous = { stream: decoded.stream, identity: decoded.identity,
           sequence: decoded.frame.sequence, frame, age, at: completed };
+        lastFrame.current = previous;
       }
       setNow(completed);
       // Source status and displayed pixels have separate lifetimes.
@@ -94,7 +117,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
     } else poll();
     const clock = setInterval(() => setNow(performance.now()), 250);
     return () => { abort.abort(); if (typeof unsubscribe === 'function') unsubscribe(); clearTimeout(timer); clearInterval(clock); };
-  }, [client, enabled, channel, targetFps]);
+  }, [client, active, channel, targetFps]);
 
   const age = view.age === null ? null : view.age + Math.max(0, now - view.at) / 1000;
   const state = !enabled ? 'UNAVAILABLE' : view.state === 'CURRENT'
@@ -102,7 +125,7 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
   const retainedFrame = enabled ? view.frame : null;
   const streamKey = JSON.stringify([channel, retainedFrame?.ownerSessionId, retainedFrame?.captureSessionId,
     retainedFrame?.sourceSessionId, retainedFrame?.source]);
-  const { hz, frameDisplayed } = useFrameDisplayRate(streamKey, enabled);
+  const { hz, frameDisplayed } = useFrameDisplayRate(streamKey, active);
   const frameDiagnostics = sameCameraFrame(view.diagnostics, retainedFrame) ? view.diagnostics
     : sameCameraFrame(diagnostics, retainedFrame) ? diagnostics : null;
   const currentPoint = state === 'CURRENT' && frameDiagnostics?.current?.valid === true
@@ -125,18 +148,27 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
     ? Math.hypot(currentPoint.x - reference.x, currentPoint.y - reference.y) : null;
   const inside = distance !== null && distance <= reference.radius_px;
   useEffect(() => {
-    if (!retainedFrame || !canvas.current) return;
+    // A new frame and a visibility pause can commit together. Defer that
+    // frame until resume, without repainting a frame already on the canvas.
+    if (paintedFrame.current === retainedFrame) return;
+    paintedFrame.current = null;
+    if (!active || document.hidden || !retainedFrame || !canvas.current) return;
     try {
       const context = canvas.current.getContext('2d');
       if (!context) throw new Error('Affichage Canvas indisponible.');
-      const image = context.createImageData(retainedFrame.displayWidth, retainedFrame.displayHeight);
-      image.data.set(grayscaleRgba(retainedFrame.pixels));
-      context.putImageData(image, 0, 0);
+      const { displayWidth: width, displayHeight: height, pixels } = retainedFrame;
+      if (scratch.current?.width !== width || scratch.current.height !== height) {
+        scratch.current = context.createImageData(width, height);
+      }
+      grayscaleRgba(pixels, scratch.current.data);
+      context.putImageData(scratch.current, 0, 0);
+      paintedFrame.current = retainedFrame;
       frameDisplayed(retainedFrame);
     } catch (error) {
+      scratch.current = null;
       setView({ ...initial(), state: 'UNAVAILABLE', error: error.message || 'Affichage de l’image impossible.' });
     }
-  }, [retainedFrame, frameDisplayed]);
+  }, [active, retainedFrame, frameDisplayed]);
 
   return <section className="acquisition-video" aria-label={title}>
     <header><h2>{title}</h2><span>NI1409 · {retainedFrame?.isPreview ? 'champ complet' : 'pixels bruts'}</span></header>
