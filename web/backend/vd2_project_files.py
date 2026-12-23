@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
+import time
 
 MANIFEST_NAME = "vd2-manifest.json"
 SCHEMA = "pyconlyse.vd2.project"
@@ -17,11 +18,40 @@ def is_bruit_id(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) is not None
 
 
+def _manifest_io(operation, *args):
+    """Retry only a failed file operation, never a project mutation or device command."""
+    deadline = time.monotonic() + 0.4
+    while True:
+        try:
+            return operation(*args)
+        except PermissionError as exc:
+            # Windows open() can translate a sharing violation to EACCES
+            # without a winerror. MoveFileEx also reports access denied.
+            if (os.name != "nt" or getattr(exc, "winerror", None) not in (None, 5, 32, 33)
+                    or time.monotonic() >= deadline):
+                raise
+            time.sleep(0.005)
+
+
+def replace_manifest(temporary, path):
+    _manifest_io(os.replace, temporary, path)
+
+
+def _read_manifest_bytes(path):
+    with path.open("rb") as handle:
+        size = os.fstat(handle.fileno()).st_size
+        if size > MAX_MANIFEST_BYTES:
+            raise ValueError("VD2 manifest exceeds 8 MiB")
+        raw = handle.read(size + 1)
+    if len(raw) != size:
+        raise ValueError("VD2 manifest changed while reading")
+    return raw
+
+
 def load_manifest(path):
-    path = Path(path)
-    if path.stat().st_size > MAX_MANIFEST_BYTES:
-        raise ValueError("VD2 manifest exceeds 8 MiB")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    # Close before decoding. Readers keep their original snapshot while a
+    # concurrent writer atomically replaces the directory entry.
+    data = json.loads(_manifest_io(_read_manifest_bytes, Path(path)).decode("utf-8"))
     if (not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("version") != 1
             or not isinstance(data.get("project_id"), str)
             or not isinstance(data.get("samples"), dict) or not isinstance(data.get("artifacts"), dict)):

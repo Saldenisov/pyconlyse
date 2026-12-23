@@ -19,6 +19,7 @@ tests/web/test_vd2_flash_lamp.py
 tests/unit/test_treatment_queue_store.py
 tests/web/test_treatment_queue_api.py
 tests/unit/test_vd2_project_manifest.py
+tests/unit/test_vd2_project_writer.py
 tests/web/test_vd2_manifest_treatment.py
 tests/web/test_vd2_auto_treatment.py
 tests/unit/test_treatment_manifest.py

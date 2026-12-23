@@ -6,17 +6,14 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import tempfile
-from threading import RLock
 from uuid import uuid4
 
 from vd2_project_files import (
     BRUIT_SETTINGS, MANIFEST_NAME, MAX_MANIFEST_BYTES, SCHEMA, artifact_file, file_identity,
-    fingerprint, is_bruit_id, load_manifest,
+    fingerprint, is_bruit_id, load_manifest, replace_manifest,
 )
 from vd2_project_inspection import inspect_project as inspect_project
-
-
-_lock = RLock()
+from vd2_project_writer import project_writer
 
 
 def now():
@@ -24,8 +21,13 @@ def now():
 
 
 def _write(path, data):
-    data["updated_at"] = now()
     path.parent.mkdir(parents=True, exist_ok=True)
+    with project_writer(path):
+        _publish(path, data)
+
+
+def _publish(path, data):
+    data["updated_at"] = now()
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
@@ -37,7 +39,7 @@ def _write(path, data):
             if os.fstat(handle.fileno()).st_size > MAX_MANIFEST_BYTES:
                 raise ValueError("VD2 manifest exceeds 8 MiB. Previous manifest kept.")
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        replace_manifest(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -52,9 +54,8 @@ class Vd2ProjectManifest:
     def verify_bruit_settings(request, machine):
         if request.phase == "BRUIT" or request.reuse_bruit in {"latest", "none", ""}:
             return
-        with _lock:
-            data = load_manifest(Path(request.output_root) / MANIFEST_NAME)
-            artifact = data["artifacts"].get(request.reuse_bruit, {})
+        data = load_manifest(Path(request.output_root) / MANIFEST_NAME)
+        artifact = data["artifacts"].get(request.reuse_bruit, {})
         if artifact.get("status") != "completed" or (
                 request.phase != "FLUORESCENCE" and artifact.get("frames_requested") != request.frames_per_his):
             raise ValueError("Selected Bruit is incomplete or frame settings changed; record a new Bruit")
@@ -112,14 +113,17 @@ class Vd2ProjectManifest:
     def prepare(self, request):
         root = Path(request.output_root)
         path = root / MANIFEST_NAME
-        with _lock:
+        noise = None
+        if request.phase != "BRUIT":
             initial = load_manifest(path) if path.exists() else {"samples": {}, "artifacts": {}}
             noise = self._noise_candidate(initial, request)
+            del initial
         # Hashing a large source must not hold the manifest lock needed by the
         # camera worker and other project readers.
         if noise and noise[1]["status"] == "completed":
             artifact_file(root, noise[1])
-        with _lock:
+        root.mkdir(parents=True, exist_ok=True)
+        with project_writer(path):
             data = load_manifest(path) if path.exists() else {
                 "schema": SCHEMA, "version": 1, "project_id": uuid4().hex,
                 "created_at": now(), "project_root_at_creation": str(root),
@@ -185,13 +189,17 @@ class Vd2ProjectManifest:
 
     def record(self, request, identity, status, **details):
         path = Path(request.output_root) / MANIFEST_NAME
-        files = {}
+        files, stamps = {}, {}
         if status == "completed":
             for kind in ("his", "h5"):
                 source = Path(request.his_path).with_suffix(f".{kind}")
+                stamps[source] = file_identity(source.stat())
                 files[kind] = {"path": _relative(path.parent, source), **fingerprint(source)}
-        with _lock:
+        with project_writer(path):
             data = load_manifest(path)
+            for source, stamp in stamps.items():
+                if file_identity(source.stat()) != stamp:
+                    raise ValueError(f"VD2 recording changed before updating project history: {source}")
             artifact = data["artifacts"][identity]
             artifact.update(status=status, **details)
             artifact["observed_at"] = now()
@@ -229,7 +237,7 @@ class Vd2ProjectManifest:
 
     def record_retention(self, request, identity, cleanup):
         path = Path(request.output_root) / MANIFEST_NAME
-        with _lock:
+        with project_writer(path):
             data = load_manifest(path)
             artifact = data["artifacts"][identity]
             artifact["his"].update(retained=cleanup["source_his_retained"],
@@ -300,7 +308,7 @@ def record_paired_project_run(root, sample_name, file, result):
     file = Path(file)
     before = file.stat()
     record = paired_project_record(root, file, result)
-    with _lock:
+    with project_writer(path):
         data = load_manifest(path)
         if file_identity(before) != file_identity(file.stat()):
             raise ValueError("Paired H5 changed while waiting to update project history")
@@ -323,7 +331,7 @@ def record_project_treatment(provenance, saved, preparation, *, queue_job_id=Non
     relative = _relative(path.parent, output)
     stamp = file_identity(output.stat())
     evidence = fingerprint(output)
-    with _lock:
+    with project_writer(path):
         data = load_manifest(path)
         if data["project_id"] != provenance["project_id"]:
             raise ValueError("Project manifest identity changed while treatment was running")

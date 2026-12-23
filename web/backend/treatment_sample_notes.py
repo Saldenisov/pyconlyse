@@ -6,12 +6,16 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+from threading import Lock
 
 import h5py
 import numpy as np
 
 import vd2_project_manifest as project
 from vd2_sample_notes import MAX_AUDIO, validate_voice
+
+
+_standalone_edits = Lock()
 
 
 class NotesConflict(ValueError):
@@ -137,7 +141,7 @@ def save_description(path, root, revision, description):
         after = project.fingerprint(staged) if manifest else None
 
         # No copying or hashing under the lock used by acquisition.
-        with project._lock:
+        with project.project_writer(manifest) if manifest else _standalone_edits:
             if _snapshot(path)["revision"] != revision or _manifest_path(path, root) != manifest:
                 raise NotesConflict("Measurement changed. Reload the notes before editing.")
             if manifest:
