@@ -3,6 +3,14 @@
 import numpy as np
 
 
+def _exact_integer_sums(data: np.ndarray) -> bool:
+    """Bound even the largest partial wavelength sum by float64's exact range."""
+    if data.dtype.kind not in "iu":
+        return False
+    limits = np.iinfo(data.dtype)
+    return data.shape[0] * max(abs(limits.min), limits.max) <= 2**53
+
+
 def kinetics_traces(maps, *, context: str) -> np.ndarray:
     """Average over wavelengths without building a second acquisition in memory."""
     first = maps[0]
@@ -20,8 +28,9 @@ def kinetics_traces(maps, *, context: str) -> np.ndarray:
     traces = np.empty((len(maps), first.shape[1]), dtype=float)
     buffer = None
     for index, data in enumerate(maps):
-        # Match the C-order stack even for transposed and reversed detector views.
-        if data.dtype != float or not data.flags.c_contiguous:
+        # NumPy averages integer counts in float64 by default. Otherwise
+        # match the C-order stack even for transposed and reversed views.
+        if (data.dtype != float or not data.flags.c_contiguous) and not _exact_integer_sums(data):
             if buffer is None:
                 buffer = np.empty(first.shape, dtype=float)
             buffer[:] = data
@@ -33,7 +42,9 @@ def kinetics_traces(maps, *, context: str) -> np.ndarray:
 def map_surface(data, trace: np.ndarray) -> float:
     # The original surface reduction follows the source strides, which can
     # change rounding at the rejection threshold for non-C-contiguous maps.
-    if not isinstance(data, np.ndarray) or not data.flags.c_contiguous:
+    if not isinstance(data, np.ndarray) or (
+        not data.flags.c_contiguous and not _exact_integer_sums(data)
+    ):
         trace = np.mean(np.asarray(data, dtype=float), axis=0)
     return float(np.sum(trace))
 
