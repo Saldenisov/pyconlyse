@@ -5,6 +5,7 @@ import ctypes
 import os
 import sys
 import time
+from numbers import Integral
 from pathlib import Path
 from time import sleep
 from typing import Union
@@ -12,14 +13,24 @@ from typing import Union
 from tango import DevState
 
 from DeviceServers.base.hardware_lifecycle import HardwareConnectionState, InitializationState
+from .ps90_follow import retire_followers
 from .ps90_tcp_adapter import _PS90TcpAdapter
 
 
-def discover_controller(controller):
+def retire_tcp_session(controller) -> bool:
+    """Release the serial bridge before replacing a TCP adapter."""
+    adapter = getattr(controller, "lib", None)
+    if isinstance(adapter, _PS90TcpAdapter) and adapter._controller.connected:
+        return adapter.PS90_Disconnect() == 0
+    return True
+
+
+def discover_controller(controller, *, verify_tcp=False):
     """Probe the controller transport and publish its connection state."""
     state_ok = controller.check_func_allowance(controller.find_device)
     argreturn = -1, b""
-    if state_ok:
+    if state_ok == 1:
+        retire_followers(controller)
         power_is_on, power_detail = controller._read_power_dependency_state()
         if power_is_on is False:
             controller._set_off_for_unpowered_controller(power_detail)
@@ -31,7 +42,12 @@ def discover_controller(controller):
         if use_tcp_backend is None:
             return
         if use_tcp_backend:
-            connection = _connect_tcp_backend(controller, ip, port)
+            if verify_tcp and power_is_on is not True:
+                connection = False, "controller supply not confirmed"
+            else:
+                connection = _connect_tcp_backend(controller, ip, port, verify_tcp=verify_tcp)
+        elif not retire_tcp_session(controller):
+            connection = False, "could not release previous TCP session"
         else:
             connection = _connect_dll_backend(controller)
         if connection is None:
@@ -57,6 +73,9 @@ def discover_controller(controller):
                 controller._controller_connection_status,
             )
             controller.comment = controller._controller_connection_status
+    else:
+        # A denied probe must not retire an active session or erase its ID.
+        return False
     controller._device_id_internal, controller._uri = argreturn
 
 
@@ -92,7 +111,7 @@ def _select_tcp_backend(controller, transport, ip):
     return use_tcp_backend
 
 
-def _connect_tcp_backend(controller, ip, port):
+def _connect_tcp_backend(controller, ip, port, *, verify_tcp=False):
     if not ip:
         controller.error(
             "OWIS TCP backend requires 'controller_ip' device property."
@@ -137,8 +156,8 @@ def _connect_tcp_backend(controller, ip, port):
             f"TCP velocity scale overrides by axis: {velocity_scale_map}",
             True,
         )
-    controller.lib = _PS90TcpAdapter(
-        ip,
+    options = dict(
+        host=ip,
         port=port,
         timeout=timeout,
         command_delay=command_delay,
@@ -166,13 +185,50 @@ def _connect_tcp_backend(controller, ip, port):
             getattr(controller, "ovis_tcp_init_poll_interval", 0.05)
         ),
     )
-    # TCP adapter: connect via PS90_Connect (supported by _PS90TcpAdapter)
-    return controller._connect_ps90(
-        controller.control_unit_id,
-        interface=controller.interface,
-        port=controller.com_port,
-        baudrate=controller.baudrate,
+    expected = controller.serial_number
+    if verify_tcp and (
+        not isinstance(expected, Integral) or isinstance(expected, bool) or expected < 0
+    ):
+        retire_tcp_session(controller)
+        return False, "invalid configured PS90 serial number"
+
+    # Only the post-settle probe may retain the passive startup session.
+    # A power transition invalidates the device ID before the probe runs.
+    adapter = getattr(controller, "lib", None)
+    reuse = (
+        verify_tcp
+        and isinstance(adapter, _PS90TcpAdapter)
+        and controller.get_state() == DevState.STANDBY
+        and controller._device_id_internal != -1
+        and controller._device_id_internal == controller.control_unit_id
+        and controller._uri == str(expected).encode()
+        and getattr(adapter, "_discovery_options", None) == options
+        and adapter._controller.connected
+        and adapter._controller.synchronized
     )
+    if not reuse:
+        if not retire_tcp_session(controller):
+            return False, "could not release previous TCP session"
+        controller.lib = _PS90TcpAdapter(**options)
+        controller.lib._discovery_options = options
+        result = controller._connect_ps90(
+            controller.control_unit_id,
+            interface=controller.interface,
+            port=controller.com_port,
+            baudrate=controller.baudrate,
+        )
+        if not result[0] or not verify_tcp:
+            return result
+
+    # A locally open socket does not prove that the controller is responding.
+    # Leave retries to the power monitor, including after a lost reply.
+    serial = controller._get_serial_number_ps90(controller.control_unit_id)
+    if serial != expected:
+        retire_tcp_session(controller)
+        if serial < 0:
+            return False, "PS90 serial number unavailable"
+        return False, f"PS90 serial number mismatch: expected {expected}, received {serial}"
+    return True, ""
 
 
 def _connect_dll_backend(controller):

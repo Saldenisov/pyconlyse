@@ -24,6 +24,7 @@ from DeviceServers.motion.owis.ps90_connection import (
     check_controller_connection,
     discover_controller,
     recover_controller_connection,
+    retire_tcp_session,
 )
 from DeviceServers.motion.owis.motion_result import MOTION_NOT_DISPATCHED, write_axis_position
 from DeviceServers.motion.owis.ps90_dispatch import MoveToken, submit_move, transport as _transport
@@ -165,13 +166,12 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
 
     def init_device(self):
         retire_followers(self)
-        super().init_device()
         self._next_recovery_attempt_ts = 0.0
         self._last_recovery_wait_log_ts = 0.0
         self._controller_connection_status = "initialising"
-        # A server start must never initialise axes or energise motors.  Probe
-        # transport only; an explicit turn_on/ensure_on performs axis setup.
-        self.find_device()
+        # The base class performs passive discovery after checking the PDU.
+        # Rediscovery here used to replace its socket and hide startup faults.
+        super().init_device()
 
     def delete_device(self):
         retire_followers(self)
@@ -199,14 +199,16 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         super()._handle_power_dependency_unavailable(detail)
 
     def probe_powered_hardware(self) -> Union[int, str]:
-        """Restore PS90 transport only; never initialise axes from a PDU event."""
-        self.find_device()
+        """Verify the settled controller before any configured automatic turn_on."""
+        if discover_controller(self, verify_tcp=True) is False:
+            return "OWIS discovery denied in current state"
         if self._device_id_internal == -1:
             return "OWIS controller did not respond after power was restored"
         return 0
 
     def _set_off_for_unpowered_controller(self, detail: str) -> str:
         retire_followers(self)
+        retire_tcp_session(self)
         message = f"OWIS controller power is OFF ({detail}); connection is intentionally skipped."
         self._controller_connection_status = message
         return self._mark_hardware_power_off(message)
@@ -232,7 +234,6 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         self.archive_state.update(archive_items)
 
     def find_device(self):
-        retire_followers(self)
         discover_controller(self)
 
     def turn_on_local(self) -> Union[int, str]:

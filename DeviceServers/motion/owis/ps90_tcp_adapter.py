@@ -106,16 +106,16 @@ class _PS90TcpAdapter:
         gear_ratio = float(gear_ratio) if gear_ratio else 1.0
         return pitch, inc_rev, gear_ratio
 
-    def _status_vector(self, *, strict: bool = True) -> str:
+    def _status_vector(self) -> str:
         astat = (self._controller.query("?ASTAT") or "").strip().upper()
         # A diagnostic like TIMEOUT or ERROR is not an array of axis
         # states. U denotes an unused slot on the supported firmware.
-        if strict and any(ch not in "RTMOLUI" for ch in astat):
+        if any(ch not in "RTMOLUI" for ch in astat):
             return ""
         return astat
 
-    def _astat_axis_char(self, axis: int, *, strict: bool = True) -> str:
-        astat = self._status_vector(strict=strict)
+    def _astat_axis_char(self, axis: int) -> str:
+        astat = self._status_vector()
         idx = int(axis) - 1
         return astat[idx] if 0 <= idx < len(astat) else ""
 
@@ -202,7 +202,7 @@ class _PS90TcpAdapter:
     def _wait_axis_ready(self, axis: int) -> bool:
         deadline = time.monotonic() + self._ovi_ready_timeout
         while time.monotonic() < deadline:
-            ch = self._astat_axis_char(axis, strict=False)
+            ch = self._astat_axis_char(axis)
             if ch == "R":
                 return True
             time.sleep(self._ovi_poll_interval)
