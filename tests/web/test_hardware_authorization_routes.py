@@ -81,12 +81,17 @@ def test_v0_get_config_and_state_do_not_start_grabbing_or_register_order(fake_v0
     assert fake_v0_client.proxy.mutating_calls == []
 
 
-def test_v0_config_changes_are_in_memory_only(fake_v0_client):
-    response = fake_v0_client.post("/api/pump-probe-v0/config", json={"control_mode": "emulator"})
+@pytest.mark.parametrize("route", ["config", "hardware-config"])
+def test_v0_config_changes_are_in_memory_only(fake_v0_client, route):
+    path = "/api/pump-probe-v0/" + route
+    response = fake_v0_client.post(path, json={"control_mode": "tango"})
     assert response.status_code == 200
     assert fake_v0_client.proxy.mutating_calls == []
-    response = fake_v0_client.post("/api/pump-probe-v0/hardware-config", json={"control_mode": "emulator"})
-    assert response.status_code == 200
+    # The Web controller is hardware-only even when its transport is a test double.
+    response = fake_v0_client.post(path, json={"control_mode": "emulator"})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "V0 Web requires Tango hardware"
+    assert fake_v0_client.get("/api/pump-probe-v0/hardware-config").get_json()["hardware_config"]["control_mode"] == "tango"
     assert fake_v0_client.proxy.mutating_calls == []
 
 
@@ -108,14 +113,24 @@ def test_v0_initialize_still_requires_exact_plan_with_production_policy(fake_v0_
     assert not (fake_v0_client.proxy.calls and "approval" in fake_v0_client.proxy.calls)
 
 
+def test_v0_unknown_run_fields_are_rejected_before_hardware(fake_v0_client, monkeypatch):
+    monkeypatch.setenv("PYCONLYSE_PRODUCTION", "true")
+    response = fake_v0_client.post("/api/pump-probe-v0/run", json={"running": True, "point_count": 2})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Unknown Tango run request field"
+    assert fake_v0_client.proxy.mutating_calls == []
+
+
 @pytest.mark.parametrize("path,payload", [
     ("/api/pump-probe-v0/stage/move", {"axis": "1", "position": "2.5"}),
-    ("/api/pump-probe-v0/run", {"running": True, "point_count": 2}),
+    ("/api/pump-probe-v0/stage/move", {"position_mm": 2.5}),
     ("/api/pump-probe-v0/realtime", {"enabled": True}),
 ])
-def test_v0_control_payloads_retain_normalized_sequence_fields(fake_v0_client, path, payload):
+def test_v0_production_controls_without_approval_do_not_reach_proxy(fake_v0_client, path, payload, monkeypatch):
+    monkeypatch.setenv("PYCONLYSE_PRODUCTION", "true")
     response = fake_v0_client.post(path, json=payload)
-    assert response.status_code in {200, 400, 403, 428}
+    assert response.status_code == 403
+    assert response.get_json()["code"] == "hardware_not_authorized"
     assert fake_v0_client.proxy.mutating_calls == []
 
 

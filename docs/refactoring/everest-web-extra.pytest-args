@@ -20,3 +20,4 @@ tests/web/test_vd2_reconnect.py
 tests/web/test_vd2_retained_servers.py
 tests/web/test_vd2_safe_shutdown.py
 tests/web/test_vd2_spectral_reference.py
+tests/web/test_hardware_authorization_routes.py

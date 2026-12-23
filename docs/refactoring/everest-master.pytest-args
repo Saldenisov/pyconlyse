@@ -70,3 +70,11 @@ tests/web/test_vd2_waveform_evidence.py
 tests/web/test_recording_project_review.py
 tests/device_servers/motion/test_ps90_dispatch_evidence.py
 tests/web/test_vd2_plan_reference.py
+tests/device_servers/motion/test_ps90_dispatch_lifecycle.py
+tests/device_servers/motion/test_ps90_routed_failure.py
+tests/unit/test_vd2_status_polling.py
+tests/web/test_vd2_refresh_response.py
+tests/unit/test_treatment_cleaning_counts.py
+tests/web/test_trancon_tango_plan.py
+tests/web/test_trancon_tango_transport.py
+tests/web/test_v0_owis_results.py
