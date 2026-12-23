@@ -318,6 +318,36 @@ For each of the four air recordings, both versions exported the stored `paired_o
 
 On Windows the main offline selection passed 2,437 tests in 178.38 s with five warnings. The additional Web selection passed 438 tests in 48.23 s with one warning. Both ran with network access denied by the test plugin. No device commands or service restarts were performed.
 
+## Twelfth maintenance pass from `d2fb5459b`, 23 December 2026
+
+### Preview and camera access
+
+A viewer previously held the same lock as VD2 camera adjustments through PNG or gzip compression. A regression test that suspended gzip blocked a simulated gain change for the full three seconds. The preview now captures the display bytes, metadata and current response cache under the camera lock, then releases the lock before encoding. A separate lock lets overlapping viewers share the existing read. Fallback responses do not hold either lock during compression. A gain change or Stop detaches the old response cache, even when a client is still encoding that frame.
+
+With a deliberate 150 ms delay in gzip, the median simulated gain request fell from 152.0 to 0.88 ms over seven runs per version. These measurements cover the Flask route with in-process camera and controller doubles. They exclude hardware and network latency. Tests verify a single gain command, a fresh read after the adjustment, shared compression across four simultaneous readers and recovery from a failed PNG encoding.
+
+### Detector transport and recording
+
+DCAM packages the two detector headers and little-endian counts without creating an intermediate copy of contiguous pixels. Across four archived air runs under `E:/DATA_VD2/20261222_Air_WS10_gratings`, each tenth frame was packed with both header formats. All 1,200 packets were byte-identical to the previous version, using the same synthetic timestamps and stamps in each comparison. Peak traced allocations for one 640 by 508 frame fell from 1.24 to 0.62 MiB. A synthetic 2,048 by 2,048 frame used 8 instead of 16 MiB.
+
+The direct HIS writer reuses one little-endian int32 array to preserve the full uint16 range. Paired H5 recording converts the transposed detector view once for storage and hashing. In a temporary replay of 16 archive frames, the complete HIS bytes matched. For H5, the RAW data, digests, sequences, timestamps, role flags and committed pair count matched. Peak traced HIS writes fell from 2.49 to 1.26 MiB. Median write time over five runs fell from 81.78 to 68.37 ms for HIS. H5 timings overlapped (54.58 and 55.03 ms). Flush and pair commit boundaries are unchanged.
+
+### Paired OD maps
+
+Both live recording and interrupted-file recovery subtract the dark reference in float64 strips of about 16,384 pixels. The log difference, validity mask and order of pair accumulation remain unchanged. The uncertainty calculation revisits only the selected region when all its pixels are valid. A shape mismatch fails before either accumulator changes.
+
+The first 50 pairs of each air run were read in the camera layout. The 200 updates used detector columns 80–400 and rows 40–320, inclusive. Comparing the implementations in alternating order gave a median of 17.75 versus 9.66 ms per update and a 95th percentile of 22.80 versus 13.63 ms. Peak traced allocations for a representative pair fell from 15.19 to 3.43 MiB. These timings exclude H5 reads, spectral correction, drawing and trigger waits.
+
+Cumulative OD, per-pixel counts, ROI estimates and gradients matched after every pair. A further 2,400 synthetic updates covered both memory layouts with uint16, uint32 and float32 samples. An invalid pixel on pair 203 reset the precision blocks. Both versions reported the same errors at the same boundaries, including pairs 363 and 383 after that reset.
+
+### Verification
+
+`python -m tools.benchmark_preview_memory --frames 2000` reported a working set of 52.30 MiB initially, 70.26 MiB at 500 frames, 70.30 MiB at 2,000 and 52.98 MiB after closure. No VD2 history frames or ELYSE subscriptions remained. The benchmark uses synthetic input. Real acquisition with multiple browsers and the XP acquisition process still requires a separate check.
+
+All 3,000 pairs in the same four archived H5 files (500, 1,000, 1,000 and 500 pairs) were then processed from RAW with their stored backgrounds and verified phase order. Each reconstructed `paired_od` map matched its stored values exactly, treating coincident NaNs as missing. Every pixel in `valid_pair_count` matched. The files were opened read-only.
+
+The main Windows offline selection passed 2,450 tests in 196.28 s with five warnings. The additional Web selection passed 438 tests in 52.66 s with one warning. No Web or DCAM restart was attempted. Loading these changes requires separate service restarts during an idle window.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
