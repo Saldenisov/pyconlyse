@@ -66,7 +66,13 @@ def _profile(observation, region):
     if pixels.size != width * height:
         raise ValueError("Incomplete image frame.")
     x = timedelays[first:end]
-    y = pixels.reshape(height, width)[first:end, columns].mean(axis=1)
+    rows = pixels.reshape(height, width)[first:end]
+    # Contiguous camera bands can be reduced directly. Keep the original
+    # reduction order for floating data and gather nonmonotone selections.
+    if pixels.dtype.kind == "u" and pixels.itemsize <= 2 and columns[-1] - columns[0] + 1 == columns.size:
+        y = rows[:, columns[0]:columns[-1] + 1].mean(axis=1)
+    else:
+        y = rows[:, columns].mean(axis=1)
     if not np.all(np.isfinite(x)) or np.unique(x).size != x.size:
         raise ValueError("Invalid time/intensity samples.")
     selected = wavelengths[columns]
@@ -166,6 +172,22 @@ class _Frame:
     generation: int
     context: tuple
     samples: np.ndarray | str | bytes
+    _percentages: tuple = ()
+
+    def percent(self, selection, region, windows):
+        # Each completed second is queried again for every new anchor. Save
+        # only two scalar results per frame, never per-client arrays or views.
+        cached = self._percentages
+        for key, value in cached:
+            if key == selection:
+                return value
+        x, y, _ = _profile(self, region)
+        value = _compare(x, y, windows)["percent"]
+        if not self.samples.flags.writeable:
+            # Concurrent misses can repeat a calculation. Replacing an immutable
+            # tuple keeps slow readers off the acquisition lock.
+            self._percentages = ((selection, value),) + cached[:1]
+        return value
 
     @property
     def pixels(self):
@@ -240,11 +262,11 @@ class AlignmentReadout:
             # anchor get the same bucket even if their network delays differ.
             end = math.floor(anchor.captured)
             if anchor.context[2] == "acquiring":
+                selection = (tuple(region), tuple(windows["baseline"]), tuple(windows["signal"]))
                 for frame in frames:
                     if frame.generation == anchor.generation and end - 1 <= frame.captured < end:
                         try:
-                            sx, sy, _ = _profile(frame, region)
-                            values.append((_compare(sx, sy, windows)["percent"], frame.captured))
+                            values.append((frame.percent(selection, region, windows), frame.captured))
                         except ValueError:
                             values.clear()
             if values:

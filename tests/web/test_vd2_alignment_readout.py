@@ -133,3 +133,54 @@ def test_preview_publishes_shared_frame_and_readout_never_reads_it_again(source,
     monkeypatch.setattr(vd2, "_proxy", lambda: pytest.fail("readout must not contact camera"))
     assert query(one, frame_id).json["comparison"] == query(two, frame_id).json["comparison"]
     assert len(reads) == 1
+
+
+def test_completed_second_reuses_only_exact_selections_without_caching_anchor_or_freshness(source, monkeypatch):
+    import vd2_alignment_readout as readout
+
+    source.observe(frame("previous", 24), 10.1)
+    source.observe(frame("anchor"), 11.1)
+    calls = []
+    original = readout._profile
+
+    def counted(observation, region):
+        calls.append(observation.payload["received_at"])
+        return original(observation, region)
+
+    monkeypatch.setattr(readout, "_profile", counted)
+    roi = (500, 700, 0, 100)
+    right = (600, 700, 0, 100)
+    windows = {key: list(value) for key, value in WINDOWS.items()}
+    reference = source.read("anchor", roi, windows)["summary"]
+    assert reference["mean"] > 0
+    assert source.read("anchor", right, windows)["summary"]["mean"] == 0
+    assert source.read("anchor", roi, windows)["summary"] == reference
+    assert calls.count("previous") == 2 and calls.count("anchor") == 3
+    windows["signal"][:] = [12, 21]
+    assert source.read("anchor", roi, windows)["summary"] != reference
+    assert calls.count("previous") == 3
+    assert len(source._frames[0]._percentages) == 2
+    source.end_stream()
+    with pytest.raises(LookupError):
+        source.read("anchor", roi, windows)
+
+
+def test_disjoint_columns_and_mutable_frames_do_not_reuse_previous_signal(source):
+    import numpy as np
+
+    def camera(name):
+        metadata = frame(name, width=4)
+        metadata["calibration"].update(width=4, wavelengths=[660, 780, 550, 801])
+        return metadata
+
+    pixels = np.full((32, 4), 1000, dtype=np.uint16)
+    pixels[12:, 1::2] = 65535
+    source.observe(camera("first"), 10.1, pixels)
+    source.observe(camera("last"), 11.1, pixels.copy())
+    roi = (500, 700, 0, 100)
+    assert source.read("last", roi, WINDOWS)["summary"]["mean"] == 0
+    pixels[12:, 0] = 600
+    result = source.read("last", roi, WINDOWS)
+    assert result["summary"]["mean"] == pytest.approx(20)
+    assert result["comparison"]["percent"] == 0
+    assert source._frames[0]._percentages == ()
