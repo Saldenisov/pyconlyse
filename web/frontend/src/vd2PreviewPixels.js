@@ -50,6 +50,19 @@ function buildLut(palette, minimum, maximum) {
 const previewSurfaces = new WeakMap();
 const decodedPreviewPixels = new WeakMap();
 
+// Keep at most 1 MiB of RGBA scratch (or one row) per canvas. The canvas
+// itself and the detector bytes used for ROI calculations stay full size.
+export function previewStripRows(width, height) {
+  return Math.min(height, Math.max(1, Math.floor(262144 / width)));
+}
+
+export function releasePreview(canvas) {
+  if (canvas && previewSurfaces.delete(canvas)) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
 function drawPreview(canvas, preview, palette, minimum, maximum) {
   const pixels = decodePreviewPixels(preview);
   if (!canvas || !pixels) return false;
@@ -60,8 +73,9 @@ function drawPreview(canvas, preview, palette, minimum, maximum) {
     canvas.height = height;
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) return false;
-    const image = context.createImageData(width, height);
-    surface = { context, image, rgba: new Uint32Array(image.data.buffer),
+    const rows = previewStripRows(width, height);
+    const image = context.createImageData(width, rows);
+    surface = { context, rows, image, rgba: new Uint32Array(image.data.buffer),
       colors: new Uint32Array(256) };
     previewSurfaces.set(canvas, surface);
   }
@@ -75,9 +89,44 @@ function drawPreview(canvas, preview, palette, minimum, maximum) {
     }
     Object.assign(surface, { palette, minimum, maximum });
   }
-  for (let index = 0; index < pixels.length; index += 1) surface.rgba[index] = surface.colors[pixels[index]];
-  surface.context.putImageData(surface.image, 0, 0);
+  const { rows, rgba, colors, context, image } = surface;
+  for (let y = 0; y < height; y += rows) {
+    const offset = y * width;
+    const count = Math.min(rows, height - y) * width;
+    for (let index = 0; index < count; index += 1) rgba[index] = colors[pixels[offset + index]];
+    // putImageData clips the final partial strip at the canvas edge.
+    context.putImageData(image, 0, y);
+  }
   return true;
+}
+
+// Hardware shows a 158 CSS-pixel thumbnail. Average complete detector bins
+// at about twice that resolution without constructing a detector-sized canvas.
+// The full frame remains unchanged for measurements, ROIs and the main view.
+export function cameraThumbnail(preview) {
+  const pixels = decodePreviewPixels(preview);
+  if (!pixels) return null;
+  const { width, height } = preview;
+  const scale = Math.max(width, height) / 320;
+  if (scale <= 1) return preview;
+  const w = Math.max(1, Math.round(width / scale));
+  const h = Math.max(1, Math.round(height / scale));
+  const reduced = new Uint8Array(w * h);
+  for (let y = 0; y < h; y += 1) {
+    const top = Math.floor(y * height / h);
+    const bottom = Math.floor((y + 1) * height / h);
+    for (let x = 0; x < w; x += 1) {
+      const left = Math.floor(x * width / w);
+      const right = Math.floor((x + 1) * width / w);
+      let total = 0;
+      for (let row = top; row < bottom; row += 1) {
+        const offset = row * width;
+        for (let col = left; col < right; col += 1) total += pixels[offset + col];
+      }
+      reduced[y * w + x] = Math.round(total / ((bottom - top) * (right - left)));
+    }
+  }
+  return { width: w, height: h, pixels: reduced };
 }
 
 function decodePreviewPixels(preview) {

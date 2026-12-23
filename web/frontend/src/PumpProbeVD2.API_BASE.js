@@ -3,7 +3,7 @@ import useMeasurementPlan from './components/VD2MeasurementPlan';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { VD2WorkspaceContext } from './components/VD2OperatorWorkspace';
 import { DeskIcon, deviceSummary } from './components/VD2DeskGraphics';
-import { decodePreviewPixels, drawPreview } from './vd2PreviewPixels';
+import { cameraThumbnail, decodePreviewPixels, drawPreview, releasePreview } from './vd2PreviewPixels';
 import { fetchWithHardwareApproval } from './api/csrfRequest';
 import VD2ConversionQueue from './components/VD2ConversionQueue';
 import VD2FolderPicker from './components/VD2FolderPicker';
@@ -287,7 +287,10 @@ function CameraThumbnail({ preview }) {
   const ref = useRef(null);
   const frame = preview && preview.display_mode !== 'od' && decodePreviewPixels(preview) ? preview : null;
   useEffect(() => {
-    if (frame) drawPreview(ref.current, frame, 'rainbow', 0, 255);
+    if (!frame) return undefined;
+    const canvas = ref.current;
+    drawPreview(canvas, cameraThumbnail(frame), 'rainbow', 0, 255);
+    return () => releasePreview(canvas);
   }, [frame]);
   return frame ? <canvas ref={ref} aria-label="Last camera frame" /> : <DeskIcon name="camera" size={57} />;
 }

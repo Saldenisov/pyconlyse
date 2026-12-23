@@ -14,7 +14,7 @@ import { API_BASE } from "./PumpProbeVD2.API_BASE";
 import { fetchVd2 } from "./PumpProbeVD2.API_BASE";
 import { defaultVd2RunName } from "./PumpProbeVD2.API_BASE";
 import { activeOdRoi } from './vd2Roi';
-import { clamp, drawPreview } from './vd2PreviewPixels';
+import { clamp, drawPreview, releasePreview } from './vd2PreviewPixels';
 
 export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const [state, setState] = useState(null);
@@ -168,7 +168,14 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const previewReadComplete = useRef(Promise.resolve());
   const previewFreshness = useMemo(() => createPreviewFreshnessClock(), []);
   const previewController = useRef(null);
-  const previewCanvas = useRef(null);
+  const mountedCanvas = useRef(null);
+  const previewCanvas = useCallback(canvas => {
+    if (!canvas) {
+      releasePreview(mountedCanvas.current);
+      previewPaint.current = {};
+    }
+    mountedCanvas.current = canvas;
+  }, []);
   const previewOverlay = useRef(null);
   const nextRoiId = useRef(1);
   const phaseClickTimer = useRef(null);
@@ -460,7 +467,7 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
     hasVd2Preview(activeTab) && previewEnabled, previewStride, false);
 
   useEffect(() => {
-    const canvas = previewCanvas.current;
+    const canvas = mountedCanvas.current;
     if (!canvas) return;
     const paint = previewPaint.current;
     if (!preview) {

@@ -713,6 +713,13 @@ test('the Live tab shows preview, ROI profiles and compact hardware controls, wi
     await waitFor(() => expect(on).toBeEnabled());
     expect(commands).toEqual(['start', { delay_e: '0.0020665' }, 'stop']);
     expect(off).toBeDisabled();
+    const previousCanvas = view.container.querySelector('.vd2-preview-canvas');
+    expect(previousCanvas.width).toBe(2);
+    fireEvent.click(screen.getByRole('tab', { name: 'Hardware setup' }));
+    expect(previousCanvas.isConnected).toBe(false);
+    expect(previousCanvas.width).toBe(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Live' }));
+    expect(view.container.querySelector('.vd2-preview-canvas').width).toBe(2);
   } finally {
     view.unmount();
     canvas.mockRestore();

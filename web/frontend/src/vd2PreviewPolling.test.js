@@ -59,6 +59,39 @@ test('reads grayscale PNG bytes as the same display and ROI values', async () =>
   }
 });
 
+test('PNG readback uses bounded strips and frees both surfaces even on failure', async () => {
+  const savedDecoder = global.TextDecoder;
+  const savedCreateBitmap = global.createImageBitmap;
+  const width = 1024, height = 257;
+  const bitmap = { width, height, close: jest.fn() };
+  global.TextDecoder = TextDecoder;
+  global.createImageBitmap = jest.fn().mockResolvedValue(bitmap);
+  let sourceY;
+  const context = {
+    drawImage: jest.fn((image, x, y) => { sourceY = y; }),
+    getImageData: jest.fn((x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(sourceY ? 99 : 1) })),
+  };
+  const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
+  try {
+    const metadata = new TextEncoder().encode(JSON.stringify({ width, height }));
+    const buffer = new ArrayBuffer(4 + metadata.length + 1);
+    new DataView(buffer).setUint32(0, metadata.length, true);
+    new Uint8Array(buffer, 4).set(metadata);
+    const response = { headers: { get: () => VD2_PREVIEW_PNG_TYPE }, arrayBuffer: async () => buffer };
+    const frame = await readPreviewResponse(response);
+    expect(context.getImageData.mock.calls).toEqual([[0, 0, width, 256], [0, 0, width, 1]]);
+    expect(frame.pixels[width * 256 - 1]).toBe(1);
+    expect(frame.pixels[width * 256]).toBe(99);
+    context.getImageData.mockImplementationOnce(() => { throw new Error('readback failed'); });
+    await expect(readPreviewResponse(response)).rejects.toThrow('readback failed');
+    expect(bitmap.close).toHaveBeenCalledTimes(2);
+    expect(getContext.mock.instances.map(canvas => canvas.width)).toEqual([0, 0]);
+  } finally {
+    global.TextDecoder = savedDecoder;
+    global.createImageBitmap = savedCreateBitmap;
+  }
+});
+
 function clock() {
   let now = 0;
   const pending = [];

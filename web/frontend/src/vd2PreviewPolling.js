@@ -1,25 +1,31 @@
+import { previewStripRows } from './vd2PreviewPixels';
+
 export const VD2_PREVIEW_TYPE = 'application/vnd.pyconlyse.vd2-preview';
 export const VD2_PREVIEW_PNG_TYPE = 'application/vnd.pyconlyse.vd2-preview+png';
 
-let pngReadback;
 async function decodePreviewPng(bytes, width, height) {
   const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }),
     { colorSpaceConversion: 'none' });
+  let canvas;
   try {
     if (bitmap.width !== width || bitmap.height !== height) throw new Error('Invalid live PNG dimensions.');
-    if (!pngReadback || pngReadback.canvas.width !== width || pngReadback.canvas.height !== height) {
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      pngReadback = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
-    }
-    pngReadback.drawImage(bitmap, 0, 0);
-    const rgba = pngReadback.getImageData(0, 0, width, height).data;
+    const rows = previewStripRows(width, height);
+    canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = rows;
+    const context = canvas.getContext('2d', { willReadFrequently: true, alpha: false });
     const pixels = new Uint8Array(width * height);
-    for (let index = 0; index < pixels.length; index += 1) pixels[index] = rgba[index * 4];
+    for (let y = 0; y < height; y += rows) {
+      const count = Math.min(rows, height - y);
+      context.drawImage(bitmap, 0, y, width, count, 0, 0, width, count);
+      const rgba = context.getImageData(0, 0, width, count).data;
+      const offset = y * width;
+      for (let index = 0; index < width * count; index += 1) pixels[offset + index] = rgba[index * 4];
+    }
     return pixels;
   } finally {
     bitmap.close();
+    if (canvas) canvas.width = 0;
   }
 }
 
