@@ -1,0 +1,17 @@
+tests/unit/test_acq_snapshot_lease.py
+tests/unit/test_acq_control_release.py
+tests/unit/test_acq_control_client.py
+tests/unit/test_acq_telemetry_encoding.py
+tests/unit/test_acq_standard_telemetry.py
+tests/unit/test_acq_dual_mode_telemetry.py
+tests/web/test_acq_control_api.py
+tests/web/test_acq_control_pipeline.py
+tests/web/test_acq_telemetry_api.py
+legacy/xp_acq_control/tests/test_telemetry_ack_recovery.py
+legacy/xp_acq_control/tests/test_acquisition_telemetry_launcher.py
+tests/unit/test_acq_ingress_memory.py
+tests/web/test_acq_video_read_only.py
+tests/unit/test_acq_unified_tango.py
+tests/unit/test_acq_telemetry_sink.py
+tests/unit/test_acq_telemetry_ram_buffer.py
+tests/web/test_acq_standard_api.py

@@ -35,5 +35,15 @@ def test_stale_python_stream_cannot_show_labview_or_fresh_synthetic_statuses(set
     for bank in content["publications"].values(): bank["age_seconds"] = 2.1
     body = app.test_client().get(URL).json
     assert body["quality"] == "STALE" and body["source"] == "python_daqmx_acquisition"
-    assert len(body["stale_banks"]) == 27
-    assert body["snapshot"]["publications"]["EPS"]["data"] is None
+    # The receiver aged all 27 entries. The API separates expired samples
+    # from the 15 unavailable placeholders that never held a measurement.
+    pubs = body["snapshot"]["publications"]
+    assert set(pubs) == set(api.BANKS)
+    assert all(bank["stale"] is True for bank in pubs.values())
+    populated = {name for name, bank in pubs.items() if bank["data"] is not None}
+    assert len(populated) == 12
+    assert set(body["stale_banks"]) == populated
+    assert set(body["unavailable_banks"]) == set(api.BANKS) - populated
+    assert body["missing_banks"] == []
+    assert body["execution_allowed"] is False
+    assert pubs["EPS"]["data"] is None

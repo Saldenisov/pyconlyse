@@ -348,6 +348,47 @@ All 3,000 pairs in the same four archived H5 files (500, 1,000, 1,000 and 500 pa
 
 The main Windows offline selection passed 2,450 tests in 196.28 s with five warnings. The additional Web selection passed 438 tests in 52.66 s with one warning. No Web or DCAM restart was attempted. Loading these changes requires separate service restarts during an idle window.
 
+## Thirteenth maintenance pass from `e5129684b`, 23 December 2026
+
+### Acquisition and SuperVision on 32-bit Python
+
+These offline comparisons used Python 3.4.4 x86 on Everest. Each row measures a local operation with synthetic inputs. They exclude LabVIEW execution, network latency and time spent waiting for equipment. Peak values are tracked Python allocations during the operation. They do not measure total process memory or establish long-term memory stability.
+
+| Path | Input | Before | After |
+| --- | --- | ---: | ---: |
+| Signed Acquisition snapshot, tracked legacy server | 256 command receipts, 6 batches of 20 | 7.29 ms | 4.13 ms |
+| Legacy Acquisition publication | 27 native banks | 20.18 ms | 12.76 ms |
+| Legacy Acquisition VI ingestion | 27 banks, warm schema | 14.32 ms | 4.35 ms |
+| Modular Acquisition v8 publication | 27 native banks | 19.16 ms | 11.51 ms |
+| Modular Acquisition v8 VI ingestion | 27 banks, warm schema | 17.22 ms | 3.91 ms |
+| Modular Acquisition v8 VI ingestion | Peak allocated bytes | 464,663 | 123,527 |
+| SuperVision snapshot | 256 receipts, 9 batches of 80 | 8.508 ms | 3.865 ms |
+| SuperVision file verification | 8 MiB file, peak allocated bytes | 8,397,517 | 140,430 |
+| Camera packet encoding | 1024 by 512 U8, compression level 0, peak allocated bytes | 1,576,107 | 1,051,945 |
+
+Times are medians. Publication and ingestion used five alternating batches of ten calls. Timings for the tracked telemetry and SuperVision receipt optimizations precede the final error-path fixes. Those fixes were covered in the regression runs below.
+
+The legacy snapshot now issues its single-use lease without copying the ledger a second time. At 0 and 256 receipts, signed replies matched with the same clock and lease IDs. The archived modular server already had separate lease issuance. Both telemetry implementations validate the final envelope, retain first-use schema checks and avoid building discarded placeholders on subsequent VI packets. Failed publications preserve the last accepted source and VI receipt time. Incoming VI traffic still inhibits conflicting initialization.
+
+SuperVision copies flat receipts without recursively traversing the ledger. Structured errors remain isolated from changes by the caller or transport. When a lease expires during archival, the command stays blocked and the latest 256 results remain visible. The file check still hashes every byte on every probe and signal. Signed camera frames matched the prior encoding at both tested compression levels.
+
+### Verification and scope
+
+The XP selection passed 180 tests on Python 3.12.14 with eight warnings. It includes localhost signed HTTP, simulated NI and Tango, command approvals, ACK recovery and receiver memory checks. Some receiver tests overlap the main Web selections. The older end-to-end fixtures require local `modulator_stage_catalog.json` and `standard_telemetry_schema.json` under `legacy/xp_acq_control/data`. Those files remain outside Git.
+
+```powershell
+$env:PYTHONPATH = "$PWD;$PWD/legacy/xp_acq_control"
+python -m pytest -q --deny-network '@docs/refactoring/everest-xp.pytest-args'
+python -B tools/acquisition_xp_efficiency/verify_offline.py
+python -B tools/supervision_vi_ledger/verify_offline.py
+```
+
+The legacy native owner advertises 19 commands. The current Web contract requires 25. The pipeline test verifies rejection of the partial list, then uses a simulated Tango adapter with the six extra commands explicitly disabled. No production authorization or admission rule changed. A separate baseline failure confused 12 expired measurements with 15 unavailable placeholders. The test now checks all 27 age flags and both lists independently.
+
+The [Acquisition verifier](../../tools/acquisition_xp_efficiency/README.md) passed six checks and the [SuperVision verifier](../../tools/supervision_vi_ledger/README.md) passed 32 on both Python 3.4.4 x86 and Python 3.12.14. Both rejected modified patch inputs. Four signed-snapshot tests also passed directly on Python 3.4.4 x86.
+
+The patches target archived local packages. The revisions running on the two XP computers remain unverified. A deployment review must account for local ACK recovery changes on Acquisition and the previously installed receipt window on SuperVision. No service was restarted or hardware commanded.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
@@ -369,7 +410,7 @@ Follow dependency order within a row. Work on unrelated rows can proceed indepen
 
 ## Offline verification
 
-Run from the repository root in the project environment. The two pytest argument files cover independent selections. Both exclude live hardware and operator tests.
+Run from the repository root in the project environment. The two pytest argument files below cover independent selections. Both exclude live hardware and operator tests.
 
 ```powershell
 $env:QT_QPA_PLATFORM = 'offscreen'
