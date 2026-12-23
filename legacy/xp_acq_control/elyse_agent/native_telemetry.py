@@ -64,8 +64,8 @@ def _record(bank, values=None, kind=None, reason="PYTHON_BANK_NOT_YET_MIGRATED")
                    source=reason if values is None else ""))
 
 
-def standard_packet(runtime, publication_sequence, now=None):
-    """Same bank order/envelope as LabVIEW; honest source and per-bank errors."""
+def _build_standard_packet(runtime, publication_sequence, now=None):
+    """Build for the caller to validate once, after any source metadata changes."""
     latest = runtime.get("latest") or {}
     age = runtime.get("age_seconds")
     current = (runtime.get("state") == "RUNNING" and runtime.get("stale") is False
@@ -91,13 +91,22 @@ def standard_packet(runtime, publication_sequence, now=None):
             else:
                 reason = "PYTHON_LAST_SUCCESSFUL_COMMAND_UNKNOWN"
         records.append(_record(bank, value, kind, reason))
+    return _packet_envelope(runtime, publication_sequence, records, now)
+
+
+def _packet_envelope(runtime, publication_sequence, records, now=None):
     stamp = now or datetime.datetime.now(datetime.timezone.utc)
-    packet = dict(session_id=runtime["session_id"], publication=SNAPSHOT_PUBLICATION,
+    return dict(session_id=runtime["session_id"], publication=SNAPSHOT_PUBLICATION,
         sequence=publication_sequence, source_seconds_1904=stamp.timestamp() + 2082844800,
         producer_kind="python_acquisition", source_site="python_ni_owner_standard_27_banks",
         error=dict(status=False, code=0, source=""),
         data=dict(snapshot_version=1, capture_kind="sequential_card_inputs_and_command_memory",
                   timestamp_origin="xp_runtime_snapshot_not_atomic", banks=records))
+
+
+def standard_packet(runtime, publication_sequence, now=None):
+    """Same bank order/envelope as LabVIEW; honest source and per-bank errors."""
+    packet = _build_standard_packet(runtime, publication_sequence, now)
     validate_snapshot_packet(packet)
     return packet
 
@@ -145,7 +154,7 @@ class StandardTelemetryPublisher(object):
         identity = tuple(value.get(k) for k in ("session_id", "sequence", "state_revision", "state", "stale", "error"))
         if identity == self.identity:
             return False
-        packet = standard_packet(value, self.sequence + 1)
+        packet = _build_standard_packet(value, self.sequence + 1)
         encoded = validate_standard_packet(packet)
         age = value.get("age_seconds")
         age = age if _finite(age) and age >= 0 else 0

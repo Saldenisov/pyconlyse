@@ -1,0 +1,144 @@
+--- a/elyse_agent/standard_banks.py
++++ b/elyse_agent/standard_banks.py
+@@ -61,8 +61,8 @@
+                    source=reason if values is None else ""))
+
+
+-def standard_packet(runtime, publication_sequence, now=None):
+-    """Same bank order/envelope as LabVIEW; honest source and per-bank errors."""
++def _build_standard_packet(runtime, publication_sequence, now=None):
++    """Build for the caller to validate once, after any source metadata changes."""
+     latest = runtime.get("latest") or {}
+     age = runtime.get("age_seconds")
+     current = (runtime.get("state") == "RUNNING" and runtime.get("stale") is False
+@@ -88,13 +88,22 @@
+             else:
+                 reason = "PYTHON_LAST_SUCCESSFUL_COMMAND_UNKNOWN"
+         records.append(_record(bank, value, kind, reason))
++    return _packet_envelope(runtime, publication_sequence, records, now)
++
++
++def _packet_envelope(runtime, publication_sequence, records, now=None):
+     stamp = now or datetime.datetime.now(datetime.timezone.utc)
+-    packet = dict(session_id=runtime["session_id"], publication=SNAPSHOT_PUBLICATION,
++    return dict(session_id=runtime["session_id"], publication=SNAPSHOT_PUBLICATION,
+         sequence=publication_sequence, source_seconds_1904=stamp.timestamp() + 2082844800,
+         producer_kind="python_acquisition", source_site="python_ni_owner_standard_27_banks",
+         error=dict(status=False, code=0, source=""),
+         data=dict(snapshot_version=1, capture_kind="sequential_card_inputs_and_command_memory",
+                   timestamp_origin="xp_runtime_snapshot_not_atomic", banks=records))
++
++
++def standard_packet(runtime, publication_sequence, now=None):
++    """Same bank order/envelope as LabVIEW; honest source and per-bank errors."""
++    packet = _build_standard_packet(runtime, publication_sequence, now)
+     validate_snapshot_packet(packet)
+     return packet
+
+--- a/elyse_agent/dual_mode_telemetry.py
++++ b/elyse_agent/dual_mode_telemetry.py
+@@ -9,7 +9,9 @@
+ import time
+
+ from .telemetry_publisher import StandardTelemetryPublisher
+-from .standard_banks import standard_packet, validate_standard_packet
++from .standard_banks import (
++    _build_standard_packet, _packet_envelope, standard_packet, validate_standard_packet,
++)
+ from .shared_state import decode_snapshot_xml, validate_snapshot_packet
+ from .shared_state_receiver import SharedStateServer
+
+@@ -63,10 +65,16 @@
+                 if self.stop_event.is_set() or not value.get("telemetry_bridge_mode"):
+                     self.last_error = "VI_INGRESS_DISABLED_WHILE_PYTHON_OWNS_OR_TRANSITIONS"
+                     raise ValueError(self.last_error)
+-                packet = standard_packet(value, self.sequence + 1)
++                if self.vi_accepted:
++                    packet = _packet_envelope(value, self.sequence + 1, records)
++                else:
++                    # Validate the process-pinned native descriptors on first use.
++                    # Later VI images need only their own decoded records.
++                    packet = standard_packet(value, self.sequence + 1)
++                    packet["data"]["banks"] = records
+                 packet.update(producer_kind="copied_acquisition", source_site=BRIDGE_SITE)
+                 packet["data"].update(capture_kind="sequential_local_controls",
+-                                      timestamp_origin="xp_receipt_not_card_sample", banks=records)
++                                      timestamp_origin="xp_receipt_not_card_sample")
+                 self._enqueue(packet)
+                 self.last_vi_receipt = self.clock()
+                 self.vi_accepted += 1
+@@ -91,12 +99,13 @@
+             # older poll, including captures spanning deinitialization.
+             if generation != self.sequence:
+                 return False
+-            self.owner_state_current = value.get("telemetry_view_current", False)
++            owner_state_current = value.get("telemetry_view_current", False)
+             identity = self._identity(value)
+             if identity == self.identity:
++                self.owner_state_current = owner_state_current
+                 return False
+             bridge = value.get("telemetry_bridge_mode", False)
+-            if (bridge and not self.owner_state_current and self.last_vi_receipt is not None
++            if (bridge and not owner_state_current and self.last_vi_receipt is not None
+                     and self.clock() - self.last_vi_receipt < VI_QUIET_SECONDS):
+                 # Ingress itself briefly owns the lifecycle lock. A poll that
+                 # collides with it must not erase a recently admitted VI image.
+@@ -104,27 +113,31 @@
+                 # Send nothing: retained receiver data ages normally, with no
+                 # replay, new sequence, timestamp or freshness extension. Once
+                 # quiet expires, unavailable/native transition packets still win.
++                self.owner_state_current = owner_state_current
+                 return False
+-            packet = standard_packet(value, self.sequence + 1)
++            mode = self.mode
++            packet = _build_standard_packet(value, self.sequence + 1)
+             if bridge:
+                 packet.update(producer_kind="copied_acquisition", source_site=BRIDGE_SITE)
+                 packet["data"].update(capture_kind="sequential_local_controls",
+                                       timestamp_origin="xp_receipt_not_card_sample")
+                 for record in packet["data"]["banks"]:
+-                    record["error"]["source"] = ("LABVIEW_WAITING_FOR_NEW_SNAPSHOT" if self.owner_state_current
++                    record["error"]["source"] = ("LABVIEW_WAITING_FOR_NEW_SNAPSHOT" if owner_state_current
+                                                    else "OWNER_STATE_BUSY")
+-                if self.owner_state_current:
+-                    self.mode = "LABVIEW_BRIDGE"
+-                    self.last_vi_receipt = None  # Never revive a pre-initialization VI image.
++                if owner_state_current:
++                    mode = "LABVIEW_BRIDGE"
+             else:
+                 packet["source_site"] = NATIVE_SITE
+                 # A failed read with retained NI ownership still needs the
+                 # explicitly requested stop path. It must not fall back to VI.
+-                if self.owner_state_current:
+-                    self.mode = "PYTHON_NATIVE" if (value["state"] in ("RUNNING", "EXECUTING")
++                if owner_state_current:
++                    mode = "PYTHON_NATIVE" if (value["state"] in ("RUNNING", "EXECUTING")
+                         or (value["state"] == "FAULT" and value.get("resource_count", 0) > 0)) else "TRANSITION_OR_FAULT"
+             age = value.get("age_seconds")
+             self._enqueue(packet, age if type(age) in (int, float) and age >= 0 and not bridge else 0)
++            self.owner_state_current, self.mode = owner_state_current, mode
++            if bridge and owner_state_current:
++                self.last_vi_receipt = None  # Never revive a pre-initialization VI image.
+             self.identity = identity
+             return True
+
+--- a/elyse_agent/telemetry_publisher.py
++++ b/elyse_agent/telemetry_publisher.py
+@@ -2,7 +2,7 @@
+ import datetime
+ import threading
+
+-from .standard_banks import standard_packet, validate_standard_packet, _finite
++from .standard_banks import _build_standard_packet, validate_standard_packet, _finite
+ from .shared_state import LatestSnapshotOutbox
+ from .telemetry_relay import TelemetryRelay
+ from .telemetry_view import TelemetryView
+@@ -24,7 +24,7 @@
+         identity = tuple(value.get(k) for k in ("session_id", "sequence", "state_revision", "state", "stale", "error", "telemetry_view_current"))
+         if identity == self.identity:
+             return False
+-        packet = standard_packet(value, self.sequence + 1)
++        packet = _build_standard_packet(value, self.sequence + 1)
+         encoded = validate_standard_packet(packet)
+         age = value.get("age_seconds")
+         age = age if _finite(age) and age >= 0 else 0

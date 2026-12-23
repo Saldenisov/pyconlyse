@@ -8,7 +8,10 @@ import datetime
 import threading
 import time
 
-from .native_telemetry import StandardTelemetryPublisher, standard_packet, validate_standard_packet
+from .native_telemetry import (
+    StandardTelemetryPublisher, _build_standard_packet, _packet_envelope,
+    standard_packet, validate_standard_packet,
+)
 from .shared_state import decode_snapshot_xml, validate_snapshot_packet
 from .shared_state_receiver import SharedStateServer
 
@@ -66,10 +69,17 @@ class DualModeTelemetryPublisher(StandardTelemetryPublisher):
             if self.stop_event.is_set() or not self._bridge_allowed():
                 self.last_error = "VI_INGRESS_DISABLED_WHILE_PYTHON_OWNS_OR_TRANSITIONS"
                 raise ValueError(self.last_error)
-            packet = standard_packet(self.runtime.snapshot(), self.sequence + 1)
+            value = self.runtime.snapshot()
+            if self.vi_accepted:
+                packet = _packet_envelope(value, self.sequence + 1, records)
+            else:
+                # Check the process-pinned native descriptors on first use.
+                # Later VI frames need only their own decoded records.
+                packet = standard_packet(value, self.sequence + 1)
+                packet["data"]["banks"] = records
             packet.update(producer_kind="copied_acquisition", source_site=BRIDGE_SITE)
             packet["data"].update(capture_kind="sequential_local_controls",
-                                  timestamp_origin="xp_receipt_not_card_sample", banks=records)
+                                  timestamp_origin="xp_receipt_not_card_sample")
             self._enqueue(packet)
             self.last_vi_receipt = self.clock()
             self.vi_accepted += 1
@@ -91,23 +101,26 @@ class DualModeTelemetryPublisher(StandardTelemetryPublisher):
             if identity == self.identity:
                 return False
             bridge = self._bridge_allowed()
-            packet = standard_packet(value, self.sequence + 1)
+            packet = _build_standard_packet(value, self.sequence + 1)
             if bridge:
                 packet.update(producer_kind="copied_acquisition", source_site=BRIDGE_SITE)
                 packet["data"].update(capture_kind="sequential_local_controls",
                                       timestamp_origin="xp_receipt_not_card_sample")
                 for record in packet["data"]["banks"]:
                     record["error"]["source"] = "LABVIEW_WAITING_FOR_NEW_SNAPSHOT"
-                self.mode = "LABVIEW_BRIDGE"
-                self.last_vi_receipt = None  # Never revive a pre-initialization VI image.
+                mode = "LABVIEW_BRIDGE"
             else:
                 packet["source_site"] = NATIVE_SITE
                 # A failed read with retained NI ownership still needs the
                 # explicitly requested stop path. It must not fall back to VI.
-                self.mode = "PYTHON_NATIVE" if (value["state"] in ("RUNNING", "EXECUTING")
+                mode = "PYTHON_NATIVE" if (value["state"] in ("RUNNING", "EXECUTING")
                     or (value["state"] == "FAULT" and value.get("resource_count", 0) > 0)) else "TRANSITION_OR_FAULT"
             age = value.get("age_seconds")
             self._enqueue(packet, age if type(age) in (int, float) and age >= 0 and not bridge else 0)
+            # Failed validation or queueing must not advance the ACK watchdog's view.
+            self.mode = mode
+            if bridge:
+                self.last_vi_receipt = None  # Never revive a pre-initialization VI image.
             self.identity = identity
             return True
 
