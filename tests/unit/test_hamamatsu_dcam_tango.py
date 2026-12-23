@@ -574,3 +574,16 @@ def test_close_refuses_to_race_a_timed_out_call(session, monkeypatch):
     proxy.CloseReadout()
     assert camera.closed
     assert proxy.get_state() == dcam.DevState.OFF
+
+
+def test_idle_worker_does_not_keep_last_successful_focus_window(session):
+    import weakref
+
+    _, device, _, _ = session
+    window = device._sdk(lambda: [np.zeros((128, 128), dtype="uint16") for _ in range(16)])
+    frames = [weakref.ref(image) for image in window]
+    del window
+    # Ensure the executor has dropped its local work item without replacing
+    # the device's last pending call with another SDK operation.
+    device._worker.submit(lambda: None).result(timeout=2)
+    assert not any(ref() is not None for ref in frames)

@@ -32,6 +32,8 @@ from DeviceServers.cameras.hamamatsu_streak.live_display import (
     MAX_LIVE_AVERAGE,
     OD_BACKGROUND_FRAMES,
     alternating_means,
+    display_bytes,
+    mean_counts,
     reduce_live_display,
 )
 
@@ -98,10 +100,10 @@ class DS_HAMAMATSU_DCAM(Device):
             raise RuntimeError("Previous DCAM call is still running")
         cancel = Event() if starting else None
         kwargs = {"cancel": cancel} if starting else {}
-        self._pending = self._worker.submit(operation, *args, **kwargs)
+        pending = self._pending = self._worker.submit(operation, *args, **kwargs)
         timeout = SDK_TIMEOUT_S if timeout is None else timeout
         try:
-            return self._pending.result(timeout=timeout)
+            result = pending.result(timeout=timeout)
         except TimeoutError as exc:
             if cancel is not None:
                 cancel.set()
@@ -118,6 +120,11 @@ class DS_HAMAMATSU_DCAM(Device):
             self.set_state(DevState.FAULT)
             self.set_status(f"DCAM {operation.__name__} failed: {exc}")
             raise
+        # A completed Future owns its result, sometimes a whole focus history.
+        # Keep unresolved calls and queued timeout cleanup visible to the guard.
+        if self._pending is pending:
+            self._pending = None
+        return result
 
     def _stop_after_timeout(self, message):
         try:
@@ -575,7 +582,7 @@ class DS_HAMAMATSU_DCAM(Device):
         (timestamp, stamp, _), used, image = reduced
         height, width = image.shape
         header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, used)
-        return "vd2-live-display-v1", header + image.astype("<f4", copy=False).tobytes()
+        return "vd2-live-display-v1", display_bytes(header, image)
 
     @command(dtype_in=(DevLong64,), dtype_out="DevEncoded")
     def ReadOpticalDensityFrames(self, settings):
@@ -609,11 +616,11 @@ class DS_HAMAMATSU_DCAM(Device):
             dark = usable[:window]
             timestamp, stamp, _ = dark[-1][1]
             count = window
-            image = np.mean([frame[2] for _, frame in dark], axis=0, dtype=np.float32)
+            image = mean_counts([frame[2] for _, frame in dark])
             encoding = "vd2-od-bruit-v1"
         height, width = image.shape[-2:]
         header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, count)
-        return encoding, header + image.astype("<f4", copy=False).tobytes()
+        return encoding, display_bytes(header, image)
 
     def _read_focus_history(self, window):
         acquired = self._camera.get_frames_status().acquired

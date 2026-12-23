@@ -10,6 +10,30 @@ OD_BACKGROUND_FRAMES = 10
 LIVE_DISPLAY_HEADER = struct.Struct("<qqHHB")
 
 
+def mean_counts(images, *, out=None):
+    """Average one detector window without materializing a stack of all frames."""
+    # The validated camera supplies uint16. A sum of at most 16 such counts
+    # fits exactly in float32. Keep NumPy's reduction for other input types.
+    if not images or any(image.dtype != np.uint16 for image in images):
+        return np.mean(images, axis=0, dtype=np.float32, out=out)
+    first = images[0]
+    if out is None:
+        out = np.empty(first.shape, dtype=np.float32)
+    if any(image.shape != out.shape for image in images):
+        raise ValueError("Detector frames must have identical shapes")
+    np.copyto(out, first)
+    for image in images[1:]:
+        np.add(out, image, out=out)
+    if len(images) > 1:
+        out /= len(images)
+    return out
+
+
+def display_bytes(header, image):
+    """Build the single DevEncoded byte string directly from C-order pixels."""
+    return b"".join((header, memoryview(np.ascontiguousarray(image, dtype="<f4"))))
+
+
 def alternating_means(usable, window, phase_start, first_abs, *, require_full=True):
     pairs = []
     for (number, first), (following, second) in zip(usable, usable[1:]):
@@ -19,10 +43,9 @@ def alternating_means(usable, window, phase_start, first_abs, *, require_full=Tr
         return None
     pairs = pairs[-window:]
     absorption, base = (0, 1) if first_abs else (1, 0)
-    means = np.stack([
-        np.mean([pair[role][2] for pair in pairs], axis=0, dtype=np.float32)
-        for role in (absorption, base)
-    ])
+    means = np.empty((2, *pairs[0][0][2].shape), dtype=np.float32)
+    for target, role in zip(means, (absorption, base)):
+        mean_counts([pair[role][2] for pair in pairs], out=target)
     return pairs[-1][1], len(pairs), means
 
 
@@ -33,7 +56,7 @@ def reduce_live_display(frames, window, burst_start, first_abs, first_valid):
         return None
     if not burst_start:
         used = usable[-window:]
-        return used[-1][1], len(used), np.mean([frame[2] for _, frame in used], axis=0, dtype=np.float32)
+        return used[-1][1], len(used), mean_counts([frame[2] for _, frame in used])
     reduced = alternating_means(usable, window, burst_start, first_abs, require_full=False)
     if reduced is None:
         return None
