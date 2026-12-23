@@ -81,3 +81,10 @@ tests/web/test_v0_owis_results.py
 tests/device_servers/motion/test_ps90_tcp_stream.py
 tests/device_servers/motion/test_ps90_tcp_scale.py
 tests/device_servers/motion/test_ps90_poll_loss.py
+tests/device_servers/motion/test_ps90_startup_sequence.py
+tests/device_servers/motion/test_ps90_startup_transport.py
+tests/device_servers/base/test_power_dependency.py
+tests/unit/test_tango_restart_benchmark.py
+tests/device_servers/motion/test_owis_passive_poll.py
+tests/unit/test_treatment_cleaning_reductions.py
+tests/web/test_vd2_preview_readers.py

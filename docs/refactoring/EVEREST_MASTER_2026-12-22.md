@@ -146,13 +146,50 @@ The short runs show a lower observed maximum and nearly unchanged medians. Diffe
 - V0 authorization tests now exercise the hardware-only requirement and denied production writes explicitly. The production authorization policy is unchanged.
 - The main offline selection passed 2,212 tests in 158.12 s. The extra Web selection passed 423 in 47.91 s. The separate motion selection passed 379 tests in 13.00 s and overlaps the main selection. Each run reported one warning.
 
+## Seventh maintenance pass from `6b8590214`, 23 December 2026
+
+### PS90 startup on Everest
+
+The previous **84.7 s** covered a full restart of `DS_OWIS_PS90/2_IP`. About 25 s elapsed before the new process reached the base module. The first start attempt was premature and returned `ALREADY_RUNNING`. The phased restart waited for the old PID to exit, the DServer export to clear and Starter to confirm the stop. This separates service management from device initialization.
+
+The largest delay inside the server came after the axes were configured. The old server recorded completion at 06:54:40.739 local time and finished publishing the result at 06:55:19.228, a gap of 38.489 s. A Tango poll could hold the device monitor while waiting for the lifecycle lock. The worker holding that lock needed the monitor to publish events. A loopback PyTango 10.0.4 test with a simulated controller reproduced a wait of about 3.2 s per contended event. Twelve such waits would explain 38.4 s. The old hardware log did not time each event separately.
+
+The worker now retains its [PyTango thread identity](https://tango-controls.readthedocs.io/projects/pytango/en/latest/how-to/multiprocessing.html) and takes the Tango monitor before the lifecycle lock when a probe is due. Cancellation, the deadline and power are checked again before hardware access. In the loopback test, publishing all twelve events took 0.20 ms. The PS90 driver also reuses one synchronized connection after a fresh serial number check. A serial mismatch or a malformed readiness vector blocks initialization. The configured power delay, current checks and axis setup order are unchanged.
+
+| Milestone on the new run | Seconds after stop request |
+|---|---:|
+| Starter accepted launch | 5.566 |
+| Windows created PID 40156 | 5.712 |
+| Base module timestamp | 6.775 |
+| Device initialization started | 11.829 |
+| Initialization completed internally | 22.576 |
+| Client confirmed ON, READY and SUCCEEDED | 22.798 |
+| All three direct position reads completed | 22.957 |
+| Aggregator confirmed axis 3 at 0.000 mm | 23.092 |
+
+One full restart took **22.8 s**, about 3.7 times faster than the preceding run. Device initialization itself took **10.75 s**, including 5 s of configured settling and 5.69 s for the probe and setup. The approximately 5 s between module import and device initialization is separate from settling. A minimal loopback device without a Tango database or hardware reproduced a 5.06 s delay. Line tracing in a second run localized 4.959 s to `Util.init(args)` before `init_device`. Importing the PS90 module after the base class took 18 ms. The precise source of this delay inside Tango on the production server remains unconfirmed. The two runs had different Starter timing. This comparison does not establish a new upper bound or a speedup of the serial link.
+
+Only the IP instance was restarted, at `94f26b148`. No move was requested. All three axes read 0.000 mm. One status request timed out during serialized setup. Six early axis requests were rejected in STANDBY and the count remained at six after startup. The running aggregator predates the changes below. A successful ping alone cannot certify axis readiness.
+
+### Polling, diagnostics and data processing
+
+- The aggregator defers axis reads in STANDBY or RUNNING. A four-axis poll retains both initial pings and all ten state checks, removing eight redundant pings. A failed status or position read blocks READY. Explicit activation can dispatch `ensure_on` once per backend per refresh. Reconnection after an uncertain reply checks state without resending the command. Fault-stop routing remains independent.
+- The restart benchmark records Starter and database transitions separately and requires a new exported PID. Optional lifecycle timestamps help identify stale processes. The benchmark was tested with simulated Starter responses. The physical run above used a separate local probe.
+- Four concurrent VD2 preview requests for the same fallback representation shared a single compression. Other formats and newer frames do not wait for that encoding. Disconnect state, phase and gain remain independent reads.
+- Data Treatment selects the log scale using finite minima across all kinetics traces. The old and new preview results agreed on 600 generated cases. For 2,048 resident float64 maps of 2 by 1,024 samples with 80 displayed traces, the median of 11 alternating runs fell from 49.505 to 42.427 ms. Peak traced allocations fell from 34.588 to 18.588 MiB. With one NaN, the medians were 53.711 and 47.504 ms. These timings exclude file access.
+- The declaration check against `6b8590214` found only internal Python helper changes. Tango command and attribute signatures are unchanged. The aggregator and Web changes take effect after their respective services restart.
+
+### Seventh pass verification
+
+- On Windows with Python 3.12.14 and `--deny-network`, the main selection passed 2,296 tests in 157.79 s and the independent Web selection passed 423 tests in 49.87 s. Each reported one warning. The targeted selection passed 536 tests in 12.74 s and overlaps the main suite.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
 
 | Priority | Start here | Boundary and acceptance test |
 |---|---|---|
-| 1 | PS90 startup and serial polling | Trace STANDBY reads and repeated connections on automatic startup. Measure controller lock time and the serial bridge's packet latency separately. Agree on the maximum powered duration and lost-feedback policy with the operator before changing power behavior. Verify stop latency with a stalled read. |
+| 1 | PS90 startup and serial polling | Verify pending reads after the next aggregator restart. Profile `Util.init` on Everest and test read-only status availability during setup without allowing concurrent axis commands. Measure serial bridge latency and stop latency under a stalled read. Agree on the maximum powered duration and lost-feedback policy before changing motor power behavior. |
 | 1 | VD2 project history | Review proposed entries on local project copies. Establish cross-process writer exclusion before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
 | 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Compare burst phase, persisted gain and command order through disconnects. Check multi-viewer delays on an idle system after the offline polling comparisons. |
 | 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
