@@ -6,9 +6,10 @@ import sys
 import tempfile
 import types
 import unittest
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.refactor import benchmark_tango_restarts as benchmark
 from scripts.refactor.verify_refactor import RefactorToolError
@@ -88,6 +89,10 @@ class TestTangoRestartBenchmark(unittest.TestCase):
         self.assertIn("starter.command_inout('DevGetRunningServers', True)", script)
         self.assertIn("starter.command_inout('DevGetStopServers', True)", script)
         self.assertIn("DeviceProxy(device).ping()", script)
+        self.assertTrue(script.isascii())  # Windows PowerShell 5.1 native stdin.
+        self.assertIn(
+            "$code | conda run --no-capture-output -n pyconlyse39 python -", script
+        )
         self.assertIn(benchmark.MEASUREMENT_PREFIX, script)
         self.assertIn("poll_interval_s = 0.1", script)
         self.assertIn("remote worktree is dirty", script)
@@ -120,161 +125,199 @@ class TestTangoRestartBenchmark(unittest.TestCase):
         with self.assertRaisesRegex(RefactorToolError, "invalid measurement JSON"):
             benchmark.parse_measurements(benchmark.MEASUREMENT_PREFIX + "{")
 
-    def test_generated_remote_probe_records_registration_and_readiness_with_fake_tango(self):
+    # (Starter running, Starter stopped, Tango exported, Tango PID)
+    OLD = (True, False, True, 101)
+    STOPPED = (False, True, False, 101)
+    NEW = (True, False, True, 202)
+
+    def _probe(
+        self, samples, *, fail=False, start_error=False, stop_error=False, stamps=None
+    ):
         server = self.SERVERS[0]
+        device = "sys/dg645/1"
         script = benchmark.build_benchmark_powershell(
-            [server], self.COMMIT, benchmark.TANGO_RESTART_TARGETS["everest"]
+            self.SERVERS if stop_error else [server],
+            self.COMMIT,
+            benchmark.TANGO_RESTART_TARGETS["everest"],
+            readiness_devices={server: device} if stamps is not None else {},
+            timeout_s=1.0,
+            poll_interval_s=0.25,
         )
         remote_code = script.split("$code = @'\n", 1)[1].split("\n'@\n", 1)[0]
-        server_state = {"running": {server}, "stopped": set()}
+        actions = []
+        pings = []
+        samples = list(samples)
+        timestamps = iter(stamps or ())
+        now_ns = 0
 
-        class FakeStarter:
-            def command_inout(self, command, value):
-                if command.startswith("DevGet") and value is not True:
-                    raise AssertionError(f"Unexpected Starter query argument: {value!r}")
-                if not command.startswith("DevGet") and value != server:
-                    raise AssertionError(f"Unexpected Starter action argument: {value!r}")
-                if command == "DevGetRunningServers":
-                    return list(server_state["running"])
-                if command == "DevGetStopServers":
-                    return list(server_state["stopped"])
-                if command == "DevStop":
-                    server_state["running"].discard(value)
-                    server_state["stopped"].add(value)
-                    return None
-                if command == "DevStart":
-                    server_state["stopped"].discard(value)
-                    server_state["running"].add(value)
-                    return None
-                raise AssertionError(f"Unexpected Starter command: {command}")
+        def sleep(interval):
+            nonlocal now_ns
+            now_ns += int(interval * 1_000_000_000)
 
-        class FakeReadyDevice:
-            def ping(self):
-                return 1
+        def command_inout(command, value):
+            if command in ("DevGetRunningServers", "DevGetStopServers"):
+                self.assertIs(value, True)
+                up, down = samples[0][:2]
+                present = up if command == "DevGetRunningServers" else down
+                return [server] if present else []
+            actions.append((command, value))
+            self.assertEqual(value, server)
+            self.assertIn(command, ("DevStop", "DevStart"))
+            if command == "DevStop" and stop_error:
+                raise RuntimeError("simulated stop failure")
+            if command == "DevStart" and start_error:
+                raise RuntimeError("ALREADY_RUNNING")
 
-        starter = FakeStarter()
+        def get_device_info(name):
+            self.assertEqual(name, "dserver/" + server)
+            _, _, exported, pid = samples[0]
+            if len(samples) > 1:
+                samples.pop(0)
+            return types.SimpleNamespace(
+                exported=exported, pid=pid, started_date=f"export-{pid}"
+            )
 
-        def fake_device_proxy(name):
+        def read_attributes(fields):
+            if not stamps:
+                raise RuntimeError("legacy device")
+            values = {
+                "process_started_at_utc": next(timestamps),
+                "initialization_started_at_utc": "2026-12-22T00:00:30+00:00",
+                "initialization_completed_at_utc": "2026-12-22T00:00:41+00:00",
+                "initialization_state": "NOT_INITIALIZED",
+            }
+            return [
+                types.SimpleNamespace(value=values[key], has_failed=False)
+                for key in fields
+            ]
+
+        def proxy(name):
             if name == "tango/admin/everest":
-                return starter
-            if name == "dserver/" + server:
-                return FakeReadyDevice()
-            raise AssertionError(f"Unexpected Tango device: {name}")
+                return types.SimpleNamespace(command_inout=command_inout)
+            self.assertIn(name, ("dserver/" + server, device))
+            return types.SimpleNamespace(
+                ping=lambda: pings.append(name), read_attributes=read_attributes
+            )
 
-        fake_tango = types.ModuleType("tango")
-        fake_tango.DeviceProxy = fake_device_proxy
+        database = types.SimpleNamespace(get_device_info=get_device_info)
+        tango = types.SimpleNamespace(DeviceProxy=proxy, Database=lambda: database)
+        clock = types.SimpleNamespace(monotonic_ns=lambda: now_ns, sleep=sleep)
         output = io.StringIO()
-        original_tango = sys.modules.get("tango")
-        try:
-            sys.modules["tango"] = fake_tango
-            with redirect_stdout(output):
+        failure = self.assertRaisesRegex(RuntimeError, "benchmark failed")
+        with patch.dict(sys.modules, {"tango": tango, "time": clock}):
+            with redirect_stdout(output), failure if fail else nullcontext():
                 exec(remote_code, {"__name__": "__benchmark_test__"})
-        finally:
-            if original_tango is None:
-                sys.modules.pop("tango", None)
-            else:
-                sys.modules["tango"] = original_tango
-        record = benchmark.parse_measurements(output.getvalue())[0]
-        self.assertEqual(record["outcome"], "ok")
-        self.assertEqual(
-            set(record["phases"]),
-            {
-                "precheck",
-                "stop_request",
-                "stop_confirmation",
-                "start_request",
-                "start_registration",
-                "admin_readiness",
-            },
-        )
-        self.assertTrue(all(phase["duration_ms"] >= 0 for phase in record["phases"].values()))
-
-    def test_generated_remote_probe_accepts_late_registration_after_devstart_error(self):
-        server = self.SERVERS[0]
-        script = benchmark.build_benchmark_powershell(
-            [server], self.COMMIT, benchmark.TANGO_RESTART_TARGETS["everest"]
-        )
-        remote_code = script.split("$code = @'\n", 1)[1].split("\n'@\n", 1)[0]
-        server_state = {"running": {server}, "stopped": set(), "start_calls": 0}
-
-        class FakeStarter:
-            def command_inout(self, command, value):
-                if command == "DevGetRunningServers":
-                    return list(server_state["running"])
-                if command == "DevGetStopServers":
-                    return list(server_state["stopped"])
-                if command == "DevStop":
-                    server_state["running"].discard(value)
-                    server_state["stopped"].add(value)
-                    return None
-                if command == "DevStart":
-                    server_state["start_calls"] += 1
-                    server_state["stopped"].discard(value)
-                    server_state["running"].add(value)
-                    raise RuntimeError("AlreadyRunning after Starter accepted launch")
-                raise AssertionError(f"Unexpected Starter command: {command}")
-
-        class FakeReadyDevice:
-            def ping(self):
-                return 1
-
-        starter = FakeStarter()
-        fake_tango = types.ModuleType("tango")
-        fake_tango.DeviceProxy = lambda name: (
-            starter if name == "tango/admin/everest" else FakeReadyDevice()
-        )
-        output = io.StringIO()
-        original_tango = sys.modules.get("tango")
-        try:
-            sys.modules["tango"] = fake_tango
-            with redirect_stdout(output):
-                exec(remote_code, {"__name__": "__benchmark_test__"})
-        finally:
-            if original_tango is None:
-                sys.modules.pop("tango", None)
-            else:
-                sys.modules["tango"] = original_tango
-        record = benchmark.parse_measurements(output.getvalue())[0]
-        self.assertEqual(record["outcome"], "ok")
-        self.assertEqual(record["phases"]["start_request"]["status"], "error")
-        self.assertEqual(record["phases"]["start_registration"]["status"], "ok")
-        self.assertEqual(server_state["start_calls"], 1)
-
-    def test_generated_remote_probe_aborts_after_first_failure_and_preserves_later_server(self):
-        first, second = self.SERVERS
-        script = benchmark.build_benchmark_powershell(
-            self.SERVERS, self.COMMIT, benchmark.TANGO_RESTART_TARGETS["everest"]
-        )
-        remote_code = script.split("$code = @'\n", 1)[1].split("\n'@\n", 1)[0]
-        calls = []
-
-        class FailingStarter:
-            def command_inout(self, command, value):
-                calls.append((command, value))
-                if command == "DevGetRunningServers":
-                    return [first, second]
-                if command == "DevGetStopServers":
-                    return []
-                if command == "DevStop":
-                    raise RuntimeError("simulated stop failure")
-                raise AssertionError(f"Unexpected Starter command: {command}")
-
-        fake_tango = types.ModuleType("tango")
-        fake_tango.DeviceProxy = lambda _name: FailingStarter()
-        output = io.StringIO()
-        original_tango = sys.modules.get("tango")
-        try:
-            sys.modules["tango"] = fake_tango
-            with redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "benchmark failed"):
-                exec(remote_code, {"__name__": "__benchmark_test__"})
-        finally:
-            if original_tango is None:
-                sys.modules.pop("tango", None)
-            else:
-                sys.modules["tango"] = original_tango
         records = benchmark.parse_measurements(output.getvalue())
-        self.assertEqual([record["server"] for record in records], [first])
-        self.assertNotIn(("DevStop", second), calls)
+        self.assertEqual([item["server"] for item in records], [server])
+        self.assertEqual(records[0]["outcome"], "failed" if fail else "ok")
+        self.assertTrue(all(value == server for _, value in actions))
+        return records[0], [name for name, _ in actions], pings
+
+    def test_probe_separates_starter_list_and_database_transition_times(self):
+        record, actions, pings = self._probe([
+            self.OLD,
+            (False, True, True, 101), self.STOPPED,
+            (True, True, True, 202), self.NEW,
+        ])
+        self.assertEqual(actions, ["DevStop", "DevStart"])
+        self.assertEqual(pings, ["dserver/" + self.SERVERS[0]])
+        phases = record["phases"]
+        self.assertEqual(phases["precheck"]["pid"], 101)
+        self.assertEqual(phases["stop_confirmation"]["first_list_match_ms"], 0)
+        self.assertEqual(phases["stop_confirmation"]["first_export_match_ms"], 250)
+        self.assertEqual(phases["start_registration"]["first_export_match_ms"], 0)
+        self.assertEqual(phases["start_registration"]["first_list_match_ms"], 250)
+        self.assertEqual(phases["start_registration"]["pid"], 202)
+        self.assertEqual(record["total_duration_ms"], 500)
+
+    def test_start_error_waits_for_new_export_before_accepting_late_registration(self):
+        record, actions, _ = self._probe(
+            [self.OLD, self.STOPPED, self.OLD, self.NEW], start_error=True
+        )
+        self.assertEqual(actions, ["DevStop", "DevStart"])
+        self.assertEqual(record["phases"]["start_request"]["status"], "error")
+        self.assertEqual(record["phases"]["start_registration"]["polls"], 2)
+
+    def test_old_export_after_start_error_never_passes_or_triggers_another_start(self):
+        record, actions, pings = self._probe(
+            [self.OLD, self.STOPPED, self.OLD], fail=True, start_error=True
+        )
+        self.assertEqual(actions, ["DevStop", "DevStart"])
+        self.assertEqual(pings, [])
+        self.assertEqual(record["phases"]["start_registration"]["status"], "timeout")
+        self.assertEqual(record["phases"]["start_registration"]["pid"], 101)
+        self.assertEqual(record["recovery"], "skipped")
+
+    def test_stop_timeout_and_inconsistent_precheck_do_not_start_server(self):
+        for samples, expected in (
+            ([self.OLD, (False, True, True, 101)], ["DevStop"]),
+            ([(True, True, True, 101)], []),
+            ([(False, False, False, 0)], []),
+            ([(False, True, True, 101)], []),
+        ):
+            with self.subTest(samples=samples):
+                _, actions, _ = self._probe(samples, fail=True)
+                self.assertEqual(actions, expected)
+
+    def test_acknowledged_slow_launch_is_not_replayed_on_timeout(self):
+        _, actions, _ = self._probe([self.OLD, self.STOPPED], fail=True)
+        self.assertEqual(actions, ["DevStop", "DevStart"])
+
+    def test_recovery_requires_confirmed_stopped_and_preserves_failed_result(self):
+        record, actions, _ = self._probe(
+            [self.OLD] + [self.STOPPED] * 6 + [self.NEW],
+            start_error=True, fail=True,
+        )
+        self.assertEqual(actions, ["DevStop", "DevStart", "DevStart"])
+        self.assertEqual(record["recovery"], "ok")
+
+    def test_optional_device_lifecycle_is_observed_independently_of_ping(self):
+        old = "2026-12-21T11:00:00+00:00"
+        new = "2026-12-22T00:00:25+00:00"
+        for stamps, failed in (
+            ([old, new], False), ([old, old], True), ([new, old], True),
+            ([old, ""], True), ([], False),
+        ):
+            with self.subTest(stamps=stamps):
+                record, actions, pings = self._probe(
+                    [self.OLD, self.STOPPED, self.NEW], stamps=stamps, fail=failed
+                )
+                self.assertEqual(actions, ["DevStop", "DevStart"])
+                self.assertEqual(pings[-1], "sys/dg645/1")
+                after = record["phases"]["device_after"]
+                if stamps:
+                    self.assertEqual(
+                        after.get("process_started_at_utc", ""), stamps[-1]
+                    )
+                    self.assertEqual(after["initialization_state"], "NOT_INITIALIZED")
+                    self.assertEqual(
+                        after["initialization_completed_at_utc"],
+                        "2026-12-22T00:00:41+00:00",
+                    )
+                else:
+                    self.assertEqual(after["status"], "unavailable")
+
+    def test_probe_aborts_after_first_failure_and_preserves_later_server(self):
+        record, actions, _ = self._probe([self.OLD], stop_error=True, fail=True)
+        self.assertEqual(actions, ["DevStop"])
+        self.assertIn("simulated stop failure", record["error"])
+
+    def test_cli_fails_on_incomplete_or_failed_measurements_even_with_exit_zero(self):
+        first, second = self.SERVERS
+        ok = {"server": first, "outcome": "ok"}
+        failed = {"server": second, "outcome": "failed"}
+        argv = [
+            "--target", "everest", "--expected-commit", self.COMMIT,
+            "--server", first, "--server", second, "--apply",
+            "--approval-file", "mock.toml", "--output", "mock.json",
+        ]
+        for records in ((ok,), (ok, ok), (ok, failed)):
+            run = benchmark.BenchmarkRun("everest", self.COMMIT, records, 0, "")
+            with patch.object(benchmark, "run_benchmark", return_value=run):
+                with patch.object(benchmark, "write_report") as write:
+                    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                        self.assertEqual(benchmark.main(argv), 1)
+                    write.assert_called_once()
 
     def test_report_has_success_failure_and_duration_summary(self):
         run = benchmark.BenchmarkRun(

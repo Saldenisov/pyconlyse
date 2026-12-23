@@ -15,8 +15,8 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from statistics import median
 from pathlib import Path
+from statistics import median
 from typing import Any, Callable, Mapping, Sequence
 
 if __package__ in {None, ""}:
@@ -35,7 +35,6 @@ from scripts.refactor.verify_refactor import (
     validate_commit,
     validate_servers,
 )
-
 
 MEASUREMENT_PREFIX = "TANGO_RESTART_MEASUREMENT "
 REPORT_SCHEMA_VERSION = 1
@@ -120,21 +119,19 @@ def build_benchmark_powershell(
 import time
 from datetime import datetime, timezone
 
-from tango import DeviceProxy
+from tango import Database, DeviceProxy
 
 MEASUREMENT_PREFIX = {MEASUREMENT_PREFIX!r}
 servers = json.loads({server_json!r})
 readiness_devices = json.loads({readiness_json!r})
 starter = DeviceProxy({target.starter_device!r})
+database = Database()
 timeout_s = {timeout_s!r}
 poll_interval_s = {poll_interval_s!r}
 run_started_ns = time.monotonic_ns()
 
 def elapsed_ms(started_ns):
     return round((time.monotonic_ns() - started_ns) / 1_000_000.0, 3)
-
-def offset_ms():
-    return round((time.monotonic_ns() - run_started_ns) / 1_000_000.0, 3)
 
 def error_text(error):
     return type(error).__name__ + ': ' + str(error)
@@ -163,72 +160,47 @@ def starter_lists():
     stopped = set(starter.command_inout('DevGetStopServers', True))
     return running, stopped
 
-def capture_lists(record, name):
-    started_ns = time.monotonic_ns()
-    try:
-        running, stopped = starter_lists()
-    except Exception as error:
-        add_phase(record, name, started_ns, 'error', error=error_text(error))
-        raise
-    add_phase(
-        record,
-        name,
-        started_ns,
-        'ok',
-        running_count=len(running),
-        stopped_count=len(stopped),
-    )
-    return running, stopped
-
-def wait_for_server(record, name, server, expected_running):
+def wait_for_server(record, name, server, expected_running=None):
     started_ns = time.monotonic_ns()
     deadline_ns = started_ns + int(timeout_s * 1_000_000_000)
-    polls = 0
-    poll_rpc_ms = 0.0
-    last_running, last_stopped = set(), set()
+    before = record['phases'].get('precheck', {{}})
+    details = dict(polls=0, poll_rpc_ms=0.0, database_rpc_ms=0.0)
     while time.monotonic_ns() < deadline_ns:
         poll_started_ns = time.monotonic_ns()
         try:
-            last_running, last_stopped = starter_lists()
+            running, stopped = starter_lists()
+            details['polls'] += 1
+            details['poll_rpc_ms'] += elapsed_ms(poll_started_ns)
+            up, down = server in running, server in stopped
+            details.update(running=up, stopped=down,
+                           running_count=len(running), stopped_count=len(stopped))
+            want_up = up if expected_running is None else expected_running
+            listed = up == want_up and down != want_up
+            if listed:
+                details.setdefault('first_list_match_ms', elapsed_ms(started_ns))
+            query_ns = time.monotonic_ns()
+            info = database.get_device_info('dserver/' + server)
+            details['database_rpc_ms'] += elapsed_ms(query_ns)
+            pid = int(info.pid or 0)
+            details.update(exported=bool(info.exported), pid=pid,
+                           started_date=str(info.started_date))
+            export_matches = bool(info.exported) == want_up
+            if want_up:
+                export_matches = export_matches and pid > 0 and pid != before.get('pid')
+            if export_matches:
+                details.setdefault('first_export_match_ms', elapsed_ms(started_ns))
+            if listed and export_matches:
+                add_phase(record, name, started_ns, 'ok', **details)
+                return up
+            if expected_running is None:
+                raise RuntimeError(server + ' has inconsistent Starter or export data.')
         except Exception as error:
-            add_phase(
-                record,
-                name,
-                started_ns,
-                'error',
-                polls=polls,
-                poll_rpc_ms=round(poll_rpc_ms, 3),
-                error=error_text(error),
-            )
+            add_phase(record, name, started_ns, 'error',
+                      error=error_text(error), **details)
             raise
-        polls += 1
-        poll_rpc_ms += (time.monotonic_ns() - poll_started_ns) / 1_000_000.0
-        reached = server in last_running if expected_running else (
-            server not in last_running and server in last_stopped
-        )
-        if reached:
-            add_phase(
-                record,
-                name,
-                started_ns,
-                'ok',
-                polls=polls,
-                poll_rpc_ms=round(poll_rpc_ms, 3),
-            )
-            return
         time.sleep(poll_interval_s)
-    add_phase(
-        record,
-        name,
-        started_ns,
-        'timeout',
-        polls=polls,
-        poll_rpc_ms=round(poll_rpc_ms, 3),
-        running=server in last_running,
-        stopped=server in last_stopped,
-    )
-    expected = 'DevGetRunningServers' if expected_running else 'DevGetStopServers'
-    raise RuntimeError(server + ' did not reach ' + expected + '.')
+    add_phase(record, name, started_ns, 'timeout', **details)
+    raise RuntimeError(server + ' timed out during ' + name + '.')
 
 def wait_for_ping(record, name, device):
     started_ns = time.monotonic_ns()
@@ -256,6 +228,22 @@ def wait_for_ping(record, name, device):
     )
     raise RuntimeError(device + ' did not answer ping.')
 
+def observe_device(record, name, device):
+    # Older devices may support only ping. These are server lifecycle fields,
+    # not proof of successful hardware initialization or permission to operate.
+    started_ns = time.monotonic_ns()
+    fields = ['process_started_at_utc', 'initialization_started_at_utc',
+              'initialization_completed_at_utc', 'initialization_state']
+    try:
+        attrs = DeviceProxy(device).read_attributes(fields)
+        values = {{key: str(attr.value) for key, attr in zip(fields, attrs)
+                  if not attr.has_failed and attr.value}}
+    except Exception as error:
+        add_phase(record, name, started_ns, 'unavailable', error=error_text(error))
+        return {{}}
+    add_phase(record, name, started_ns, 'ok' if values else 'unavailable', **values)
+    return values
+
 def start_once(record, server, phase_prefix):
     request_started_ns = time.monotonic_ns()
     try:
@@ -268,9 +256,8 @@ def start_once(record, server, phase_prefix):
             'error',
             error=error_text(error),
         )
-        wait_for_server(record, phase_prefix + '_registration', server, True)
-        return
-    add_phase(record, phase_prefix + '_request', request_started_ns, 'ok')
+    else:
+        add_phase(record, phase_prefix + '_request', request_started_ns, 'ok')
     wait_for_server(record, phase_prefix + '_registration', server, True)
 
 def benchmark_one(server):
@@ -285,28 +272,47 @@ def benchmark_one(server):
     stopped_by_this_run = False
     started = False
     try:
-        running, _ = capture_lists(record, 'precheck')
-        if server in running:
-            timed_phase(record, 'stop_request', lambda: starter.command_inout('DevStop', server))
+        readiness_device = readiness_devices.get(server)
+        before = {{}}
+        if wait_for_server(record, 'precheck', server):
+            if readiness_device:
+                before = observe_device(record, 'device_before', readiness_device)
+            timed_phase(record, 'stop_request',
+                        lambda: starter.command_inout('DevStop', server))
             wait_for_server(record, 'stop_confirmation', server, False)
             stopped_by_this_run = True
         start_once(record, server, 'start')
         started = True
         wait_for_ping(record, 'admin_readiness', 'dserver/' + server)
-        readiness_device = readiness_devices.get(server)
         if readiness_device:
             wait_for_ping(record, 'device_readiness', readiness_device)
+            after = observe_device(record, 'device_after', readiness_device)
+            old_start = before.get('process_started_at_utc')
+            new_start = after.get('process_started_at_utc')
+            if old_start:
+                old = datetime.fromisoformat(old_start.replace('Z', '+00:00'))
+                if not new_start or datetime.fromisoformat(
+                    new_start.replace('Z', '+00:00')
+                ) <= old:
+                    raise RuntimeError('No new process timestamp for ' + readiness_device)
         record['outcome'] = 'ok'
     except Exception as error:
         record['error'] = error_text(error)
     finally:
-        if not started and stopped_by_this_run:
+        request = record['phases'].get('start_request', {{}})
+        registration = record['phases'].get('start_registration', {{}})
+        if (not started and stopped_by_this_run and request.get('status') == 'error'
+                and registration.get('status') == 'timeout'
+                and 'first_export_match_ms' not in registration):
             try:
+                if wait_for_server(record, 'recovery_precheck', server):
+                    raise RuntimeError('Refusing recovery start of a running server.')
                 start_once(record, server, 'recovery_start')
                 wait_for_ping(record, 'recovery_admin_readiness', 'dserver/' + server)
                 record['recovery'] = 'ok'
             except Exception as recovery_error:
-                record['recovery'] = 'failed'
+                attempted = 'recovery_start_request' in record['phases']
+                record['recovery'] = 'failed' if attempted else 'skipped'
                 record['recovery_error'] = error_text(recovery_error)
         record['total_duration_ms'] = elapsed_ms(started_ns)
         record['remote_finished_at_utc'] = datetime.now(timezone.utc).isoformat()
@@ -341,7 +347,7 @@ if ($headCommit -ne '{expected_commit}') {{ throw "Refusing benchmark: HEAD is $
 $code = @'
 {python_code}'@
 Invoke-Native 'Tango Starter restart benchmark' {{
-    conda run -n {target.environment} python -c $code
+    $code | conda run --no-capture-output -n {target.environment} python -
 }}
 """
 
@@ -466,7 +472,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--readiness-device",
         action="append",
         default=[],
-        help="Optional read-only ping target: exact SERVER=domain/family/member.",
+        help="Read-only ping and lifecycle timestamps: SERVER=domain/family/member.",
     )
     parser.add_argument("--expected-commit", required=True)
     parser.add_argument("--approval-file", help="Absolute operator-authored TOML outside this repository.")
@@ -512,6 +518,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     if not run.measurements:
         print("ERROR: remote benchmark emitted no measurements.", file=sys.stderr)
+        return 1
+    if tuple(item["server"] for item in run.measurements) != servers or any(
+        item.get("outcome") != "ok" for item in run.measurements
+    ):
+        print("ERROR: incomplete or failed benchmark measurements.", file=sys.stderr)
         return 1
     return 0
 
