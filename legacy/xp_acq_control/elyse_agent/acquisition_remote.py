@@ -78,21 +78,30 @@ class CommandBroker(object):
         self.clock, self.capacity = clock or time.monotonic, capacity
         self.records, self.leases = {}, {}
 
+    def _prepare_snapshot_locked(self, issue_lease):
+        lease = None
+        now = self.clock()
+        if (self.runtime._state in ("FAULT", "IDLE", "STOPPED", "RECOVERY_REQUIRED")
+                and self.runtime._pending is None and self.runtime._operation is None):
+            for item in self.records.values():
+                if item["result"]["outcome"] == "QUEUED":
+                    item["result"].update(outcome="INTERRUPTED",
+                        error="Owner left queued operation before an observed callback; effects not inferred")
+        self.leases = {key: end for key, end in self.leases.items() if end > now}
+        if issue_lease and self.enabled and len(self.leases) < 64:
+            lease = uuid.uuid4().hex
+            self.leases[lease] = now + LEASE_SECONDS
+        return lease
+
+    def issue_snapshot_lease(self):
+        # The authenticated reply already owns a detached copy of the results.
+        with self.runtime._lock:
+            return self._prepare_snapshot_locked(True)
+
     def snapshot(self, issue_lease=False):
         # One lock order throughout: runtime -> broker (the runtime RLock).
         with self.runtime._lock:
-            lease = None
-            now = self.clock()
-            if (self.runtime._state in ("FAULT", "IDLE", "STOPPED", "RECOVERY_REQUIRED")
-                    and self.runtime._pending is None and self.runtime._operation is None):
-                for item in self.records.values():
-                    if item["result"]["outcome"] == "QUEUED":
-                        item["result"].update(outcome="INTERRUPTED",
-                            error="Owner left queued operation before an observed callback; effects not inferred")
-            self.leases = {key: end for key, end in self.leases.items() if end > now}
-            if issue_lease and self.enabled and len(self.leases) < 64:
-                lease = uuid.uuid4().hex
-                self.leases[lease] = now + LEASE_SECONDS
+            lease = self._prepare_snapshot_locked(issue_lease)
             return dict(protocol_version=1, enabled=self.enabled, lease=lease,
                         lease_seconds=LEASE_SECONDS, operations=list(OPERATIONS),
                         initialization_local_only=True, automatic_command_retry=False,
@@ -166,7 +175,7 @@ class _ControlHandler(_Handler):
         # The old reader uses its unchanged response-signature domain.
         if self.command != "POST":
             if code == 200 and self.path == "/snapshot" and "control" in body:
-                body["control"]["lease"] = self.server.runtime.broker.snapshot(issue_lease=True)["lease"]
+                body["control"]["lease"] = self.server.runtime.broker.issue_snapshot_lease()
             return _Handler._reply(self, code, body)
         from .acquisition_http import response_signature
         encoded = json.dumps(body, allow_nan=False, separators=(",", ":")).encode("utf-8")
