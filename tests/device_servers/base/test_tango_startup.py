@@ -30,7 +30,11 @@ def configure(config):
 
 def test_only_configured_server_on_verified_site_uses_hint(config):
     assert configure(config) == "lab.example.org"
-    config.argv[1] = "different"
+    config.argv.append("-v4")
+    assert configure(config) == "lab.example.org"
+    config.argv += ["-nodb"]
+    assert configure(config) is None
+    config.argv = ["DS_Test.py", "different"]
     assert configure(config) is None
     config.argv = ["DS_Other.py", "mock"]
     assert configure(config) is None

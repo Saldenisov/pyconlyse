@@ -17,7 +17,11 @@ _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 def _configured_name(path, argv, environ, hostname):
     """Use only the site's verified server identity on its original machine."""
-    if len(argv) != 2 or not argv[1] or argv[1].startswith("-"):
+    # Some Starter wrappers append Tango verbosity. Never substitute the
+    # hostname when callers specify an ORB endpoint or other launch modes.
+    if len(argv) < 2 or not argv[1] or argv[1].startswith("-"):
+        return None
+    if len(argv) > 2 and not (len(argv) == 3 and re.fullmatch(r"-v[0-5]", argv[2])):
         return None
     if _WINSOCK_NAME in environ or not environ.get("TANGO_HOST"):
         return None
