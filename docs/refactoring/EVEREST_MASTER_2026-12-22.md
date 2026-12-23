@@ -270,6 +270,28 @@ Chrome software rendering reproduced full-resolution pixels across the tested pa
 - The main offline Python selection passed 2,423 tests with five warnings in 183.50 s. The separate Web selection passed 436 with one warning. The frontend selection passed 815 tests in 58 suites. The two updated cooling tests exercise the existing unified telemetry route and cancellation of an outstanding request. Cooling control code did not change.
 - The XP files passed Python 3.4 grammar checks. Receiver tests used local loopback on a development machine. No instrument or deployed service was restarted. The Web frontend requires a rebuild. The deployed telemetry tree on F:, remote XP bundles and DCAM release are separate deployment targets.
 
+## Tenth maintenance pass from `859e8d902`, 23 December 2026
+
+### Gamma live analysis during acquisition
+
+The timed Qt test opens an archive during acquisition and then changes the live MCR-ALS rank from one to two. With SciPy 1.13.1 on Everest, a 10 by 2,048 snapshot took 19.32 s for 80 iterations. The test allows 15 s. Consecutive collection starts were up to 7.61 s apart during the fit. The old code solved each wavelength independently, up to 81,920 spectral solves in 40 alternating spectral updates. The worker thread shared the interpreter with acquisition.
+
+Live fits now share factorizations across wavelengths and time points. At ranks one to three, the nonnegative solver tests at most seven nonempty sets of active components. Signed updates use least squares with multiple right-hand sides. Near-dependent designs and ambiguous small positive projections can still take the slower reference path. The default transformer and archive fits retain scalar solves. A settings change while a fit is running now discards the obsolete result and immediately requests the latest settings. This keeps at most one fit in flight.
+
+In a separate replay of the same captured 9 by 2,048 emulator snapshot, with imports warm and one OpenBLAS thread, the scalar call took 13.288 s. The median of three batch calls was 0.0778 s. The largest absolute deviation in the fitted map was 4.89e-15 OD. Both fits reached the 80-iteration limit without convergence. This comparison checks numerical agreement and speed, not the physical validity of a two-component model. In the interactive Qt emulator the updated two-component fit took 0.115 s after changing settings.
+
+The Gamma HDF5 reader selects committed timestamps before reading the OD rows. Zoom searches read at most 4,096 timestamps per block. A synthetic in-memory H5 with a million timestamps and a 240 by 2,048 view reduced peak traced Python allocations from 19.90 to 4.04 MB. The new selection matched the prior algorithm for 2,400 generated intervals. Tests cover both file versions, repeated times, blank subtraction and incomplete processed arrays.
+
+### VD2 Alignment
+
+The one-second summary now reuses at most four scalar comparisons per immutable frame. The key includes the wavelength and vertical limits plus both time windows. Writable buffers bypass the cache. Freshness and generation are checked on every response. Contiguous 8-bit and 16-bit wavelength bands use array views. Disjoint channels and floating samples retain the previous reduction order.
+
+The read-only replay used the first 100 frames in each of four air runs under `E:/DATA_VD2/20261222_Air_WS10_gratings`, with two fixed selections and one automatic selection per frame. All 1,200 serialized readouts matched at the same simulated clock time. Two cache slots repeatedly evicted a third selection. Four slots reduced median readout time from 9.59 to 1.58 ms and p95 from 15.56 to 9.49 ms compared with the original code. These timings exclude HDF5 input, network transport and browser rendering.
+
+### Verification
+
+Run `python -m unittest discover -s tests -v` in `Gamma-spectrometer` with `QT_QPA_PLATFORM=offscreen`. All 92 tests passed in 126.73 s. The unchanged integration test retains its 1.25 s median and 1.75 s maximum interval limits. The Everest main selection passed 2,423 tests with five warnings. The additional Web selection passed 438 tests with one warning. No physical acquisition or service restart was performed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
