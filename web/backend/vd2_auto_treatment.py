@@ -10,7 +10,8 @@ import numpy as np
 from treatment_service import TreatmentDataService
 from treatment_spectral_od import SPECTRAL_SUM, default_reference, paired_reference
 from vd2_sample_notes import export_stem
-from vd2_project_manifest import inspect_project, record_project_treatment
+from vd2_project_inspection import inspect_export_inputs
+from vd2_project_manifest import record_project_treatment
 
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vd2-dat")
@@ -19,9 +20,7 @@ _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vd2-dat")
 def enqueue_default_results(manifest_path, sample_name, report, *, paired_run_id=None):
     """Pin completed inputs before queueing file-only work outside acquisition."""
     try:
-        project = inspect_project(manifest_path, verify_files=False, include_paired=bool(paired_run_id),
-                                  include_results=True, sample_name=sample_name)
-        sample = next((row for row in project["samples"] if row.get("run_id") == paired_run_id), None)
+        project, sample = inspect_export_inputs(manifest_path, sample_name, paired_run_id)
         if not sample or not sample["ready"]:
             if paired_run_id:
                 raise ValueError((sample or {}).get("error") or "Paired inputs are missing from the manifest")

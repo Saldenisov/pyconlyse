@@ -146,3 +146,71 @@ def test_ctime_from_path_and_handle_can_use_different_windows_clocks(tmp_path, m
 
     monkeypatch.setattr(files.os, "fstat", changed_clock)
     assert project.fingerprint(source) == {"size_bytes": 4, "sha256": hashlib.sha256(b"data").hexdigest()}
+
+
+@pytest.mark.parametrize("paired", [True, False])
+def test_export_pins_only_selected_files_and_falls_back_to_verified_dat(tmp_path, monkeypatch, paired):
+    from vd2_project_inspection import inspect_export_inputs
+
+    path = make_project(tmp_path, count=1)
+    data = project.load_manifest(path)
+    sample = data["samples"]["sample0"]
+    first = sample["paired_runs"][0]
+    job = "a" * 32
+    sample["paired_runs"].append({**first, "job_id": job, "first_map_with_electrons": False,
+                                  "photodiode_mode": "correct",
+                                  "h5": {**first["h5"], "path": "sample0/selected.h5"}})
+    (tmp_path / "sample0/selected.h5").write_bytes(b"paired")
+    dark = sample["bruit_reference"]
+    selected = {"ABS+BASE": job, "NOISE": dark}
+    standard = {"ABS": "ABSORPTION0", "BASE": "BASE0", "NOISE": dark}
+
+    def receipt(ids, name, mode="averaged"):
+        dat = tmp_path / name
+        dat.write_bytes(name.encode())
+        return {"artifact_ids": ids, "calc_mode": mode, "dat": {"path": name, **files.fingerprint(dat)}}
+
+    sample["treatments"] = [
+        receipt({"ABS+BASE": first["job_id"], "NOISE": dark}, "other.dat"),
+        receipt(standard, "standard.dat"), receipt(selected, "valid.dat"),
+        receipt(selected, "spectral.dat", "spectral"), receipt(selected, "bad.dat"),
+        receipt({**selected, "NOISE": "f" * 32}, "wrong-bruit.dat"),
+    ]
+    (tmp_path / "bad.dat").write_bytes(b"changed")
+    path.write_text(json.dumps(data))
+    full = project.inspect_project(path, verify_files=False, include_paired=True, include_results=True)
+    assert [Path(row["result_path"]).name for row in full["samples"]] == [
+        "standard.dat", "other.dat", "spectral.dat"]
+    seen = []
+    resolve = files.InspectionFiles.resolve
+
+    def track(self, artifact, kind="h5", **kwargs):
+        seen.append(Path(artifact[kind]["path"]).name)
+        return resolve(self, artifact, kind, **kwargs)
+
+    monkeypatch.setattr(files.InspectionFiles, "resolve", track)
+    info, row = inspect_export_inputs(path, "sample0", job if paired else None)
+    assert set(info) == {"project_id", "manifest_path", "project_folder"}
+    assert info == {k: full[k] for k in info}
+    expected = full["samples"][-1 if paired else 0]
+    assert row == {k: expected[k] for k in row}
+    assert row["ready"] and row["artifact_ids"] == (selected if paired else standard)
+    assert "paired_runs" not in row and "measurements" not in row
+    if paired:
+        assert row["photodiode_mode"] == "correct" and row["first_map_with_electrons"] is False
+        assert seen == ["selected.h5", "bruit.h5", "bad.dat", "spectral.dat", "valid.dat"]
+        assert Path(row["result_paths"]["averaged"]).name == "valid.dat"
+    else:
+        assert seen == ["BASE.h5", "ABSORPTION.h5", "bruit.h5", "standard.dat"]
+
+
+def test_export_never_substitutes_another_run_or_sample(tmp_path):
+    from vd2_project_inspection import inspect_export_inputs
+
+    path = make_project(tmp_path)
+    assert inspect_export_inputs(path, "unknown")[1] is None
+    assert inspect_export_inputs(path, "sample0", "f" * 32)[1] is None
+    assert inspect_export_inputs(path, "sample0", f"{1:032x}")[1] is None
+    (tmp_path / "sample0/paired.h5").unlink()
+    row = inspect_export_inputs(path, "sample0", "0" * 32)[1]
+    assert not row["ready"] and "missing" in row["error"]

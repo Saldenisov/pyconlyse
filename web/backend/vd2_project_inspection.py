@@ -6,13 +6,23 @@ from pathlib import Path
 from vd2_project_files import BRUIT_SETTINGS, InspectionFiles, is_bruit_id, load_manifest
 
 
-def _paired_treatment_rows(data, sample, files, verify_files, include_results):
+def _paired_treatment_rows(data, sample, files, verify_files, include_results, *, only_run=None):
+    runs = sample.get("paired_runs", [])
+    by_run = defaultdict(list)
+    if include_results and runs:
+        for result in sample.get("treatments") or ():
+            ids = result.get("artifact_ids") if isinstance(result, dict) else None
+            run_id = ids.get("ABS+BASE") if isinstance(ids, dict) else None
+            if isinstance(run_id, str) and (only_run is None or only_run == run_id):
+                by_run[run_id].append(result)
     source_name = sample["name"]
     rows = []
-    for run in sample.get("paired_runs", []):
+    for run in runs:
         if not isinstance(run, dict) or not is_bruit_id(run.get("job_id")) or run.get("status") != "completed":
             continue
         run_id = run["job_id"]
+        if only_run is not None and run_id != only_run:
+            continue
         bruit_id = run.get("bruit_artifact_id")
         row = {
             "name": source_name, "selection_id": f"paired:{run_id}",
@@ -38,16 +48,18 @@ def _paired_treatment_rows(data, sample, files, verify_files, include_results):
                               for role, artifact in (("ABS+BASE", run), ("NOISE", bruit))},
             )
             if include_results:
-                _treatment_results(files, sample, row)
+                _treatment_results(files, by_run.get(run_id), row)
         except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
             row.update(ready=False, error=str(exc))
         rows.append(row)
+        if only_run is not None:
+            break
     return rows
 
 
-def _treatment_results(files, sample, row):
+def _treatment_results(files, treatments, row):
     row.update(result_paths={}, result_path=None)
-    for result in reversed(sample.get("treatments") or []):
+    for result in reversed(treatments or ()):
         if not isinstance(result, dict) or result.get("artifact_ids") != row["artifact_ids"]:
             continue
         mode = result.get("calc_mode") or ""
@@ -74,6 +86,48 @@ def _recorded_at(artifact):
     return str(artifact.get("completed_at") or artifact.get("created_at") or "")
 
 
+def _standard_inputs(data, sample, files, verify_files, include_results):
+    name = sample["name"]
+    row = {"name": name, "inputs": {}, "ready": False, "error": "", "artifact_ids": {}, "fingerprints": {}}
+    try:
+        for role, identity in {"BASE": sample.get("phases", {}).get("BASE"),
+                               "ABS": sample.get("phases", {}).get("ABSORPTION"),
+                               "NOISE": sample.get("bruit_reference")}.items():
+            artifact = data["artifacts"].get(identity)
+            expected = {"BASE": "BASE", "ABS": "ABSORPTION", "NOISE": "BRUIT"}[role]
+            if not artifact or artifact.get("status") != "completed" or artifact.get("phase") != expected:
+                raise ValueError(f"Missing completed {expected}")
+            if role != "NOISE" and artifact.get("sample") != name:
+                raise ValueError(f"{role} belongs to a different sample")
+            row["inputs"][role] = files.resolve(artifact, verify=verify_files)
+            row["artifact_ids"][role] = identity
+            row["fingerprints"][role] = {key: artifact["h5"][key] for key in ("size_bytes", "sha256")}
+            if role == "NOISE":
+                row["bruit_sample"] = artifact.get("sample")
+                row["bruit_reused"] = artifact.get("sample") != name
+        row["ready"] = True
+        if include_results:
+            _treatment_results(files, sample.get("treatments"), row)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        row["error"] = str(exc)
+    return row
+
+
+def inspect_export_inputs(path, sample_name, paired_run_id=None):
+    """Pin only the selected acquisition and its verified exports for the worker queue."""
+    path = Path(path)
+    data = load_manifest(path)
+    project = {"manifest_path": str(path), "project_id": data["project_id"], "project_folder": str(path.parent)}
+    sample = data["samples"].get(sample_name)
+    if sample is None:
+        return project, None
+    files = InspectionFiles(path.parent, None)
+    if paired_run_id is None:
+        return project, _standard_inputs(data, sample, files, verify_files=False, include_results=True)
+    rows = _paired_treatment_rows(data, sample, files, verify_files=False, include_results=True, only_run=paired_run_id)
+    return project, rows[0] if rows else None
+
+
 def inspect_project(path, allowed=None, verify_files=True, include_results=False, include_paired=False,
                     sample_name=None):
     path = Path(path)
@@ -87,16 +141,16 @@ def inspect_project(path, allowed=None, verify_files=True, include_results=False
     for name, sample in data["samples"].items():
         if sample_name is not None and name != sample_name:
             continue
-        row = {"name": name, "description": sample.get("description", ""), "inputs": {},
+        row = {"name": name, "description": sample.get("description", ""),
                "folder": str(path.parent / sample["folder"]),
                "measurements": [{"id": item["id"], "phase": item["phase"], "status": item.get("status"),
                                  "frames": item.get("frames_requested"), "error": item.get("error", ""),
                                  "recorded_at": item.get("completed_at") or item.get("created_at"),
                                  "selected": sample["phases"].get(item["phase"]) == item["id"]}
                                 for item in sorted(grouped[name], key=_recorded_at, reverse=True)],
-               "ready": False, "error": "", "bruit_reference": sample.get("bruit_reference"),
+               "bruit_reference": sample.get("bruit_reference"),
                "pending_bruit_reference": sample.get("pending_bruit_reference"),
-               "paired_runs": sample.get("paired_runs", []), "artifact_ids": {}, "fingerprints": {}}
+               "paired_runs": sample.get("paired_runs", [])}
         for measurement in row["measurements"]:
             if measurement["phase"] == "FLUORESCENCE" and measurement["status"] == "completed":
                 signal = data["artifacts"][measurement["id"]]
@@ -108,27 +162,7 @@ def inspect_project(path, allowed=None, verify_files=True, include_results=False
                         measurement["dat_path"] = str(path.parent / Path(dat).name)
                 except (ValueError, OSError, KeyError) as exc:
                     measurement["treatment_warning"] = str(exc)
-        try:
-            for role, identity in {"BASE": sample.get("phases", {}).get("BASE"),
-                                   "ABS": sample.get("phases", {}).get("ABSORPTION"),
-                                   "NOISE": sample.get("bruit_reference")}.items():
-                artifact = data["artifacts"].get(identity)
-                expected = {"BASE": "BASE", "ABS": "ABSORPTION", "NOISE": "BRUIT"}[role]
-                if not artifact or artifact.get("status") != "completed" or artifact.get("phase") != expected:
-                    raise ValueError(f"Missing completed {expected}")
-                if role != "NOISE" and artifact.get("sample") != name:
-                    raise ValueError(f"{role} belongs to a different sample")
-                row["inputs"][role] = files.resolve(artifact, verify=verify_files)
-                row["artifact_ids"][role] = identity
-                row["fingerprints"][role] = {key: artifact["h5"][key] for key in ("size_bytes", "sha256")}
-                if role == "NOISE":
-                    row["bruit_sample"] = artifact.get("sample")
-                    row["bruit_reused"] = artifact.get("sample") != name
-            row["ready"] = True
-            if include_results:
-                _treatment_results(files, sample, row)
-        except (ValueError, OSError, KeyError, TypeError) as exc:
-            row["error"] = str(exc)
+        row.update(_standard_inputs(data, sample, files, verify_files, include_results))
         paired = _paired_treatment_rows(data, sample, files, verify_files, include_results) if include_paired else []
         if row["ready"] or not paired or {"BASE", "ABSORPTION"}.intersection(sample["phases"]):
             samples.append(row)
