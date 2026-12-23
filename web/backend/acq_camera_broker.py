@@ -17,7 +17,6 @@ import zlib
 from PIL import Image
 
 
-@lru_cache(maxsize=4)
 def _half_frame(width, height, data):
     """Share one full-field reduction across the browser views of a frame."""
     size = ((width + 1) // 2, (height + 1) // 2)
@@ -26,15 +25,22 @@ def _half_frame(width, height, data):
     return size[0], size[1], base64.b64encode(pixels).decode('ascii')
 
 
-def video_preview(value):
+def video_preview(value, *, reduce_frame=_half_frame):
     """Replace only the serialized pixels; keep the raw geometry for diagnostics."""
     frame = value.get('frame')
     if not value.get('available') or not frame:
         return value
     frame = dict(frame)
-    width, height, data = _half_frame(frame['width'], frame['height'], frame.pop('data'))
+    width, height, data = reduce_frame(frame['width'], frame['height'], frame.pop('data'))
     frame['preview'] = dict(width=width, height=height, data=data)
     return dict(value, frame=frame)
+
+
+def _encode_event(event, snapshot):
+    """Consume a private snapshot before the stream can suspend on a slow client."""
+    data = json.dumps(snapshot, allow_nan=False, separators=(',', ':'))
+    snapshot.clear()
+    return ('event: ' + event + '\ndata: ' + data + '\n\n').encode()
 
 
 def camera_identity(value):
@@ -66,6 +72,7 @@ class CameraFrameBroker:
         self.decorate = None
         self.frame_events = frame_events
         self.pending_events = deque(maxlen=8)
+        self._reduce_frame = lru_cache(maxsize=4)(_half_frame)
         self.event_reads = self.event_drops = self.event_errors = 0
         self.source_mode = 'tango_poll'
         self.stop = threading.Event()
@@ -131,7 +138,8 @@ class CameraFrameBroker:
                     value['age_seconds'] = max(age, prior_age + max(0., stamp - prior['at']))
             version = (prior['version'] + 1 if prior else 1)
             changed = not prior or prior['identity'] != identity
-            self.entries[channel] = dict(value=value, identity=identity, at=stamp, version=version)
+            self.entries[channel] = dict(value=value, identity=identity, at=stamp, version=version,
+                                         publication=object())
             if changed and identity is not None:
                 self.changed_frames += 1
             self.condition.notify_all()
@@ -268,6 +276,10 @@ class CameraFrameBroker:
                 self.event_reads += 1
             except Exception:
                 self.event_errors += 1
+            finally:
+                # The read closure owns the original wire record. A stalled
+                # feed must not pin it or the decoded frame between events.
+                read = value = None
 
     def _run_poll(self):
         while not self.stop.is_set():
@@ -301,10 +313,21 @@ class CameraFrameBroker:
                     self.publish(channel, unavailable(type(error).__name__ + ': camera read failed'))
                     if alias and channel == selected:
                         self.publish(None, unavailable(type(error).__name__ + ': camera read failed'))
+                finally:
+                    value = None
             # An unavailable source needs no25Hz busy poll. The250ms backoff
             # excludes bounded source I/O; successful images have no1s limiter.
             period = 1. / self.fps if any_current else .25
             self.stop.wait(max(0., period - (self.clock() - started)))
+
+    def preview(self, value):
+        return video_preview(value, reduce_frame=self._reduce_frame)
+
+    def _publication(self, channel):
+        # Wait on a token rather than keeping an obsolete entry and its
+        # full-size pixels alive for each backpressured browser.
+        entry = self.entries.get(channel)
+        return entry['publication'] if entry else None
 
     def events(self, channel=None, *, fps=25., duration=300., reserved=False, preview=False):
         if fps not in (25., 12.5):
@@ -320,10 +343,10 @@ class CameraFrameBroker:
                         # A publisher may arrive just after the rate limit ends.
                         # Wake on that publication instead of skipping another period.
                         self.condition.wait_for(
-                            lambda: self.stop.is_set() or self.entries.get(channel) is not observed,
+                            lambda: self.stop.is_set() or self._publication(channel) is not observed,
                             timeout=max(0., min(deadline, last_event + 1.) - self.clock()),
                         )
-                    observed = self.entries.get(channel)
+                    observed = self._publication(channel)
                 started = self.clock()
                 if self.stop.is_set() or started >= deadline:
                     break
@@ -335,9 +358,8 @@ class CameraFrameBroker:
                 if marker != previous or last_event is None or started - last_event >= 1:
                     event = 'frame' if value.get('available') else 'status'
                     if preview:
-                        value = video_preview(value)
-                    yield ('event: ' + event + '\ndata: '
-                           + json.dumps(value, allow_nan=False, separators=(',', ':')) + '\n\n').encode()
+                        value = self.preview(value)
+                    yield _encode_event(event, value)
                     previous, last_event = marker, started
                     if self.source_mode == 'local_tcp_push' and fps == 25. and event == 'frame':
                         # Allow one early arrival without exceeding the long-term display rate.
@@ -345,14 +367,23 @@ class CameraFrameBroker:
                     else:
                         next_frame = started + period
                     self.stop.wait(max(0., min(deadline, next_frame) - self.clock()))
+                del value
 
     def close(self):
         self.stop.set()
         with self.condition:
+            # Detach the cache. A concurrent resize can finish after close()
+            # and repopulate an LRU if it is only cleared in place.
+            self._reduce_frame = _half_frame
             self.condition.notify_all()
         if self.thread:
             self.thread.join(4 if self.frame_events is not None else 2)
-        return self.thread is None or not self.thread.is_alive()
+        if self.thread is not None and self.thread.is_alive():
+            return False
+        with self.condition:
+            self.pending_events.clear()
+            self.entries.clear()
+        return True
 
 
 def gzip_events(events):
@@ -360,7 +391,10 @@ def gzip_events(events):
     compressor = zlib.compressobj(1, zlib.DEFLATED, 31)
     try:
         for event in events:
-            yield compressor.compress(event) + compressor.flush(zlib.Z_SYNC_FLUSH)
+            compressed = compressor.compress(event) + compressor.flush(zlib.Z_SYNC_FLUSH)
+            del event
+            yield compressed
+            del compressed
     finally:
         close = getattr(events, 'close', None)
         if close:

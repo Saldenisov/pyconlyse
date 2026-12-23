@@ -188,7 +188,8 @@ def _read_observer_attribute(name, proxy=None):
 
 
 def _observer_json(raw):
-    if type(raw) is not str or not 0 < len(raw.encode("utf-8")) <= MAX_JSON_BYTES:
+    if (type(raw) is not str or not 0 < len(raw) <= MAX_JSON_BYTES
+            or (not raw.isascii() and len(raw.encode("utf-8")) > MAX_JSON_BYTES)):
         raise ValueError("Bounded observer JSON required")
     def pairs(items):
         value = {}
@@ -295,9 +296,12 @@ def subscribe_camera_frames(receive):
                             raise ValueError('Oversized local camera feed record')
                         if size:
                             raw = frames.read(size)
-                            if len(raw) != size:
-                                raise EOFError('Truncated local camera feed record')
-                            receive(lambda raw=raw: _present_video(_observer_json(raw.decode('utf-8'))))
+                            try:
+                                if len(raw) != size:
+                                    raise EOFError('Truncated local camera feed record')
+                                receive(lambda raw=raw: _present_video(_observer_json(raw.decode('utf-8'))))
+                            finally:
+                                del raw
             except Exception:
                 feed = None
                 stop.wait(.25)
@@ -380,7 +384,9 @@ def get_raw_video():
         broker = current_app.extensions.get('supervision_camera_broker')
         value = (broker.snapshot(channel) if broker else read_camera_source(channel)
                  if channel is not None else _present_video(_read_observer_attribute('video_json')))
-        return jsonify(video_preview(value) if scale == '2' else value)
+        if scale == '2':
+            value = getattr(broker, 'preview', video_preview)(value)
+        return jsonify(value)
     except Exception:
         return jsonify(schema_version=1, owner="supervision", frame=None,
                        available=False, error="Video source unavailable"), 503
