@@ -37,6 +37,36 @@ class DetectorROI:
         return slice(self.x0, self.x1 + 1), slice(self.y0, self.y1 + 1)
 
 
+def _count_strips(absorption, base, background):
+    """Subtract Bruit in float64 without keeping two full corrected maps."""
+    rows = max(1, 16_384 // max(1, background.shape[1]))
+    for start in range(0, len(background), rows):
+        block = slice(start, start + rows)
+        dark = background[block]
+        # Live DCAM inputs are transposed. Recovery reads C-order H5 planes.
+        yield (block, np.subtract(absorption[block], dark, dtype=np.float64, order="C"),
+               np.subtract(base[block], dark, dtype=np.float64, order="C"))
+
+
+def _pair_map(absorption, base, background):
+    if absorption.shape != background.shape or base.shape != background.shape:
+        raise ValueError("ABS and BASE frame dimensions must match Bruit")
+    od = np.zeros_like(background)
+    valid = np.empty_like(background, dtype=bool)
+    for block, a, b in _count_strips(absorption, base, background):
+        mask = (a > 0) & (b > 0) & np.isfinite(a) & np.isfinite(b)
+        valid[block] = mask
+        # Preserve log10(BASE) - log10(ABS) and the original invalid-pixel rule.
+        target = od[block]
+        if mask.all():
+            np.log10(a, out=a)
+            np.log10(b, out=b)
+            target[:] = b - a
+        else:
+            target[mask] = np.log10(b[mask]) - np.log10(a[mask])
+    return od, valid
+
+
 class PairedAnalysis:
     def __init__(self, background, roi, dark_blocks=()):
         self.background = background
@@ -52,11 +82,7 @@ class PairedAnalysis:
         self._gradient = np.zeros_like(background[roi.slices]) if roi else None
 
     def add(self, absorption, base):
-        abs_counts = absorption.astype(np.float64) - self.background
-        base_counts = base.astype(np.float64) - self.background
-        valid = (abs_counts > 0) & (base_counts > 0) & np.isfinite(abs_counts) & np.isfinite(base_counts)
-        od = np.zeros_like(self.background)
-        od[valid] = np.log10(base_counts[valid]) - np.log10(abs_counts[valid])
+        od, valid = _pair_map(absorption, base, self.background)
         self.od_sum += od
         self.valid_count += valid
         if self.roi is None:
@@ -69,9 +95,10 @@ class PairedAnalysis:
             self._roi_count += 1
             self.estimate_mod = self._roi_sum / self._roi_count
             self._block.append(value)
-            self._gradient += (1000 / math.log(10) / self._gradient.size) * (
-                1.0 / abs_counts[region] - 1.0 / base_counts[region]
-            )
+            # Only a wholly valid ROI contributes to the block uncertainty.
+            scale = 1000 / math.log(10) / self._gradient.size
+            for block, a, b in _count_strips(absorption[region], base[region], self.background[region]):
+                self._gradient[block] += scale * (1.0 / a - 1.0 / b)
         else:
             self._block_valid = False
             self.error_mod = None

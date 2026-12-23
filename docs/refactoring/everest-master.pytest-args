@@ -10,6 +10,7 @@ tests/web/test_v0_andor_commissioning.py
 tests/web/test_vd2_paired_acquisition.py
 tests/web/test_vd2_paired_kinetics.py
 tests/unit/test_vd2_paired_od.py
+tests/unit/test_vd2_paired_analysis.py
 tests/web/test_vd2_photodiode.py
 tests/unit/test_vd2_measurement_protocol.py
 tests/web/test_vd2_scope_prepare.py
