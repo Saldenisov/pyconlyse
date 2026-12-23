@@ -1,0 +1,32 @@
+--- a/elyse_agent/supervision_vi_transport.py
++++ b/elyse_agent/supervision_vi_transport.py
+@@ -58,7 +58,12 @@
+     if not isinstance(expected, str) or not re.match(r'^[0-9a-f]{64}\Z', expected):
+         raise ValueError('Pinned local SHA256 required')
+     with open(path, 'rb') as source:
+-        actual = hashlib.sha256(source.read()).hexdigest()
++        # Re-read every byte on every probe and signal, without allocating
++        # a container-sized temporary in the 32-bit bridge.
++        digest = hashlib.sha256()
++        for block in iter(lambda: source.read(64 * 1024), b''):
++            digest.update(block)
++        actual = digest.hexdigest()
+     if actual != expected:
+         raise RuntimeError('VI source, native helper or script changed')
+
+--- a/elyse_agent/camera_stream.py
++++ b/elyse_agent/camera_stream.py
+@@ -82,8 +82,11 @@
+                             nonce=nonce, codec='zlib_u8_v1'))
+     if len(header) > MAX_METADATA or len(payload) > MAX_PAYLOAD:
+         raise ValueError('Camera envelope exceeds bounded size')
+-    value = MAGIC + struct.pack('!II', len(header), len(payload)) + header + payload
+-    return value + hmac.new(validate_key(key), value, hashlib.sha256).digest()
++    # Authenticate the unchanged wire bytes before allocating the final frame.
++    prefix = MAGIC + struct.pack('!II', len(header), len(payload)) + header
++    signature = hmac.new(validate_key(key), prefix, hashlib.sha256)
++    signature.update(payload)
++    return b''.join((prefix, payload, signature.digest()))
+
+
+ def receive_frame(connection, key):

@@ -1,6 +1,7 @@
 # SuperVision VI receipt window
 
-Deployed to the unified Python 3.4 bridge on SuperVision on 2026-12-21.
+The original `receipt_window.patch` was deployed to the unified Python 3.4
+bridge on SuperVision on 2026-12-21.
 The patch input is
 `server/elyse_agent/supervision_vi_commands.py` from
 `C:\dev\SuperVision_VI_Bridge_20261124`, SHA-256
@@ -22,20 +23,41 @@ The rolling view performs no resets, session changes, lease renewals, arming
 or retries. An uncertain outcome still blocks command admission. An event
 receipt does not confirm equipment state.
 
+## Offline efficiency changes, 2026-12-23
+
+Two further patches are staged here for review. The offline verifier applies
+them after `receipt_window.patch` on a copy of the archived bridge.
+
+1. `runtime_efficiency.patch` copies flat receipts once, preserves nested
+   errors independently and keeps the full receipt window visible if a
+   command lease expires during archival.
+2. `transport_efficiency.patch` checks the entire pinned file in 64 KiB
+   blocks on each probe and signal. It authenticates camera metadata and
+   pixels incrementally before assembling the same signed frame.
+
+The December 21 deployment and rollback information below covers the original
+receipt change only. Verify the installed revision before any new rollout.
+Applying all three patches to an already patched installation would repeat
+the first change.
+
 Run from the Pyconlyse checkout using Python 3.12 and Git on Everest.
+Use `--bridge` and `--python34` to select the original trusted package
+directory and the test interpreter in another checkout.
 
 ```powershell
 & 'C:\Users\elyse\miniconda3\envs\pyconlyse312\python.exe' -B tools/supervision_vi_ledger/verify_offline.py
 ```
 
-The verifier checks the input hash, copies only the Python dependencies
-and tests into a temporary directory, applies the patch there and runs the
+The verifier checks all three patch input hashes, copies the required Python
+dependencies and tests into a temporary directory, applies the patches and runs the
 existing and additional offline tests on Python 3.4.4 x86, including
 10,000 simulated commands, replay of the first command, a storage
 failure and a lease expiring during archival. No device,
 configuration, key, service or live installation is accessed. A controlled
 deployment is separate. This patch cannot recover a running, already full
 process in place.
+
+## Original receipt window deployment
 
 The deployed module is
 `C:\SV_READY_20261030\runtime\elyse_agent\supervision_vi_commands.py`

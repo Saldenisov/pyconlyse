@@ -1,0 +1,67 @@
+--- a/elyse_agent/supervision_vi_commands.py
++++ b/elyse_agent/supervision_vi_commands.py
+@@ -43,4 +43,13 @@
+
+
++def _snapshot_result(result):
++    # The bridge builds receipts with fixed string keys. Native errors may
++    # contain structured data, which must stay private to the ledger.
++    for value in result.values():
++        if type(value) is not str and type(value) is not bool:
++            return copy.deepcopy(result)
++    return result.copy()
++
++
+ class VICommandBridge(object):
+     """Session-scoped admission/receipt ledger for one native VI binding.
+@@ -69,4 +78,5 @@
+         self._archive = None
+         self._archived = 0
++        self._window_head = None
+         self._archive_failed = False
+         self.leases = {}
+@@ -153,4 +163,10 @@
+             self.leases[key]=dict(until=until, revision=self.revision, vi_epoch=self._binding)
+             return dict(lease=key,lease_seconds=until-now) if return_details else key
++
++    def _snapshot_results(self):
++        results = [_snapshot_result(x['result']) for x in self.records.values()]
++        if self._window_head is not None:
++            results.insert(0, _snapshot_result(self._window_head))
++        return results
+
+     def snapshot(self, issue_lease=False):
+@@ -172,5 +188,5 @@
+                 ledger_size=self._archived + len(self.records),ledger_capacity=self.capacity,
+                 receipt_window=RECEIPT_WINDOW,
+-                results=[copy.deepcopy(x['result']) for x in self.records.values()],
++                results=self._snapshot_results(),
+                 automatic_command_retry=False,hardware_acknowledged=False,
+                 interpretation='DISPATCHED confirms a VI event, not equipment state')
+@@ -214,4 +230,7 @@
+         del self.records[key]
+         self._archived += 1
++        # The lease may expire after spill. Keep this one detached result
++        # visible until admission replaces it. Replay still uses SQLite.
++        self._window_head = record['result']
+
+     def submit(self, request, lease):
+@@ -243,4 +262,5 @@
+                 hardware_acknowledged=False,automatic_retry=False)
+             self.records[key]=dict(request=copy.deepcopy(request),result=result)
++            self._window_head = None
+             self._active=key
+             self.revision+=1
+@@ -253,4 +273,5 @@
+                     or receipt.get('outcome') not in ('DISPATCHED','REJECTED')):
+                 raise RuntimeError('UNCORRELATED_OR_INVALID_NATIVE_VI_RECEIPT')
++            native_error = copy.deepcopy(receipt.get('error', ''))
+         except Exception as error:
+             with self.lock:
+@@ -265,5 +286,5 @@
+                     self._armed=False
+                 else:
+-                    result.update(outcome=receipt['outcome'],native_error=receipt.get('error',''))
++                    result.update(outcome=receipt['outcome'],native_error=native_error)
+         finally:
+             with self.lock:
