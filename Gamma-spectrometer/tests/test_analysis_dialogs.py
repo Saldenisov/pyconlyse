@@ -73,6 +73,45 @@ class AnalysisDialogs(unittest.TestCase):
             finally:
                 dialog.close()
 
+    def test_live_edits_during_a_fit_immediately_use_only_the_latest_settings(self):
+        from threading import Event
+        from avantes_live_mcr import fit_live_snapshot
+
+        with TemporaryDirectory() as directory:
+            parent = QMainWindow()
+            parent.collection_run = make_archive(Path(directory) / "settings.h5")
+            parent.analysis_worker = None
+            parent.collection_point_index = 12
+            window = LiveMCRWindow(parent)
+            release = Event()
+            calls = []
+
+            def fit(snapshot, **options):
+                calls.append(options["components"])
+                if len(calls) == 1:
+                    release.wait(5)
+                    raise ValueError("obsolete result")
+                return fit_live_snapshot(snapshot, **options)
+
+            try:
+                window.set_run(parent.collection_run, {})
+                window.show()
+                window.timer.stop()
+                with patch("avantes_data_window.fit_live_snapshot", side_effect=fit), self.assertLogs(
+                    "avantes_analysis_task", level="ERROR",
+                ):
+                    window.refresh()
+                    window.apply_options({"components": 3})
+                    window.apply_options({"components": 2})
+                    release.set()
+                    self.wait(lambda: window.worker is None)
+                self.assertEqual(calls, [1, 2])
+                self.assertEqual(len(window.result["spectra"]), 2)
+            finally:
+                release.set()
+                window.close()
+                parent.close()
+
     def test_live_error_recovers_on_next_snapshot(self):
         with TemporaryDirectory() as directory:
             run = make_archive(Path(directory) / "fricke.h5")

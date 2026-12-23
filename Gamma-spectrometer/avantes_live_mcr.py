@@ -6,6 +6,7 @@ from itertools import permutations
 import h5py
 import numpy as np
 
+from avantes_live_solver import solve_live_profiles
 from avantes_mcr_backend import fit_matrix
 from avantes_run_view import read_od_view
 
@@ -54,7 +55,8 @@ def fit_live_snapshot(snapshot, components, *, subtract_first=True, **options):
     if subtract_first:
         od = od - od[0]
     wavelength, elapsed = snapshot.wavelength[columns], snapshot.time[rows]
-    fit = fit_matrix(od, components, LIVE_ITERATIONS, times=elapsed, wavelengths=wavelength, **options)
+    fit = fit_matrix(od, components, LIVE_ITERATIONS, times=elapsed, wavelengths=wavelength,
+                     batch_solver=solve_live_profiles, **options)
     fit.update(time=elapsed, wavelength=wavelength)
     return fit
 

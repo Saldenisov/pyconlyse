@@ -292,7 +292,12 @@ class LiveMCRWindow(QMainWindow):
         self.worker = None
         worker.deleteLater()
         current = self.parent().collection_run
-        if worker.generation != self.generation or current is None or current.path != self.run.path:
+        if current is None or current.path != self.run.path:
+            return
+        if worker.generation != self.generation:
+            # Settings changed while this job was running. Coalesce edits into
+            # one fresh snapshot without waiting for the next polling tick.
+            self.refresh()
             return
         if worker.error:
             self.summary.setText(worker.error)

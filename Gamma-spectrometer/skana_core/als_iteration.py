@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Sequence, Union
+from typing import Any, Callable, Dict, Optional, Sequence, Union
 
 import numpy as np
 from .als_solvers import (
@@ -44,6 +44,7 @@ class ALSConfig:
     correction_spectra: bool = False
     correction_lambda: float = 0.0
     random_state: int = 42
+    batch_solver: Optional[Callable] = None
 
 
 @dataclass
@@ -212,6 +213,7 @@ def run_als_iteration(
                     w_hard_s0=config.w_hard_s0,
                     norm_mode=config.norm_mode,
                     g=None,
+                    batch_solver=config.batch_solver,
                 )
             else:
                 c = solve_C(
@@ -223,6 +225,7 @@ def run_als_iteration(
                     close_c=config.close_c,
                     w_close_c=config.w_close_c,
                     g=None,
+                    batch_solver=config.batch_solver,
                 )
 
         model = _reconstruct_with_broadening(c, s, g, broadening_vec)

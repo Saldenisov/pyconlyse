@@ -7,7 +7,7 @@ from skana_core import BRANCH, COMMIT, REPOSITORY
 
 def fit_matrix(matrix, components, max_iter=1000, *, times=None, wavelengths=None,
                signed_spectra=False, signed_amplitudes=False, init_method="svd",
-               random_state=42):
+               random_state=42, batch_solver=None):
     """Fit already-corrected spectra without adding an optical-drift component."""
     try:
         import pandas as pd
@@ -34,7 +34,7 @@ def fit_matrix(matrix, components, max_iter=1000, *, times=None, wavelengths=Non
         n_components=components, init_method=init_method, maxiter=max_iter,
         thresh=1e-8, opt_s_first=signed_spectra,
         nonneg_c=not signed_amplitudes, nonneg_s=not signed_spectra,
-        norm_s=True, norm_mode="intensity", random_state=random_state,
+        norm_s=True, norm_mode="intensity", random_state=random_state, batch_solver=batch_solver,
     )
     payload = pd.DataFrame([{
         "spectro_matrix": values, "delay_axis": times, "wavelength_axis": wavelengths,

@@ -6,7 +6,7 @@ DataFrame transformers for use in xrd-analysis pipelines.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -193,6 +193,7 @@ class MCRALSTransformer(TransformerMixin, BaseEstimator):
         broadening_max_pct: float = 10.0,
         random_state: int = 42,
         restart_result: Optional[ALSResult] = None,
+        batch_solver: Optional[Callable] = None,
     ):
         self.matrix_col = matrix_col
         self.delay_col = delay_col
@@ -238,6 +239,7 @@ class MCRALSTransformer(TransformerMixin, BaseEstimator):
         self.broadening_max_pct = float(broadening_max_pct)
 
         self.random_state = int(random_state)
+        self.batch_solver = batch_solver
         self.restart_result = restart_result
         self._last_result: Optional[ALSResult] = restart_result
 
@@ -393,6 +395,7 @@ class MCRALSTransformer(TransformerMixin, BaseEstimator):
     def _build_config(self, n_components: int) -> ALSConfig:
         return ALSConfig(
             n_components=n_components,
+            batch_solver=self.batch_solver,
             n_start=self.n_start,
             maxiter=self.maxiter,
             thresh=self.thresh,

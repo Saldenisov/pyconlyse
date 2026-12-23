@@ -10,5 +10,9 @@ HDF5 output are in avantes_mcr_backend.py and avantes_analysis.py.
 
 The upstream module is split into solver kernels, the ALS iteration, and the
 DataFrame transformers. The split retains the public imports and algorithms.
+Gamma provides an optional batch solver for unconstrained or uniformly
+nonnegative Live profile updates. The default transformer and archive
+fits keep the upstream scalar solvers. Returning None from the callback
+selects those solvers for the current update.
 When updating, preserve the license, update the commit constant, and verify
 the acquisition analysis entry points and archived-result reader.

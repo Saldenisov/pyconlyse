@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Union
+from typing import Callable, Optional, Sequence, Union
 
 import numpy as np
 from scipy.optimize import nnls
@@ -256,6 +256,7 @@ def solve_C(
     close_c: bool = False,
     w_close_c: float = 0.0,
     g: Optional[np.ndarray] = None,
+    batch_solver: Optional[Callable] = None,
 ) -> np.ndarray:
     """Solve for C given S and data, row-wise."""
     s = _as_2d_float(s, "s")
@@ -269,6 +270,10 @@ def solve_C(
     if data.shape[1] != s.shape[0]:
         raise ValueError("Data wavelength dimension must match S rows.")
 
+    if batch_solver is not None and g is None and not close_c and null_c is None:
+        solution = batch_solver(s, data.T, nonneg_c)
+        if solution is not None:
+            return solution
     c_out = c.copy()
     use_broadening = g is not None and np.asarray(g).shape == c.shape
     if use_broadening:
@@ -313,6 +318,7 @@ def solve_S(
     w_hard_s0: float = 1.0,
     norm_mode: str = "intensity",
     g: Optional[np.ndarray] = None,
+    batch_solver: Optional[Callable] = None,
 ) -> np.ndarray:
     """Solve for S given C and data, column-wise."""
     c = _as_2d_float(c, "c")
@@ -327,10 +333,14 @@ def solve_S(
     if data.shape[1] != s.shape[0]:
         raise ValueError("Data wavelength dimension must match S rows.")
 
-    c_work = c.copy()
-    data_work = data.copy()
-    s_work = s.copy()
-    nonneg_vec = _normalize_nonneg_vector(nonneg_s, c_work.shape[1])
+    nonneg_vec = _normalize_nonneg_vector(nonneg_s, c.shape[1])
+    all_same = bool(np.all(nonneg_vec == nonneg_vec[0]))
+    solution = None
+    if batch_solver is not None and all_same and s0 is None and g is None:
+        solution = batch_solver(c, data, bool(nonneg_vec[0]))
+    c_work = c
+    data_work = data
+    s_work = s.copy() if solution is None else solution
 
     c0 = None
     if s0 is not None:
@@ -359,20 +369,10 @@ def solve_S(
             c_work = c_aug
             data_work = data_aug
 
-    all_same = bool(np.all(nonneg_vec == nonneg_vec[0]))
-    use_broadening = g is not None and np.asarray(g).shape[0] == c_work.shape[0]
-
-    if all_same:
+    if solution is None and np.all(nonneg_vec == nonneg_vec[0]):
         for j in range(data_work.shape[1]):
-            if use_broadening:
-                # Keep SK-Ana behavior path for broadening-enabled S updates.
-                a = c_work
-                b = data_work[:, j]
-            else:
-                a = c_work
-                b = data_work[:, j]
-            s_work[j, :] = _safe_solve(a, b, nonneg=bool(nonneg_vec[0]))
-    else:
+            s_work[j, :] = _safe_solve(c_work, data_work[:, j], nonneg=bool(nonneg_vec[0]))
+    elif solution is None:
         idx_pos = np.where(nonneg_vec)[0]
         idx_free = np.where(~nonneg_vec)[0]
         for j in range(data_work.shape[1]):
