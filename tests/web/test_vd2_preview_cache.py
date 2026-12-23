@@ -23,6 +23,7 @@ def rig(monkeypatch):
     app = Flask(__name__)
     routes = Blueprint("vd2", __name__, url_prefix="/vd2")
     routes.add_url_rule("/preview", view_func=lambda: None)
+    routes.add_url_rule("/parameter/mcp_gain", endpoint="gain", methods=["POST"], view_func=lambda: None)
     routes.add_url_rule("/command/StopAcquisition", endpoint="stop", methods=["POST"], view_func=lambda: None)
     routes.add_url_rule("/refresh", endpoint="refresh", methods=["POST"], view_func=lambda: None)
     routes.add_url_rule("/state", endpoint="state", view_func=lambda: None)

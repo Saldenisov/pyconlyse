@@ -29,7 +29,7 @@ def _unpack(response):
 
 
 def test_simultaneous_detector_readers_share_compression(rig, monkeypatch):
-    # The first GET owns the camera lock while encoding. Three overlapping
+    # The first GET owns the preview while encoding. Three overlapping
     # readers take the existing short-lived detector fallback.
     compress, prefer_identity = wire.compress, wire._prefer_identity
     started, all_readers = Event(), Event()
@@ -141,3 +141,73 @@ def test_status_readers_do_not_share_disconnect_phase_or_gain(rig):
     ]
     assert rig.coordinator.command_inout.call_args_list == [call("GetState")] * 4
     rig.reader.ReadPreviewFrame.assert_not_called()
+
+
+def test_gain_change_does_not_wait_for_encoding_or_restore_the_old_frame(rig, monkeypatch):
+    """The sensor read still excludes commands. Only the frozen display can outlive a gain change."""
+    started, release, adjusted = Event(), Event(), Event()
+    rig.api._mutation_payload = lambda _fields: ({"value": 10}, None)
+    rig.api._target = lambda *_: {}
+    rig.api._approval_or_response = lambda *_: None
+    original = wire.compress
+    read_locks = []
+
+    def sensor():
+        read_locks.append(rig.lock.locked())
+        return rig.reader.ReadPreviewFrame.return_value
+
+    def suspend(*args, **kwargs):
+        started.set()
+        assert release.wait(8)
+        return original(*args, **kwargs)
+
+    def command(name, *args):
+        if name == "GetState":
+            return json.dumps(rig.state)
+        assert (name, args) == ("SetOperatingMcpGain", (10,))
+        assert rig.lock.locked()
+        rig.state["operating_mcp_gain"] = 10
+        adjusted.set()
+        return 10
+
+    rig.reader.ReadPreviewFrame.side_effect = sensor
+    rig.coordinator.command_inout.side_effect = command
+    monkeypatch.setattr(wire, "compress", suspend)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        read = pool.submit(_remote_read, rig)
+        assert started.wait(5)
+        try:
+            change = pool.submit(rig.client.application.test_client().post,
+                                 "/vd2/parameter/mcp_gain", json={"value": 10})
+            assert adjusted.wait(3)
+            assert change.result(timeout=3).json["value"] == 10
+            assert not rig.client.get("/vd2/preview").json["frame_available"]
+        finally:
+            release.set()
+        previous = _unpack(read.result(timeout=5))[0]
+    with rig.lock:
+        assert not rig.client.get("/vd2/preview").json["frame_available"]
+    assert _unpack(_remote_read(rig))[0]["received_at"] != previous["received_at"]
+    assert read_locks == [True, True]
+    assert rig.coordinator.command_inout.call_args_list.count(call("SetOperatingMcpGain", 10)) == 1
+
+
+def test_png_failure_releases_viewer_without_resetting_camera(rig, monkeypatch):
+    save = wire.Image.Image.save
+    locks = []
+
+    def fail_once(image, *args, **kwargs):
+        locks.append(rig.lock.locked())
+        if len(locks) == 1:
+            raise OSError("PNG unavailable")
+        return save(image, *args, **kwargs)
+
+    monkeypatch.setattr(wire.Image.Image, "save", fail_once)
+    headers = {"Accept": wire.PREVIEW_PNG_TYPE}
+    url = "/vd2/preview?display=od&od_roi=0,1,0,0"
+    assert rig.client.get(url, headers=headers).status_code == 503
+    retry = rig.client.get(url, headers=headers)
+    assert retry.status_code == 200 and retry.mimetype == wire.PREVIEW_PNG_TYPE
+    assert locks == [False, False]
+    rig.coordinator.command_inout.assert_called_once_with("GetState")
+    assert rig.reader.ReadLiveDisplay.call_count == 2

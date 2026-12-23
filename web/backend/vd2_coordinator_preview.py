@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from threading import Lock
 from typing import Callable
 import math
 import struct
@@ -18,6 +19,18 @@ from web.backend.vd2_spectral_reference import install_spectral_reference_route
 
 
 PREVIEW_HEADER = struct.Struct("<qqHH")
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingDisplay:
+    """Bind the pixels to this generation's responder before releasing the camera."""
+
+    respond: Callable
+    payload: dict
+    display: bytes
+
+    def encode(self):
+        return self.respond(self.payload, self.display)
 
 
 @dataclass(eq=False)
@@ -73,6 +86,8 @@ class PreviewCache:
 
 def install_preview(api, proxy, status, clock):
     cache = PreviewCache()
+    # Coalesce simultaneous viewers, independently of access to the camera.
+    preview_owner = Lock()
     od_background_status = install_od_background(api, proxy, cache.invalidate_od)
 
     def end_stream():
@@ -108,7 +123,7 @@ def install_preview(api, proxy, status, clock):
         if display is None:
             return jsonify(payload)
         if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
-            return cache.respond(payload, display)
+            return _PendingDisplay(cache.respond, payload, display)
         if profiles:
             try:
                 frame = profiles()
@@ -126,7 +141,7 @@ def install_preview(api, proxy, status, clock):
             if frame.od.shape == (height, width):
                 bounds = (min(x0, width - 1), min(x1, width - 1), min(y0, height - 1), min(y1, height - 1))
                 payload = dict(payload, od_profiles=frame.profiles_for(bounds))
-        return cache.respond(payload, display)
+        return _PendingDisplay(cache.respond, payload, display)
 
     def live_display_settings():
         view = request.args.get("display", "counts")
@@ -409,13 +424,32 @@ def install_preview(api, proxy, status, clock):
         except ValueError as exc:
             return jsonify(success=False, error=str(exc)), 400
         now = clock()
-        epoch = stream_epoch
-        if not api._preview_lock.acquire(blocking=False):
+
+        def fallback():
             respond = cache.respond
             cached = cache.detector
             if not display_settings and not profile_settings and cached and now - cached[3] < .4:
                 return respond(cached[1], cached[2])
             return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
+
+        if not preview_owner.acquire(blocking=False):
+            return fallback()
+        if not api._preview_lock.acquire(blocking=False):
+            preview_owner.release()
+            return fallback()
+        try:
+            try:
+                result = read_preview(now, display_settings, roi, profile_settings)
+            finally:
+                api._preview_lock.release()
+            # A slow PNG or gzip must not delay instrument changes. A change
+            # replaces the responder, so a late encode cannot repopulate it.
+            return result.encode() if isinstance(result, _PendingDisplay) else result
+        finally:
+            preview_owner.release()
+
+    def read_preview(now, display_settings, roi, profile_settings):
+        epoch = stream_epoch
         try:
             previous = cache.status
             if previous is None or now - previous[0] > 1:
@@ -451,13 +485,10 @@ def install_preview(api, proxy, status, clock):
             cache.clear()
             raise
         finally:
-            try:
-                if epoch is not stream_epoch:
-                    # The camera replied after Stop. Discard its history and
-                    # encoded response before a new stream can take the lock.
-                    cache.clear()
-                    end_stream()
-            finally:
-                api._preview_lock.release()
+            if epoch is not stream_epoch:
+                # The camera replied after Stop. Discard its history and
+                # responder before a new stream can take the lock.
+                cache.clear()
+                end_stream()
 
     return preview, clear_preview
