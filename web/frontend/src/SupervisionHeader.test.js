@@ -103,8 +103,17 @@ test('all alarm details stay in journal tab and both views share one cooling pol
     expect(view.container.querySelector('.cooling-alarm')).not.toBeInTheDocument();
     expect(client.coolingSafety).toHaveBeenCalledTimes(1);
     expect(client.replay).not.toHaveBeenCalled();
+    // The completed request has already released its controller. Keep the
+    // next read pending so this checks cancellation at the point of unmount.
+    client.coolingSafety.mockImplementationOnce(() => new Promise(() => {}));
+    await act(async () => { jest.advanceTimersByTime(510); });
+    expect(client.coolingSafety).toHaveBeenCalledTimes(2);
+    const pending = client.coolingSafety.mock.calls[1][0];
+    expect(pending.aborted).toBe(false);
     view.unmount();
-    expect(client.coolingSafety.mock.calls[0][0].aborted).toBe(true);
+    expect(pending.aborted).toBe(true);
+    await act(async () => { jest.advanceTimersByTime(3500); });
+    expect(client.coolingSafety).toHaveBeenCalledTimes(2);
   } finally { jest.useRealTimers(); }
 });
 

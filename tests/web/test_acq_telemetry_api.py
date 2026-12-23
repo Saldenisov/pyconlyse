@@ -175,28 +175,30 @@ def test_missing_cooling_service_and_unknown_source_are_explicit_not_healthy(set
     assert calls == []
 
 
-def test_xp_runtime_source_never_falls_back_to_labview(setup_api, monkeypatch):
-    from legacy.xp_acq_agent.elyse_agent.cooling_safety import CoolingSafety
-    app, _, _ = setup_api
+def test_retired_xp_runtime_does_not_read_an_alternate_device(setup_api):
+    app, _, calls = setup_api
     app.config["ELYSE_COOLING_SOURCE"] = "xp_runtime"
-    calls = []
-    bridge = dict(source="xp_python_acquisition_runtime", bridge_stale=False,
-                  runtime=dict(auto_initialize=False, remote_initialization_enabled=False,
-                               remote_setpoints_enabled=False, cooling_safety=CoolingSafety().snapshot()))
-    class RuntimeProxy:
-        def set_timeout_millis(self, timeout):
-            pass
-        def read_attribute(self, name):
-            calls.append(name)
-            return SimpleNamespace(has_failed=False, value=json.dumps(bridge))
-    def factory(name):
-        calls.append(name)
-        return RuntimeProxy()
-    monkeypatch.setattr(api.tango_gateway, "create_device_proxy", factory)
-    assert app.test_client().get(URL + "/cooling").status_code == 200
-    bridge["bridge_stale"] = True
-    assert app.test_client().get(URL + "/cooling").status_code == 503
-    assert calls == ["tango://10.20.30.202:10000/elyse/acquisition/runtime", "runtime_json"] * 2
+    result = app.test_client().get(URL + "/cooling")
+    assert result.status_code == 503
+    assert result.json["hardware_writes"] is False
+    assert calls == []
+
+
+@pytest.mark.parametrize("source", ["unified", "xp_control"])
+def test_xp_cooling_uses_unified_receiver_without_fallback(setup_api, source):
+    from legacy.xp_acq_agent.elyse_agent.cooling_safety import CoolingSafety
+    app, content, calls = setup_api
+    app.config["ELYSE_COOLING_SOURCE"] = source
+    content.update(source="python_daqmx_acquisition", cooling_safety=CoolingSafety().snapshot())
+    client = app.test_client()
+    result = client.get(URL + "/cooling")
+    assert result.status_code == 200
+    assert result.json["source"] == "xp_control"
+    assert result.json["hardware_writes"] is False
+    del content["cooling_safety"]
+    assert client.get(URL + "/cooling").status_code == 503
+    assert calls == [("proxy", api.DEVICE), ("timeout", 1500),
+                     ("read", ["State", "telemetry_json"])] * 2
 
 
 @pytest.mark.parametrize("method", ["post", "put", "delete", "patch"])
