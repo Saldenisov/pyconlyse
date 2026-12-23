@@ -14,6 +14,7 @@ class _Readback(local):
     # The vendor wrapper requests the error separately, after a delay.
     error = 0
     ready_axis = None
+    status_vector = ""
 
 
 class _PS90TcpAdapter:
@@ -105,16 +106,29 @@ class _PS90TcpAdapter:
         gear_ratio = float(gear_ratio) if gear_ratio else 1.0
         return pitch, inc_rev, gear_ratio
 
-    def _astat_axis_char(self, axis: int, *, strict: bool = True) -> str:
+    def _status_vector(self, *, strict: bool = True) -> str:
         astat = (self._controller.query("?ASTAT") or "").strip().upper()
         # A diagnostic like TIMEOUT or ERROR is not an array of axis
         # states. U denotes an unused slot on the supported firmware.
         if strict and any(ch not in "RTMOLUI" for ch in astat):
             return ""
+        return astat
+
+    def _astat_axis_char(self, axis: int, *, strict: bool = True) -> str:
+        astat = self._status_vector(strict=strict)
         idx = int(axis) - 1
-        if 0 <= idx < len(astat):
-            return astat[idx]
-        return ""
+        return astat[idx] if 0 <= idx < len(astat) else ""
+
+    def ready_slots_for_poll(self):
+        """Other ready slots from this thread's most recent axis-state read."""
+        if not self._controller.synchronized:
+            return ()
+        ready = self._readback.ready_axis
+        vector = self._readback.status_vector
+        self._readback.status_vector = ""
+        if ready is None or ready[0] is not self._controller._socket:
+            return ()
+        return tuple(i for i, ch in enumerate(vector, 1) if ch == "R")
 
     def _microstep_factor(self, axis: int) -> float:
         cache = self._microsteps
@@ -303,14 +317,17 @@ class _PS90TcpAdapter:
 
     def PS90_GetAxisState(self, _control_unit, axis):
         self._readback.ready_axis = None
+        self._readback.status_vector = ""
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
             # On some PS90 TCP firmware, ?AXISx reports 1 even while the axis moves.
             # Use ASTAT first as the effective runtime indicator.
             connection = self._controller._socket
-            ch = self._astat_axis_char(axis_i)
+            vector = self._status_vector()
+            ch = vector[axis_i - 1] if 1 <= axis_i <= len(vector) else ""
             if ch == "R":
+                self._readback.status_vector = vector
                 self._readback.ready_axis = (connection, axis_i)
             if ch in ("R", "T", "M"):
                 self._ok()

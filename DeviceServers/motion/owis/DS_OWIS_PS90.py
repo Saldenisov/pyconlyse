@@ -320,8 +320,15 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         if not read_axes:
             retire_followers(self)
             return result
-        for axis in self._delay_lines_parameters:
-            for read in (self.get_status_axis_local, self.read_position_axis_local):
+        # The lifecycle lock covers this poll. The first ASTAT contains all
+        # slots. Never reuse it for a motion decision, follower or direct read.
+        ready_slots = ()
+        for index, (axis, params) in enumerate(self._delay_lines_parameters.items()):
+            reads = (self.get_status_axis_local, self.read_position_axis_local)
+            if axis in ready_slots:
+                params["state"] = DevState.ON
+                reads = (self.read_position_axis_local,)
+            for read in reads:
                 read(axis)
                 if self._is_tcp_backend_active() and not self.lib._controller.synchronized:
                     # The serial probe preceded this loss. Leave the existing
@@ -336,6 +343,15 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                         HardwareConnectionState.DISCONNECTED, InitializationState.UNKNOWN, detail
                     )
                     return detail
+            if (
+                index == 0 and self._is_tcp_backend_active()
+                and len(self._delay_lines_parameters) > 1
+                and params["state"] == DevState.ON
+                and not getattr(self, "follow", None)
+                and not getattr(self, "_active_axis_motion_operation_ids", None)
+                and not getattr(self, "_axis_stop_in_progress", None)
+            ):
+                ready_slots = self.lib.ready_slots_for_poll()
         return result
 
     def _is_tcp_backend_active(self) -> bool:
