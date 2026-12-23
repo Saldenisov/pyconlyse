@@ -3,7 +3,6 @@
 import base64
 from collections import deque
 from dataclasses import dataclass
-from functools import cached_property
 import json
 import math
 from statistics import mean, stdev
@@ -160,19 +159,23 @@ def _compare(x, y, windows):
             "baseline": [{"x": t, "y": float(baseline_at(t))} for t in (a, d)]}
 
 
-@dataclass(frozen=True)
+@dataclass(slots=True)
 class _Frame:
     payload: dict
     captured: float
     generation: int
     context: tuple
-    raw_pixels: np.ndarray | None = None
+    samples: np.ndarray | str | bytes
 
-    @cached_property
+    @property
     def pixels(self):
-        if self.raw_pixels is not None:
-            return self.raw_pixels.ravel()
-        return np.frombuffer(base64.b64decode(self.payload["pixels_b64"], validate=True), dtype=np.uint8)
+        # The public payload may still be in the preview cache. Replace only
+        # our private reference. Concurrent readers can decode the same source.
+        data = self.samples
+        if not isinstance(data, np.ndarray):
+            data = np.frombuffer(base64.b64decode(data, validate=True), dtype=np.uint8)
+            self.samples = data
+        return data.ravel()
 
 
 class AlignmentReadout:
@@ -188,6 +191,14 @@ class AlignmentReadout:
                 self._generation += 1
                 self._available = False
 
+    def end_stream(self):
+        """Release detector history on confirmed stop. A transient gap stays readable."""
+        with self._lock:
+            if self._available:
+                self._generation += 1
+            self._available = False
+            self._frames.clear()
+
     def observe(self, payload, captured, raw_pixels=None):
         # Direct DCAM provides 16-bit samples. Legacy preview carries base64.
         encoded = payload.get("pixels_b64")
@@ -202,7 +213,9 @@ class AlignmentReadout:
                 return
             if last and (last.context != context or captured - last.captured >= FRESH_SECONDS):
                 self._generation += 1
-            self._frames.append(_Frame(payload, captured, self._generation, context, raw_pixels))
+            metadata = {key: payload[key] for key in ("received_at", "width", "height", "calibration")}
+            samples = encoded if raw_pixels is None else raw_pixels
+            self._frames.append(_Frame(metadata, captured, self._generation, context, samples))
             self._available = True
 
     def read(self, frame_id, region, windows):

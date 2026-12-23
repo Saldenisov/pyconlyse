@@ -61,36 +61,52 @@ def collect_background(ccd, *, checkpoint=None):
     raise RuntimeError("Timed out waiting for ten dark camera frames")
 
 
-def calculate_display_od(means, background, calibration, spectral_reference=None):
-    if means.shape[1:] != background.shape:
-        raise ValueError("The camera ROI changed. Measure the background again.")
-    absorption, base = means - background
-    if spectral_reference is not None:
-        from vd2_paired_spectral import _fit_gain
+def _reference_gain(means, background, calibration, spectral_reference):
+    from vd2_paired_spectral import _fit_gain
 
-        wavelengths = np.asarray(calibration.get("wavelengths", []), dtype=float)
-        height, width = background.shape
-        if wavelengths.shape != (width,) or not np.isfinite(wavelengths).all() or np.ptp(wavelengths) <= 0:
-            raise ValueError("Spectral correction requires a calibrated wavelength axis")
-        start, stop, center, bandwidth = spectral_reference
+    wavelengths = np.asarray(calibration.get("wavelengths", []), dtype=float)
+    height, width = background.shape
+    if wavelengths.shape != (width,) or not np.isfinite(wavelengths).all() or np.ptp(wavelengths) <= 0:
+        raise ValueError("Spectral correction requires a calibrated wavelength axis")
+    start, stop, center, bandwidth = spectral_reference
+    if center is None:
+        center = calibration.get("center_wavelength_nm")
         if center is None:
-            center = calibration.get("center_wavelength_nm")
-            if center is None:
-                center = (wavelengths.max() + wavelengths.min()) / 2
-        stop = min(30, height - 1) if stop is None else stop
-        if not 0 <= start < stop < height or stop - start < 2:
-            raise ValueError("Select pre-pulse reference rows for spectral correction")
-        columns = np.abs(wavelengths - center) <= bandwidth / 2
-        design = np.polynomial.polynomial.polyvander(
-            2 * (wavelengths - wavelengths.min()) / np.ptp(wavelengths) - 1, 3)
-        gain = _fit_gain(design, absorption[start:stop].sum(axis=0),
-                         base[start:stop].sum(axis=0), columns)
-        base *= gain
-    valid = (absorption > 0) & (base > 0)
-    result = np.full(absorption.shape, np.nan, dtype=np.float32)
-    np.divide(base, absorption, out=result, where=valid)
-    np.log10(result, out=result, where=valid)
-    return result * 1000
+            center = (wavelengths.max() + wavelengths.min()) / 2
+    stop = min(30, height - 1) if stop is None else stop
+    if not 0 <= start < stop < height or stop - start < 2:
+        raise ValueError("Select pre-pulse reference rows for spectral correction")
+    columns = np.abs(wavelengths - center) <= bandwidth / 2
+    design = np.polynomial.polynomial.polyvander(
+        2 * (wavelengths - wavelengths.min()) / np.ptp(wavelengths) - 1, 3)
+    # Fit the original reference rows before dividing the image into strips.
+    absorption, base = means[:, start:stop] - background[start:stop]
+    return _fit_gain(design, absorption.sum(axis=0), base.sum(axis=0), columns)
+
+
+def calculate_display_od(means, background, calibration, spectral_reference=None):
+    if means.shape != (2, *background.shape):
+        raise ValueError("The camera ROI changed. Measure the background again.")
+    gain = None
+    if spectral_reference is not None:
+        gain = _reference_gain(means, background, calibration, spectral_reference)
+
+    # Live supplies unaligned float32 planes. A paired run may supply a
+    # transposed float64 dark reference. Keep NumPy's subtraction precision
+    # and cast only at division, as in the full-frame reduction.
+    result = np.full(background.shape, np.nan, dtype=np.float32)
+    rows = max(1, 32_768 // max(1, background.shape[1]))
+    for start in range(0, len(background), rows):
+        block = slice(start, start + rows)
+        absorption, base = means[:, block] - background[block]
+        if gain is not None:
+            base *= gain
+        valid = (absorption > 0) & (base > 0)
+        target = result[block]
+        np.divide(base, absorption, out=target, where=valid)
+        np.log10(target, out=target, where=valid)
+    result *= 1000
+    return result
 
 
 def display_od_profiles(image, bounds):

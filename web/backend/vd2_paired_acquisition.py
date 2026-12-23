@@ -127,6 +127,7 @@ class PairedAcquisition:
             if audit is not None:
                 self._audit = None
             if fields.get("active") is False:
+                self._preview = None
                 self._preview_bruit = None
         if audit is not None:
             audit("VD2 paired acquisition", final)

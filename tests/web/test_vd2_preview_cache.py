@@ -23,6 +23,7 @@ def rig(monkeypatch):
     app = Flask(__name__)
     routes = Blueprint("vd2", __name__, url_prefix="/vd2")
     routes.add_url_rule("/preview", view_func=lambda: None)
+    routes.add_url_rule("/command/StopAcquisition", endpoint="stop", methods=["POST"], view_func=lambda: None)
     routes.add_url_rule("/refresh", endpoint="refresh", methods=["POST"], view_func=lambda: None)
     routes.add_url_rule("/state", endpoint="state", view_func=lambda: None)
     state = {
@@ -52,7 +53,7 @@ def rig(monkeypatch):
     install_vd2_coordinator_routes(api)
     app.register_blueprint(routes)
     rig = SimpleNamespace(client=app.test_client(), now=0., state=state, reader=reader, coordinator=coordinator,
-                          paired=paired, lock=api._preview_lock, header=header)
+                          paired=paired, lock=api._preview_lock, header=header, api=api)
     monkeypatch.setattr("web.backend.vd2_coordinator_api.monotonic", lambda: rig.now)
     return rig
 
@@ -173,7 +174,9 @@ def test_paired_stop_or_unknown_phase_after_dark_lookup_prevents_camera_read(rig
     rig.reader.ReadOpticalDensityFrames.assert_not_called()
 
 
-def test_counts_survive_profile_disconnect_but_next_poll_reconnects(rig):
+def test_counts_survive_profile_disconnect_but_next_poll_reconnects(rig, monkeypatch):
+    stamp = preview.datetime.now(preview.timezone.utc)
+    monkeypatch.setattr(preview, "datetime", SimpleNamespace(now=lambda tz: stamp))
     rig.state["live_display"]["paired"] = True
     url = "/vd2/preview?od_method=mean&od_average=1&od_roi=0,1,0,0"
     rig.reader.ReadOpticalDensityFrames.side_effect = RuntimeError("offline")
@@ -182,6 +185,48 @@ def test_counts_survive_profile_disconnect_but_next_poll_reconnects(rig):
     assert "od_profiles" not in counts
     rig.reader.ReadOpticalDensityFrames.side_effect = None
     recovered = rig.client.get(url, headers={"X-VD2-Previous-Frame": counts["received_at"]}).json
+    assert "od_profiles" in recovered, recovered.get("od_profile_message")
     assert recovered["od_profiles"]["spectrum"] == [301.03, 301.03]
     assert rig.coordinator.command_inout.call_count == 2
     assert rig.reader.ReadOpticalDensityFrames.call_count == 2
+
+
+def test_stop_live_clears_a_late_preview_without_waiting_for_frame_io(rig):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started, release = Event(), Event()
+    rig.api._mutation_payload = lambda _fields: ({}, None)
+    rig.api._target = lambda *_: {}
+    rig.api._approval_or_response = lambda *_: None
+    original = rig.reader.ReadPreviewFrame.return_value
+
+    def late_frame():
+        started.set()
+        assert release.wait(5)
+        return original
+
+    def command(name):
+        if name == "StopLive":
+            rig.state.update(state="ON", phase="idle")
+            return None
+        assert name == "GetState"
+        return json.dumps(rig.state)
+
+    rig.coordinator.command_inout.side_effect = command
+    rig.reader.ReadPreviewFrame.side_effect = late_frame
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        read = pool.submit(rig.client.application.test_client().get, "/vd2/preview")
+        assert started.wait(5)
+        try:
+            stop = rig.client.post("/vd2/command/StopAcquisition", json={})
+            assert stop.status_code == 200, stop.json
+            rig.api._alignment_readout.end_stream.assert_called_once_with()
+        finally:
+            release.set()
+        assert read.result(timeout=5).status_code == 200
+    assert rig.api._alignment_readout.end_stream.call_count == 2
+    # A busy preview reader must not find the late frame in the fallback cache.
+    with rig.lock:
+        assert not rig.client.get("/vd2/preview").json["frame_available"]
+    assert rig.reader.ReadPreviewFrame.call_count == 1

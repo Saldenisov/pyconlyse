@@ -1,7 +1,8 @@
 """Per-coordinator preview readers and display caches. Hardware mutations stay in their routes."""
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Callable
 import math
 import struct
 
@@ -53,12 +54,17 @@ class PreviewCache:
     status: tuple | None = None
     axes: tuple | None = None
     devices: dict = field(default_factory=dict)
+    respond: Callable = field(default_factory=make_preview_response)
 
     def invalidate_od(self):
         self.status = self.optical_density = None
+        self.respond = make_preview_response()
 
     def clear_frames(self):
+        # Release wire variants too. Clients already encoding a response keep
+        # their local copy until they finish, without repopulating this cache.
         self.detector = self.live = self.optical_density = None
+        self.respond = make_preview_response()
 
     def clear(self):
         self.status = None
@@ -67,15 +73,42 @@ class PreviewCache:
 
 def install_preview(api, proxy, status, clock):
     cache = PreviewCache()
-    preview_response = make_preview_response()
     od_background_status = install_od_background(api, proxy, cache.invalidate_od)
+
+    def end_stream():
+        readout = getattr(api, "_alignment_readout", None)
+        if readout is not None:
+            readout.end_stream()
+
+    stream_epoch = object()
+    last_received = None
+
+    def received_at():
+        # This ISO value is also the browser's frame ID. After a reconnect
+        # two different reads can fall on one coarse Windows clock tick.
+        # Only the preview owner creates IDs. Don't pin a clock reset to the past.
+        nonlocal last_received
+        now = datetime.now(timezone.utc)
+        if last_received is not None and now <= last_received < now + timedelta(seconds=1):
+            now = last_received + timedelta(microseconds=1)
+        last_received = now
+        return now.isoformat()
+
+    def clear_preview(*, stopped=False):
+        nonlocal stream_epoch
+        if stopped:
+            # StopLive must not wait behind a stalled frame transfer.
+            stream_epoch = object()
+        cache.clear()
+        if stopped:
+            end_stream()
 
     def frame_response(frame, roi, profiles=None):
         payload, display = frame.payload, frame.pixels()
         if display is None:
             return jsonify(payload)
         if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
-            return preview_response(payload, display)
+            return cache.respond(payload, display)
         if profiles:
             try:
                 frame = profiles()
@@ -93,7 +126,7 @@ def install_preview(api, proxy, status, clock):
             if frame.od.shape == (height, width):
                 bounds = (min(x0, width - 1), min(x1, width - 1), min(y0, height - 1), min(y1, height - 1))
                 payload = dict(payload, od_profiles=frame.profiles_for(bounds))
-        return preview_response(payload, display)
+        return cache.respond(payload, display)
 
     def live_display_settings():
         view = request.args.get("display", "counts")
@@ -176,7 +209,7 @@ def install_preview(api, proxy, status, clock):
             "display_rescaled": True,
             "minimum": 0, "maximum": 255 if high > low else 0, "frame_stamp": stamp,
             "peak_counts": high, "camera_timestamp_us": timestamp,
-            "received_at": datetime.now(timezone.utc).isoformat(),
+            "received_at": received_at(),
         }
         calibration = calibration_for(state, width, height)
         if calibration:
@@ -242,7 +275,7 @@ def install_preview(api, proxy, status, clock):
             "width": width, "height": height, "display_mode": view, "average_samples": samples,
             "camera_backend": camera_backend(state),
             "display_rescaled": True, "frame_stamp": stamp, "camera_timestamp_us": timestamp,
-            "received_at": datetime.now(timezone.utc).isoformat(),
+            "received_at": received_at(),
         }
         payload.update(calibration_for(state, width, height))
         if detector_frame and detector_frame.get("calibration"):
@@ -331,7 +364,7 @@ def install_preview(api, proxy, status, clock):
             "success": True, "frame_available": True, "stream_state": "acquiring",
             "width": width, "height": height, "display_mode": "od", "average_samples": window,
             "display_rescaled": True, "frame_stamp": stamp, "camera_timestamp_us": timestamp,
-            "received_at": datetime.now(timezone.utc).isoformat(), "od_background": info,
+            "received_at": received_at(), "od_background": info,
             "minimum": 1, "maximum": 255, "od_span_mod": span, **calibration,
         }
         if detector_frame and detector_frame.get("calibration"):
@@ -376,10 +409,12 @@ def install_preview(api, proxy, status, clock):
         except ValueError as exc:
             return jsonify(success=False, error=str(exc)), 400
         now = clock()
+        epoch = stream_epoch
         if not api._preview_lock.acquire(blocking=False):
+            respond = cache.respond
             cached = cache.detector
             if not display_settings and not profile_settings and cached and now - cached[3] < .4:
-                return preview_response(cached[1], cached[2])
+                return respond(cached[1], cached[2])
             return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
         try:
             previous = cache.status
@@ -389,16 +424,17 @@ def install_preview(api, proxy, status, clock):
                 state = status(preview_device(api.VD2_COORDINATOR_DEVICE))["coordinator"]
                 if previous and stream_key(previous[1]) != stream_key(state):
                     cache.clear_frames()
+                    end_stream()
                 cache.status = (now, state)
             else:
                 state = previous[1]
             if state["state"] != "RUNNING":
                 cache.clear_frames()
                 cache.devices.clear()
+                end_stream()
             if state["state"] == "FAULT":
                 return jsonify(success=False, error=state["error"]), 503
             if state["state"] != "RUNNING":
-                api._alignment_readout.unavailable()
                 return jsonify(success=True, frame_available=False, stream_state="no_valid_image")
             if state.get("preview_configuration_pending"):
                 cache.clear_frames()
@@ -415,6 +451,13 @@ def install_preview(api, proxy, status, clock):
             cache.clear()
             raise
         finally:
-            api._preview_lock.release()
+            try:
+                if epoch is not stream_epoch:
+                    # The camera replied after Stop. Discard its history and
+                    # encoded response before a new stream can take the lock.
+                    cache.clear()
+                    end_stream()
+            finally:
+                api._preview_lock.release()
 
-    return preview, cache.clear
+    return preview, clear_preview

@@ -86,6 +86,7 @@ def run_lifecycle(api, proxy, status, clear_preview, steps, options):
     if not prepare:
         def stop_optics():
             coordinator.command_inout("Unprepare")
+            clear_preview(stopped=True)
             steps.append({"step": "Direct Tango optical shutdown", "status": "CCD released; streak head parked; DG645 in standby"})
 
         result = api._shutdown_equipment(steps, shutdown_optics=stop_optics)

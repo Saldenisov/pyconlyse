@@ -105,6 +105,7 @@ def install_vd2_coordinator_routes(api):
                 return jsonify(success=False, error="DG645 is in use by Pump Probe V0"), 409
         coordinator = proxy(api.VD2_COORDINATOR_DEVICE, 85000)
         adjusts_preview = command in PREVIEW_ADJUSTMENTS
+        stopped = False
         with api._preview_lock if adjusts_preview else nullcontext():
             try:
                 if command == "SetCameraBackend":
@@ -129,13 +130,14 @@ def install_vd2_coordinator_routes(api):
                 elif block_flash:
                     flash_lamp.release_manual()
                 actual = coordinator.command_inout(command, *args)
+                stopped = command == "StopLive"
             except Exception as exc:
                 conflict = adjustment_conflict(exc)
                 if conflict:
                     return jsonify(success=False, error=conflict), 409
                 raise
             finally:
-                clear_preview()
+                clear_preview(stopped=stopped)
         result = status(coordinator)
         if command == "SetCameraBackend" and (actual != args[0] or camera_backend(result["coordinator"]) != args[0]):
             return jsonify(success=False, error="VD2 did not confirm the requested camera server"), 503
