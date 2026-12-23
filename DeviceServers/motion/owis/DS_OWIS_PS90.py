@@ -319,10 +319,23 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
             raise
         if not read_axes:
             retire_followers(self)
-        else:
-            for axis in self._delay_lines_parameters.keys():
-                self.get_status_axis_local(axis)
-                self.read_position_axis_local(axis)
+            return result
+        for axis in self._delay_lines_parameters:
+            for read in (self.get_status_axis_local, self.read_position_axis_local):
+                read(axis)
+                if self._is_tcp_backend_active() and not self.lib._controller.synchronized:
+                    # The serial probe preceded this loss. Leave the existing
+                    # socket available for Stop and defer recovery to later polls.
+                    retire_followers(self)
+                    self._status_check_fault += 1
+                    self._delay_lines_parameters[axis]["state"] = DevState.FAULT
+                    self.set_state(DevState.FAULT)
+                    detail = f"Connection with PS90 is lost: TCP framing lost while polling axis {axis}"
+                    self._controller_connection_status = detail
+                    self.set_hardware_lifecycle(
+                        HardwareConnectionState.DISCONNECTED, InitializationState.UNKNOWN, detail
+                    )
+                    return detail
         return result
 
     def _is_tcp_backend_active(self) -> bool:

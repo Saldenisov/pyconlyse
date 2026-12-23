@@ -15,12 +15,18 @@ Example:
     controller.move_to(axis=1, position=10.0)
     controller.disconnect()
 """
+import logging
 import socket
 import time
 from contextlib import nullcontext
 from functools import wraps
 from math import isfinite
+from threading import Lock
 from typing import Callable, Optional, Tuple, Union
+
+
+_log = logging.getLogger(__name__)
+_STOP_COMMANDS = frozenset(f"STOP{axis}" for axis in range(1, 10))
 
 
 class DispatchCancelled(Exception):
@@ -42,7 +48,10 @@ class OwisPS90TCP:
     DEFAULT_TIMEOUT = 5.0
     COMMAND_DELAY = 0.02  # Delay between commands (SDK uses 0.01-0.05s)
     
-    def __init__(self, ip: str, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT):
+    def __init__(
+        self, ip: str, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT,
+        *, framed: bool = False,
+    ):
         """
         Initialize connection parameters.
         
@@ -50,19 +59,28 @@ class OwisPS90TCP:
             ip: IP address of the controller (e.g., "10.20.30.134")
             port: TCP port (default: 8777)
             timeout: Socket timeout in seconds
+            framed: Use the Tango line protocol and quarantine ambiguous sessions.
         """
         self.ip = ip
         self.port = port
         self.timeout = timeout
         self.command_delay = float(self.COMMAND_DELAY)
         # Shared Tango clients opt in. Standalone callers keep their own policy.
-        self.exchange_lock = nullcontext()
+        self._replies = None
+        if framed:
+            from DeviceServers.motion.owis.ps90_stream import ReplyStream
+            self._replies = ReplyStream()
+        self.exchange_lock = Lock() if framed else nullcontext()
         self._socket: Optional[socket.socket] = None
         
     @property
     def connected(self) -> bool:
         return self._socket is not None
     
+    @property
+    def synchronized(self) -> bool:
+        return self._replies is None or self._replies.synchronized
+
     @_serialized
     def connect(self) -> bool:
         """
@@ -72,15 +90,21 @@ class OwisPS90TCP:
             True if connection successful
         """
         if self.connected:
-            return True
-            
+            return self.synchronized
+
+        sock = None
         try:
-            self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            self._socket.settimeout(self.timeout)
-            self._socket.connect((self.ip, self.port))
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(self.timeout)
+            sock.connect((self.ip, self.port))
+            if self._replies is not None:
+                self._replies = type(self._replies)()
+            self._socket = sock
             print(f"Connected to OWIS PS90 at {self.ip}:{self.port}")
             return True
         except Exception as e:
+            if sock is not None:
+                sock.close()
             self._socket = None
             print(f"Connection failed: {e}")
             return False
@@ -97,11 +121,7 @@ class OwisPS90TCP:
             print("Disconnected.")
 
     def _drain_socket(self, max_reads: int = 8):
-        """Best-effort discard of pending bytes in RX buffer.
-
-        This avoids stale 'OK' replies from fire-and-forget commands being read
-        as the answer to the next query command.
-        """
+        """Only optional action acknowledgements may precede a framed query."""
         if not self.connected:
             return
         sock = self._socket
@@ -114,7 +134,11 @@ class OwisPS90TCP:
                 except (BlockingIOError, InterruptedError, socket.timeout):
                     break
                 except OSError:
+                    if self._replies is not None:
+                        raise
                     break
+                if self._replies is not None:
+                    self._replies.feed(chunk, waiting=False)
                 if not chunk:
                     break
         finally:
@@ -139,8 +163,38 @@ class OwisPS90TCP:
         if not self.connected:
             raise RuntimeError("Not connected. Call connect() first.")
             
-        # For query commands, first flush stale unsolicited replies from prior
-        # fire-and-forget commands.
+        if self._replies is None:
+            return self._exchange(command, expect_response, before_dispatch)
+        if "\r" in command or "\n" in command:
+            raise ValueError("Only one PS90 command per exchange")
+        if not self.synchronized:
+            # Late replies carry no query id. Never pair them with a new read.
+            # Retain exactly this socket for an attempted stop, without a query.
+            if not expect_response and command in _STOP_COMMANDS:
+                self._socket.sendall((command + "\r").encode("ascii"))
+                return ""
+            raise ConnectionError("PS90 stream lost synchronization, reconnect required")
+        started = time.monotonic()
+        try:
+            reply = self._exchange(command, expect_response, before_dispatch)
+        except OSError as error:
+            self._replies.synchronized = False
+            _log.warning(
+                "PS90 %s:%s %s failed after %.1f ms (%s). Reconnect required.",
+                self.ip, self.port, command.partition("=")[0],
+                (time.monotonic() - started) * 1000, error,
+            )
+            raise
+        if _log.isEnabledFor(logging.DEBUG):
+            _log.debug(
+                "PS90 %s:%s %s %s %.1f ms", self.ip, self.port,
+                command.partition("=")[0], "reply" if expect_response else "write",
+                (time.monotonic() - started) * 1000,
+            )
+        return reply
+
+    def _exchange(self, command, expect_response, before_dispatch):
+        # Consume pending action acknowledgements before sending the query.
         if expect_response:
             self._drain_socket()
 
@@ -159,12 +213,15 @@ class OwisPS90TCP:
             time.sleep(self.command_delay)
         
         if not expect_response:
-            # Some firmware variants still send "OK" for action commands.
-            # Discard available bytes so next query gets its own response.
+            if self._replies is not None:
+                self._replies.action_sent()
             self._drain_socket()
             return ""
             
-        # Read response
+        if self._replies is not None:
+            return self._replies.read(self._socket, self.timeout)
+
+        # Legacy standalone callers expect a single receive and "" on timeout.
         try:
             response = self._socket.recv(1024).decode("ascii", errors="replace")
             return response.strip()
@@ -234,7 +291,10 @@ class OwisPS90TCP:
     
     def get_position(self, axis: int, *, strict: bool = False) -> float:
         """Get increments. Strict readback distinguishes lost telemetry from zero."""
-        resp = self.query(f"?CNT{axis}")
+        return self._read_counts(f"?CNT{axis}", axis, strict)
+
+    def _read_counts(self, command: str, axis: int, strict: bool) -> float:
+        resp = self.query(command)
         if strict:
             if "_" in resp:  # Python numeric separators are not PS90 wire syntax.
                 raise ValueError(f"Malformed count for axis {axis}")
@@ -251,13 +311,9 @@ class OwisPS90TCP:
         """Set position counter value."""
         self.send_command(f"CNT{axis}={position}", expect_response=False)
     
-    def get_target(self, axis: int) -> float:
+    def get_target(self, axis: int, *, strict: bool = False) -> float:
         """Get target position."""
-        resp = self.query(f"?PSET{axis}")
-        try:
-            return float(resp)
-        except:
-            return 0.0
+        return self._read_counts(f"?PSET{axis}", axis, strict)
     
     def set_target(self, axis: int, position: float):
         """Set target position."""

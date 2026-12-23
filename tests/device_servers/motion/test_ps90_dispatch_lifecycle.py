@@ -39,7 +39,7 @@ class SimulatedSocket:
         reply = replies[command]
         if reply is None:
             raise TimeoutError
-        return reply.encode("ascii")
+        return (reply.rstrip("\r\n") + "\r").encode("ascii")
 
 
 @pytest.fixture

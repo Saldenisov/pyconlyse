@@ -78,3 +78,6 @@ tests/unit/test_treatment_cleaning_counts.py
 tests/web/test_trancon_tango_plan.py
 tests/web/test_trancon_tango_transport.py
 tests/web/test_v0_owis_results.py
+tests/device_servers/motion/test_ps90_tcp_stream.py
+tests/device_servers/motion/test_ps90_tcp_scale.py
+tests/device_servers/motion/test_ps90_poll_loss.py

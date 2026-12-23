@@ -1,7 +1,7 @@
 """Translate the PS90 DLL-style interface to the direct TCP controller."""
 
 import time
-from threading import Lock, local
+from threading import local
 from typing import Optional
 
 # Private TCP outcomes, separate from the DLL's retryable wrong-state code.
@@ -37,17 +37,12 @@ class _PS90TcpAdapter:
     ):
         from owis_ps90_tcp import OwisPS90TCP
 
-        self._controller = OwisPS90TCP(ip=host, port=port, timeout=timeout)
+        self._controller = OwisPS90TCP(ip=host, port=port, timeout=timeout, framed=True)
         self._controller.command_delay = max(0.0, float(command_delay))
-        # No request ID is carried on the wire. Keep drain, send and receive
-        # together, but release between queries so stop can interrupt polling.
-        self._controller.exchange_lock = Lock()
         self._readback = _Readback()
-        self._target_modes = {}
         self._stage_attrs = {}
         self._limits = {}
-        self._microsteps = {}
-        self._target_counts = {}
+        self._reset_session()
         self._velocity_scale = max(0.01, float(velocity_scale))
         self._velocity_scale_map = {}
         self._allow_high_current_level = bool(allow_high_current_level)
@@ -90,13 +85,18 @@ class _PS90TcpAdapter:
         self._readback.error = int(code)
         return int(code)
 
+    def _reset_session(self):
+        # Replace the maps so a late reply cannot populate a new session.
+        # Stage calibration and configured limits belong to this adapter.
+        self._microsteps = {}
+        self._target_counts = {}
+        self._target_modes = {}
+
     def _ensure_connected(self) -> None:
-        if self._controller.connected:
-            return
-        if not self._controller.connect():
-            raise ConnectionError(
-                f"Cannot connect to OWIS controller at {self._controller.ip}:{self._controller.port}"
-            )
+        # Only PS90_Connect may open a session. Retired adapters can still
+        # be referenced by an in-flight poll after disconnect.
+        if not self._controller.connected or not self._controller.synchronized:
+            raise ConnectionError("PS90 requires a new connection")
 
     def _axis_params(self, axis: int) -> tuple[float, float, float]:
         pitch, inc_rev, gear_ratio = self._stage_attrs.get(axis, (1.0, 200.0, 1.0))
@@ -117,19 +117,22 @@ class _PS90TcpAdapter:
         return ""
 
     def _microstep_factor(self, axis: int) -> float:
-        cached = self._microsteps.get(axis)
-        if cached and cached > 0:
+        cache = self._microsteps
+        cached = cache.get(axis)
+        if cached is not None:
             return float(cached)
-        try:
-            resp = self._controller.query(f"?MCSTP{axis}")
-            val = int(str(resp).strip())
-            if val > 0:
-                self._microsteps[axis] = val
-                return float(val)
-        except Exception:
-            pass
-        self._microsteps[axis] = 1
-        return 1.0
+
+        # A scale of one is a real hardware setting, not a missing reply.
+        reply = self._controller.query(f"?MCSTP{axis}").strip()
+        digits = reply.removeprefix("+")
+        value = int(digits) if digits.isascii() and digits.isdecimal() else 0
+        if value <= 0:
+            raise ValueError(f"Invalid microstep factor for axis {axis}")
+        factor = float(value)
+        if cache is not self._microsteps:
+            raise ConnectionError("PS90 session changed during scale lookup")
+        cache[axis] = value
+        return factor
 
     def _units_per_mm(self, axis: int) -> float:
         pitch, inc_rev, gear_ratio = self._axis_params(axis)
@@ -153,6 +156,7 @@ class _PS90TcpAdapter:
             level = int(str(resp).strip())
             return level if level in (0, 1) else None
         except Exception:
+            self._ensure_connected()
             return None
 
     def _set_current_level(self, axis: int, level: int) -> None:
@@ -177,7 +181,8 @@ class _PS90TcpAdapter:
                 if self._query_int(query_command) == expected_i:
                     return True
             except Exception:
-                pass
+                # A lost reply must not cause another current write.
+                self._ensure_connected()
         return False
 
     def _wait_axis_ready(self, axis: int) -> bool:
@@ -250,6 +255,10 @@ class _PS90TcpAdapter:
     # ---------- DLL-like methods ----------
     def PS90_Connect(self, *_args):
         try:
+            if not self._controller.connected:
+                self._reset_session()
+                if not self._controller.connect():
+                    raise ConnectionError("PS90 connection failed")
             self._ensure_connected()
             return self._ok()
         except Exception:
@@ -260,6 +269,7 @@ class _PS90TcpAdapter:
     def PS90_Disconnect(self, *_args):
         try:
             self._controller.disconnect()
+            self._reset_session()
             return self._ok()
         except Exception:
             return self._fail(-2)
@@ -286,7 +296,10 @@ class _PS90TcpAdapter:
 
     def axis_ready_for_follow(self, axis: int) -> bool:
         """The DLL-compatible power state 3 also represents moving axes."""
-        return self._readback.ready_axis == axis
+        return (
+            self._controller.connected and self._controller.synchronized
+            and self._readback.ready_axis == (self._controller._socket, axis)
+        )
 
     def PS90_GetAxisState(self, _control_unit, axis):
         self._readback.ready_axis = None
@@ -295,9 +308,10 @@ class _PS90TcpAdapter:
             axis_i = self._to_int(axis)
             # On some PS90 TCP firmware, ?AXISx reports 1 even while the axis moves.
             # Use ASTAT first as the effective runtime indicator.
+            connection = self._controller._socket
             ch = self._astat_axis_char(axis_i)
             if ch == "R":
-                self._readback.ready_axis = axis_i
+                self._readback.ready_axis = (connection, axis_i)
             if ch in ("R", "T", "M"):
                 self._ok()
                 return 3
@@ -330,7 +344,7 @@ class _PS90TcpAdapter:
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
-            counts = self._controller.get_target(axis_i)
+            counts = self._controller.get_target(axis_i, strict=True)
             mm = self._counts_to_mm(axis_i, counts)
             value = int(round(mm * 10000.0))
             self._ok()
@@ -509,10 +523,11 @@ class _PS90TcpAdapter:
             self._ensure_connected()
             axis_i = self._to_int(axis)
             mode_i = self._to_int(mode)
-            self._target_modes[axis_i] = mode_i
+            modes = self._target_modes
             self._controller.send_command(
                 f"ABSOL{axis_i}={mode_i}", expect_response=False
             )
+            modes[axis_i] = mode_i
             return self._ok()
         except Exception:
             return self._fail(-2)
@@ -522,8 +537,9 @@ class _PS90TcpAdapter:
             self._ensure_connected()
             axis_i = self._to_int(axis)
             target = self._to_int(value)
+            targets = self._target_counts
             self._controller.set_target(axis_i, target)
-            self._target_counts[axis_i] = target
+            targets[axis_i] = target
             return self._ok()
         except Exception:
             return self._fail(-2)
@@ -532,10 +548,11 @@ class _PS90TcpAdapter:
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
+            targets = self._target_counts
             target_mm = self._to_float(value)
             counts = self._mm_to_counts(axis_i, target_mm)
             self._controller.set_target(axis_i, counts)
-            self._target_counts[axis_i] = counts
+            targets[axis_i] = counts
             return self._ok()
         except Exception:
             return self._fail(-2)

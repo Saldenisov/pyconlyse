@@ -25,7 +25,7 @@ def replay(monkeypatch):
             reply = replies.pop(0)
             if reply is None:
                 raise TimeoutError
-            return reply.encode("ascii")
+            return (reply.rstrip("\r\n") + "\r").encode("ascii")
 
     device.lib._controller._socket = Socket()
     device.lib._controller._drain_socket = lambda: None

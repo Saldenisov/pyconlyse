@@ -625,8 +625,10 @@ def test_owis_tcp_discovery_connects_without_axis_initialisation(monkeypatch):
 
     class TestTcpController:
         connected = False
+        synchronized = True
 
-        def __init__(self, *, ip, port, timeout):
+        def __init__(self, *, ip, port, timeout, framed):
+            assert framed
             endpoint_calls.append((ip, port, timeout))
 
         def connect(self):
