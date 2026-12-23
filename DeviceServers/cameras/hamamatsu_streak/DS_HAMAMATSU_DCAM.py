@@ -32,6 +32,7 @@ from DeviceServers.cameras.hamamatsu_streak.live_display import (
     MAX_LIVE_AVERAGE,
     OD_BACKGROUND_FRAMES,
     alternating_means,
+    detector_bytes,
     display_bytes,
     mean_counts,
     reduce_live_display,
@@ -541,7 +542,7 @@ class DS_HAMAMATSU_DCAM(Device):
         if frame is None:
             return "vd2-frame-v1", b""
         timestamp, stamp, pixels = frame
-        return "vd2-frame-v1", struct.pack("<qq", timestamp, stamp) + pixels.astype("<u2", copy=False).tobytes()
+        return "vd2-frame-v1", detector_bytes(struct.pack("<qq", timestamp, stamp), pixels)
 
     @command(dtype_out="DevEncoded")
     def ReadPreviewFrame(self):
@@ -556,7 +557,8 @@ class DS_HAMAMATSU_DCAM(Device):
             return "vd2-frame-v1", b""
         timestamp, stamp, pixels = frame
         height, width = pixels.shape
-        return "vd2-preview-v1", struct.pack("<qqHH", timestamp, stamp, width, height) + pixels.astype("<u2", copy=False).tobytes()
+        header = struct.pack("<qqHH", timestamp, stamp, width, height)
+        return "vd2-preview-v1", detector_bytes(header, pixels)
 
     @command(dtype_in=(DevLong64,), dtype_out="DevEncoded")
     def ReadLiveDisplay(self, settings):

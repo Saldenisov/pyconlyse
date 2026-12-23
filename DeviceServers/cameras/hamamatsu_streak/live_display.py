@@ -29,6 +29,11 @@ def mean_counts(images, *, out=None):
     return out
 
 
+def detector_bytes(header, image):
+    """Pack raw detector counts and the header in one immutable Tango buffer."""
+    return b"".join((header, memoryview(np.ascontiguousarray(image, dtype="<u2"))))
+
+
 def display_bytes(header, image):
     """Build the single DevEncoded byte string directly from C-order pixels."""
     return b"".join((header, memoryview(np.ascontiguousarray(image, dtype="<f4"))))

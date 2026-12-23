@@ -123,3 +123,14 @@ def test_od_matches_full_frame_and_preserves_input(paired, spectral, monkeypatch
     actual = calculate_display_od(planes, noise, {"wavelengths": wavelengths},
                                   (4, 80, 510, 180) if spectral else None)
     assert actual.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("dtype", ["<u2", ">u2"])
+def test_raw_detector_packet_preserves_unsigned_counts_and_owns_bytes(dtype):
+    pixels = np.array([[0, 1, 257], [32767, 32768, 65535]], dtype=dtype)
+    cases = (pixels, pixels.T, pixels[::-1, ::-1])
+    packets = [camera.detector_bytes(b"prefix", view) for view in cases]
+    expected = [b"prefix" + view.astype("<u2", copy=False).tobytes() for view in cases]
+    pixels[:] = 0
+    assert all(type(packet) is bytes for packet in packets)
+    assert packets == expected

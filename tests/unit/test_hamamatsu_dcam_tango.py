@@ -283,6 +283,9 @@ def test_synchronized_sweep_rearms_once_per_camera_frame_without_client_reads(se
     for _ in range(2):
         np.testing.assert_array_equal(proxy.raw_frame(), frame)
     assert proxy.frame_stamp() == 8
+    assert proxy.ReadPreviewFrame() == (
+        "vd2-preview-v1", struct.pack("<qqHH4H", 800_000, 8, 2, 2, 100, 100, 100, 100),
+    )
     encoding, display = proxy.ReadLiveDisplay([5, 1, 1, 0])
     assert encoding == "vd2-live-display-v1"
     assert dcam.LIVE_DISPLAY_HEADER.unpack_from(display) == (800_000, 8, 2, 2, 1)
