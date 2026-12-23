@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 import tempfile
+from itertools import chain
 from pathlib import Path
 from threading import Lock
 from types import SimpleNamespace
@@ -474,29 +475,29 @@ class TreatmentDataService(
         if not hasattr(opener, "give_pair_maps"):
             raise ValueError("Selected file type does not support paired HIS maps")
 
-        pair_data = []
-        for measurements in opener.give_pair_maps(data_path):
-            if first_map_with_electrons:
-                abs_data = np.asarray(measurements[0].data, dtype=float)
-                base_data = np.asarray(measurements[1].data, dtype=float)
-            else:
-                abs_data = np.asarray(measurements[1].data, dtype=float)
-                base_data = np.asarray(measurements[0].data, dtype=float)
-            pair_data.append((abs_data, base_data))
-
-        if not pair_data:
+        abs_index, base_index = (0, 1) if first_map_with_electrons else (1, 0)
+        pairs = (
+            (
+                np.asarray(pair[abs_index].data, dtype=float),
+                np.asarray(pair[base_index].data, dtype=float),
+            )
+            for pair in opener.give_pair_maps(data_path)
+        )
+        first = next(pairs, None)
+        if first is None:
             raise ValueError("No paired maps were found in selected HIS data")
 
         noise_data = None
         if noise_average is not None:
             noise_data = np.asarray(noise_average, dtype=float)
-            if noise_data.shape != pair_data[0][0].shape:
+            if noise_data.shape != first[0].shape:
                 raise ValueError("Averaged NOISE shape does not match HIS map shape")
 
         if calc_mode == "individual":
-            result = np.zeros_like(pair_data[0][0], dtype=float)
+            # Accumulate in acquisition order without retaining every converted map.
+            result = np.zeros_like(first[0], dtype=float)
             valid_maps = np.zeros_like(result, dtype=int)
-            for abs_data, base_data in pair_data:
+            for abs_data, base_data in chain((first,), pairs):
                 numerator = base_data if noise_data is None else base_data - noise_data
                 denominator = abs_data if noise_data is None else abs_data - noise_data
                 od = self._safe_log10_ratio(numerator, denominator)
@@ -506,6 +507,8 @@ class TreatmentDataService(
             return np.divide(result, valid_maps, out=np.full_like(result, np.nan), where=valid_maps > 0)
 
         if calc_mode == "averaged":
+            # Preserve NumPy's reduction order when averaging before the logarithm.
+            pair_data = [first, *pairs]
             abs_data = np.mean(np.stack([pair[0] for pair in pair_data]), axis=0)
             base_data = np.mean(np.stack([pair[1] for pair in pair_data]), axis=0)
             numerator = base_data if noise_data is None else base_data - noise_data
