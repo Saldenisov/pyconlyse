@@ -111,15 +111,50 @@ Opening a project indexes measurements by sample. Each inspection can reuse the 
 
 The paired writer checks job IDs and H5 paths under the existing in-process lock. An identical retry preserves newer sample notes and timestamps. Conflicts produce an error instead of appending a second entry. DAT hashing runs outside the lock and the writer rechecks identity before publication. This does not coordinate independent writer processes. Keep one writer for a project. The [offline H5 guide](INTERRUPTED_H5.md) describes the read-only history comparison and photodiode validation.
 
+## Sixth maintenance pass from `75d3fb8f6`, 23 December 2026
+
+### PS90, OWIS and LaserPointing
+
+All seven PS90 cases previously marked as expected failures now run as ordinary regressions. A blank serial number and invalid, missing or nonfinite position counts no longer resemble zero. A valid zero remains valid. The driver requires a verified microstep scale before converting positions, velocities or targets. Scale, targets and modes expire with the session.
+
+The current TCP transport implements the [PS90 line protocol](../../OWIS_PS90_TANGO_ETHERNET_COMMANDS.md) in Python. The simulated bridge replayed every partition of four short byte streams, 608 cases in total. The former one-receive reader accepted a truncated count in 30 of the 32 partitions of `12345\r`. The new reader accepted all 608 correct results. These partitions are test inputs, not an estimate of field failure rates. Timeout, lost framing or transport failure quarantines the socket against further reads and ordinary writes. An attempted stop can still use that same socket. Recovery requires a new session. No software check can rule out old serial data retained inside a bridge across connections.
+
+Motion now distinguishes rejection before dispatch from missing evidence after a possible `PGO`. Neither case triggers a blind resend. A confirmed native wrong-state error retains its original single retry. The aggregator can route a stop to the known controller in FAULT without probing unrelated controllers. LaserPointing checks fresh readbacks and keeps an unresolved stop pending. Failed attribute writes reach the caller. A fault after the serial probe now ends the polling cycle instead of reporting a healthy controller.
+
+The declaration comparison against `75d3fb8f6` flags the two OWIS `RULES` changes allowing `stop_axis` in FAULT and the private aggregator resolver's stop option. The VD2 and LaserPointing declarations are unchanged. Public Tango signatures are unchanged. A stop can wait for an in-flight exchange or controller lock. There is no ordering guarantee between already dispatched remote requests. The existing follow timeout of 180 checks still leaves motor power unchanged. No physical stop-under-fault test was performed.
+
+### Everest hardware check
+
+The operator confirmed the beam and laser were blocked, the path was clear and other users had paused control. Only `DS_OWIS_PS90/2_IP` was restarted. Starter's running list and acknowledgement temporarily disagreed. Final checks used a new process timestamp, state, initialization and actual position reads. Power-dependent startup ran the site's automatic initialization. Web, the aggregator, the DLL server and LaserPointing were not restarted.
+
+With `5d13c600a`, the absolute long-line test on axis 3 went from 0.000 to -1.000 mm and back to 0.000 mm. Command replies took 688.4 and 541.7 ms. Three consecutive position checks completed by 1,079.2 and 1,304.5 ms from the respective submissions. Those times include software verification and are not travel times. The other two counters remained at zero, with no new server errors during motion. These are controller readings without independent optical metrology.
+
+With `b6b66f075`, an idle pass on three ready axes uses five exchanges instead of seven. Other slots can use the first global ready vector only within the same idle poll. Counters stay independent. Movement, stop, follow and explicit status checks keep their separate reads. The second restart and validation involved no further movement commands. The following comparison used 24 direct Tango commands per row on the same axis, spaced by 45 ms after each answer.
+
+| Query | Median before / after (ms) | Maximum before / after (ms) |
+|---|---|---|
+| `get_status_axis` | 34.51 / 34.14 | 169.72 / 110.80 |
+| `read_position_axis` | 33.04 / 33.22 | 171.77 / 102.36 |
+
+The short runs show a lower observed maximum and nearly unchanged medians. Different background loads can affect these results. The second server reported five denied reads from sample axes while in STANDBY during startup. The count remained at five during the ready-state comparison. Startup and control contention warrant separate measurement. The final PS90 state was ON with initialization SUCCEEDED. The aggregator returned 0.000 mm for axis 3.
+
+### V0, VD2 and Data Treatment
+
+- V0 manual and scan workflows check OWIS command results before relying on position. Duplicate timestamps do not advance settling. Legacy responses without timestamps remain supported. A new server timestamp alone cannot establish a fresh physical measurement.
+- VD2 `/refresh` consumes the full state already returned by `RefreshInstrumentValues`. A legacy or incomplete acknowledgement triggers one state lookup. The normal case now needs one coordinator call instead of two. In nine alternating batches of eight requests with three simulated 1 ms delays per call, the median fell from 10.695 to 5.537 ms per request. Response bytes matched. No frame or status value is shared between requests.
+- SAM and preview reduce integer detector views directly when every partial sum is exactly representable. Across 600 cases, all 1,200 outputs or exceptions matched the baseline. For 96 resident 512 by 256 transposed uint16 maps, SAM took 75.104 vs 17.011 ms and preview 22.538 vs 14.177 ms across 11 alternating runs. Peak incremental allocations dropped from 1.258 to 0.316 MiB for SAM and 1.253 to 1.019 MiB for preview. Contiguous arrays showed no improvement. The timings exclude file I/O and acquisition.
+- V0 authorization tests now exercise the hardware-only requirement and denied production writes explicitly. The production authorization policy is unchanged.
+- The main offline selection passed 2,212 tests in 158.12 s. The extra Web selection passed 423 in 47.91 s. The separate motion selection passed 379 tests in 13.00 s and overlaps the main selection. Each run reported one warning.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
 
 | Priority | Start here | Boundary and acceptance test |
 |---|---|---|
-| 1 | PS90 dispatch and serial polling | Establish the required maximum powered duration and lost-feedback policy with the operator. Verify stop latency with a stalled read. Separate an unconfirmed dispatch from wrong state before changing retries. Keep stop available if serial feedback fails. |
+| 1 | PS90 startup and serial polling | Trace STANDBY reads and repeated connections on automatic startup. Measure controller lock time and the serial bridge's packet latency separately. Agree on the maximum powered duration and lost-feedback policy with the operator before changing power behavior. Verify stop latency with a stalled read. |
 | 1 | VD2 project history | Review proposed entries on local project copies. Establish cross-process writer exclusion before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
-| 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Profile device-side status polling with simulated delays under multiple viewers and isolate remaining coordination from route dispatch. Compare burst phase, persisted gain and command order through disconnects. |
+| 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Compare burst phase, persisted gain and command order through disconnects. Check multi-viewer delays on an idle system after the offline polling comparisons. |
 | 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
 | 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. DAT accepts descending wavelengths while interpolation expects ascending input. Decide the intended behavior in a dedicated scientific change. |
 | 2 | `elyse_supervision_service.py` (1,161), `Supervision`, `legacy/xp_acq_control` | Separate telemetry decoding from command planning and execution. Replay stale ACK, missing phase readback, duplicate requests and reconnects. Assert that lost acknowledgement never causes blind command replay. |
@@ -188,7 +223,7 @@ The PS90 declaration check reports the added lifecycle override described in the
 ### Fifth pass verification
 
 - The main run includes `tests/web/test_vd2_plan_reference.py` from the intervening calibration commit. On Windows with Python 3.12.14 and `--deny-network`, 1,923 tests passed and seven produced expected failures in 152.44 s. The separate Web selection passed 378 tests in 45.66 s. Each run reported one warning.
-- Seven strict expected failures reproduce existing PS90 protocol ambiguities on a simulated socket. Two cases show that a blank or timed-out serial reply can be mistaken for serial number zero. Five cases show that invalid counts before or after `PGO` can resemble displacement or arrival at zero. The normal position reader rejects those values. The separate dispatch path still needs an explicit state for a command that may have reached the motor. Mapping every ambiguous dispatch to the existing failure codes could cause a retry or immediate power-off. Treat these cases as unresolved for deployment.
+- At the fifth pass, seven strict expected failures reproduced PS90 protocol ambiguities on a simulated socket. Two cases involved serial zero and five involved missing count evidence around `PGO`. The sixth pass converted all seven into passing regressions.
 - Comparing declarations to `40cffa8d8` flags one new Python override, `DS_OWIS_PS90.delete_device(self)`. It retires followers and delegates to the inherited lifecycle method. No new Tango command or attribute appears in the diff. The modified PS90 files parse with the Python 3.9 grammar. Runtime checks used Python 3.12 only.
 - Across 600 generated cases, both preview and SAM results or exceptions matched the baseline. Twenty-four synthetic H5 series also reproduced the desktop traces and mean surfaces. This comparison excludes the separate desktop filtering rule. Independent checks reproduced 1,702 map traces and 542 VD2 HTTP response bodies across JSON, PNG and binary requests. Four synthetic viewers received 1,200 distinct status responses with 1,200 underlying reads.
 - The project comparison matched 640 generated inspection results and 3,648 access callbacks. On the four air captures in `E:/DATA_VD2/20261222_Air_WS10_gratings`, the integrated and baseline readers returned the same project JSON and the same 12 access checks in order. All four entries were ready. The 3,000 pairs, four Bruit files and project manifest totaled 4,189,968,315 bytes. The archive was read-only. This checks project inspection. The legacy recordings predate the current recovery evidence.

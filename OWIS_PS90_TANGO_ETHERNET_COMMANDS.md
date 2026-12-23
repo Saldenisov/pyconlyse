@@ -2,15 +2,29 @@
 This document captures the command set and working sequences for controlling an OWIS PS90 over direct TCP (`port 8777`) without `ps90.dll`.
 It is intended for implementing/maintaining a Tango Ethernet controller class.
 
+## Everest Ethernet validation, 23 December 2026
+
+The V0 long delay line uses axis 3 on `manip/general/DS_OWIS_PS90_IP` via `DS_OWIS_PS90/2_IP`. This server uses the Python TCP client at `10.20.30.134:8777`. The separate `DS_OWIS_PS90/1` process uses the DLL. Updating that DLL would leave the Ethernet path unchanged. Only the owning process should open this controller connection.
+
+An exclusive read-only session with the IP server stopped returned the following values. They identify this controller and its current settings. The downstream bridge model and serial settings were not read.
+
+| Query | Reply without the final CR |
+|---|---|
+| `?SERNUM` | `25010013` |
+| `?VERSION` | `PS90-V9.1-20230813n` |
+| `?TERM` | `0` |
+| `?ASTAT` | `RRRMUUUUU` |
+| `?MCSTP1`, `?MCSTP2`, `?MCSTP3` | `50` each |
+
+Every response ended in CR. The Tango client reads full ASCII lines with a single deadline and accepts CR, LF and CRLF. One TCP receive may contain a prefix, a whole line or several lines. Only an outstanding action may supply an optional `OK`. The client rejects ambiguous replies and leaves only a stop attempt available on the affected socket until recovery. A successful send cannot prove physical rest. Logging at DEBUG on `owis_ps90_tcp` gives per-command elapsed time. The first loss of framing logs the peer, command name and elapsed time at WARNING.
+
+A normal idle poll on three ready axes uses one serial check, one global state vector and three separate counter reads. A motor command, direct status request or follow timer still needs its own fresh evidence. The read-only TCP check used 24 queries of each type, a 5 ms configured client delay and 40 ms between queries. Median elapsed time was 8.96 ms for `?CNT3` and 8.79 ms for `?ASTAT`. All 48 returned in a single receive. Fragmentation is a reproducible offline defect in the former reader. This short run does not establish how often it happens on the bench.
+
 ## 1) Transport and protocol basics
-- TCP endpoint: `<controller_ip>:8777`
-- Encoding: ASCII
-- Line termination: `\r` (CR)
-- Typical request/response behavior:
-  - Query commands (`?xxx`) return data
-  - Action commands (`xxx...`) often return `OK` or empty string
-- Recommended socket timeout: 3–5 s
-- Recommended inter-command delay: 50–200 ms (depending on command)
+
+- TCP endpoint `<controller_ip>:8777`, ASCII commands terminated with CR.
+- Queries return data. Action acknowledgements depend on the terminal mode.
+- Current Tango defaults are a 5 s socket timeout and 5 ms client delay. The vendor wrapper adds separate waits.
 
 ## 2) Commands verified working
 ## 2.1 System / identification
@@ -52,7 +66,7 @@ These returned empty response + message like `05 WRONG COMMAND ERROR`:
 
 Keep unsupported commands out of Tango class logic unless firmware-specific validation is added.
 
-## 4) Working startup and move sequence (recommended)
+## 4) Historical bench sequence for an isolated controller
 Use this sequence for deterministic behavior:
 
 1. Connect TCP socket
@@ -79,17 +93,9 @@ Observed first-character transitions for axis 1:
 This mapping is inferred from live behavior and should be kept configurable per firmware revision.
 
 ## 6) Unit conversion for mm-based motion
-From Tango DB axis parameters:
+For the direct TCP adapter, `units_per_mm = revolution * gear_ratio * MCSTP / pitch`. A missing or malformed microstep value blocks conversion. The velocity uses `PVEL = round(speed_mm_s * units_per_mm * tcp_velocity_scale)` with any axis-specific override.
 
-- `units_per_mm = revolution * gear_ratio / pitch`
-- `velocity_units_per_s = speed_mm_s * units_per_mm`
-- `target_cnt = round(target_mm * units_per_mm)`
-
-Example for axis 1 (current DB values):
-- `pitch=1`, `revolution=200`, `gear_ratio=1`
-- `units_per_mm=200`
-- `speed=6 mm/s` -> `PVEL1=1200`
-- `+30 mm` -> `+6000` counter units
+The verified long line on axis 3 has `pitch=5`, `revolution=200`, `gear_ratio=1` and `MCSTP=50`. Its scale is 2,000 counts/mm. Unit tests using 200 counts/mm have a different setup.
 
 ## 7) Tango class design mapping (Ethernet-only backend)
 Suggested method mapping:
@@ -107,13 +113,12 @@ Suggested method mapping:
 - Always read limits from Tango DB (`limit_min`, `limit_max`) before moves
 - Reject out-of-range mm targets before sending `PSET`
 - Use motion timeout watchdog and fail to safe state on timeout
-- On error:
-  - query `?ERR`, `?MSG`
-  - call `STOP{axis}`
-  - optionally `MOFF{axis}`
-- Add retries for transient socket timeouts (not for semantic command errors)
+- Only query diagnostics while the stream remains synchronized.
+- If delivery of a motion command is unknown, never resend it automatically or infer a safe power-off. A stop request must be followed by verified stationary readbacks. Keep unresolved movement visible to the operator.
 
-## 9) Minimal command session (manual debug)
+## 9) Historical manual session with axis 1 on the bench
+
+These commands change controller state and move an axis. The sequence predates the current stage configuration. Use the site Tango controls for the installed stages.
 ```text
 ?SERNUM
 ?VERSION
