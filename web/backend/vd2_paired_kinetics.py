@@ -67,6 +67,60 @@ def _match(abs_ids, base_ids, probe_a, probe_b):
     return np.asarray(matches, dtype=int)
 
 
+def _pair_terms(absorption, base):
+    if np.any(absorption <= 0) or np.any(base <= 0):
+        return None
+    return np.log10(base / absorption), 1 / absorption - 1 / base
+
+
+def _scaled(terms, count):
+    if terms is None:
+        return None
+    od, gradient = terms
+    return 1000 * od, 1000 / math.log(10) * gradient, count
+
+
+class _UnmatchedSums:
+    """Keep ordered whole-run sums and OD for each complete uncertainty block."""
+
+    def __init__(self, width, means):
+        self.means = means
+        self.total = np.zeros((2, width))
+        self.block = np.zeros_like(self.total)
+        self.count = 0
+        self.blocks = []
+        self.valid = True
+
+    def _estimate(self, sums, count):
+        terms = sums / count
+        return _scaled(_pair_terms(*terms) if self.means else terms, count)
+
+    def add(self, absorption, base):
+        self.count += 1
+        complete = self.count % BLOCK_PAIRS == 0
+        if self.valid:
+            terms = (absorption, base) if self.means else _pair_terms(absorption, base)
+            if terms is None:
+                # One nonpositive pair invalidates the entire mean of pair ODs.
+                self.valid = False
+                return complete
+            for index, term in enumerate(terms):
+                self.total[index] += term
+                self.block[index] += term
+            if complete:
+                estimate = self._estimate(self.block, BLOCK_PAIRS)
+                # For OD of means a bad block suppresses SE, but the whole
+                # average can still become positive as more pairs arrive.
+                self.blocks.append(None if estimate is None else estimate[0])
+                self.block.fill(0)
+        return complete
+
+    def estimate(self):
+        if self.valid and self.count:
+            return self._estimate(self.total, self.count)
+        return None
+
+
 class KineticAnalysis:
     """Compute one OD value per delay and stop on the largest pointwise SE."""
 
@@ -85,69 +139,98 @@ class KineticAnalysis:
         self.method = method
         self.surface_percent = surface_percent
         self.dark_blocks = tuple(dark[self.columns, self.rows].sum(axis=0) for dark in dark_blocks)
+        # For a single delay NumPy uses a pairwise reduction along the
+        # contiguous axis. Keep its exact summation order in the batch path.
+        self._sums = None
+        if method in ("mean_pair_od", "od_of_means") and self.band_background.size > 1:
+            self._sums = _UnmatchedSums(self.band_background.size, method == "od_of_means")
+        self._sam = method.startswith("sam_")
+        self._matched = method in ("lamp_matched", "sam_matched")
         self._a = []
         self._b = []
         self.values = self.errors = None
         self.estimate_mod = self.error_mod = None
         self.pairs_used = 0
 
+    def _band(self, image):
+        return image[self.columns, self.rows].sum(axis=0, dtype=float) - self.band_background
+
     def _features(self, image):
-        band = image[self.columns, self.rows].sum(axis=0, dtype=float) - self.band_background
-        probe = image[self.reference_columns, self.reference_rows].sum(dtype=float) - self.probe_background
-        trace = image.mean(axis=0, dtype=float)
-        return band, math.log(probe) if probe > 0 else np.nan, trace
+        band = self._band(image)
+        probe = None
+        if self._matched:
+            intensity = image[self.reference_columns, self.reference_rows].sum(dtype=float) - self.probe_background
+            probe = math.log(intensity) if intensity > 0 else np.nan
+        trace = image.mean(axis=0, dtype=float) if self._sam else None
+        return band, probe, trace
 
     def add(self, absorption, base):
+        if self._sums is not None:
+            return self._sums.add(self._band(absorption), self._band(base))
         self._a.append(self._features(absorption))
         self._b.append(self._features(base))
         return len(self._a) % BLOCK_PAIRS == 0
 
     def _estimate(self, a, b, probe_a, probe_b, trace_a, trace_b):
-        i = j = np.arange(len(a))
-        if self.method.startswith("sam_"):
+        if self._sam:
             i = np.flatnonzero(_sam(trace_a, self.surface_percent))
             j = np.flatnonzero(_sam(trace_b, self.surface_percent))
-        if not len(i) or not len(j):
-            return None
-        if self.method in ("lamp_matched", "sam_matched"):
+            if not len(i) or not len(j):
+                return None
+        else:
+            i = j = np.arange(len(a))
+        if self._matched:
             j = _match(i, j, probe_a, probe_b)
             if j is None:
                 return None
-        absorption, base = a[i], b[j]
-        means = self.method in ("od_of_means", "sam_od_of_means", "sam_matched")
-        if means:
-            absorption = absorption.mean(axis=0, keepdims=True)
-            base = base.mean(axis=0, keepdims=True)
-        if np.any(absorption <= 0) or np.any(base <= 0):
+        absorption = a[i] if self._sam else a
+        base = b[j] if self._sam or self._matched else b
+        count = min(len(absorption), len(base))
+        if self.method in ("od_of_means", "sam_od_of_means", "sam_matched"):
+            return _scaled(_pair_terms(absorption.mean(axis=0), base.mean(axis=0)), count)
+        terms = _pair_terms(absorption, base)
+        if terms is None:
             return None
-        values = 1000 * np.log10(base / absorption).mean(axis=0)
-        gradient = 1000 / math.log(10) * (1 / absorption - 1 / base).mean(axis=0)
-        return values, gradient, min(len(i), len(j))
+        return _scaled((terms[0].mean(axis=0), terms[1].mean(axis=0)), count)
+
+    def _batch_features(self):
+        return tuple(
+            np.asarray([row[index] for row in role]) if needed else None
+            for index, needed in enumerate((True, self._matched, self._sam))
+            for role in (self._a, self._b)
+        )
 
     def calculate(self):
         self.values = self.errors = self.estimate_mod = self.error_mod = None
         self.pairs_used = 0
-        if not self._a:
+        if self._sums is not None:
+            whole = self._sums.estimate()
+            count = len(self._sums.blocks)
+        elif self._a:
+            features = self._batch_features()
+            whole = self._estimate(*features)
+            count = len(self._a) // BLOCK_PAIRS
+        else:
             return
-        a, b = (np.asarray([row[0] for row in role]) for role in (self._a, self._b))
-        probe_a, probe_b = (np.asarray([row[1] for row in role]) for role in (self._a, self._b))
-        trace_a, trace_b = (np.asarray([row[2] for row in role]) for role in (self._a, self._b))
-        features = (a, b, probe_a, probe_b, trace_a, trace_b)
-        whole = self._estimate(*features)
         if whole is None:
             return
         self.values, gradient, self.pairs_used = whole
         self.estimate_mod = float(self.values.mean())
-        count = len(a) // BLOCK_PAIRS
         if count < MIN_BLOCKS or len(self.dark_blocks) < 4:
             return
-        blocks = []
-        for start in range(0, count * BLOCK_PAIRS, BLOCK_PAIRS):
-            estimate = self._estimate(*(x[start:start + BLOCK_PAIRS] for x in features))
-            if estimate is None:
+        if self._sums is not None:
+            if any(block is None for block in self._sums.blocks):
                 return
-            blocks.append(estimate[0])
-        blocks = np.asarray(blocks)
+            blocks = np.asarray(self._sums.blocks)
+        else:
+            blocks = []
+            for start in range(0, count * BLOCK_PAIRS, BLOCK_PAIRS):
+                estimate = self._estimate(*(x[start:start + BLOCK_PAIRS] if x is not None else None
+                                            for x in features))
+                if estimate is None:
+                    return
+                blocks.append(estimate[0])
+            blocks = np.asarray(blocks)
         longer = blocks[:2 * (count // 2)].reshape(-1, 2, blocks.shape[-1]).mean(axis=1)
         short_error = blocks.std(axis=0, ddof=1) / math.sqrt(count)
         long_error = longer.std(axis=0, ddof=1) / math.sqrt(len(longer))
