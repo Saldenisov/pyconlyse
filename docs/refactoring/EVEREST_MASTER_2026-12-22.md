@@ -183,13 +183,64 @@ Only the IP instance was restarted, at `94f26b148`. No move was requested. All t
 
 - On Windows with Python 3.12.14 and `--deny-network`, the main selection passed 2,296 tests in 157.79 s and the independent Web selection passed 423 tests in 49.87 s. Each reported one warning. The targeted selection passed 536 tests in 12.74 s and overlaps the main suite.
 
+## Eighth maintenance pass from `3987ff3c3`, 23 December 2026
+
+### Two independent delays before PS90 becomes ready
+
+The five seconds before device construction were spent resolving the local host name. A separate five-second wait after discovery allows the powered equipment to settle. The latter remains configured. Among 21 Everest servers exposing both timestamps, the interval from the base module timestamp to device initialization ranged from 4.845 to 5.386 s, with a median of 4.919 s.
+
+An isolated PyTango 10.0.4 server bound to loopback reproduced the first delay without a database or any instrument. Its sampled native stack passed from `Tango::Util::init_host_name` through `WS2_32!getnameinfo` to DNSAPI. Reverse lookup took 4.938 s on the WSL virtual interface at `172.18.128.1` and 0.0043 s on the laboratory interface at `10.20.30.202`. On this machine, giving [cppTango](https://gitlab.com/tango-controls/cppTango/-/blob/10.0.4/src/server/utils.cpp#L1485-1655) the previously verified host name reduced the loopback interval to the pre-initialization callback from 5.047 to 0.047 s.
+
+`DeviceServers/base/tango_startup.py` temporarily sets the process variable `_CLUSTER_NETWORK_NAME_` used by [Winsock gethostname](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-gethostname). This Windows compatibility measure is opt-in. It requires the tested PyTango version, matching local host label, exact Tango database endpoint, approved launch arguments and an explicit server/instance entry. It leaves an existing cluster variable untouched and restores the environment before device construction or on startup failure. System DNS, network interfaces and the hosts file are unchanged.
+
+All 29 running servers reported `everest.lcp.u-psud.fr`. The untracked machine file `C:/dev/pyconlyse/DeviceServers/tango_startup.local.json` contains that `fqdn`, `tango_host` set to `10.20.30.202:10000` and a `servers` list for the 25 instances launched from this checkout. Only PS90 IP was restarted. The running Hamamatsu C13410, DCAM, VD2 and Acquisition telemetry servers use other installations. Confirm the FQDN and database endpoint again after a host or network change. Removing an instance from the list restores normal lookup at its next launch.
+
+### Readability during automatic setup
+
+Automatic TCP setup reserves one synchronized session and releases both locks between verified setup steps. The power worker takes the Tango monitor before the lifecycle lock. A stale supply reply after Init is discarded. Stop cancels subsequent writes. Loss of power or a changed socket invalidates the session. A failed axis ends automatic setup before the next axis. ON requires successful verification of every configured axis. A single stalled bridge transaction or PDU call can still exceed the client timeout.
+
+| Milestone from Starter stop request | Previous run (s) | New run (s) |
+|---|---:|---:|
+| Starter accepted launch | 5.566 | 5.566 |
+| Windows created process | 5.712 | 5.695 |
+| Base module timestamp | 6.775 | 6.725 |
+| Device initialization started | 11.829 | 6.836 |
+| Initialization completed internally | 22.576 | 17.594 |
+| Client confirmed ON, READY and SUCCEEDED | 22.798 | 17.661 |
+| Three direct position reads completed | 22.957 | 17.722 |
+| Aggregator confirmed axis 3 | 23.092 | 20.152 |
+
+The 09:44:52 local restart of `DS_OWIS_PS90/2_IP` used `a9a7a4ef7`. All 88 uncached State calls succeeded with a 3 s timeout, including 27 during IN_PROGRESS. The slowest took 204 ms. The previous run had one timeout. Each axis read 0.000 mm. No movement, homing or PDU switching was requested. The module-to-initialization interval decreased from 5.055 to 0.111 s. Probe and axis configuration took 5.672 s after settling, compared with 5.688 s previously. This comparison measures one restart per version.
+
+The server separately rejected 12 early status requests on axes 1 and 2 in STANDBY. The count remained at 12 after startup. The running aggregator and Web were both observed polling the controller. The split of the 12 rejections between clients is unknown. The preceding aggregator patch and the new Web checks need their own service restarts. Web now reads axis 2 only in ON or MOVING and observes an ongoing setup without sending turn_on again. The subsequent lifecycle patch reports PENDING during scheduled settling and retains NOT_REQUESTED for manual startup. This last change was tested offline and takes effect on the next device server launch.
+
+### Import and processing costs
+
+| Operation | Baseline | Updated | Comparison |
+|---|---:|---:|---|
+| LaserPointing imports | 1,578.95 ms | 414.11 ms | Five alternating fresh interpreters with hardware bindings stubbed |
+| Basler imports | 331.77 ms | 277.40 ms | Same method |
+| VD2 counts conversion | 1.725 ms | 0.783 ms | 640 × 508 float32 input, 12 alternating batches of 12 frames |
+| VD2 OD conversion | 1.932 ms | 1.350 ms | Same input dimensions and batch count |
+| Individual HIS pair processing | 206.115 ms | 160.738 ms | 128 resident 256 × 128 int16 pairs, 11 alternating runs |
+
+Loading scientific dependencies moved about 906 ms to first search preparation before motion and 57 ms to first camera preparation before grabbing. Preview conversion used at most 781,217 traced bytes for counts and 812,945 for OD in these runs, down from 2,601,276 and 2,276,281. Output bytes matched for 600 generated cases. Conversion timings exclude frame acquisition and display.
+
+Data Treatment processes individual HIS pairs in acquisition order. Peak traced allocations fell from 66.230 to 3.192 MiB. Outputs matched for 600 generated arrays and 144 reads of 18 temporary HIS files. The averaged path retains its reduction order. Invalid early data can now end processing before later files are read.
+
+### Eighth pass verification
+
+- Python 3.12.14 with `--deny-network` passed 2,350 main tests in 171.13 s and 436 additional Web tests in 48.73 s. After the final Web readiness change, 182 overlapping activation, API and power tests passed in 7.62 s. Each run reported one warning.
+- Two native loopback tests passed in 24.64 s with one warning. A simulated PS90 completed setup in 7.015 s during concurrent polling. All 46 State calls succeeded with a maximum of 0.828 s and 37 competing controller polls. In an earlier isolated harness, in-process event subscription caused an access violation with both default and optimized launches. The final identity test verifies event reception from a separate client process. In-process subscription remains unverified.
+- Public Tango command and attribute signatures were preserved. No other hardware server or Web process was restarted.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
 
 | Priority | Start here | Boundary and acceptance test |
 |---|---|---|
-| 1 | PS90 startup and serial polling | Verify pending reads after the next aggregator restart. Profile `Util.init` on Everest and test read-only status availability during setup without allowing concurrent axis commands. Measure serial bridge latency and stop latency under a stalled read. Agree on the maximum powered duration and lost-feedback policy before changing motor power behavior. |
+| 1 | PS90 startup and serial polling | Verify early status requests after Web and the aggregator restart. Confirm PENDING during the next PS90 IP startup. Compare per-server pre-init times and exported identity after normal service restarts. Measure bridge and Stop latency during a stalled read. Agree on the maximum powered duration and lost-feedback policy before changing motor power behavior. |
 | 1 | VD2 project history | Review proposed entries on local project copies. Establish cross-process writer exclusion before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
 | 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Compare burst phase, persisted gain and command order through disconnects. Check multi-viewer delays on an idle system after the offline polling comparisons. |
 | 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
