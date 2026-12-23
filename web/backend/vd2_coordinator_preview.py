@@ -12,7 +12,7 @@ from DeviceServers.cameras.hamamatsu_streak.live_display import LIVE_DISPLAY_HEA
 from web.backend.vd2_coordinator_contract import camera_backend, camera_device
 from web.backend.vd2_live_od import DisplayBruit, calculate_display_od, display_od_profiles, unpack_display
 from web.backend.vd2_od_background import install_od_background
-from web.backend.vd2_preview_wire import make_preview_response, scale_detector, scale_od
+from web.backend.vd2_preview_wire import make_preview_response, scale_average, scale_detector, scale_od
 from web.backend.vd2_spectral_reference import install_spectral_reference_route
 
 
@@ -254,9 +254,9 @@ def install_preview(api, proxy, status, clock):
             frame = DisplayFrame(identity, payload, None, image)
         else:
             low, high = float(image.min()), float(image.max())
-            display = ((image - low) * (255.0 / (high - low))).astype(np.uint8) if high > low else np.zeros(image.shape, dtype=np.uint8)
+            display = scale_average(image, low, high)
             payload.update(minimum=0, maximum=255 if high > low else 0, peak_counts=round(high))
-            frame = DisplayFrame(identity, payload, display.tobytes())
+            frame = DisplayFrame(identity, payload, display)
         cache.live = frame
         return frame_response(frame, roi, profiles)
 

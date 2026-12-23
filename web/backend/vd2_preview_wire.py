@@ -23,18 +23,49 @@ def scale_detector(image, low, high):
     return lut[image].tobytes()
 
 
+def _display_blocks(image, display):
+    """Reuse a local float buffer for about 128 KiB of camera rows at a time."""
+    if not image.size:
+        return
+    rows = max(1, 32_768 // image[0].size)
+    scratch = np.empty_like(image[:rows])
+    for start in range(0, len(image), rows):
+        block = image[start:start + rows]
+        scaled = scratch[:len(block)]
+        np.copyto(scaled, block)
+        yield scaled, display[start:start + rows]
+
+
+def scale_average(image, low, high):
+    """Truncate rolling-average counts after applying the full-frame range."""
+    if not high > low:
+        return bytes(image.size)
+    display = np.empty(image.shape, dtype=np.uint8)
+    factor = 255.0 / (high - low)
+    for scaled, target in _display_blocks(image, display):
+        scaled -= low
+        scaled *= factor
+        target[:] = scaled
+    return display.tobytes()
+
+
 def scale_od(image, span):
     """Reserve zero for missing pixels. Keep physical mOD intact for profiles."""
-    invalid = ~np.isfinite(image)
-    scaled = image.copy()
-    scaled[invalid] = 0
-    scaled /= span
-    np.clip(scaled, -1, 1, out=scaled)
-    scaled *= 127
-    scaled += 128
-    np.rint(scaled, out=scaled)
-    scaled[invalid] = 0
-    return scaled.astype(np.uint8).tobytes()
+    display = np.empty(image.shape, dtype=np.uint8)
+    for scaled, target in _display_blocks(image, display):
+        invalid = ~np.isfinite(scaled)
+        missing = invalid.any()
+        if missing:
+            scaled[invalid] = 0
+        scaled /= span
+        np.clip(scaled, -1, 1, out=scaled)
+        scaled *= 127
+        scaled += 128
+        np.rint(scaled, out=scaled)
+        if missing:
+            scaled[invalid] = 0
+        target[:] = scaled
+    return display.tobytes()
 
 
 def _prefer_identity(media_type):
