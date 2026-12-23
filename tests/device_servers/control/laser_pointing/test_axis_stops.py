@@ -243,3 +243,40 @@ def test_failed_retry_launch_preserves_stop_interlock_and_allows_retry(
     c._point_application_thread.join(3)
     assert c._unconfirmed_axis_stop is None
     assert device.trace.count(("stop", 3)) == 2
+
+
+@pytest.mark.parametrize("as_exception", [False, True])
+@pytest.mark.parametrize("outcome", ["arrived", "lost", "not_sent"])
+def test_wrapped_dispatch_result_requires_independent_evidence(controller, as_exception, outcome):
+    if outcome == "not_sent":
+        message = "backend move_axis failed: PS90 motion not dispatched: count timeout"
+    else:
+        message = "backend move_axis failed: PS90 motion unconfirmed: PGO may have reached the controller"
+    readings = [(DevState.ON, 15.0)] * 2
+    if outcome == "lost":
+        readings = [(DevState.ON, RuntimeError("position unavailable"))] * 2
+    device = Axis(readings)
+
+    def ambiguous(value):
+        device.trace.append(("move", value))
+        if as_exception:
+            raise RuntimeError(message)
+        return message
+
+    device.move_axis = ambiguous
+    if outcome == "arrived":
+        controller._move_multi_axis(device, (3, 15.0), CONFIG)
+        assert [action for action, _ in device.trace] == ["move"] + ["state", "position"] * 2
+        controller._require_confirmed_axis_stop()
+    elif outcome == "lost":
+        with pytest.raises(AxisStopUnconfirmed):
+            controller._move_multi_axis(device, (3, 15.0), CONFIG)
+        with pytest.raises(AxisStopUnconfirmed):
+            controller._move_multi_axis(device, (3, 15.0), CONFIG)
+        assert [action for action, _ in device.trace] == [
+            "move", "state", "position", "stop", "state", "position",
+        ]
+    else:
+        with pytest.raises(RuntimeError, match="not dispatched"):
+            controller._move_multi_axis(device, (3, 15.0), CONFIG)
+        assert device.trace == [("move", [3.0, 15.0])]

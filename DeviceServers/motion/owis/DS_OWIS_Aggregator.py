@@ -16,6 +16,7 @@ app_folder1 = Path(p).resolve().parents[3]
 sys.path.append(str(app_folder1))
 
 from DeviceServers.motion.owis.aggregator_backends import AggregatorBackendConnections
+from DeviceServers.motion.owis.motion_result import MOTION_UNCONFIRMED, write_axis_position
 
 try:
     from DeviceServers.base.motor import DS_MOTORIZED_MULTI_AXES
@@ -38,6 +39,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
 
     RULES = {
         **DS_MOTORIZED_MULTI_AXES.RULES,
+        "stop_axis": [*DS_MOTORIZED_MULTI_AXES.RULES["stop_axis"], DevState.FAULT],
         # Allow turn_on when already ON so LabVIEW pre-move calls succeed
         "turn_on": [
             DevState.OFF,
@@ -95,10 +97,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         return self._delay_lines_parameters[1]["position"]
 
     def write_pos1(self, pos):
-        if 1 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 1 configured.")
-            return
-        self.move_axis([1, pos])
+        write_axis_position(self, 1, pos)
 
     @attribute(
         label="Axis 2 pos",
@@ -113,10 +112,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         return self._delay_lines_parameters[2]["position"]
 
     def write_pos2(self, pos):
-        if 2 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 2 configured.")
-            return
-        self.move_axis([2, pos])
+        write_axis_position(self, 2, pos)
 
     @attribute(
         label="Axis 3 pos",
@@ -131,10 +127,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         return self._delay_lines_parameters[3]["position"]
 
     def write_pos3(self, pos):
-        if 3 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 3 configured.")
-            return
-        self.move_axis([3, pos])
+        write_axis_position(self, 3, pos)
 
     @attribute(
         label="Axis 4 pos",
@@ -149,10 +142,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         return self._delay_lines_parameters[4]["position"]
 
     def write_pos4(self, pos):
-        if 4 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 4 configured.")
-            return
-        self.move_axis([4, pos])
+        write_axis_position(self, 4, pos)
 
     def init_device(self):
         self._backend_connections = AggregatorBackendConnections(self)
@@ -236,12 +226,17 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         message = f"OWIS aggregator is OFF because {reason}"
         return self._mark_hardware_power_off(message)
 
-    def _resolve_axis_proxy(self, axis: int) -> Tuple[Optional[DeviceProxy], Optional[int], Optional[str]]:
+    def _resolve_axis_proxy(
+        self, axis: int, *, for_stop: bool = False
+    ) -> Tuple[Optional[DeviceProxy], Optional[int], Optional[str]]:
         backend_kind, backend_axis, route_error = self._axis_route(axis)
         if route_error:
             return None, None, route_error
 
-        proxy = self._backend_connections.resolve(backend_kind)
+        if for_stop:
+            proxy = self._backend_connections.resolve_for_stop(backend_kind)
+        else:
+            proxy = self._backend_connections.resolve(backend_kind)
         if proxy is None:
             return None, None, (
                 f"Backend '{backend_kind}' for axis {axis} is unavailable."
@@ -463,12 +458,27 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
     def move_axis_local(self, args) -> Union[int, str]:
         axis = int(args[0])
         pos = float(args[1])
+        with self._get_lifecycle_lock():
+            stop_token = getattr(self, "_axis_stop_tokens", {}).get(axis, 0)
         proxy, backend_axis, error = self._resolve_axis_proxy(axis)
         if error:
             return error
+        # A concurrent Stop can finish during a slow ping or backend lookup.
+        # Check again before dispatch without holding the lock across Tango I/O.
+        with self._get_lifecycle_lock():
+            active = getattr(self, "_active_axis_motion_operation_ids", {}).get(axis)
+            stopped = getattr(self, "_stopped_axis_motion_operation_ids", {}).get(axis)
+            if (
+                axis in getattr(self, "_axis_stop_in_progress", {})
+                or getattr(self, "_axis_stop_tokens", {}).get(axis, 0) != stop_token
+                or (active is not None and stopped == active)
+            ):
+                return f"Axis {axis} move not dispatched: Stop requested."
         try:
             res = proxy.command_inout("move_axis", [float(backend_axis), float(pos)])
             if not self._command_ok(res):
+                if MOTION_UNCONFIRMED in str(res):
+                    self._delay_lines_parameters[axis]["state"] = DevState.FAULT
                 return f"backend move_axis failed: {res}"
             self._delay_lines_parameters[axis]["state"] = DevState.MOVING
             return 0
@@ -476,14 +486,14 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             return f"backend move_axis exception: {e}"
 
     def stop_axis_local(self, axis: int) -> Union[int, str]:
-        proxy, backend_axis, error = self._resolve_axis_proxy(axis)
-        if error:
-            return error
         try:
+            proxy, backend_axis, error = self._resolve_axis_proxy(axis, for_stop=True)
+            if error:
+                return error
             res = proxy.command_inout("stop_axis", int(backend_axis))
             if not self._command_ok(res):
                 return f"backend stop_axis failed: {res}"
-            self._delay_lines_parameters[axis]["state"] = DevState.ON
+            # Acknowledging Stop does not establish a fresh stationary state.
             return 0
         except Exception as e:
             return f"backend stop_axis exception: {e}"

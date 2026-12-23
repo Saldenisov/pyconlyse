@@ -31,6 +31,18 @@ class AggregatorBackendConnections:
         self.refresh(force=True)
         return self._backend_proxies.get(backend_kind)
 
+    def resolve_for_stop(self, backend_kind: str) -> Optional[DeviceProxy]:
+        """Address only the requested backend, even if health polling dropped it."""
+        name = self._backend_name(backend_kind)
+        if not name:
+            return None
+        proxy = self._backend_proxies.get(backend_kind)
+        if proxy is None:
+            # A transient Stop route must not count as a successful health check.
+            proxy = DeviceProxy(name)
+            proxy.set_timeout_millis(int(self._device.backend_timeout_ms))
+        return proxy
+
     def unavailable_status(self, now: float) -> str:
         """Report a failed poll and throttle reconnect countdown logs."""
         remaining = max(0.0, self._next_recovery_attempt_ts - now)

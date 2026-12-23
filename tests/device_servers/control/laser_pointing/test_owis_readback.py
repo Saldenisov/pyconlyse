@@ -34,7 +34,7 @@ def chain(monkeypatch):
         return getattr(ps90, command)(axis)
 
     proxy = SimpleNamespace(command_inout=call)
-    aggregator._resolve_axis_proxy = lambda axis: (proxy, axis, None)
+    aggregator._resolve_axis_proxy = lambda axis, **_: (proxy, axis, None)
     c._active_point = "point3"
     c.pid_groups = {}
     c.controller_rules = {"point3": {"TranslationStage1": [3, 42.0]}}

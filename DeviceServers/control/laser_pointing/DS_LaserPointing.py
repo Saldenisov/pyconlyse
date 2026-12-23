@@ -24,6 +24,7 @@ sys.path.append(str(app_folder))
 from DeviceServers.control.laser_pointing import adaptive_probes, alignment_journal, aperture_results
 from DeviceServers.control.laser_pointing.alignment_results import AlignmentStage, ContourMeasurement, retain_best
 from DeviceServers.control.laser_pointing.axis_stops import AxisStops
+from DeviceServers.motion.owis.motion_result import requires_verification
 from DeviceServers.control.laser_pointing.beam_radial import RADIAL_CENTRE_VERSION
 from DeviceServers.control.laser_pointing.alignment_journal import (
     AlignmentJournal, shadow_prediction,
@@ -2978,15 +2979,13 @@ class DS_LaserPointing(DS_ControlPosition):
         try:
             result = device.move_axis([float(axis), target])
         except Exception as error:
-            # A Tango request timeout is an unknown command result: the OWIS
-            # server can keep executing the accepted move. Prove completion
-            # from subsequent position/state reads instead of issuing the
-            # command a second time while the stage may already be moving.
-            if not self._is_command_timeout(error):
+            # A timed-out RPC or a lost PS90 acknowledgement can leave an
+            # accepted move in progress. Never resubmit it during verification.
+            if not requires_verification(error, self._is_command_timeout):
                 raise
         else:
             command_error = self._command_error(result)
-            if command_error and not self._is_command_timeout(command_error):
+            if command_error and not requires_verification(command_error, self._is_command_timeout):
                 raise RuntimeError(command_error)
 
         try:
