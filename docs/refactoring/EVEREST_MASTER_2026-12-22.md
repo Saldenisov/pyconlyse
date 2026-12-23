@@ -292,6 +292,32 @@ The read-only replay used the first 100 frames in each of four air runs under `E
 
 Run `python -m unittest discover -s tests -v` in `Gamma-spectrometer` with `QT_QPA_PLATFORM=offscreen`. All 92 tests passed in 126.73 s. The unchanged integration test retains its 1.25 s median and 1.75 s maximum interval limits. The Everest main selection passed 2,423 tests with five warnings. The additional Web selection passed 438 tests with one warning. No physical acquisition or service restart was performed.
 
+## Eleventh maintenance pass from `a0c78ba6f`, 23 December 2026
+
+### VD2 project history
+
+Two concurrent processes could both report success after updating the same manifest, yet leave only one DAT receipt. Atomic replacement protected individual writes. Both processes had read the same original history. A writer now locks the project directory before reloading the manifest and holds the lock through publication. Large file digests stay outside the critical section. Completed recordings recheck the HIS and H5 file identities before publishing their fingerprints.
+
+The operating system releases the lock on process exit. Leave the empty `.vd2-manifest.lock` file in place, even when idle. Writers for different directories can proceed independently. Contention has a five-second timeout. Readers close the file before decoding the bounded snapshot. On Windows, transient permission errors during manifest reads or replacement have a separate 400 ms retry budget. These retries repeat only the failed file operation.
+
+In a temporary Windows project, the two-process replay preserved both receipts. Four independent writers then added 25 receipts each. All 100 survived, with no duplicates or lost history across 253 reads. In a separate test, four readers polling every millisecond interfered with 45 of 50 replacements before the Windows retry change. The revised writer completed 50 of 50 replacements alongside 950 successful reads. These counts describe individual runs. The tests also cover child termination, a lock timeout, persistent access denial and replacement of a source file during hashing.
+
+This protection requires cooperating writers on the same local filesystem. An older process can bypass the lock. A hard exit between an H5 edit and its manifest update can still leave different revisions. Project recovery remains read-only.
+
+### Automatic DAT export and Data Treatment
+
+The export queue now retains the chosen inputs and project identity. It skips unrelated paired H5 files and DAT checks. Full project inspection indexes paired treatments once per sample and still requires the exact input IDs, including Bruit. It tries an older matching result when a newer file fails verification.
+
+A synthetic sample had 200 paired recordings, two 64 KiB DAT files per recording and one shared Bruit. Selecting the last recording reduced DAT hashes from 400 to 2. Median time over five alternating warm runs fell from 463.19 to 5.54 ms, including manifest loading and excluding OD calculation and file publication. Full project rows and access checks matched the previous implementation for the synthetic project (803 path checks) and all four air runs in `E:/DATA_VD2/20261222_Air_WS10_gratings` (12 checks). Both comparisons used `verify_files=False` for H5 inputs and retained DAT verification.
+
+For a 2,048 by 2,048 float64 map, assembling the DAT snapshot directly in the output array reduced peak traced allocations from 96.06 to 32.03 MiB above the input. Median preparation time over five calls fell from 44.36 to 18.77 ms. Formatting and disk I/O remain outside the runtime lock. All 84 synthetic comparisons across four dtypes, seven shapes and three layouts matched byte for byte. Tests compare saved bytes at both precisions while replacing the runtime after the snapshot.
+
+For each of the four air recordings, both versions exported the stored `paired_od` map (640 by 508) and `oscilloscope/photodiode_2d_od` map (26 by 508) into a temporary directory. All eight DAT files matched byte for byte, totalling 10,542,642 bytes per version. The H5 files were opened read-only. This checks serialization of stored results. It does not evaluate the physical correction model.
+
+### Verification
+
+On Windows the main offline selection passed 2,437 tests in 178.38 s with five warnings. The additional Web selection passed 438 tests in 48.23 s with one warning. Both ran with network access denied by the test plugin. No device commands or service restarts were performed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
@@ -300,7 +326,7 @@ Follow dependency order within a row. Work on unrelated rows can proceed indepen
 |---|---|---|
 | 1 | Image memory during real acquisition | Compare working set and private bytes across repeated Live, Stop, hidden-tab and reconnect cycles. Check Web, browser, DCAM and XP separately with matched frame rates, image sizes and viewer counts. |
 | 1 | PS90 startup and serial polling | Verify early status requests after Web and the aggregator restart. Confirm PENDING during the next PS90 IP startup. Compare per-server pre-init times and exported identity after normal service restarts. Measure bridge and Stop latency during a stalled read. Agree on the maximum powered duration and lost-feedback policy before changing motor power behavior. |
-| 1 | VD2 project history | Review proposed entries on local project copies. Establish cross-process writer exclusion before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
+| 1 | VD2 project history | Review proposed entries on local project copies. Check for older writers and review crash consistency across H5 and manifest updates before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
 | 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Compare burst phase, persisted gain and command order through disconnects. Check multi-viewer delays on an idle system after the offline polling comparisons. |
 | 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
 | 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. DAT accepts descending wavelengths while interpolation expects ascending input. Decide the intended behavior in a dedicated scientific change. |
