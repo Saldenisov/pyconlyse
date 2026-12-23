@@ -20,6 +20,9 @@
 .experiment-help-toc {
   position: sticky;
   top: 12px;
+  max-height: calc(100vh - 24px);
+  box-sizing: border-box;
+  overflow: auto;
   padding: 14px 16px;
   border: 1px solid #4d5968;
   border-radius: 8px;
@@ -124,6 +127,63 @@
 .experiment-help-options dt { font-weight: 600; }
 .experiment-help-options dd { margin: 0; }
 .experiment-help-screenshot-note { color: #c6d0dc; font-size: 13px; }
+.experiment-help-content { overflow-wrap: anywhere; }
+.experiment-help .guide-media h2 { font-size: 19px; }
+.guide-media > p { font-size: 14px; color: #c6d0dc; }
+.guide-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px;
+}
+.guide-media-grid > div {
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #546170;
+  border-radius: 6px;
+  background: #303844;
+  font-size: 14px;
+}
+.guide-media-grid > div > div, .guide-player header, .guide-player nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+.experiment-help .guide-media button {
+  background: #202a35;
+  border: 1px solid #627589;
+  color: #d7ecff;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.experiment-help .guide-media button:is([aria-expanded="true"], :hover) {
+  color: #fff;
+  border-color: #9ac9f8;
+  background: #34506a;
+}
+.guide-player { margin-top: 12px; }
+.guide-player header { justify-content: space-between; }
+.experiment-help .guide-player h3 { margin: 0; }
+.guide-player video { display: block; width: 100%; max-height: 65vh; margin: 10px 0; background: #101923; }
+.guide-player nav { max-height: 160px; overflow: auto; padding: 4px; }
+.guide-player time { color: #f0cf75; font-variant-numeric: tabular-nums; }
+.guide-camera { display: flex; align-items: center; gap: 16px; margin: 14px 0; font-size: 14px; }
+.guide-camera img { display: block; width: min(185px, 30vw); height: auto; border-radius: 5px; }
+.guide-camera small { color: #c6d0dc; }
+.guide-offline { color: #a7d5ff; font-size: 14px; }
+.guide-image-dialog { padding: 8px; border: 1px solid #546170; background: #19242e; }
+.guide-image-dialog::backdrop { background: #07131bcc; }
+.guide-image-dialog img { display: block; max-width: 90vw; }
+.guide-image-dialog button {
+  position: sticky; top: 0; padding: 8px; margin-bottom: 6px; border: 0; border-radius: 4px;
+  background: #b6dcff; color: #19242e; font-weight: 600; cursor: pointer;
+}
 .experiment-help-figure { width: 100%; margin: 14px 0 10px; }
 .experiment-help-figure a { display: block; position: relative; }
 .experiment-help-figure img {
@@ -176,6 +236,7 @@
 @media (max-width: 760px) {
   .experiment-help-layout { grid-template-columns: minmax(0, 1fr); }
   .experiment-help-toc {
+    max-height: none;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 16px;
@@ -186,6 +247,8 @@
 }
 
 @media (max-width: 500px) {
+  .guide-camera { flex-direction: column; align-items: start; }
+  .guide-camera img { width: min(100%, 205px); }
   .experiment-help-options { grid-template-columns: minmax(0, 1fr); }
   .experiment-help-options dd { margin-bottom: 4px; }
 }

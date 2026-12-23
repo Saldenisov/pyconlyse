@@ -1,0 +1,191 @@
+#help-general .account-demo,
+#help-general .account-demo-map {
+  --demo-accent: #a4d5ff;
+  --demo-muted: #c4cfdf;
+  --demo-line: #506075;
+  --demo-surface: #202a36;
+  --demo-good: #98e3c2;
+  color: #eef4fa;
+  font: 14px/1.45 "Segoe UI", sans-serif;
+  text-align: left;
+}
+
+#help-general .account-demo {
+  margin-top: 12px;
+  padding: clamp(10px, 2vw, 18px);
+  border: 1px solid var(--demo-line);
+  border-radius: 9px;
+  background: var(--demo-surface);
+}
+
+#help-general :is(.account-demo, .account-demo-map) button {
+  min-height: 34px;
+  width: auto;
+  padding: 5px 11px;
+  border: 1px solid #6b8095;
+  border-radius: 5px;
+  margin: 0;
+  background: #283748;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+  text-transform: none;
+  cursor: pointer;
+}
+
+#help-general :is(.account-demo, .account-demo-map) button:hover,
+#help-general :is(.account-demo, .account-demo-map) button[aria-pressed="true"] {
+  border-color: var(--demo-accent);
+  color: #fff;
+  background: #345372;
+}
+
+#help-general :is(.account-demo, .account-demo-map) :is(button, select):focus-visible {
+  outline: 2px solid #f0cf75;
+  outline-offset: 3px;
+}
+
+#help-general :is(.account-demo-head, .account-demo-bar, .account-demo-tabs, .account-demo-map > div) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+#help-general .account-demo-head {
+  color: var(--demo-muted);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+#help-general .account-demo-head strong {
+  padding: 3px 8px;
+  background: #433c27;
+  border-radius: 4px;
+  color: #ffe295;
+  font-weight: 600;
+}
+
+#help-general .account-demo-head button { margin-left: auto; }
+#help-general .account-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+#help-general .account-demo-grid > div { min-width: 0; }
+
+#help-general ol.account-demo-path {
+  display: grid;
+  padding: 0;
+  margin: 14px 0;
+  list-style: none;
+}
+
+#help-general .account-demo-path li {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+  margin: 0;
+  color: var(--demo-muted);
+}
+
+#help-general .account-demo-path li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  bottom: -4px;
+  height: 8px;
+  border-left: 1px solid var(--demo-line);
+}
+
+#help-general .account-demo-path span {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  font-size: 12px;
+  border: 1px solid var(--demo-line);
+}
+
+#help-general .account-demo-path [aria-current] { color: var(--demo-accent); font-weight: 600; }
+#help-general .account-demo-path [aria-current] span { background: var(--demo-accent); color: #14283a; }
+#help-general .account-demo-path .is-past span { color: var(--demo-good); border-color: var(--demo-good); }
+#help-general .account-demo p { margin: 0; }
+#help-general .account-demo [role="status"],
+#help-general .account-demo-map p[aria-live] {
+  border-left: 3px solid var(--demo-accent);
+  margin: 12px 0 0;
+  padding: 3px 10px;
+  color: var(--demo-muted);
+}
+
+#help-general .account-demo-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(12px, 2vw, 20px);
+  border-radius: 6px;
+  background: #303945;
+  border: 1px solid #647285;
+  border-top: 3px solid #4a9eff;
+}
+
+#help-general .account-demo-screen h4 { font-size: 18px; color: #f0c060; margin: 0; }
+#help-general .account-demo-screen label,
+#help-general .account-demo-user {
+  display: grid;
+  gap: 5px;
+  color: inherit;
+  font: inherit;
+  margin: 0;
+}
+#help-general .account-demo-screen select,
+#help-general .account-demo-user strong {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #7b899a;
+  border-radius: 4px;
+  background: #202630;
+  color: inherit;
+  font: inherit;
+  color-scheme: dark;
+}
+#help-general .account-demo-screen button.account-demo-primary {
+  background: var(--demo-accent);
+  color: #14283a;
+  font-weight: 600;
+}
+#help-general .account-demo-screen button.account-demo-primary:hover { background: #c7e6ff; }
+#help-general .account-demo-screen button.account-demo-link {
+  border-color: transparent;
+  background: none;
+  color: var(--demo-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding-inline: 0;
+}
+#help-general .account-demo-bar { justify-content: space-between; }
+#help-general .account-demo-appearance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+#help-general .account-demo-appearance span {
+  border: 1px solid var(--demo-line);
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+#help-general .account-demo-appearance span:nth-child(2) { background: #172130; }
+#help-general .account-demo-appearance span:last-child { background: #f3f6fa; color: #203040; }
+#help-general .account-demo-success { color: var(--demo-good); }
+#help-general .account-demo [role="alert"] { color: #ffc0bb; }

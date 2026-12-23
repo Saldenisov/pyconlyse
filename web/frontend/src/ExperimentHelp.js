@@ -1,6 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ExperimentStageProgress from './components/ExperimentStageProgress';
+import GeneralHelp from './operator-help/GeneralHelp';
+import Vd2Practice from './operator-help/Vd2Practice';
+import TreatmentHelp from './operator-help/TreatmentHelp';
+import GuideVideos from './operator-help/GuideVideos';
+import streakCamera from './assets/experiment-help/streak-camera.jpeg';
 import prepareChoice from './assets/experiment-help/vd2-prepare-current.jpg';
 import powerUpWait from './assets/experiment-help/vd2-power-up-wait.jpg';
 import preparationFault from './assets/experiment-help/vd2-preparation-fault.jpg';
@@ -22,9 +27,17 @@ import v0OwisLock from './assets/experiment-help/v0-owis-lock.jpg';
 import './css/ExperimentHelp.css';
 
 const chapters = [
+  ['help-general', 'Getting started', [
+    ['general-login', 'Sign in'], ['general-password', 'Change password'],
+    ['general-navigation', 'Find a tool'], ['general-problems', 'Account problems'],
+  ]],
   ['help-vd2', 'VD2', [
-    ['vd2-start', 'Start VD2'], ['vd2-lamp', 'Flash and continuous lamps'],
+    ['vd2-practice', 'Practice recording'], ['vd2-start', 'Start VD2'], ['vd2-lamp', 'Flash and continuous lamps'],
     ['vd2-record', 'Record a sample'], ['vd2-stop', 'Stop VD2'], ['vd2-faults', 'Troubleshoot VD2'],
+  ]],
+  ['help-treatment', 'Data Treatment', [
+    ['treatment-lab', 'Practice analysis'], ['treatment-load', 'Open data'], ['treatment-clean', 'Clean frames'],
+    ['treatment-calculate', 'Calculate OD'], ['treatment-save', 'Save results'], ['treatment-problems', 'Troubleshoot analysis'],
   ]],
   ['help-v0', 'V0', [
     ['v0-start', 'Start V0'], ['v0-record', 'Run a scan'], ['v0-stop', 'Stop V0'], ['v0-faults', 'Troubleshoot V0'],
@@ -83,12 +96,13 @@ function HelpSearch({ guide }) {
   function updateSearch(event) {
     const query = event.target.value;
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    const results = words.length ? Array.from(guide.current.querySelectorAll('.experiment-help-step'))
+    const results = words.length ? Array.from(guide.current.querySelectorAll('.experiment-help-step, #general-practice, #vd2-recording-demo, #treatment-lab'))
       .map(step => {
-        const summary = step.querySelector('summary');
-        const experiment = step.closest('section').querySelector('h2').textContent;
-        const topic = step.parentElement.querySelector('h3').textContent;
-        return { step, summary, title: summary.textContent, topic, experiment };
+        const summary = step.querySelector(':scope > summary');
+        const experiment = step.closest('section[id^="help-"]')?.querySelector('h2')?.textContent || 'Practice';
+        const topic = step.parentElement.querySelector('h3')?.textContent || 'Interactive example';
+        const title = summary?.textContent || step.getAttribute('aria-label') || topic;
+        return { step, summary, title, topic, experiment };
       })
       .filter(({ step, topic, experiment }) => {
         const text = `${experiment} ${topic} ${step.textContent}`.toLowerCase();
@@ -98,21 +112,23 @@ function HelpSearch({ guide }) {
   }
 
   function openResult({ step, summary }) {
-    step.open = true;
-    summary.focus({ preventScroll: true });
-    step.scrollIntoView({ block: 'start' });
+    if (summary) step.open = true;
+    const target = summary || step;
+    if (!summary) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    step.scrollIntoView?.({ block: 'start' });
   }
 
   return <section className="experiment-help-search" role="search" aria-label="Experiment help">
     <label htmlFor="experiment-help-query">Search steps and errors</label>
     <input id="experiment-help-query" type="search" value={search.query} onChange={updateSearch}
-      placeholder="Try Kymera, flash lamp, or Bruit" />
+      placeholder="Try password, Kymera, Bruit or cleaning" />
     {search.query.trim() && <>
       <p role="status">{search.results.length
         ? `${search.results.length} matching ${search.results.length === 1 ? 'step' : 'steps'}`
         : 'No matching steps'}</p>
       {search.results.length > 0 && <ul>
-        {search.results.map(result => <li key={result.title}>
+        {search.results.map((result, index) => <li key={index}>
           <button type="button" onClick={() => openResult(result)}>
             <strong>{result.title}</strong>
             <span>{result.experiment} · {result.topic}</span>
@@ -140,13 +156,29 @@ function PreparationExamples() {
   </div>;
 }
 
-export default function ExperimentHelp() {
+export default function ExperimentHelp({ offline = false }) {
   const guide = useRef(null);
+  const photo = useRef(null);
+  function showOfflineImage(event) {
+    const imageLink = event.target.closest('a[href^="data:image/"]');
+    if (!imageLink) return;
+    event.preventDefault();
+    const image = photo.current.querySelector('img');
+    image.src = imageLink.href;
+    image.alt = imageLink.querySelector('img').alt;
+    photo.current.showModal();
+  }
+  useEffect(() => {
+    // The browser may have tried to resolve a bookmarked fragment before React mounted.
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target && guide.current.contains(target)) target.scrollIntoView?.({ block: 'start' });
+  }, []);
 
   return <main className="experiment-help">
     <div className="experiment-help-layout">
-      <nav className="experiment-help-toc" aria-label="Experiments in this guide">
+      <nav className="experiment-help-toc" aria-label="Help topics">
         <h2>Contents</h2>
+        <div><a className="experiment-help-toc-title" href="#help-start">Search &amp; videos</a></div>
         {chapters.map(([experimentId, name, sections]) => (
           <div key={experimentId}>
             <a href={`#${experimentId}`} className="experiment-help-toc-title">{name}</a>
@@ -154,21 +186,35 @@ export default function ExperimentHelp() {
           </div>
         ))}
       </nav>
-      <article className="experiment-help-content" ref={guide}>
-        <h1>Experiment help</h1>
+      <article className="experiment-help-content" ref={guide} onClick={offline ? showOfflineImage : undefined}>
+        <h1 id="help-start">Pyconlyse Web help</h1>
+        {offline && <p className="guide-offline">Offline edition · Practice only. Open Pyconlyse Web separately for your account or experiment.</p>}
         <HelpSearch guide={guide} />
+        <GuideVideos />
         <p className="experiment-help-screenshot-note">
           Click a screenshot to open it at full size. Some device readings and camera frames are simulated examples.
         </p>
+        <GeneralHelp />
         <section id="help-vd2" aria-labelledby="help-vd2-title">
           <h2 id="help-vd2-title">Pump-Probe VD2</h2>
-          <ExperimentLinks experiment="VD2" />
+          {!offline && <ExperimentLinks experiment="VD2" />}
           <p>Standard VD2 uses the Tango coordinator and DCAM for direct camera control and readout.
             Leave HPD-TA, RemoteEx and the legacy HTTP camera bridge closed for this workflow.
             <strong> Prepare VD2</strong> handles the required power and device startup.</p>
+          <Vd2Practice />
 
           <div id="vd2-start">
             <h3>Start VD2</h3>
+            <figure className="guide-camera">
+              <a href={streakCamera} target="_blank" rel="noreferrer">
+                <img src={streakCamera} loading="lazy" alt="Hamamatsu streak camera, reference photograph" />
+              </a>
+              <figcaption><strong>Find the camera controls</strong>
+                <p>Open <strong>Hardware setup → Streak camera</strong> for camera mode and sweep time.
+                  The spectrograph shutter has its own readback under <strong>Kymera</strong>.</p>
+                <small>Reference photograph from the Treatment library. Installed accessories may differ.</small>
+              </figcaption>
+            </figure>
             <GuideStep title="Select VD2 and click Prepare VD2" open>
               <p>Open <strong>Prepare Experiment</strong>, select <strong>VD2</strong> and click <strong>Prepare VD2</strong>.
                 The return-to dialog offers these starting configurations.</p>
@@ -406,9 +452,10 @@ export default function ExperimentHelp() {
           </div>
         </section>
 
+        <TreatmentHelp />
         <section id="help-v0" aria-labelledby="help-v0-title">
           <h2 id="help-v0-title">Pump-Probe V0</h2>
-          <ExperimentLinks experiment="V0" />
+          {!offline && <ExperimentLinks experiment="V0" />}
           <div id="v0-start">
             <h3>Start V0</h3>
             <GuideStep title="Prepare V0 and open its controls" open>
@@ -481,6 +528,10 @@ export default function ExperimentHelp() {
           </div>
         </section>
       </article>
+      {offline && <dialog ref={photo} aria-label="Full-size guide image" className="guide-image-dialog">
+        <button type="button" onClick={() => photo.current.close()}>Close image</button>
+        <img alt="" />
+      </dialog>}
     </div>
   </main>;
 }

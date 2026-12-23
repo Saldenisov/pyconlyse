@@ -1,28 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DeskIcon } from './VD2DeskGraphics';
+import { vd2VideoChapters } from '../operator-help/vd2VideoChapters';
 import demoVideo from '../assets/vd2-measurement-demo.webm';
 import './VD2MeasurementDemo.css';
-
-const chapters = [
-  [0, 'Prepare VD2'],
-  [12, 'Read preparation errors'],
-  [21, 'DG645 and Flash Lamp in Hardware setup'],
-  [30, 'Flash Lamp beside Acquisition Live'],
-  [35, 'Choose the folder and name the sample'],
-  [44, 'Move the sample stage'],
-  [48, 'Start Live from Acquisition'],
-  [61, 'Set II-Gain to 30'],
-  [66, 'Cherenkov and spectral reference'],
-  [75, 'Restore normal gain'],
-  [79, 'Draw the OD region'],
-  [84, 'Start guided ABS/BASE recording'],
-  [89, 'Verify Burst during 10 Hz Bruit'],
-  [102, 'Verify Burst during 10 Hz ABS/BASE'],
-  [110, 'Change the grating'],
-  [115, 'Switch to the continuous lamp'],
-  [130, 'Continuous-lamp Bruit'],
-];
 
 function Walkthrough({ onClose }) {
   const dialog = useRef(null);
@@ -55,7 +36,7 @@ function Walkthrough({ onClose }) {
     <video src={demoVideo} ref={video} controls playsInline preload="metadata"
       aria-label="VD2 measurement walkthrough video" />
     <nav aria-label="Video chapters">
-      {chapters.map(([time, title]) => <button type="button" key={time}
+      {vd2VideoChapters.map(([time, title]) => <button type="button" key={time}
         onClick={() => { video.current.currentTime = time; }}>
         <time>{`${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`}</time> {title}
       </button>)}

@@ -1,5 +1,12 @@
 # Pyconlyse Web · Карточки оператора
 
+## Войти и сменить пароль
+
+1. Введите **Username** и **Password** → **Sign in**.
+2. При первом входе в **Temporary password** повторите временный пароль. Для смены действующего пароля нажмите на своё имя → **Change password** → **Current password**.
+3. Заполните **New password** и **Confirm new password** → **Save password**. Войдите заново с новым паролем.
+4. Для тренировки откройте **Help → Getting started**. [Подробности и ошибки входа](general.md).
+
 ## Подготовить VD2
 
 1. **Prepare Experiment → VD2 → Prepare VD2**.
@@ -10,9 +17,10 @@
 
 ## Записать образец VD2
 
-1. **Acquisition → Everest folder → Sample name → Frames / HIS**.
-2. Проверьте **Noise Source** → **Do Measurement**. Следуйте запросам на экране.
-3. Дождитесь сохранения → **Project Manifest**.
+1. **Acquisition → Everest folder → Sample name**. Проверьте папку проекта и выберите режим.
+2. **5 Гц**. Укажите **Frames / HIS** и проверьте **Noise Source**.
+3. **10 Гц**. Выберите число пар или целевую ошибку в ROI. Проверьте, какой кадр пары соответствует ABS, и нужен ли новый фон **Measure Bruit**.
+4. Нажмите **Do Measurement**. Подтверждайте запросы только после проверки положения Faraday и затворов. Дождитесь сохранения → **Project Manifest**. [Оба режима VD2](vd2.md).
 
 ![Поля проекта и кнопки съёмки VD2](images/vd2-acquisition.jpg)
 
@@ -34,8 +42,8 @@
 
 ## Рассчитать OD
 
-1. **Project Manifest** или **Data Treatment → Select Folder**.
-2. Проверьте входные файлы → **Preview → Cleaning**.
-3. **Calculation mode → Calculate OD**. Сохраните результат и проверьте папку вывода.
+1. Откройте **Project manifest** или выберите папку в **Data Treatment**. Для старых проектов проверьте назначения **ABS**, **BASE** и **NOISE**.
+2. Проверьте **Preview → Cleaning**. Для спектральной коррекции выделите на ABS опорное окно до импульса.
+3. Выберите метод расчёта. Для папки нажмите **Calculate OD**, для манифеста запустите очередь. Проверьте сохранённые DAT в папке вывода. [Подробности и ошибки обработки](data-treatment.md).
 
 ![Просмотр и расчёт в Data Treatment](images/data-treatment.jpg)

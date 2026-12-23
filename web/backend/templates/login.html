@@ -12,6 +12,13 @@
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button type="submit">Sign in</button>
   </form>
+  <details class="account-help">
+    <summary>Need help signing in?</summary>
+    <p>Use your Pyconlyse username and password. On your first visit, enter the temporary password from your administrator.</p>
+    <p>If <strong>Change password</strong> opens, enter the temporary password again and choose a new one. After saving, sign in with the new password.</p>
+    <p>Too many login attempts? Stop retrying and wait for the cooldown to end. If you have forgotten your password, contact your Web administrator.</p>
+    <p>Once signed in, choose <strong>Help → Getting started</strong> for a practice session.</p>
+  </details>
   {% if show_admin %}
     <footer><a href="{{ url_for('login_page', next=url_for('web_accounts.manage')) }}">Account administration</a></footer>
   {% endif %}

@@ -1,6 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import App from './App';
 
+const previousFetch = global.fetch;
+beforeEach(() => {
+  global.fetch = jest.fn(async () => ({ ok: false }));
+});
+afterEach(() => {
+  global.fetch = previousFetch;
+});
+
 test('renders the PyConlyse home page', () => {
   render(<App />);
   expect(
@@ -16,11 +24,12 @@ test('Help follows Prepare Experiment and lists VD2 before V0', async () => {
     const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
     const help = navigation.getByRole('link', { name: 'Help' });
     const prepare = navigation.getByRole('link', { name: 'Prepare Experiment' });
-    expect(prepare.closest('li').nextElementSibling).toBe(help.closest('li'));
+    const links = navigation.getAllByRole('link');
+    expect(links[links.indexOf(prepare) + 1]).toBe(help);
     fireEvent.click(help);
 
     const guide = within(await screen.findByRole('main'));
-    expect(guide.getByRole('heading', { name: 'Experiment help' })).toBeVisible();
+    expect(guide.getByRole('heading', { name: 'Pyconlyse Web help' })).toBeVisible();
     expect(guide.getAllByRole('heading', { level: 2, name: /^Pump-Probe / }).map(heading => heading.textContent))
       .toEqual(['Pump-Probe VD2', 'Pump-Probe V0']);
     expect(guide.getByRole('link', { name: 'Prepare or unprepare VD2' }))
