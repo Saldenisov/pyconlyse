@@ -10,6 +10,17 @@ GO_NOT_DISPATCHED = -1002
 GO_CANCELLED = -1003
 
 
+def run_synchronously(steps):
+    """Keep the original blocking DLL-style API for ordinary commands."""
+    while True:
+        try:
+            delay = next(steps)
+        except StopIteration as result:
+            return result.value
+        if delay:
+            time.sleep(delay)
+
+
 class _Readback(local):
     # The vendor wrapper requests the error separately, after a delay.
     error = 0
@@ -180,17 +191,17 @@ class _PS90TcpAdapter:
         resp = self._controller.query(command)
         return int(str(resp).strip())
 
-    def _set_and_verify_int(
+    def _set_and_verify_steps(
         self,
         set_command: str,
         query_command: str,
         expected: int,
         retries: int = 3,
-    ) -> bool:
+    ):
         expected_i = int(expected)
         for _ in range(max(1, int(retries))):
             self._controller.send_command(set_command, expect_response=False)
-            time.sleep(self._ovi_poll_interval)
+            yield self._ovi_poll_interval
             try:
                 if self._query_int(query_command) == expected_i:
                     return True
@@ -199,13 +210,13 @@ class _PS90TcpAdapter:
                 self._ensure_connected()
         return False
 
-    def _wait_axis_ready(self, axis: int) -> bool:
+    def _wait_axis_ready(self, axis: int):
         deadline = time.monotonic() + self._ovi_ready_timeout
         while time.monotonic() < deadline:
             ch = self._astat_axis_char(axis)
             if ch == "R":
                 return True
-            time.sleep(self._ovi_poll_interval)
+            yield self._ovi_poll_interval
         return False
 
     @property
@@ -214,27 +225,23 @@ class _PS90TcpAdapter:
 
     def apply_ovis_current_profile(self, axis: int) -> tuple[bool, str]:
         """Apply OVIS-like current sequence with readback verification."""
+        return run_synchronously(self.current_profile_steps(axis))
+
+    def current_profile_steps(self, axis: int):
         try:
             self._ensure_connected()
             axis_i = int(axis)
-            if not self._set_and_verify_int(
-                f"AMPSHNT{axis_i}={self._ovishnt_level}",
-                f"?AMPSHNT{axis_i}",
-                self._ovishnt_level,
+            for name, value in (
+                ("AMPSHNT", self._ovishnt_level),
+                ("HOLCUR", self._ovihold),
+                ("DRICUR", self._ovidrive),
             ):
-                return False, f"AMPSHNT{axis_i} readback mismatch"
-            if not self._set_and_verify_int(
-                f"HOLCUR{axis_i}={self._ovihold}",
-                f"?HOLCUR{axis_i}",
-                self._ovihold,
-            ):
-                return False, f"HOLCUR{axis_i} readback mismatch"
-            if not self._set_and_verify_int(
-                f"DRICUR{axis_i}={self._ovidrive}",
-                f"?DRICUR{axis_i}",
-                self._ovidrive,
-            ):
-                return False, f"DRICUR{axis_i} readback mismatch"
+                register = f"{name}{axis_i}"
+                verified = yield from self._set_and_verify_steps(
+                    f"{register}={value}", f"?{register}", value
+                )
+                if not verified:
+                    return False, f"{register} readback mismatch"
             return True, "ok"
         except Exception as e:
             return False, str(e)
@@ -426,18 +433,24 @@ class _PS90TcpAdapter:
         return self._fail(GO_UNCONFIRMED)
 
     def PS90_MotorInit(self, _control_unit, axis):
+        return run_synchronously(self.motor_init_steps(axis))
+
+    def motor_init_steps(self, axis):
+        """Yield readiness waits so scheduled setup can release both server locks."""
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
             self._controller.send_command(f"AXIS{axis_i}=1", expect_response=False)
             if self._strict_ovis_init_profile:
-                ok_profile, _ = self.apply_ovis_current_profile(axis_i)
+                ok_profile, _ = yield from self.current_profile_steps(axis_i)
                 if not ok_profile:
                     return self._fail(-4)
+                # Keep the final current readback separate from the first ASTAT.
+                yield 0.0
             ok = self._controller.motor_init(axis_i)
             if not ok:
                 return self._fail(-4)
-            if self._strict_ovis_init_profile and not self._wait_axis_ready(axis_i):
+            if self._strict_ovis_init_profile and not (yield from self._wait_axis_ready(axis_i)):
                 return self._fail(-4)
             return self._ok()
         except Exception:

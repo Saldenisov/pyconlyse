@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Event, RLock, Thread, current_thread
-from typing import Any, Dict, Union
+from typing import Any, Callable, Dict, Optional, Union
 
 import msgpack
 import numpy as np
@@ -922,7 +922,11 @@ class DS_General(Device):
                         if stop_event.is_set():
                             return
                         acquired = time.monotonic()
-                        self._run_power_dependency_probe_if_due()
+                        setup = self._run_power_dependency_probe_if_due()
+                    if setup is not None:
+                        setup(stop_event)
+                        if stop_event.is_set():
+                            return
                     self.info(
                         f"Power probe timing: monitor wait {acquired - started:.3f}s, "
                         f"probe and configured setup {time.monotonic() - acquired:.3f}s",
@@ -936,7 +940,11 @@ class DS_General(Device):
             time.monotonic() >= float(getattr(self, "_power_probe_due_at", 0.0))
         )
 
-    def _run_power_dependency_probe_if_due(self) -> None:
+    def _deferred_power_turn_on(self) -> Optional[Callable[[Event], None]]:
+        """Optionally reserve setup under both locks and run it outside them on this worker."""
+        return None
+
+    def _run_power_dependency_probe_if_due(self) -> Optional[Callable[[Event], None]]:
         with self._get_lifecycle_lock():
             # Power, shutdown and the deadline can change while waiting.
             if not self._power_probe_is_due():
@@ -960,6 +968,9 @@ class DS_General(Device):
                         f"{state.detail}; safe probe succeeded; running automatic turn_on"
                     )
                     self.info(self._power_dependency_status, True)
+                    setup = self._deferred_power_turn_on()
+                    if setup is not None:
+                        return setup
                     self.turn_on()
                     if self.get_state() == DevState.ON:
                         self.set_hardware_lifecycle(

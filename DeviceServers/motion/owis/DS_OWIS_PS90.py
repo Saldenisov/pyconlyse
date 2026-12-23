@@ -17,6 +17,7 @@ from threading import Thread, current_thread
 from time import sleep
 from typing import Tuple, Union
 
+import tango
 from tango import AttrWriteType, DevState, DeviceProxy, DispLevel
 from tango.server import attribute, device_property, command
 
@@ -29,7 +30,8 @@ from DeviceServers.motion.owis.ps90_connection import (
 from DeviceServers.motion.owis.motion_result import MOTION_NOT_DISPATCHED, write_axis_position
 from DeviceServers.motion.owis.ps90_dispatch import MoveToken, submit_move, transport as _transport
 from DeviceServers.motion.owis.ps90_follow import Follow, retire_followers, track_axis_update
-from DeviceServers.motion.owis.ps90_tcp_adapter import _PS90TcpAdapter
+from DeviceServers.motion.owis.ps90_startup import AutomaticSetup
+from DeviceServers.motion.owis.ps90_tcp_adapter import _PS90TcpAdapter, run_synchronously
 from DeviceServers.motion.owis.ps90_vendor import PS90VendorCalls
 
 try:
@@ -165,7 +167,10 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return self._delay_lines_parameters[axis]["position"]
 
     def init_device(self):
+        self._automatic_setup = None
         retire_followers(self)
+        # A failed reparse must not leave the previous session's axis settings.
+        self._delay_lines_parameters = {}
         self._next_recovery_attempt_ts = 0.0
         self._last_recovery_wait_log_ts = 0.0
         self._controller_connection_status = "initialising"
@@ -174,8 +179,35 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         super().init_device()
 
     def delete_device(self):
+        self._automatic_setup = None
         retire_followers(self)
         super().delete_device()
+
+    def _deferred_power_turn_on(self):
+        if not self._is_tcp_backend_active() or not hasattr(tango, "AutoTangoMonitor"):
+            return None
+        setup = AutomaticSetup(self)
+        self.set_hardware_lifecycle(
+            HardwareConnectionState.CONNECTED,
+            InitializationState.IN_PROGRESS,
+            "OWIS transport connected; axis initialisation is in progress",
+        )
+        self._automatic_setup = setup
+        return setup.run
+
+    def _power_dependency_allows_hardware_operation(self, *, force=False):
+        # Controller polling, recover and turn_on check power before their rules.
+        if getattr(self, "_automatic_setup", None) is not None:
+            return False
+        return super()._power_dependency_allows_hardware_operation(force=force)
+
+    def check_func_allowance(self, func):
+        if (
+            getattr(self, "_automatic_setup", None) is not None
+            and func.__name__ not in ("stop_axis", "turn_off")
+        ):
+            return -1
+        return super().check_func_allowance(func)
 
     def _read_power_dependency_state(self) -> tuple[Union[bool, None], str]:
         """Read configured Netio output without changing it.
@@ -248,6 +280,14 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
             self.set_state(DevState.FAULT)
             return f"Could NOT turn on {self.device_name}: Device could not be found."
 
+        if not self._delay_lines_parameters:
+            message = "OWIS has no valid axis configuration"
+            self.set_state(DevState.FAULT)
+            self.set_hardware_lifecycle(
+                HardwareConnectionState.CONNECTED, InitializationState.FAILED, message
+            )
+            return message
+
         self.set_state(DevState.ON)
         self.set_hardware_lifecycle(
             HardwareConnectionState.CONNECTED,
@@ -283,11 +323,29 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return 0
 
     def turn_off_local(self) -> Union[int, str]:
+        pending = getattr(self, "_automatic_setup", None) is not None or getattr(
+            self, "_power_probe_pending", False
+        )
+        if pending:
+            self._automatic_setup = None
+            self._power_probe_pending = False
+            self._power_probe_due_at = 0.0
+            self._power_dependency_status = "OWIS automatic setup cancelled by turn_off"
+            self.set_hardware_lifecycle(
+                HardwareConnectionState.UNKNOWN, InitializationState.NOT_REQUESTED,
+                self._power_dependency_status,
+            )
         retire_followers(self)
         self._device_id_internal = -1
         res, comments = self._disconnect_ps90(self.control_unit_id)
         if res:
             self.set_state(DevState.OFF)
+            if pending:
+                self._controller_connection_status = "OWIS transport disconnected by turn_off"
+                self.set_hardware_lifecycle(
+                    HardwareConnectionState.DISCONNECTED, InitializationState.NOT_REQUESTED,
+                    self._controller_connection_status,
+                )
             return 0
         self.set_state(DevState.FAULT)
         return comments
@@ -297,7 +355,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return recover_controller_connection(self)
 
     def is_ensure_on_allowed(self):
-        return self.get_state() in self.RULES.get("ensure_on", [])
+        return self.check_func_allowance(self.ensure_on) == 1
 
     @command
     def ensure_on(self):
@@ -353,6 +411,11 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                 and not getattr(self, "_axis_stop_in_progress", None)
             ):
                 ready_slots = self.lib.ready_slots_for_poll()
+        # A fresh serial number cannot validate a failed current or axis setup.
+        if not self._delay_lines_parameters:
+            return "OWIS has no valid axis configuration"
+        if getattr(self, "_initialization_state", None) == InitializationState.FAILED.value:
+            return "OWIS axis initialisation failed; explicit turn_on required"
         return result
 
     def _is_tcp_backend_active(self) -> bool:
@@ -375,23 +438,26 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
             result = f"ERROR: Device {self.device_name} motor_init for axis {axis} func did NOT work: {comments}."
             self.error(result)
             self._delay_lines_parameters[axis]["state"] = DevState.FAULT
+            return result
+        return run_synchronously(self._configure_axis_steps(axis))
+
+    def _configure_axis_steps(self, axis, *, automatic=False):
+        res, comments = self._set_target_mode_ps90(self.control_unit_id, axis, 1)
+        if not res:
+            result = (
+                f"ERROR: Device {self.device_name} set_target_mode to ABS for axis {axis} "
+                f"did NOT work {comments}."
+            )
+            self.error(result)
         else:
-            res, comments = self._set_target_mode_ps90(self.control_unit_id, axis, 1)
-            if not res:
-                result = (
-                    f"ERROR: Device {self.device_name} set_target_mode to ABS for axis {axis} "
-                    f"did NOT work {comments}."
-                )
-                self.error(result)
+            self._delay_lines_parameters[axis]["state"] = DevState.INIT
+            if automatic:
+                res = yield from self._parameter_steps(axis)
             else:
-                self._delay_lines_parameters[axis]["state"] = DevState.INIT
                 res = self.set_param_axis(axis)
-                if res == "0":
-                    result = 0
-                else:
-                    result = res
-            if not self._keep_motor_powered(axis):
-                self._motor_off_ps90(self.control_unit_id, axis)
+            result = 0 if res == "0" else res
+        if not self._keep_motor_powered(axis):
+            self._motor_off_ps90(self.control_unit_id, axis)
         return result
 
     def get_status_axis_local(self, axis: int) -> Union[int, str]:
@@ -428,6 +494,9 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
             return 0
 
     def set_param_axis_local(self, axis: int) -> Union[int, str]:
+        return run_synchronously(self._parameter_steps(axis))
+
+    def _parameter_steps(self, axis: int):
         param = self._delay_lines_parameters[axis]
         pitch = param["pitch"]
         revolution = param["revolution"]
@@ -443,7 +512,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         res_acc, com_acc = self._set_axis_acceleration_local(axis)
         res3, com3 = self._set_limit_min_ps90(self.control_unit_id, axis, limit_min)
         res4, com4 = self._set_limit_max_ps90(self.control_unit_id, axis, limit_max)
-        currents_res = self._apply_axis_currents_local(axis)
+        currents_res = yield from self._axis_current_steps(axis)
 
         if all([res1, res2, res_acc, res3, res4]) and currents_res == 0:
             result = 0
@@ -509,13 +578,13 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         pct = int(round((v / 5.45) * 100.0))
         return max(0, min(66, pct))
 
-    def _apply_axis_currents_local(self, axis: int) -> Union[int, str]:
+    def _axis_current_steps(self, axis: int):
         if (
             self._is_tcp_backend_active()
             and bool(getattr(self, "ovis_tcp_strict_init_profile", True))
-            and hasattr(self.lib, "apply_ovis_current_profile")
+            and hasattr(self.lib, "current_profile_steps")
         ):
-            ok, comment = self.lib.apply_ovis_current_profile(axis)
+            ok, comment = yield from self.lib.current_profile_steps(axis)
             if ok:
                 return 0
             return (
@@ -732,6 +801,10 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                     self.follow.pop(axis)
 
     def stop_axis_local(self, axis: int) -> Union[int, str]:
+        setup = getattr(self, "_automatic_setup", None)
+        if setup is not None:
+            # Even an unconfirmed Stop must prevent later automatic motor writes.
+            setup.cancelled = True
         if self.get_state() == DevState.FAULT and (
             _transport(self) is None or getattr(self, "_device_id_internal", -1) == -1
         ):
