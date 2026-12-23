@@ -234,12 +234,49 @@ Data Treatment processes individual HIS pairs in acquisition order. Peak traced 
 - Two native loopback tests passed in 24.64 s with one warning. A simulated PS90 completed setup in 7.015 s during concurrent polling. All 46 State calls succeeded with a maximum of 0.828 s and 37 competing controller polls. In an earlier isolated harness, in-process event subscription caused an access violation with both default and optimized launches. The final identity test verifies event reception from a separate client process. In-process subscription remains unverified.
 - Public Tango command and attribute signatures were preserved. No other hardware server or Web process was restarted.
 
+## Ninth maintenance pass from `121daabb5`, 23 December 2026
+
+### Image lifetimes in VD2 and ELYSE
+
+VD2 retains at most 24 alignment frames during Live. Confirmed stream termination releases history and cached preview variants. A late read cannot repopulate the stopped stream. A transient failure still permits stale readout. The DCAM worker releases successful SDK results. Outstanding and timed-out work keeps its existing lifecycle. Frame reduction accumulates 16-bit samples without materializing a stack, and Live OD uses row blocks after evaluating the reference region.
+
+An ELYSE viewer now suspends the video stream and fallback polling while the tab is hidden. The last image remains visible with its age. Closing the feed releases broker snapshots and half-size previews. Suspended event generators release the original frame and encoded data between deliveries.
+
+The two XP source bundles and the Tango telemetry receiver bound simultaneous handlers to four per server. Excess connections close without an ACK. A retrying relay keeps its outstanding item. Rejected VI traffic still inhibits initialization without advancing the accepted sequence or freshness timestamp. Check retry behavior and concurrent senders on the target before rollout.
+
+### Reproducing the memory check
+
+Run `python -m tools.benchmark_preview_memory --frames 2000` from the repository root with NumPy and psutil installed. Each iteration processes a synthetic 640 x 508 VD2 alignment frame and OD map, then distributes one 384 x 288 ELYSE frame to two local subscribers at full and half resolution. The script collects garbage at sample boundaries, reports process memory and traced allocations separately, and fails if a frame history or subscription survives closure.
+
+Both versions reached a plateau during the 2,000-frame comparison. The earlier version retained 24 frames and one channel after closure. The updated code retained neither. In a separate repeat on Windows, working set was 52.47 MiB initially, 70.13 MiB at 500 frames, 70.17 MiB at 2,000 frames and 52.82 MiB after closure. This synthetic run cannot establish the cause of the earlier XP `MemoryError`.
+
+| Offline comparison with `121daabb5` | Before | After |
+|---|---:|---:|
+| Traced allocations still live after closing both streams | 15.635 MiB | 0.026 MiB |
+| Peak traced allocations during combined replay | 23.404 MiB | 20.141 MiB |
+| DCAM rolling reduction, 16 pairs, peak temporary allocations | 13.074 MB | 2.637 MB |
+| Same reduction, median duration | 21.29 ms | 12.87 ms |
+| Live OD, float32 input and spectral reference, peak temporary allocations | 5.558 MB | 1.932 MB |
+| Paired kinetics, `mean_pair_od`, 2,000 pairs, 11 wavelengths, 1,024 delays | 204.50 MiB | 3.38 MiB |
+| Paired kinetics, `od_of_means`, same selection | 157.83 MiB | 3.38 MiB |
+| ELYSE raw SSE, 16 suspended subscribers after discarding output and retiring snapshots | 11,224,456 B | 21,312 B |
+
+The two ordinary kinetic estimates stream ordered sums and retain block results for uncertainty. Lamp matching still needs band data and SAM needs the individual traces. The small peak for ordinary estimates does not apply to SAM.
+
+Chrome software rendering reproduced full-resolution pixels across the tested palettes and PNG round trips. At 2048 x 2048, strip processing reduced each temporary RGBA allocation from 16 to 1 MiB. The canvas still holds the full image. Median draw time increased from 9.7 to 11.3 ms over 30 draws and PNG decode from 50.1 to 55.7 ms over eight decodes. Only the hardware thumbnail is downsampled to at most 320 x 320.
+
+### Verification and rollout
+
+- The main offline Python selection passed 2,423 tests with five warnings in 183.50 s. The separate Web selection passed 436 with one warning. The frontend selection passed 815 tests in 58 suites. The two updated cooling tests exercise the existing unified telemetry route and cancellation of an outstanding request. Cooling control code did not change.
+- The XP files passed Python 3.4 grammar checks. Receiver tests used local loopback on a development machine. No instrument or deployed service was restarted. The Web frontend requires a rebuild. The deployed telemetry tree on F:, remote XP bundles and DCAM release are separate deployment targets.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
 
 | Priority | Start here | Boundary and acceptance test |
 |---|---|---|
+| 1 | Image memory during real acquisition | Compare working set and private bytes across repeated Live, Stop, hidden-tab and reconnect cycles. Check Web, browser, DCAM and XP separately with matched frame rates, image sizes and viewer counts. |
 | 1 | PS90 startup and serial polling | Verify early status requests after Web and the aggregator restart. Confirm PENDING during the next PS90 IP startup. Compare per-server pre-init times and exported identity after normal service restarts. Measure bridge and Stop latency during a stalled read. Agree on the maximum powered duration and lost-feedback policy before changing motor power behavior. |
 | 1 | VD2 project history | Review proposed entries on local project copies. Establish cross-process writer exclusion before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
 | 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Compare burst phase, persisted gain and command order through disconnects. Check multi-viewer delays on an idle system after the offline polling comparisons. |
