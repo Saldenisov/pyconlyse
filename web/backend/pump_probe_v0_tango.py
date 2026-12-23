@@ -17,6 +17,7 @@ import zlib
 from dataclasses import dataclass
 
 import numpy as np
+from DeviceServers.motion.owis.motion_result import MOTION_NOT_DISPATCHED, MOTION_UNCONFIRMED
 from experiment_readiness import is_transient_transport_error
 from pump_probe_v0_phase import LEGACY_CLASSIFIER, LIT_CLASSIFIERS, ELECTRON_NEXT_CLASSIFIER
 
@@ -293,6 +294,17 @@ def _dict_attribute(value):
     return parsed
 
 
+def require_owis_success(command, result):
+    """Accept legacy OWIS acknowledgements, including void and boolean replies."""
+    if result is None or result is True:
+        return
+    if isinstance(result, (int, float)) and result is not False and result == 0:
+        return
+    if isinstance(result, str) and result.strip() in {"", "0", "0.0"}:
+        return
+    raise RuntimeError(f"OWIS {command} failed: {result}")
+
+
 class TangoRawAdapter:
     """Bounded device I/O, executed only by the authorized scan worker."""
 
@@ -311,6 +323,7 @@ class TangoRawAdapter:
         self.pending_journaled = False
         self.owns_camera_start = False
         self.owns_stage_motion = False
+        self._stage_timestamps = (None, None)
         self.cleanup_errors = []
 
     def _check_cancel(self):
@@ -383,13 +396,25 @@ class TangoRawAdapter:
                 raise ValueError("DG645 timing mismatch: " + query)
             self.timing_readbacks[query] = actual
 
+    def _stage_attribute(self, name):
+        sample = self.stage.read_attribute(name)
+        if (getattr(sample, "has_failed", False) is True
+                or str(getattr(sample, "quality", "")).split(".")[-1] == "ATTR_INVALID"):
+            raise ValueError(f"Invalid OWIS {name} attribute")
+        stamp = getattr(sample, "time", None)
+        if stamp is not None:
+            stamp = float(stamp.totime() if hasattr(stamp, "totime") else stamp)
+            if not math.isfinite(stamp):
+                raise ValueError(f"Invalid OWIS {name} timestamp")
+        return _dict_attribute(sample.value), stamp
+
     def _read_stage_position(self, axis):
-        positions = _dict_attribute(self.stage.read_attribute("positions").value)
+        positions, stamp = self._stage_attribute("positions")
         position = positions.get(axis, positions.get(str(axis)))
         if isinstance(position, bool) or not isinstance(position, (int, float)) or not math.isfinite(position):
             raise ValueError("OWIS delay readback is missing or invalid")
         self._check_travel(position)
-        return position
+        return position, stamp
 
     def _check_travel(self, position):
         scan = self.plan.scan_plan
@@ -404,26 +429,33 @@ class TangoRawAdapter:
         axis = self.hardware["delay_line_axis"]
         self._check_cancel()
         if not self.owns_stage_motion:
-            self._read_stage_position(axis)
+            _, stamp = self._read_stage_position(axis)
+            self._stage_timestamps = (stamp, None)
         deadline = self.monotonic() + self.profile["move_timeout_s"]
         self.owns_stage_motion = True
         last_transport_error = None
         try:
-            self._command(self.stage, "move_axis", [float(axis), float(target)])
+            result = self._command(self.stage, "move_axis", [float(axis), float(target)])
         except Exception as exc:
+            if MOTION_NOT_DISPATCHED in str(exc) or MOTION_UNCONFIRMED in str(exc):
+                raise
             if not (isinstance(exc, TimeoutError) or is_transient_transport_error(exc)):
                 raise
             # A missed reply leaves the motion outcome uncertain. Read back the
             # axis without sending a second movement command.
             last_transport_error = exc
+        else:
+            # A returned backend failure can itself mention a transport timeout.
+            # Cached attributes cannot override an explicit rejection or uncertainty.
+            require_owis_success("move_axis", result)
         stable = 0
         while True:
             self._check_cancel()
             if self.monotonic() >= deadline:
                 raise TimeoutError("Delay stage did not settle before the scan deadline") from last_transport_error
             try:
-                position = self._read_stage_position(axis)
-                states = _dict_attribute(self.stage.read_attribute("states").value)
+                position, position_stamp = self._read_stage_position(axis)
+                states, state_stamp = self._stage_attribute("states")
             except Exception as exc:
                 if not (isinstance(exc, TimeoutError) or is_transient_transport_error(exc)):
                     raise
@@ -436,6 +468,16 @@ class TangoRawAdapter:
             if status not in {"ON", "STANDBY", "MOVING", "RUNNING"}:
                 raise ValueError("OWIS delay axis is not ready: " + status)
             settled = abs(position - target) <= self.profile["move_tolerance_mm"] and status in {"ON", "STANDBY"}
+            # Both polled attributes must advance before counting another sample.
+            # Compare each server clock only with its own previous timestamp.
+            stamps = (position_stamp, state_stamp)
+            if any(old is not None and (new is None or new <= old)
+                   for old, new in zip(self._stage_timestamps, stamps)):
+                if not settled:
+                    stable = 0
+                self._wait()
+                continue
+            self._stage_timestamps = stamps
             self.on_motion(float(position), float(target), not settled)
             stable = stable + 1 if settled else 0
             if stable >= self.profile["settled_samples"]:
@@ -549,7 +591,8 @@ class TangoRawAdapter:
                 self.cleanup_errors.append("Andor stop: " + str(exc))
         if self.stage is not None and self.owns_stage_motion:
             try:
-                self.stage.command_inout("stop_axis", int(self.hardware["delay_line_axis"]))
+                result = self.stage.command_inout("stop_axis", int(self.hardware["delay_line_axis"]))
+                require_owis_success("stop_axis", result)
             except Exception as exc:
                 self.cleanup_errors.append("OWIS stop: " + str(exc))
         return partial

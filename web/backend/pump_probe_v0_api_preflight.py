@@ -1,6 +1,7 @@
 """V0 preflight controller operations."""
 
 from experiment_readiness import is_transient_transport_error
+from pump_probe_v0_tango import require_owis_success
 
 
 def bind(api):
@@ -10,11 +11,13 @@ def bind(api):
 
         def _move_owis_axis_locked(self, axis, position):
             proxy = self._owis_aggregator_locked()
-            proxy.command_inout("move_axis", [float(axis), float(position)])
+            result = proxy.command_inout("move_axis", [float(axis), float(position)])
+            require_owis_success("move_axis", result)
 
         def _stop_owis_axis_locked(self, axis):
             proxy = self._owis_aggregator_locked()
-            proxy.command_inout("stop_axis", int(axis))
+            result = proxy.command_inout("stop_axis", int(axis))
+            require_owis_success("stop_axis", result)
 
         def _preflight_dg645_locked(self):
             policy = str(self._hardware_config.get("dg645_preflight_policy") or "apply_recall_then_verify").strip().lower()
