@@ -24,6 +24,7 @@ import PumpProbeVD2 from './PumpProbeVD2';
 import VD2ArduinoPage from './VD2ArduinoPage';
 import ZaberStagePage from './ZaberStagePage';
 import ExperimentPreparation from './ExperimentPreparation';
+import ExperimentHelp from './ExperimentHelp';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
 function App() {
@@ -54,6 +55,7 @@ function App() {
           <Route path="/pump-probe-vd2/arduino" element={<VD2ArduinoPage />} />
           <Route path="/zaber-stage" element={<ZaberStagePage />} />
           <Route path="/experiment-preparation" element={<ExperimentPreparation />} />
+          <Route path="/help" element={<ExperimentHelp />} />
           {/* Fallback route */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

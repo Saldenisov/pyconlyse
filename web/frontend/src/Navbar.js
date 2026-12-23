@@ -51,6 +51,7 @@ const Navbar = () => {
         <li><Link to="/pump-probe-v0">Pump-Probe V0</Link></li>
         <li><Link to="/pump-probe-vd2">Pump-Probe VD2</Link></li>
         <li><Link to="/experiment-preparation">Prepare Experiment</Link></li>
+        <li><Link to="/help">Help</Link></li>
       </ul>
       {account && (
         <div className="navbar-account">

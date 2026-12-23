@@ -1,0 +1,52 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import ExperimentHelp from '../ExperimentHelp';
+
+function openGuide() {
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <ExperimentHelp offline />
+  </MemoryRouter>);
+}
+
+test('offline guide offers practice links without live experiment links', () => {
+  openGuide();
+  const contents = within(screen.getByRole('navigation', { name: 'Help topics' }));
+  expect(contents.getByRole('link', { name: 'Practice analysis' })).toHaveAttribute('href', '#treatment-lab');
+  expect(contents.getByRole('link', { name: 'Practice recording' })).toHaveAttribute('href', '#vd2-practice');
+  expect(screen.queryByRole('link', { name: /prepare or unprepare/i })).not.toBeInTheDocument();
+  expect(screen.getByText('Pyconlyse Web help')).toBeVisible();
+});
+
+test.each([
+  ['Too many login attempts', 'Getting started'],
+  ['Do Measurement is disabled', 'Pump-Probe VD2'],
+  ['cleaning preview is stale', 'Data Treatment'],
+])('search opens the relevant recovery steps for %s', (query, topic) => {
+  openGuide();
+  const search = within(screen.getByRole('search'));
+  fireEvent.change(search.getByRole('searchbox'), { target: { value: query } });
+  fireEvent.click(search.getAllByRole('button')[0]);
+  const chapter = within(screen.getByRole('region', { name: topic }));
+  const step = chapter.getByText(new RegExp(query, 'i'), { selector: 'summary' });
+  expect(step).toHaveFocus();
+  expect(step).toBeVisible();
+});
+
+test('videos are opt-in, can seek to chapters and provide a fallback', () => {
+  openGuide();
+  const library = within(screen.getByRole('region', { name: 'Video and practice library' }));
+  expect(library.queryByLabelText(/ video$/)).toBeNull();
+  for (const trigger of library.getAllByRole('button', { name: /^Watch / })) {
+    fireEvent.click(trigger);
+    const video = library.getByLabelText(/ video$/);
+    expect(video).toHaveAttribute('controls');
+    const steps = within(library.getByRole('navigation')).getAllByRole('button');
+    fireEvent.click(steps[1]);
+    expect(video.currentTime).toBeGreaterThan(0);
+    fireEvent.error(video);
+    expect(library.getByRole('alert')).toHaveTextContent('Follow the illustrated steps');
+    fireEvent.click(library.getByRole('button', { name: 'Close video' }));
+    expect(trigger).toHaveFocus();
+    expect(library.queryByLabelText(/ video$/)).toBeNull();
+  }
+});
