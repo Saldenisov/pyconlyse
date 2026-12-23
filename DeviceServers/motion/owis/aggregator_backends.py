@@ -21,11 +21,21 @@ class AggregatorBackendConnections:
     def clear_connections(self) -> None:
         self._backend_proxies = dict.fromkeys(BACKENDS)
         self._backend_alive = dict.fromkeys(BACKENDS, False)
+        self._backend_states = dict.fromkeys(BACKENDS)
 
-    def resolve(self, backend_kind: str) -> Optional[DeviceProxy]:
+    def waiting_for_axes(self) -> bool:
+        """A reachable PS90 only accepts axis reads in ON or MOVING."""
+        return any(
+            state in (DevState.STANDBY, DevState.RUNNING)
+            for state in self._backend_states.values()
+        )
+
+    def resolve(self, backend_kind: str, *, for_poll: bool = False) -> Optional[DeviceProxy]:
         """Return a live proxy, trying immediate discovery when needed."""
         proxy = self._backend_proxies.get(backend_kind)
-        if proxy is not None and self._ping_backend(backend_kind):
+        # refresh() already pinged both backends for this cycle. Still get the
+        # current Tango state before each read, including between axes.
+        if proxy is not None and self._ping_backend(backend_kind, ping=not for_poll):
             return proxy
 
         self.refresh(force=True)
@@ -69,6 +79,7 @@ class AggregatorBackendConnections:
     def _mark_backend_down(self, backend_kind: str, reason: str = ""):
         self._backend_alive[backend_kind] = False
         self._backend_proxies[backend_kind] = None
+        self._backend_states[backend_kind] = None
         previous_reason = self._backend_reason.get(backend_kind, "")
         self._backend_reason[backend_kind] = reason
         if reason and reason != previous_reason:
@@ -95,8 +106,23 @@ class AggregatorBackendConnections:
     def _backend_is_ready(state: DevState) -> bool:
         return state in (DevState.ON, DevState.STANDBY, DevState.MOVING, DevState.RUNNING)
 
+    @staticmethod
+    def _check_state(proxy, kind: str, pending: Optional[set[str]], *, cached: bool):
+        state = proxy.state()
+        if pending is None or kind not in pending:
+            return state
+        if state in (DevState.ON, DevState.MOVING, DevState.RUNNING):
+            return state
+        if cached and state != DevState.STANDBY:
+            return state
+        # Only an explicit activation supplies this set. Consume the request
+        # before dispatch so a lost reply can only trigger passive verification.
+        pending.remove(kind)
+        proxy.command_inout("ensure_on")
+        return proxy.state()
+
     def _connect_backend(
-        self, backend_kind: str, *, activate: bool = False
+        self, backend_kind: str, *, pending: Optional[set[str]] = None
     ) -> tuple[bool, str]:
         name = self._backend_name(backend_kind)
         if not name:
@@ -105,12 +131,7 @@ class AggregatorBackendConnections:
             proxy = DeviceProxy(name)
             proxy.set_timeout_millis(int(self._device.backend_timeout_ms))
             proxy.ping()
-            state = proxy.state()
-            if activate and state != DevState.ON:
-                # Activation is permitted only by an explicit aggregator
-                # turn_on/ensure_on command, never by polling or startup.
-                proxy.command_inout("ensure_on")
-                state = proxy.state()
+            state = self._check_state(proxy, backend_kind, pending, cached=False)
             if not self._backend_is_ready(state):
                 detail = self._backend_connection_detail(proxy)
                 if detail:
@@ -122,6 +143,7 @@ class AggregatorBackendConnections:
                 )
             self._backend_proxies[backend_kind] = proxy
             self._backend_alive[backend_kind] = True
+            self._backend_states[backend_kind] = state
             self._backend_reason[backend_kind] = ""
             self._device.info(
                 f"{self._device.device_name}: connected backend '{backend_kind}' -> {name}",
@@ -131,15 +153,19 @@ class AggregatorBackendConnections:
         except Exception as e:
             self._backend_proxies[backend_kind] = None
             self._backend_alive[backend_kind] = False
+            self._backend_states[backend_kind] = None
             return False, str(e)
 
-    def _ping_backend(self, backend_kind: str) -> bool:
+    def _ping_backend(
+        self, backend_kind: str, *, pending: Optional[set[str]] = None, ping: bool = True
+    ) -> bool:
         proxy = self._backend_proxies.get(backend_kind)
         if proxy is None:
             return False
         try:
-            proxy.ping()
-            state = proxy.state()
+            if ping:
+                proxy.ping()
+            state = self._check_state(proxy, backend_kind, pending, cached=True)
             if not self._backend_is_ready(state):
                 detail = self._backend_connection_detail(proxy)
                 suffix = f"; {detail}" if detail else ""
@@ -150,6 +176,7 @@ class AggregatorBackendConnections:
                 )
                 return False
             self._backend_alive[backend_kind] = True
+            self._backend_states[backend_kind] = state
             self._backend_reason[backend_kind] = ""
             return True
         except Exception as e:
@@ -162,9 +189,10 @@ class AggregatorBackendConnections:
         if (not force) and now < self._next_recovery_attempt_ts:
             return all(self._backend_alive.values())
 
-        # Validate current proxies first.
+        # Share the activation budget between cached and freshly opened proxies.
+        pending = set(BACKENDS) if activate else None
         for backend_kind in BACKENDS:
-            self._ping_backend(backend_kind)
+            self._ping_backend(backend_kind, pending=pending)
 
         attempts = max(1, int(self._device.recovery_connect_attempts))
         attempt_delay = max(0.1, float(self._device.recovery_attempt_delay_seconds))
@@ -174,7 +202,7 @@ class AggregatorBackendConnections:
             ok = False
             last_comment = ""
             for attempt in range(1, attempts + 1):
-                ok, last_comment = self._connect_backend(backend_kind, activate=activate)
+                ok, last_comment = self._connect_backend(backend_kind, pending=pending)
                 if ok:
                     break
                 if attempt < attempts:

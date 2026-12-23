@@ -227,7 +227,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         return self._mark_hardware_power_off(message)
 
     def _resolve_axis_proxy(
-        self, axis: int, *, for_stop: bool = False
+        self, axis: int, *, for_stop: bool = False, for_poll: bool = False
     ) -> Tuple[Optional[DeviceProxy], Optional[int], Optional[str]]:
         backend_kind, backend_axis, route_error = self._axis_route(axis)
         if route_error:
@@ -236,11 +236,14 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         if for_stop:
             proxy = self._backend_connections.resolve_for_stop(backend_kind)
         else:
-            proxy = self._backend_connections.resolve(backend_kind)
+            proxy = self._backend_connections.resolve(backend_kind, for_poll=for_poll)
         if proxy is None:
             return None, None, (
                 f"Backend '{backend_kind}' for axis {axis} is unavailable."
             )
+        # resolve() probes again. A restart may have begun partway through a poll.
+        if for_poll and self._backend_connections.waiting_for_axes():
+            return None, None, "OWIS backend is not ready for axis reads"
         return proxy, backend_axis, None
 
     def find_device(self):
@@ -306,16 +309,7 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             InitializationState.IN_PROGRESS,
             "OWIS backend transports are connected; aggregate axis initialisation is in progress",
         )
-        for axis in sorted(self._delay_lines_parameters.keys()):
-            self.get_status_axis_local(axis)
-            self.read_position_axis_local(axis)
-        self.set_state(DevState.ON)
-        self.set_hardware_lifecycle(
-            HardwareConnectionState.READY,
-            InitializationState.SUCCEEDED,
-            "OWIS aggregate axes are initialised and ready",
-        )
-        return 0
+        return self._poll_axes(activating=True)
 
     def turn_off_local(self) -> Union[int, str]:
         self._backend_connections.clear_connections()
@@ -357,17 +351,28 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             self.set_state(DevState.FAULT)
             return self._backend_connections.unavailable_status(now)
 
+        return self._poll_axes()
+
+    def _poll_axes(self, *, activating: bool = False) -> Union[int, str]:
+        if self._backend_connections.waiting_for_axes():
+            return self._wait_for_axes(activating)
+
         any_moving = False
-        for axis in sorted(self._delay_lines_parameters.keys()):
-            status_res = self.get_status_axis_local(axis)
-            if status_res != 0:
-                return status_res
-            state = self._delay_lines_parameters[axis]["state"]
-            if state == DevState.MOVING:
+        for axis in sorted(self._delay_lines_parameters):
+            for read in (self.get_status_axis_local, self.read_position_axis_local):
+                result = read(axis, for_poll=True)
+                if result != 0:
+                    if self._backend_connections.waiting_for_axes():
+                        return self._wait_for_axes(activating)
+                    self.set_state(DevState.FAULT)
+                    self.set_hardware_lifecycle(
+                        HardwareConnectionState.UNKNOWN,
+                        InitializationState.FAILED,
+                        result,
+                    )
+                    return result
+            if self._delay_lines_parameters[axis]["state"] == DevState.MOVING:
                 any_moving = True
-            pos_res = self.read_position_axis_local(axis)
-            if pos_res != 0:
-                return pos_res
 
         self.set_state(DevState.MOVING if any_moving else DevState.ON)
         self.set_hardware_lifecycle(
@@ -376,6 +381,14 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             "OWIS backends are connected and aggregate status is current",
         )
         return 0
+
+    def _wait_for_axes(self, activating: bool) -> Union[int, str]:
+        message = "Waiting for OWIS backends to accept axis reads"
+        self.set_state(DevState.STANDBY)
+        self.set_hardware_lifecycle(
+            HardwareConnectionState.CONNECTED, InitializationState.PENDING, message
+        )
+        return message if activating else 0
 
     def init_axis_local(self, axis: int) -> Union[int, str]:
         proxy, backend_axis, error = self._resolve_axis_proxy(axis)
@@ -389,8 +402,10 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
         except Exception as e:
             return f"backend init_axis exception: {e}"
 
-    def get_status_axis_local(self, axis: int) -> Union[int, str]:
-        proxy, backend_axis, error = self._resolve_axis_proxy(axis)
+    def get_status_axis_local(
+        self, axis: int, *, for_poll: bool = False
+    ) -> Union[int, str]:
+        proxy, backend_axis, error = self._resolve_axis_proxy(axis, for_poll=for_poll)
         if error:
             self._delay_lines_parameters[axis]["state"] = DevState.FAULT
             return error
@@ -398,13 +413,20 @@ class DS_OWIS_Aggregator(DS_MOTORIZED_MULTI_AXES):
             state_raw = proxy.command_inout("get_status_axis", int(backend_axis))
             state = self._normalize_state(state_raw)
             self._delay_lines_parameters[axis]["state"] = state
+            if for_poll and state not in (
+                DevState.OFF, DevState.STANDBY, DevState.INIT,
+                DevState.ON, DevState.MOVING, DevState.RUNNING,
+            ):
+                return f"backend get_status_axis reported {state_raw!r} for axis {axis}"
             return 0
         except Exception as e:
             self._delay_lines_parameters[axis]["state"] = DevState.FAULT
             return f"backend get_status_axis exception: {e}"
 
-    def read_position_axis_local(self, axis: int) -> Union[int, str]:
-        proxy, backend_axis, error = self._resolve_axis_proxy(axis)
+    def read_position_axis_local(
+        self, axis: int, *, for_poll: bool = False
+    ) -> Union[int, str]:
+        proxy, backend_axis, error = self._resolve_axis_proxy(axis, for_poll=for_poll)
         if error:
             return error
         try:
