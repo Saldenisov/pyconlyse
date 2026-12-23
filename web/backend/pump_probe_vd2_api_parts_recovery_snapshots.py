@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Dict
+
 from vd2_elyse_presets import read_elyse_snapshot
+
+if TYPE_CHECKING:
+    from tango import DeviceProxy
+    from vd2_measurement_protocol import PhaseRequest
 
 
 def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
@@ -587,6 +593,8 @@ def _bind_pump_probe_vd2_api_parts_recovery_snapshots(api):
         if state in {"FAULT", "UNKNOWN", "OFF", "DISABLE", "ALARM", "INIT"}:
             return False
         if device in api.OWIS_DEVICES:
+            if state == "STANDBY":
+                return False
             # The controller can publish ON before its blocking axis initialization
             # finishes. New servers expose that separate lifecycle fact; older
             # servers without the attribute retain the state/readback contract.

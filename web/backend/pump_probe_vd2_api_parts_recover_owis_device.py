@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from tango import DeviceProxy
+
 from DeviceServers.instruments.dg645.vd2_timing import verify_recall9_timing
 from vd2_flash_lamp import STARTUP_WAIT_SECONDS
 
@@ -9,9 +14,31 @@ from vd2_flash_lamp import STARTUP_WAIT_SECONDS
 def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
     """Bind implementation to the owning module and its runtime state."""
 
+    def _observe_existing_owis(proxy, state):
+        if state != "STANDBY":
+            return state in {"ON", "MOVING", "RUNNING", "INIT"}
+        # Automatic PS90 setup remains in STANDBY until all axes are verified.
+        # Older servers have no lifecycle attribute and still need turn_on.
+        try:
+            attributes = getattr(proxy, "get_attribute_list", None)
+            if not attributes:
+                return False
+            try:
+                progress = str(proxy.read_attribute("initialization_state").value).strip().upper()
+            except Exception:
+                # A legacy controller can confirm the attribute is absent.
+                return "initialization_state" in {str(name).lower() for name in attributes()}
+            if progress not in {"NOT_REQUESTED", "FAILED", "SUCCEEDED"}:
+                return True
+            # Startup could have completed between the state and attribute reads.
+            return str(proxy.state()).split(".")[-1].upper() != "STANDBY"
+        except Exception:
+            # Lost telemetry cannot authorize a second initialization.
+            return True
+
     def _recover_owis_device(proxy, device, steps=None):
         state = str(proxy.state()).split(".")[-1].upper()
-        if state in {"ON", "MOVING", "RUNNING", "INIT"}:
+        if _observe_existing_owis(proxy, state):
             # A missing position readback is not permission to reset live axes.
             return api._observe_owis_initialization(device, steps), []
         proxy.set_timeout_millis(60000)
@@ -132,7 +159,7 @@ def _bind_pump_probe_vd2_api_parts_recover_owis_device(api):
                     return proxy
             except Exception:
                 pass
-            if proxy is not None and str(proxy.state()).split(".")[-1].upper() in {"ON", "MOVING", "RUNNING", "INIT"}:
+            if proxy is not None and _observe_existing_owis(proxy, str(proxy.state()).split(".")[-1].upper()):
                 return api._observe_owis_initialization(device, steps)
         astor = api._astor(device)
         report = (lambda detail: api._progress(steps, f"{device}: {detail}")) if steps is not None else None

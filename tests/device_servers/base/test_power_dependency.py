@@ -91,6 +91,24 @@ def test_power_reader_uses_only_pdu_attribute_reads():
     assert calls == [("timeout", 3000), ("read", "ids"), ("read", "states")]
 
 
+def test_only_scheduled_power_up_reports_pending_during_settling(monkeypatch):
+    power = general_module.PowerDependencyState(True, True, "PDU output is ON")
+    for automatic, progress in ((0, "NOT_REQUESTED"), (1, "PENDING")):
+        device = PowerDummy()
+        device.power_dependency_auto_turn_on = automatic
+        device.power_on_settle_seconds = 5
+        monkeypatch.setattr(device, "_read_power_dependency_state", lambda: power)
+        monkeypatch.setattr(device, "_start_power_dependency_monitor", lambda: None)
+        device.init_device()
+        try:
+            assert device.initialization_state() == progress
+            assert device.hardware_connection_state() == "CONNECTED"
+            assert device._power_probe_pending == bool(automatic)
+            assert device.turn_on_calls == device.probe_calls == 0
+        finally:
+            device.delete_device()
+
+
 def test_unpowered_dependency_skips_discovery_and_active_turn_on(monkeypatch):
     device = PowerDummy()
     state = general_module.PowerDependencyState(

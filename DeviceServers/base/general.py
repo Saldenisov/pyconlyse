@@ -675,15 +675,17 @@ class DS_General(Device):
             self.find_device()
 
             if self._device_id_internal != -1:
+                automatic = power_state.configured and self._power_dependency_auto_turn_on_enabled()
                 self.set_hardware_lifecycle(
                     HardwareConnectionState.CONNECTED,
-                    InitializationState.NOT_REQUESTED,
-                    "hardware transport connected; operational initialisation has not been requested",
+                    InitializationState.PENDING if automatic else InitializationState.NOT_REQUESTED,
+                    "hardware transport connected; automatic initialisation pending power settling"
+                    if automatic else "hardware transport connected; operational initialisation has not been requested",
                 )
                 self.info(f"{self.device_name} was found.", True)
                 if power_state.configured:
                     self.set_state(self.power_dependency_ready_state())
-                    if self._power_dependency_auto_turn_on_enabled():
+                    if automatic:
                         settle_seconds = max(0.0, float(self.power_on_settle_seconds or 0.0))
                         self._power_probe_due_at = time.monotonic() + settle_seconds
                         self._power_probe_pending = True

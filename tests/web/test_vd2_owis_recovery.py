@@ -108,6 +108,48 @@ def test_existing_initialization_or_readback_gap_is_only_observed(attach, monkey
     assert proxy.commands == []
 
 
+@pytest.mark.parametrize("progress", ["PENDING", "IN_PROGRESS", "UNKNOWN", "lost", "completed"])
+def test_standby_with_existing_or_uncertain_setup_never_replays_turn_on(attach, monkeypatch, progress):
+    proxy = attach(Owis("STANDBY", initialization=progress))
+    device = api.OWIS_CONTROLLER_DEVICE
+
+    if progress in {"lost", "completed"}:
+        def read(name):
+            assert name == "initialization_state"
+            if progress == "lost":
+                raise TimeoutError("lifecycle unavailable")
+            proxy.current_state = "ON"
+            return SimpleNamespace(value="SUCCEEDED")
+        monkeypatch.setattr(proxy, "read_attribute", read)
+
+    observed = []
+
+    def wait(name, **_kwargs):
+        observed.append(name)
+        proxy.current_state, proxy.initialization = "ON", "SUCCEEDED"
+        return proxy
+
+    monkeypatch.setattr(api, "_wait_for_healthy_device", wait)
+    assert api._ensure_server(device, []) is proxy
+    assert observed == [device]
+    assert proxy.commands == []
+
+
+@pytest.mark.parametrize("progress", ["NOT_REQUESTED", None])
+def test_cold_standby_with_no_pending_setup_activates_once(attach, progress):
+    proxy = attach(Owis("STANDBY", initialization=progress))
+    if progress is None:
+        def legacy_read(name):
+            if name != "pos2":
+                raise AttributeError(name)
+            return SimpleNamespace(value=12.5)
+
+        proxy.get_attribute_list = lambda: ["pos2"]
+        proxy.read_attribute = legacy_read
+    assert api._ensure_server(api.OWIS_CONTROLLER_DEVICE, []) is proxy
+    assert proxy.commands == ["turn_on"]
+
+
 def test_timed_out_activation_waits_without_replay_or_restart(attach, monkeypatch):
     proxy = attach(Owis("STANDBY", timeout=True))
 

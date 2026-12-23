@@ -59,6 +59,26 @@ def test_cold_prepare_does_not_start_or_activate_usb_axis_or_router(monkeypatch)
     assert axis_checks == ["manip/general/DS_OWIS_PS90_IP"]
 
 
+@pytest.mark.parametrize("state", ["STANDBY", "INIT", "OFF", "FAULT", "RUNNING", "UNKNOWN"])
+def test_preview_never_addresses_unavailable_axes(monkeypatch, state):
+    class Unready:
+        def state(self):
+            return f"DevState.{state}"
+
+        def set_timeout_millis(self, _value):
+            pass
+
+        def __getattr__(self, name):
+            pytest.fail(f"unexpected {name} during {state}")
+
+    monkeypatch.setattr(api, "DeviceProxy", lambda _: Unready())
+    result = api._owis_sample_stage_state()
+    assert result["state"] == state
+    assert result["axis_state"] == "UNKNOWN"
+    assert result["position_mm"] is result["minimum_mm"] is result["maximum_mm"] is None
+    assert "error" not in result
+
+
 def test_stage_readings_use_direct_axis_two_and_its_limits(monkeypatch):
     reads = []
 

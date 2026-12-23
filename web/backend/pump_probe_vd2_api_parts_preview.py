@@ -404,7 +404,12 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
         try:
             proxy = api.DeviceProxy(api.OWIS_SAMPLE_DEVICE)
             proxy.set_timeout_millis(2000)
-            result["state"] = str(proxy.state()).rsplit(".", 1)[-1]
+            result["state"] = str(proxy.state()).rsplit(".", 1)[-1].upper()
+            # Match DS_MOTORIZED_MULTI_AXES.get_status_axis admission. A powered
+            # controller in STANDBY has no usable position yet.
+            if result["state"] not in {"ON", "MOVING"}:
+                result["axis_state"] = "UNKNOWN"
+                return result
             axis_state = int(proxy.command_inout("get_status_axis", api.OWIS_SAMPLE_AXIS))
             result["axis_state"] = next(
                 (
