@@ -4,6 +4,7 @@ import os
 import time
 import zlib
 from abc import abstractmethod
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import Any, Dict, Union
 
 import msgpack
 import numpy as np
+import tango
 from tango import AttrWriteType, DevState, DispLevel
 from tango.server import Device, attribute, command, device_property, pipe
 
@@ -875,22 +877,44 @@ class DS_General(Device):
         return 0
 
     def _power_dependency_monitor_loop(self, stop_event: Event) -> None:
-        while not stop_event.wait(
-            max(0.2, float(self.power_dependency_poll_interval_s or 1.0))
-        ):
-            try:
-                self._observe_power_dependency()
-                self._run_power_dependency_probe_if_due()
-            except Exception as error:
-                self.warn(f"Power dependency monitor failed: {error}", True)
+        # A Python worker must keep the same omniORB thread identity throughout
+        # its lifetime. Older Tango bindings may not expose these contexts.
+        with getattr(tango, "EnsureOmniThread", nullcontext)():
+            while not stop_event.wait(
+                max(0.2, float(self.power_dependency_poll_interval_s or 1.0))
+            ):
+                try:
+                    self._observe_power_dependency()
+                    if not self._power_probe_is_due():
+                        continue
+                    # A Tango command takes the device monitor before the
+                    # lifecycle lock. Inverting that order here can stall every
+                    # event push behind a poll waiting for the lifecycle lock.
+                    started = time.monotonic()
+                    with getattr(tango, "AutoTangoMonitor", nullcontext)(self):
+                        if stop_event.is_set():
+                            return
+                        acquired = time.monotonic()
+                        self._run_power_dependency_probe_if_due()
+                    self.info(
+                        f"Power probe timing: monitor wait {acquired - started:.3f}s, "
+                        f"probe and configured setup {time.monotonic() - acquired:.3f}s",
+                        True,
+                    )
+                except Exception as error:
+                    self.warn(f"Power dependency monitor failed: {error}", True)
+
+    def _power_probe_is_due(self) -> bool:
+        return bool(getattr(self, "_power_probe_pending", False)) and (
+            time.monotonic() >= float(getattr(self, "_power_probe_due_at", 0.0))
+        )
 
     def _run_power_dependency_probe_if_due(self) -> None:
-        if not bool(getattr(self, "_power_probe_pending", False)):
-            return
-        if time.monotonic() < float(getattr(self, "_power_probe_due_at", 0.0)):
-            return
-        self._power_probe_pending = False
         with self._get_lifecycle_lock():
+            # Power, shutdown and the deadline can change while waiting.
+            if not self._power_probe_is_due():
+                return
+            self._power_probe_pending = False
             state = self._observe_power_dependency(force=True)
             if state.powered is not True:
                 return

@@ -215,3 +215,97 @@ def test_unavailable_pdu_faults_once_without_hardware_access(monkeypatch):
     assert device.hardware_connection_state() == "POWER_STATUS_UNAVAILABLE"
     assert device.initialization_state() == "UNKNOWN"
     device.delete_device()
+
+
+def _run_monitor_tick(device, monkeypatch, *, on_monitor=None):
+    """Run exactly one worker tick with observable lock ownership."""
+    from contextlib import contextmanager
+    from threading import Event
+
+    events = []
+    stop = Event()
+    waits = iter([False, True])
+    monkeypatch.setattr(stop, "wait", lambda seconds: next(waits))
+
+    @contextmanager
+    def thread():
+        events.append("thread")
+        try:
+            yield
+        finally:
+            events.append("release thread")
+
+    @contextmanager
+    def monitor(target):
+        assert target is device
+        events.append("monitor")
+        if on_monitor:
+            on_monitor(stop)
+        try:
+            yield
+        finally:
+            events.append("release monitor")
+
+    @contextmanager
+    def lifecycle():
+        events.append("lifecycle")
+        try:
+            yield
+        finally:
+            events.append("release lifecycle")
+
+    def observe(*, force=False):
+        events.append("forced power" if force else "power")
+        return general_module.PowerDependencyState(True, True, "PDU output is ON")
+
+    def probe():
+        events.append("probe")
+        return 0
+
+    def warn(message, *_):
+        raise AssertionError(message)
+
+    monkeypatch.setattr(general_module.tango, "EnsureOmniThread", thread, raising=False)
+    monkeypatch.setattr(general_module.tango, "AutoTangoMonitor", monitor, raising=False)
+    device._get_lifecycle_lock = lifecycle
+    device._observe_power_dependency = observe
+    device.probe_powered_hardware = probe
+    device.info = lambda *_: None
+    device.warn = warn
+    device._power_probe_pending = True
+    device._power_probe_due_at = 0.0
+    device._power_dependency_monitor_loop(stop)
+    return events
+
+
+def test_worker_enters_tango_monitor_before_lifecycle_and_rechecks_supply(monkeypatch):
+    device = PowerDummy()
+    device.power_dependency_auto_turn_on = 1
+    assert _run_monitor_tick(device, monkeypatch) == [
+        "thread", "power", "monitor", "lifecycle", "forced power", "probe",
+        "lifecycle", "forced power", "release lifecycle", "release lifecycle",
+        "release monitor", "release thread",
+    ]
+    assert device.turn_on_calls == 1
+    assert not device._power_probe_pending
+
+
+def test_pending_worker_aborts_on_shutdown_while_waiting_for_tango(monkeypatch):
+    device = PowerDummy()
+    assert _run_monitor_tick(device, monkeypatch, on_monitor=lambda stop: stop.set()) == [
+        "thread", "power", "monitor", "release monitor", "release thread",
+    ]
+    assert device.turn_on_calls == 0
+
+
+def test_rescheduled_probe_does_not_skip_new_settle_deadline(monkeypatch):
+    device = PowerDummy()
+    events = _run_monitor_tick(
+        device, monkeypatch, on_monitor=lambda _: device._schedule_power_probe(60)
+    )
+    assert events == [
+        "thread", "power", "monitor", "lifecycle", "release lifecycle",
+        "release monitor", "release thread",
+    ]
+    assert device._power_probe_pending
+    assert device.turn_on_calls == 0
