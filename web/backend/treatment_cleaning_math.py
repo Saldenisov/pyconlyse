@@ -39,6 +39,16 @@ def kinetics_traces(maps, *, context: str) -> np.ndarray:
     return traces
 
 
+def can_use_log_scale(traces: np.ndarray) -> bool:
+    """Require at least one finite value and no finite zeros or negatives."""
+    minimum = np.min(traces, initial=np.inf)
+    if not np.isfinite(minimum):
+        # Ignore NaN and both infinities without copying every finite sample.
+        # The initial value survives if the mask excludes the entire array.
+        minimum = np.min(traces, where=np.isfinite(traces), initial=np.inf)
+    return bool(0 < minimum < np.inf)
+
+
 def map_surface(data, trace: np.ndarray) -> float:
     # The original surface reduction follows the source strides, which can
     # change rounding at the rejection threshold for non-C-contiguous maps.

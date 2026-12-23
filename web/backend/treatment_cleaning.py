@@ -8,7 +8,12 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-from treatment_cleaning_math import kinetics_traces, map_surface, sam_angles_and_surface
+from treatment_cleaning_math import (
+    can_use_log_scale,
+    kinetics_traces,
+    map_surface,
+    sam_angles_and_surface,
+)
 from treatment_h5_conversion import h5py
 from treatment_network_path import copy_local_file_to_smb_atomic, is_smb_path, smb_join, smb_parent
 from utilities.dataio import H5Opener
@@ -137,8 +142,7 @@ class TreatmentCleaning:
         )
         average = np.mean(kinetics, axis=0)
         indices = self._sample_indices(kinetics.shape[0], max(1, int(trace_limit)))
-        positive_values = kinetics[np.isfinite(kinetics)]
-        can_use_log = positive_values.size > 0 and np.all(positive_values > 0)
+        can_use_log = can_use_log_scale(kinetics)
 
         return {
             "file_path": str(active_file_path),
