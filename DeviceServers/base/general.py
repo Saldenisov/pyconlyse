@@ -754,19 +754,36 @@ class DS_General(Device):
 
         return DeviceProxy(device_name)
 
+    def _power_sample_monitor(self, stop_event):
+        # A PDU reply can arrive after Init has stopped this monitor thread.
+        # Keep the network wait outside Tango and serialize only publication.
+        if stop_event is None:
+            return nullcontext()
+        return getattr(tango, "AutoTangoMonitor", nullcontext)(self)
+
     def _observe_power_dependency(
-        self, *, force: bool = False, initial: bool = False
+        self, *, force: bool = False, initial: bool = False, monitor_stop=None
     ) -> PowerDependencyState:
         if not self._power_dependency_is_configured():
             state = PowerDependencyState(
                 False, None, "power dependency is not configured"
             )
-            self._power_dependency_state = state
-            self._power_dependency_status = state.detail
+            if monitor_stop is None:
+                self._power_dependency_state = state
+                self._power_dependency_status = state.detail
             return state
 
+        previous = getattr(self, "_power_dependency_state", None)
         state = self._read_power_dependency_state()
-        self._apply_power_dependency_state(state, initial=initial)
+        if monitor_stop is None:
+            self._apply_power_dependency_state(state, initial=initial)
+            return state
+        if monitor_stop.is_set():
+            return state
+        with self._power_sample_monitor(monitor_stop):
+            if monitor_stop.is_set() or previous is not getattr(self, "_power_dependency_state", None):
+                return self._power_dependency_state
+            self._apply_power_dependency_state(state, initial=initial)
         return state
 
     def _apply_power_dependency_state(
@@ -892,7 +909,9 @@ class DS_General(Device):
                 max(0.2, float(self.power_dependency_poll_interval_s or 1.0))
             ):
                 try:
-                    self._observe_power_dependency()
+                    self._observe_power_dependency(monitor_stop=stop_event)
+                    if stop_event.is_set():
+                        return
                     if not self._power_probe_is_due():
                         continue
                     # A Tango command takes the device monitor before the

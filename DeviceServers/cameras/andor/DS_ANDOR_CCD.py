@@ -729,15 +729,19 @@ class DS_ANDOR_CCD(DS_CAMERA_CCD):
             self._pdu_proxy = cached
         return cached[1]
 
-    def _observe_power_dependency(self, *, force=False, initial=False):
+    def _observe_power_dependency(self, *, force=False, initial=False, monitor_stop=None):
         if not self._power_dependency_is_configured():
-            return super()._observe_power_dependency(force=force, initial=initial)
+            return super()._observe_power_dependency(force=force, initial=initial, monitor_stop=monitor_stop)
         # A slow background poll must neither hold the SDK lock nor overwrite
         # a later command's power check. Discard samples from before Tango Init.
         samples = self._power_samples
         sequence = next(samples)
         state = self._read_power_dependency_state()
-        with self._get_lifecycle_lock():
+        if monitor_stop is not None and monitor_stop.is_set():
+            return state
+        with self._power_sample_monitor(monitor_stop), self._get_lifecycle_lock():
+            if monitor_stop is not None and monitor_stop.is_set():
+                return self._power_dependency_state
             if samples is not self._power_samples or sequence <= self._last_power_sample:
                 return self._power_dependency_state
             self._last_power_sample = sequence

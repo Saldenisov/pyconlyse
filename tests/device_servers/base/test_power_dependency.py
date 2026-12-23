@@ -254,7 +254,8 @@ def _run_monitor_tick(device, monkeypatch, *, on_monitor=None):
         finally:
             events.append("release lifecycle")
 
-    def observe(*, force=False):
+    def observe(*, force=False, monitor_stop=None):
+        assert monitor_stop is (None if force else stop)
         events.append("forced power" if force else "power")
         return general_module.PowerDependencyState(True, True, "PDU output is ON")
 
@@ -309,3 +310,62 @@ def test_rescheduled_probe_does_not_skip_new_settle_deadline(monkeypatch):
     ]
     assert device._power_probe_pending
     assert device.turn_on_calls == 0
+
+
+def test_late_power_loss_sample_does_not_close_replacement_session(monkeypatch):
+    from contextlib import contextmanager
+    from threading import Event
+
+    for interruption in ("during read", "waiting for Tango", "newer check"):
+        device = PowerDummy()
+        stop = Event()
+        original = general_module.PowerDependencyState(True, True, "old")
+        replacement = general_module.PowerDependencyState(True, True, "replacement")
+        device._power_dependency_state = original
+        device._device_id_internal = 17
+        device.set_state(general_module.DevState.ON)
+
+        def read():
+            if interruption == "during read":
+                stop.set()
+                device._power_dependency_state = replacement
+            return general_module.PowerDependencyState(True, False, "old output OFF")
+
+        @contextmanager
+        def monitor(_):
+            assert interruption != "during read"
+            if interruption == "waiting for Tango":
+                stop.set()
+            device._power_dependency_state = replacement
+            yield
+
+        monkeypatch.setattr(general_module.tango, "AutoTangoMonitor", monitor, raising=False)
+        device._read_power_dependency_state = read
+        device._observe_power_dependency(monitor_stop=stop)
+        assert device._power_dependency_state is replacement
+        assert device.get_state() == general_module.DevState.ON
+        assert device._device_id_internal == 17
+
+
+def test_background_pdu_wait_stays_outside_monitor_but_power_loss_is_serialized(monkeypatch):
+    from contextlib import contextmanager
+    from threading import Event
+
+    device = PowerDummy()
+    actions = []
+
+    @contextmanager
+    def monitor(_):
+        actions.append("acquire")
+        yield
+        actions.append("release")
+
+    def read():
+        actions.append("read")
+        return general_module.PowerDependencyState(True, False, "old output OFF")
+
+    monkeypatch.setattr(general_module.tango, "AutoTangoMonitor", monitor, raising=False)
+    device._read_power_dependency_state = read
+    device._handle_power_dependency_off = lambda detail: actions.append("cleanup")
+    device._observe_power_dependency(monitor_stop=Event())
+    assert actions == ["read", "acquire", "cleanup", "release"]
