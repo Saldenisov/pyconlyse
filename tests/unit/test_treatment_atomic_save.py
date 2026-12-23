@@ -232,3 +232,40 @@ def test_queue_execution_is_job_local_and_resets_runtime_on_success_or_failure(
     ]
     assert source.read_text(encoding="utf-8") == "source"
     assert reset_ids[-1] == f"queue:{'job-fail' if fail_calc else 'job-ok'}"
+
+
+@pytest.mark.parametrize("photodiode,fmt", [(False, "%.4f"), (True, "%.12g")])
+def test_export_snapshot_precedes_file_io_and_keeps_precision(tmp_path, monkeypatch, photodiode, fmt):
+    service = _service_with_result()
+    runtime = service._runtimes["save-test"]
+    backing = np.array([[1 / 3, 0, np.nan, 0, -0.0], [1e-8, 0, np.inf, 0, -0.1234567890123]])
+    values = runtime["result"] = backing[:, ::2]
+    info = runtime["result_info"]
+    info.timedelays = np.array([4.0, 0.1, -3.0])
+    info.photodiode = photodiode
+    expected = tmp_path / "expected.dat"
+    legacy = np.vstack((np.insert(info.timedelays, 0, 0.0), np.vstack((info.wavelengths, values.T)).T))
+    np.savetxt(expected, legacy, delimiter="\t", fmt=fmt)
+    write = np.savetxt
+
+    def change_before_write(handle, payload, **kwargs):
+        assert not np.shares_memory(payload, values)
+        values[:] = 0
+        info.wavelengths[:] = 0
+        info.timedelays[:] = 0
+        service.reset_runtime("save-test")
+        write(handle, payload, **kwargs)
+
+    monkeypatch.setattr(treatment_service_module.np, "savetxt", change_before_write)
+    saved = service.save_result("save-test", {"save_folder": str(tmp_path), "save_file_name": "result"})
+    assert (saved["rows"], saved["cols"]) == (3, 4)
+    assert Path(saved["save_path"]).read_bytes() == expected.read_bytes()
+
+
+def test_export_preserves_single_delay_vectors_and_rejects_misaligned_axes():
+    info = SimpleNamespace(wavelengths=np.array([[400, 510]]), timedelays=[2])
+    table = TreatmentDataService._build_ascii_export(np.array([1, 3]), info)
+    np.testing.assert_array_equal(table, [[0, 2], [400, 1], [510, 3]])
+    info.wavelengths = np.array([400, 510])
+    with pytest.raises(ValueError):
+        TreatmentDataService._build_ascii_export(np.zeros((1, 1)), info)

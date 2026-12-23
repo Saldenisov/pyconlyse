@@ -248,8 +248,11 @@ class TreatmentDataService(
             runtime = self._runtimes.get(session_id)
             if runtime is None or runtime["result"] is None or runtime["result_info"] is None:
                 raise ValueError("No calculated result is available to save")
-            data = np.array(runtime["result"], copy=True)
+            # The export matrix itself is the snapshot. Only copy under the
+            # runtime lock, then format and publish after releasing it.
             info = runtime["result_info"]
+            payload = self._build_ascii_export(runtime["result"], info)
+            precision = "%.12g" if getattr(info, "photodiode", False) else "%.4f"
 
         raw_save_folder = str(session_state.get("save_folder") or "").strip()
         save_file_name = Path(str(session_state.get("save_file_name") or "")).name
@@ -260,8 +263,6 @@ class TreatmentDataService(
         if not save_file_name.lower().endswith(".dat"):
             save_file_name = f"{Path(save_file_name).stem}.dat"
 
-        payload = self._build_ascii_export(data, info)
-        precision = "%.12g" if getattr(info, "photodiode", False) else "%.4f"
         if is_smb_path(raw_save_folder):
             save_path = smb_join(raw_save_folder, save_file_name)
             temp_path = None
@@ -630,10 +631,17 @@ class TreatmentDataService(
 
     @staticmethod
     def _build_ascii_export(data: np.ndarray, info) -> np.ndarray:
-        result = np.asarray(data, dtype=float).transpose()
+        values = np.asarray(data)
         wavelengths = np.asarray(info.wavelengths, dtype=float)
-        final_data = np.vstack((wavelengths, result))
-        final_data = final_data.transpose()
-        timedelays = np.insert(np.asarray(info.timedelays, dtype=float), 0, 0.0)
-        final_data = np.vstack((timedelays, final_data))
-        return final_data
+        delays = np.asarray(info.timedelays, dtype=float).ravel()
+        if wavelengths.ndim == 1 and values.shape == (wavelengths.size, delays.size):
+            table = np.empty((wavelengths.size + 1, delays.size + 1), dtype=float)
+            table[0, 0] = 0.0
+            table[0, 1:] = delays
+            table[1:, 0] = wavelengths
+            table[1:, 1:] = values
+            return table
+
+        # Preserve stacking semantics for legacy vectors and row-shaped axes.
+        body = np.vstack((wavelengths, np.asarray(values, dtype=float).T)).T
+        return np.vstack((np.insert(delays, 0, 0.0), body))
