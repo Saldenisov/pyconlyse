@@ -133,6 +133,7 @@ def _write_sequence(path, count, axes, frames, rate):
     comment = _native_comment(header, spectral, delays, profile)
     previous_stamp = previous_time = None
     with path.open("xb") as stream:
+        counts = None
         for index in range(count):
             timestamp, stamp, pixels = next(frames)
             if timestamp < 0 or stamp < 0 or (previous_stamp is not None and
@@ -145,7 +146,10 @@ def _write_sequence(path, count, axes, frames, rate):
                 stream.write(comment)
             # The native reader interprets 16-bit pixels as signed. Store raw
             # unsigned detector counts in its 32-bit format to preserve every value.
-            stream.write(pixels.astype("<i4").tobytes())
+            if counts is None:
+                counts = np.empty((height, width), dtype="<i4")
+            np.copyto(counts, pixels)
+            stream.write(memoryview(counts).cast("B"))
             previous_stamp, previous_time = stamp, timestamp
         stream.flush()
         os.fsync(stream.fileno())

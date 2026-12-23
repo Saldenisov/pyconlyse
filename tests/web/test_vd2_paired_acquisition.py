@@ -665,3 +665,42 @@ def test_guided_plan_pins_matching_bruit(tmp_path, monkeypatch, reuse, gain):
     flow.confirm(api, job["job_id"])
     assert chosen == [reuse]
     assert started[0].reuse_bruit == ref
+
+
+def test_raw_detector_layout_survives_his_and_paired_h5(tmp_path):
+    import hashlib
+    import struct
+    from vd2_direct_recording import _write_sequence
+    from vd2_paired_storage import PairedRecording
+
+    wave = np.array([400, 410, 420], dtype="<f4")
+    time = np.array([-1, 0], dtype="<f4")
+    axes = ("", (wave, "fixture", (0, 2)), time, {"original_first_us": 0, "id": "test"})
+    image = np.array([[0, 65535, 32767], [32768, 65534, 1234]], dtype="<u2")
+    frames = [image, image[::-1, ::-1]]
+    path = tmp_path / "test.his"
+    _write_sequence(path, 2, axes, iter([(0, 7, frames[0]), (100000, 8, frames[1])]), 10)
+    with path.open("rb") as source:
+        for index, frame in enumerate(frames):
+            header = source.read(64)
+            assert struct.unpack_from("<d", header, 22)[0] == index * 100
+            source.read(struct.unpack_from("<H", header, 2)[0])
+            assert source.read(24) == frame.astype("<i4").tobytes()
+        assert not source.read(1)
+
+    sample = tmp_path / "sample"
+    sample.mkdir()
+    dark = DarkReference("dark", {"h5": {"path": "dark.h5"}}, np.zeros((3, 2)), (), wave, time, "us", "")
+    target = sample / "test.h5"
+    recording = PairedRecording(target, dark, {}, {})
+    try:
+        for i, frame in enumerate(frames):
+            recording.append(frame.T, 7 + i, 100 * i, 1 - i)
+        recording.commit_pair()
+    finally:
+        recording.file.close()
+    with h5py.File(target, "r") as saved:
+        assert saved["metadata/committed_pairs"][()] == 1
+        for i, frame in enumerate(frames):
+            np.testing.assert_array_equal(saved["raw_data"][i], frame.T)
+            assert saved["raw_sha256"][i] == hashlib.sha256(frame.T.tobytes()).hexdigest().encode("ascii")

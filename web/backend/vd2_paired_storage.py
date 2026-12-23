@@ -171,13 +171,16 @@ class PairedRecording:
             )
         if image.shape != self.raw.shape[1:] or image.dtype != self.raw.dtype:
             raise ValueError("Camera frame format changed during paired recording")
+        # DCAM delivers a transposed view. Share its C-order conversion
+        # between h5py and the digest instead of copying it for each.
+        image = np.ascontiguousarray(image)
         index = self.frame_count
         for dataset, value in ((self.raw, image), (self.sequence, sequence),
                                (self.times, timestamp), (self.roles, role)):
             dataset.resize(index + 1, axis=0)
             dataset[index] = value
         self.digests.resize(index + 1, axis=0)
-        self.digests[index] = hashlib.sha256(np.ascontiguousarray(image)).hexdigest().encode("ascii")
+        self.digests[index] = hashlib.sha256(image).hexdigest().encode("ascii")
         self.frame_count += 1
         self.metadata.attrs["frame_count"] = self.frame_count
         self.file.flush()
