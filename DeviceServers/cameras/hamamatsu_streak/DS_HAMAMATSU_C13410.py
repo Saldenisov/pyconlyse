@@ -84,4 +84,6 @@ class DS_HAMAMATSU_C13410(Device):
 
 
 if __name__ == "__main__":
-    DS_HAMAMATSU_C13410.run_server()
+    from DeviceServers.base.tango_startup import launch
+
+    launch(DS_HAMAMATSU_C13410.run_server)

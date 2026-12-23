@@ -190,6 +190,14 @@ class GeneralOrderInfo:
 
 
 class DS_General(Device):
+    @classmethod
+    def run_server(cls, args=None, **kwargs):
+        if args is not None or kwargs:
+            return super().run_server(args, **kwargs)
+        from DeviceServers.base.tango_startup import launch
+
+        return launch(super().run_server)
+
     device_id = device_property(dtype=str)
     friendly_name = device_property(dtype=str)
     server_id = device_property(dtype=int)

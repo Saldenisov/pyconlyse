@@ -171,4 +171,7 @@ class DS_AcqTelemetry(Device):
 
 
 if __name__ == "__main__":
-    run((DS_AcqTelemetry,))
+    from functools import partial
+    from DeviceServers.base.tango_startup import launch
+
+    launch(partial(run, (DS_AcqTelemetry,)))

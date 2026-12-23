@@ -63,5 +63,13 @@ class DS_HdbppProbe(Device):
 
 
 if __name__ == "__main__":
-    DS_HdbppProbe.run_server()
+    try:
+        from DeviceServers.base.tango_startup import launch
+    except ModuleNotFoundError as error:
+        # Keep standalone deployments without the Pyconlyse package runnable.
+        if error.name != "DeviceServers":
+            raise
+        DS_HdbppProbe.run_server()
+    else:
+        launch(DS_HdbppProbe.run_server)
 

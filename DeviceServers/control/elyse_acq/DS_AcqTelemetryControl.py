@@ -81,4 +81,7 @@ class AcqTelemetryControl(Device):
 
 
 if __name__ == "__main__":
-    run((AcqTelemetryControl,))
+    from functools import partial
+    from DeviceServers.base.tango_startup import launch
+
+    launch(partial(run, (AcqTelemetryControl,)))

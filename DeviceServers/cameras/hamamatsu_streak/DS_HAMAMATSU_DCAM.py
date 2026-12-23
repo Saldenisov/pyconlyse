@@ -837,4 +837,6 @@ class DS_HAMAMATSU_DCAM(Device):
 
 
 if __name__ == "__main__":
-    DS_HAMAMATSU_DCAM.run_server()
+    from DeviceServers.base.tango_startup import launch
+
+    launch(DS_HAMAMATSU_DCAM.run_server)

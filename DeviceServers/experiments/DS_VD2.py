@@ -1558,4 +1558,6 @@ class DS_VD2(Device):
 
 
 if __name__ == "__main__":
-    DS_VD2.run_server()
+    from DeviceServers.base.tango_startup import launch
+
+    launch(DS_VD2.run_server)
