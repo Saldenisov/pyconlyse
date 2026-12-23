@@ -159,7 +159,14 @@ def test_completed_second_reuses_only_exact_selections_without_caching_anchor_or
     windows["signal"][:] = [12, 21]
     assert source.read("anchor", roi, windows)["summary"] != reference
     assert calls.count("previous") == 3
-    assert len(source._frames[0]._percentages) == 2
+    assert source.read("anchor", roi, WINDOWS)["summary"] == reference
+    assert calls.count("previous") == 3
+    for end in range(22, 32):
+        windows["signal"][1] = end
+        source.read("anchor", roi, windows)
+    assert len(source._frames[0]._percentages) == 4
+    assert source.read("anchor", roi, WINDOWS)["summary"] == reference
+    assert calls.count("previous") == 14
     source.end_stream()
     with pytest.raises(LookupError):
         source.read("anchor", roi, windows)

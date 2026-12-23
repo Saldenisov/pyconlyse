@@ -14,6 +14,7 @@ import numpy as np
 
 READOUT_VERSION = 1
 FRESH_SECONDS = 1.5
+MAX_FRAME_COMPARISONS = 4
 REGION_FIELDS = ("wavelengthMin", "wavelengthMax", "topPercent", "bottomPercent")
 
 
@@ -176,7 +177,7 @@ class _Frame:
 
     def percent(self, selection, region, windows):
         # Each completed second is queried again for every new anchor. Save
-        # only two scalar results per frame, never per-client arrays or views.
+        # a few scalar results for fixed and automatic windows, never arrays.
         cached = self._percentages
         for key, value in cached:
             if key == selection:
@@ -186,7 +187,7 @@ class _Frame:
         if not self.samples.flags.writeable:
             # Concurrent misses can repeat a calculation. Replacing an immutable
             # tuple keeps slow readers off the acquisition lock.
-            self._percentages = ((selection, value),) + cached[:1]
+            self._percentages = ((selection, value),) + cached[:MAX_FRAME_COMPARISONS - 1]
         return value
 
     @property
