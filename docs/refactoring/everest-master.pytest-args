@@ -92,3 +92,7 @@ tests/device_servers/base/test_tango_startup.py
 tests/device_servers/motion/test_ps90_startup_availability.py
 tests/unit/test_treatment_his_streaming.py
 tests/web/test_vd2_preview_scaling.py
+tests/web/test_vd2_frame_memory.py
+tests/unit/test_hamamatsu_dcam_tango.py
+tests/unit/test_acq_ingress_memory.py
+tests/web/test_acq_video_read_only.py
