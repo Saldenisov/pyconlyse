@@ -20,7 +20,11 @@ import time
 from contextlib import nullcontext
 from functools import wraps
 from math import isfinite
-from typing import Optional, Tuple, Union
+from typing import Callable, Optional, Tuple, Union
+
+
+class DispatchCancelled(Exception):
+    """The dispatch guard rejected a command before any bytes were sent."""
 
 
 def _serialized(function):
@@ -117,13 +121,17 @@ class OwisPS90TCP:
             sock.settimeout(prev_timeout)
     
     @_serialized
-    def send_command(self, command: str, expect_response: bool = True) -> str:
+    def send_command(
+        self, command: str, expect_response: bool = True, *,
+        before_dispatch: Optional[Callable[[], bool]] = None,
+    ) -> str:
         """
         Send ASCII command and receive response.
         
         Args:
             command: Command string (CR will be appended)
             expect_response: Whether to wait for response
+            before_dispatch: Lock-free permission check inside the exchange lock
             
         Returns:
             Response string (stripped of whitespace)
@@ -138,6 +146,13 @@ class OwisPS90TCP:
 
         # Send command with CR terminator
         cmd_bytes = (command + "\r").encode("ascii")
+        if before_dispatch is not None:
+            try:
+                allowed = before_dispatch()
+            except Exception as error:
+                raise DispatchCancelled("Dispatch guard failed") from error
+            if not allowed:
+                raise DispatchCancelled("Dispatch cancelled")
         self._socket.sendall(cmd_bytes)
         
         if self.command_delay > 0:
@@ -221,6 +236,8 @@ class OwisPS90TCP:
         """Get increments. Strict readback distinguishes lost telemetry from zero."""
         resp = self.query(f"?CNT{axis}")
         if strict:
+            if "_" in resp:  # Python numeric separators are not PS90 wire syntax.
+                raise ValueError(f"Malformed count for axis {axis}")
             value = float(resp)
             if not isfinite(value):
                 raise ValueError(f"Nonfinite count for axis {axis}")
@@ -257,13 +274,18 @@ class OwisPS90TCP:
         mode = 1 if absolute else 0
         self.send_command(f"ABSOL{axis}={mode}", expect_response=False)
     
-    def go_target(self, axis: int) -> bool:
+    def go_target(
+        self, axis: int, *, before_dispatch: Optional[Callable[[], bool]] = None,
+    ) -> bool:
         """Start movement to target.
 
         Some PS90 TCP firmware variants execute PGO without sending a reply.
         Using fire-and-forget avoids waiting for full socket timeout per move.
         """
-        self.send_command(f"PGO{axis}", expect_response=False)
+        if before_dispatch is None:
+            self.send_command(f"PGO{axis}", expect_response=False)
+        else:
+            self.send_command(f"PGO{axis}", expect_response=False, before_dispatch=before_dispatch)
         return True
     
     def stop(self, axis: int):

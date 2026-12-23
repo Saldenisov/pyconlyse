@@ -48,7 +48,7 @@ def rig(monkeypatch):
     device.error = lambda message, *_: trial.messages.append(message)
     device._get_axis_state_ps90 = lambda *_: (3, "")
     device._set_target_ex_ps90 = lambda *_: (True, "")
-    device._go_target_ps90 = lambda *_: (True, "")
+    device._go_target_ps90 = lambda *_, **_options: (True, "")
     device._get_pos_ex_ps90 = read
     device._motor_off_ps90 = lambda _, axis: trial.off.append((axis, trial.tick)) or (True, "")
     return trial
@@ -145,7 +145,8 @@ def test_keep_on_prevents_power_off(rig, profile):
     device = rig.device
     params = device._delay_lines_parameters[1]
     if profile == "tcp":
-        device._is_tcp_backend_active = lambda: True
+        device.lib = rig.module._PS90TcpAdapter("simulator")
+        device.lib._controller._socket = object()
         device.ovis_tcp_keep_motor_on = True
     else:
         params["keep_on"] = profile == "axis"
@@ -230,7 +231,7 @@ def test_old_session_cannot_switch_off_after_reconnect(rig, event):
 def test_delete_during_go_target_cannot_arm_worker(rig):
     device = rig.device
 
-    def start(*_):
+    def start(*_, **_options):
         device.delete_device()
         return True, ""
 

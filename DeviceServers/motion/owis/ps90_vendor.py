@@ -4,6 +4,13 @@ import ctypes
 from time import sleep
 from typing import Tuple, Union
 
+from DeviceServers.motion.owis.motion_result import MOTION_NOT_DISPATCHED, MOTION_UNCONFIRMED
+from DeviceServers.motion.owis.ps90_tcp_adapter import (
+    GO_CANCELLED,
+    GO_NOT_DISPATCHED,
+    GO_UNCONFIRMED,
+    _PS90TcpAdapter,
+)
 from utilities.tools.decorators import development_mode
 
 dev_mode = False
@@ -380,7 +387,7 @@ class PS90VendorCalls:
         return res, self._error_OWIS_ps90(error, 1)
 
     @development_mode(dev=dev_mode, with_return=(True, "DEV MODE"))
-    def _go_target_ps90(self, control_unit: int, axis: int) -> Tuple[Union[bool, str]]:
+    def _go_target_ps90(self, control_unit: int, axis: int, *, before_dispatch=None) -> Tuple[Union[bool, str]]:
         """Long PS90_GoTarget (long Index, long AxisId)
         Description
         start positioning of an axis.
@@ -404,9 +411,33 @@ class PS90VendorCalls:
         control_unit = ctypes.c_long(control_unit)
         axis = int(axis)
         axis = ctypes.c_long(axis)
+        lib = self.lib
         sleep(time_ps_delay)
-        res = self.lib.PS90_GoTarget(control_unit, axis)
-        return True if res == 0 else False, self._error_OWIS_ps90(res, 1)
+        if self.lib is not lib:
+            return False, f"{MOTION_NOT_DISPATCHED}: transport changed before PGO"
+        if isinstance(lib, _PS90TcpAdapter):
+            res = lib.PS90_GoTarget(control_unit, axis, before_dispatch=before_dispatch)
+            if res == GO_NOT_DISPATCHED:
+                return False, f"{MOTION_NOT_DISPATCHED}: initial position unavailable"
+            if res == GO_CANCELLED:
+                return False, f"{MOTION_NOT_DISPATCHED}: cancelled before PGO"
+            if res == GO_UNCONFIRMED:
+                return False, f"{MOTION_UNCONFIRMED}: PGO may have reached the controller"
+        else:
+            if before_dispatch is not None:
+                try:
+                    allowed = before_dispatch()
+                except Exception:
+                    allowed = False
+                if not allowed:
+                    return False, f"{MOTION_NOT_DISPATCHED}: cancelled before PGO"
+            try:
+                res = lib.PS90_GoTarget(control_unit, axis)
+            except Exception:
+                return False, f"{MOTION_UNCONFIRMED}: native GoTarget call failed"
+            if res == -2:
+                return False, f"{MOTION_UNCONFIRMED}: native GoTarget communication error"
+        return res == 0, self._error_OWIS_ps90(res, 1)
 
     @development_mode(dev=dev_mode, with_return=(True, "DEV MODE"))
     def __get_read_error_ps90(self, control_unit: int) -> int:

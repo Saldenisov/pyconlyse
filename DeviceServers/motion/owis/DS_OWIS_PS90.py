@@ -25,6 +25,8 @@ from DeviceServers.motion.owis.ps90_connection import (
     discover_controller,
     recover_controller_connection,
 )
+from DeviceServers.motion.owis.motion_result import MOTION_NOT_DISPATCHED, write_axis_position
+from DeviceServers.motion.owis.ps90_dispatch import MoveToken, submit_move, transport as _transport
 from DeviceServers.motion.owis.ps90_follow import Follow, retire_followers, track_axis_update
 from DeviceServers.motion.owis.ps90_tcp_adapter import _PS90TcpAdapter
 from DeviceServers.motion.owis.ps90_vendor import PS90VendorCalls
@@ -38,14 +40,6 @@ try:
 except ModuleNotFoundError:
     from base.motor import DS_MOTORIZED_MULTI_AXES
     from base.hardware_lifecycle import HardwareConnectionState, InitializationState
-
-
-def _transport(device):
-    lib = getattr(device, "lib", None)
-    # The TCP adapter can reopen its socket without replacing the adapter.
-    if isinstance(lib, _PS90TcpAdapter):
-        return lib._controller._socket
-    return lib
 
 
 class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
@@ -63,6 +57,8 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
             DevState.INIT,
             DevState.ON,
         ],
+        # A failed health query must not disable Stop on the existing connection.
+        "stop_axis": [*DS_MOTORIZED_MULTI_AXES.RULES["stop_axis"], DevState.FAULT],
         # Keep status polling active in FAULT so reconnection logic can self-heal.
         "get_controller_status": [
             DevState.ON,
@@ -116,10 +112,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return self._delay_lines_parameters[1]["position"]
 
     def write_pos1(self, pos):
-        if 1 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 1 configured.")
-            return
-        self.move_axis([1, pos])
+        write_axis_position(self, 1, pos)
 
     @attribute(
         label="Axis 2 pos",
@@ -134,10 +127,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return self._delay_lines_parameters[2]["position"]
 
     def write_pos2(self, pos):
-        if 2 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 2 configured.")
-            return
-        self.move_axis([2, pos])
+        write_axis_position(self, 2, pos)
 
     @attribute(
         label="Axis 3 pos",
@@ -152,10 +142,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return self._delay_lines_parameters[3]["position"]
 
     def write_pos3(self, pos):
-        if 3 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 3 configured.")
-            return
-        self.move_axis([3, pos])
+        write_axis_position(self, 3, pos)
 
     @attribute(
         label="Axis 4 pos",
@@ -171,10 +158,7 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return self._delay_lines_parameters[4]["position"]
 
     def write_pos4(self, pos):
-        if 4 not in self._delay_lines_parameters:
-            self.error(f"{self.device_name} has no axis 4 configured.")
-            return
-        self.move_axis([4, pos])
+        write_axis_position(self, 4, pos)
 
     def get_pos(self, axis):
         return self._delay_lines_parameters[axis]["position"]
@@ -640,78 +624,38 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
         return result
 
     def move_axis_local(self, args) -> Union[int, str]:
-        axis = int(args[0])
-        pos: float = args[1]
-
+        axis, position = int(args[0]), args[1]
+        # Admission in the base command precedes this call. A health poll can
+        # invalidate the controller before we claim the transport here.
         with self._get_lifecycle_lock():
-            session = self.follow
-            session.pop(axis, None)
-            operation_id = getattr(self, "_axis_motion_operation_ids", {}).get(axis)
-
-        ready_res = self._ensure_axis_ready_for_motion(axis)
-        if ready_res != 0:
-            return ready_res
-
-        set_res, set_comments = self._set_target_ex_ps90(self.control_unit_id, axis, pos)
-        if not set_res:
-            result = (
-                f"ERROR: Device {self.device_name} set_target_ex to {pos} for axis {axis} "
-                f"did NOT work {set_comments}."
-            )
-            self.error(result)
+            if self.get_state() != DevState.ON or (
+                self._is_tcp_backend_active() and _transport(self) is None
+            ):
+                return f"ERROR: {MOTION_NOT_DISPATCHED}: axis {axis} controller unavailable."
+            move = MoveToken(self, axis)
+        result = submit_move(move, position)
+        if result != 0:
             return result
-
-        res, comments = self._go_target_ps90(self.control_unit_id, axis)
-        if (not res) and isinstance(comments, str) and ("wrong state" in comments.lower()):
-            self.info(
-                f"{self.device_name} axis {axis} reported wrong state on go_target; "
-                "retrying once after reinit.",
-                True,
-            )
-            ready_res = self._ensure_axis_ready_for_motion(axis, force_reinit=True)
-            if ready_res == 0:
-                set_res, set_comments = self._set_target_ex_ps90(self.control_unit_id, axis, pos)
-                if not set_res:
-                    result = (
-                        f"ERROR: Device {self.device_name} set_target_ex retry to {pos} "
-                        f"for axis {axis} did NOT work {set_comments}."
+        self.info(f"Device {self.device_name} axis {axis} started moving to {position}.", True)
+        with self._get_lifecycle_lock():
+            if move.current() and not self._keep_motor_powered(axis):
+                try:
+                    worker = Thread(target=self.follow_after_moving, args=(axis,), daemon=True)
+                    move.session[axis] = Follow(
+                        worker, move.operation_id, self._delay_lines_parameters[axis], move.transport,
+                        tcp_ready=(
+                            self.lib.axis_ready_for_follow(axis)
+                            if self._is_tcp_backend_active() else None
+                        ),
                     )
-                    self.error(result)
-                    return result
-                res, comments = self._go_target_ps90(self.control_unit_id, axis)
-            else:
-                return ready_res
-
-        if res:
-            self.info(
-                f"Device {self.device_name} axis {axis} started moving to {pos}.",
-                True,
-            )
-            with self._get_lifecycle_lock():
-                if session is self.follow and not self._keep_motor_powered(axis):
-                    try:
-                        worker = Thread(target=self.follow_after_moving, args=(axis,), daemon=True)
-                        session[axis] = Follow(
-                            worker, operation_id, self._delay_lines_parameters[axis], _transport(self),
-                            tcp_ready=(
-                                self.lib.axis_ready_for_follow(axis)
-                                if self._is_tcp_backend_active() else None
-                            ),
-                        )
-                        worker.start()
-                    except Exception as error:
-                        session.pop(axis, None)
-                        self.error(
-                            f"Axis {axis} move accepted but follow timer could not start: "
-                            f"{error}. Motor state unchanged."
-                        )
-            result = 0
-        else:
-            if not self._keep_motor_powered(axis):
-                self.turn_off_axis(axis)
-            result = f"ERROR: Device {self.device_name} axis {axis} did NOT start moving: {comments}."
-            self.error(result)
-        return result
+                    worker.start()
+                except Exception as error:
+                    move.session.pop(axis, None)
+                    self.error(
+                        f"Axis {axis} move accepted but follow timer could not start: "
+                        f"{error}. Motor state unchanged."
+                    )
+        return 0
 
     def follow_after_moving(self, axis, wait=1.0, stable_needed=5, eps=1e-4, max_wait_s=180.0):
         with self._get_lifecycle_lock():
@@ -758,6 +702,10 @@ class DS_OWIS_PS90(DS_MOTORIZED_MULTI_AXES, PS90VendorCalls):
                     self.follow.pop(axis)
 
     def stop_axis_local(self, axis: int) -> Union[int, str]:
+        if self.get_state() == DevState.FAULT and (
+            _transport(self) is None or getattr(self, "_device_id_internal", -1) == -1
+        ):
+            return f"ERROR: Cannot stop axis {axis}: no live PS90 connection."
         # No pre-stop sample can confirm the result of this request.
         with track_axis_update(self, axis):
             res, comments = self._stop_axis_ps90(self.control_unit_id, axis)

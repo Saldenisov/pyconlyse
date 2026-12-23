@@ -4,6 +4,11 @@ import time
 from threading import Lock, local
 from typing import Optional
 
+# Private TCP outcomes, separate from the DLL's retryable wrong-state code.
+GO_UNCONFIRMED = -1001
+GO_NOT_DISPATCHED = -1002
+GO_CANCELLED = -1003
+
 
 class _Readback(local):
     # The vendor wrapper requests the error separately, after a delay.
@@ -100,8 +105,12 @@ class _PS90TcpAdapter:
         gear_ratio = float(gear_ratio) if gear_ratio else 1.0
         return pitch, inc_rev, gear_ratio
 
-    def _astat_axis_char(self, axis: int) -> str:
+    def _astat_axis_char(self, axis: int, *, strict: bool = True) -> str:
         astat = (self._controller.query("?ASTAT") or "").strip().upper()
+        # A diagnostic like TIMEOUT or ERROR is not an array of axis
+        # states. U denotes an unused slot on the supported firmware.
+        if strict and any(ch not in "RTMOLUI" for ch in astat):
+            return ""
         idx = int(axis) - 1
         if 0 <= idx < len(astat):
             return astat[idx]
@@ -174,7 +183,7 @@ class _PS90TcpAdapter:
     def _wait_axis_ready(self, axis: int) -> bool:
         deadline = time.monotonic() + self._ovi_ready_timeout
         while time.monotonic() < deadline:
-            ch = self._astat_axis_char(axis)
+            ch = self._astat_axis_char(axis, strict=False)
             if ch == "R":
                 return True
             time.sleep(self._ovi_poll_interval)
@@ -262,10 +271,9 @@ class _PS90TcpAdapter:
         try:
             self._ensure_connected()
             serial = (self._controller.get_serial_number() or "").strip()
-            if not serial:
-                serial = "0"
-            max_len = max(0, self._to_int(length) - 1)
-            encoded = serial.encode("utf-8", errors="ignore")[:max_len]
+            if not serial.isascii() or not serial.isdecimal() or len(serial) >= self._to_int(length):
+                raise ValueError("Invalid or truncated PS90 serial number")
+            encoded = serial.encode("ascii")
             buf.value = encoded
             self._ok()
             return len(encoded)
@@ -338,21 +346,43 @@ class _PS90TcpAdapter:
         except Exception:
             return self._fail(-1)
 
-    def PS90_GoTarget(self, _control_unit, axis):
+    def PS90_GoTarget(self, _control_unit, axis, *, before_dispatch=None):
+        from owis_ps90_tcp import DispatchCancelled
+
         try:
             self._ensure_connected()
             axis_i = self._to_int(axis)
-            pos_before = float(self._controller.get_position(axis_i))
-            ok = self._controller.go_target(axis_i)
-            if not ok:
-                return self._fail(-4)
-            target = self._target_counts.get(axis_i)
+            connection = self._controller._socket
+            pos_before = self._controller.get_position(axis_i, strict=True)
+        except Exception:
+            return self._fail(GO_NOT_DISPATCHED)
 
-            # Confirm movement start (or immediate target reach) to avoid false "success".
+        # A failed sendall can follow a partial write. Only the guard can
+        # prove that PGO was not attempted after entry to go_target.
+        def permitted():
+            return self._controller._socket is connection and (
+                before_dispatch is None or before_dispatch()
+            )
+
+        try:
+            sent = self._controller.go_target(axis_i, before_dispatch=permitted)
+        except DispatchCancelled:
+            return self._fail(GO_CANCELLED)
+        except Exception:
+            return self._fail(GO_UNCONFIRMED)
+        if not sent:
+            return self._fail(GO_UNCONFIRMED)
+
+        try:
+            target = self._target_counts.get(axis_i)
             deadline = time.monotonic() + 1.5
             while time.monotonic() < deadline:
                 ch = self._astat_axis_char(axis_i)
-                pos_now = float(self._controller.get_position(axis_i))
+                if self._controller._socket is not connection or ch not in ("R", "T", "M"):
+                    return self._fail(GO_UNCONFIRMED)
+                pos_now = self._controller.get_position(axis_i, strict=True)
+                if self._controller._socket is not connection:
+                    return self._fail(GO_UNCONFIRMED)
                 if ch == "T":
                     return self._ok()
                 if target is not None and abs(pos_now - float(target)) <= 2.0:
@@ -360,9 +390,9 @@ class _PS90TcpAdapter:
                 if abs(pos_now - pos_before) >= 2.0:
                     return self._ok()
                 time.sleep(0.05)
-            return self._fail(-4)
         except Exception:
-            return self._fail(-2)
+            return self._fail(GO_UNCONFIRMED)
+        return self._fail(GO_UNCONFIRMED)
 
     def PS90_MotorInit(self, _control_unit, axis):
         try:
@@ -402,7 +432,7 @@ class _PS90TcpAdapter:
 
     def PS90_Stop(self, _control_unit, axis):
         try:
-            self._ensure_connected()
+            # Never open a new session to stop a move on a lost one.
             self._controller.stop(self._to_int(axis))
             return self._ok()
         except Exception:

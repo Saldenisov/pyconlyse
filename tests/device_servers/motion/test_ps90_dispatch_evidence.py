@@ -5,10 +5,6 @@ from types import SimpleNamespace
 import pytest
 
 
-class FalseConfirmation(AssertionError):
-    """Only mark an observed false positive as an expected failure."""
-
-
 @pytest.fixture
 def replay(monkeypatch):
     from DeviceServers.motion.owis import ps90_tcp_adapter, ps90_vendor
@@ -42,43 +38,32 @@ def replay(monkeypatch):
     return device, commands, replies
 
 
-missing_serial = pytest.mark.xfail(
-    strict=True, raises=FalseConfirmation,
-    reason="PS90_GetSerNumber substitutes a numeric zero for a missing serial reply",
-)
-
-
 @pytest.mark.parametrize("reply, expected", [
-    (" 25010013\r", 25010013), ("garbage", -1),
-    pytest.param("", -1, marks=missing_serial, id="empty"),
-    pytest.param(None, -1, marks=missing_serial, id="timeout"),
+    (" 25010013\r", 25010013), ("0", 0), ("0012", 12), ("garbage", -1),
+    ("  ", -1), ("1_2", -1), ("01234567890123456789012345", -1),
+    pytest.param("", -1, id="empty"),
+    pytest.param(None, -1, id="timeout"),
 ])
 def test_serial_reply_must_identify_the_controller(replay, reply, expected):
     device, commands, replies = replay
     replies.append(reply)
     actual = device._get_serial_number_ps90(1)
     assert commands == ["?SERNUM"]
-    if expected == -1 and actual >= 0:
-        raise FalseConfirmation(f"Missing serial accepted as {actual}")
     assert actual == expected
-
-
-missing_count = pytest.mark.xfail(
-    strict=True, raises=FalseConfirmation,
-    reason="PS90_GoTarget accepts invalid count evidence as a displacement or a zero target",
-)
+    assert (device.lib.PS90_GetReadError(1) != 0) == (expected == -1)
 
 
 @pytest.mark.parametrize("target, before, state, after, accepted", [
     pytest.param(1, "100", "T", "100", True, id="transition"),
     pytest.param(1, "100", "R", "105", True, id="displacement"),
+    pytest.param(1, "100", "MRU", "102", True, id="minimum-displacement"),
     pytest.param(0, "0", "R", "-0", True, id="genuine-zero-target"),
+    pytest.param(1, "198", "RIOUL", "198", True, id="within-two-counts"),
     pytest.param(1, "100", "R", "100", False, id="no-motion"),
-    pytest.param(1, "", "R", "100", False, marks=missing_count, id="empty-before"),
-    pytest.param(1, "bad", "R", "100", False, marks=missing_count, id="malformed-before"),
-    pytest.param(1, "100", "R", "bad", False, marks=missing_count, id="malformed-after"),
-    pytest.param(0, "0", "R", None, False, marks=missing_count, id="timeout-at-zero"),
-    pytest.param(1, "100", "R", "inf", False, marks=missing_count, id="nonfinite-after"),
+    pytest.param(1, "100", "R", "bad", False, id="malformed-after"),
+    pytest.param(0, "0", "R", None, False, id="timeout-at-zero"),
+    pytest.param(1, "100", "R", "inf", False, id="nonfinite-after"),
+    pytest.param(1, "100", "T", "", False, id="transition-without-count"),
 ])
 def test_dispatch_requires_movement_or_a_verified_target(
     replay, target, before, state, after, accepted
@@ -87,11 +72,185 @@ def test_dispatch_requires_movement_or_a_verified_target(
     replies.extend((before, state, after))
     assert device._set_target_ex_ps90(1, 1, target) == (True, "")
     success, detail = device._go_target_ps90(1, 1)
-    assert commands[:2] == [f"PSET1={target * 200}", "?CNT1"]
-    assert commands.count("PGO1") <= 1
-    if success:
-        assert commands[2:] == ["PGO1", "?ASTAT", "?CNT1"]
-        if not accepted:
-            raise FalseConfirmation(f"Accepted {before!r} -> {after!r} at ASTAT {state}")
+    assert commands == [f"PSET1={target * 200}", "?CNT1", "PGO1", "?ASTAT", "?CNT1"]
     assert success is accepted
-    assert bool(detail) is not accepted
+    if accepted:
+        assert detail == ""
+    else:
+        assert detail.startswith("PS90 motion unconfirmed")
+        assert "wrong state" not in detail.lower()
+
+
+@pytest.mark.parametrize("before", [
+    pytest.param("", id="empty-before"),
+    pytest.param("bad", id="malformed-before"),
+    None, "NaN", "-inf", "1_2",
+])
+def test_invalid_baseline_prevents_pgo(replay, before):
+    device, commands, replies = replay
+    replies.extend((before, "R", "100"))
+    assert device._set_target_ex_ps90(1, 1, 1) == (True, "")
+    success, detail = device._go_target_ps90(1, 1)
+    assert not success and detail.startswith("PS90 motion not dispatched")
+    assert commands == ["PSET1=200", "?CNT1"]
+
+
+@pytest.mark.parametrize("state", [None, "", "TIMEOUT", "?", "O", "U"])
+def test_missing_or_inactive_status_cannot_confirm_dispatch(replay, state):
+    device, commands, replies = replay
+    replies.extend(("100", state, "200"))
+    success, detail = device._go_target_ps90(1, 1)
+    assert not success and detail.startswith("PS90 motion unconfirmed")
+    assert commands == ["?CNT1", "PGO1", "?ASTAT"]
+
+
+@pytest.mark.parametrize("phase", ["send", "drain"])
+def test_exception_after_possible_pgo_send_is_ambiguous(replay, phase):
+    device, commands, replies = replay
+    controller = device.lib._controller
+    replies.append("100")
+    send = controller._socket.sendall
+
+    def sendall(data):
+        send(data)
+        if data == b"PGO1\r" and phase == "send":
+            raise TimeoutError
+
+    def drain():
+        if commands and commands[-1] == "PGO1" and phase == "drain":
+            raise ConnectionResetError
+
+    controller._socket.sendall = sendall
+    controller._drain_socket = drain
+    success, detail = device._go_target_ps90(1, 1, before_dispatch=lambda: True)
+    assert not success and detail.startswith("PS90 motion unconfirmed")
+    assert commands == ["?CNT1", "PGO1"]
+
+
+def test_disconnected_stop_cannot_open_another_session(replay):
+    device, commands, _ = replay
+    controller = device.lib._controller
+    controller._socket = None
+    controller.connect = lambda: pytest.fail("unexpected reconnect")
+    assert device._stop_axis_ps90(1, 1) == (False, "communication error")
+    assert commands == []
+
+
+@pytest.mark.parametrize("code, expected", [
+    (-4, "axis is in wrong state"), (-3, "syntax error"), (0, ""),
+])
+def test_native_dll_retains_original_error_meaning(replay, code, expected):
+    device, _, _ = replay
+    device.lib = SimpleNamespace(PS90_GoTarget=lambda unit, axis: code)
+    assert device._go_target_ps90(1, 1) == (code == 0, expected)
+
+
+def test_stop_winning_the_exchange_lock_prevents_pgo(replay):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    device, commands, replies = replay
+    controller = device.lib._controller
+    lock = controller.exchange_lock
+    waiting, stopped = Event(), Event()
+    checks = []
+
+    class Gate:
+        acquisitions = 0
+
+        def __enter__(self):
+            self.acquisitions += 1
+            if self.acquisitions == 2:
+                # The baseline has returned. PGO has not acquired the wire.
+                waiting.set()
+                if not stopped.wait(5):
+                    pytest.fail("Stop did not complete before PGO")
+            lock.acquire()
+
+        def __exit__(self, *_):
+            lock.release()
+
+    def permit():
+        checks.append((lock.locked(), stopped.is_set()))
+        return not stopped.is_set()
+
+    controller.exchange_lock = Gate()
+    replies.append("100")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(device._go_target_ps90, 1, 1, before_dispatch=permit)
+        try:
+            assert waiting.wait(5)
+            assert device._stop_axis_ps90(1, 1)[0]
+        finally:
+            stopped.set()
+        success, detail = future.result(timeout=5)
+    assert not success and detail.startswith("PS90 motion not dispatched")
+    assert checks == [(True, True)]
+    assert commands == ["?CNT1", "STOP1"]
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_guard_exception_prevents_dispatch(replay, native):
+    device, commands, replies = replay
+    if native:
+        device.lib = SimpleNamespace(PS90_GoTarget=lambda *_: pytest.fail("unexpected PGO"))
+    replies.append("100")
+
+    def failed_check():
+        raise RuntimeError("guard failed")
+
+    success, detail = device._go_target_ps90(1, 1, before_dispatch=failed_check)
+    assert not success and detail.startswith("PS90 motion not dispatched")
+    assert commands == ([] if native else ["?CNT1"])
+
+
+def test_late_transport_change_cannot_dispatch_on_replacement(replay, monkeypatch):
+    from DeviceServers.motion.owis import ps90_vendor
+
+    device, commands, _ = replay
+    replacement = SimpleNamespace(PS90_GoTarget=lambda *_: pytest.fail("unexpected PGO"))
+    monkeypatch.setattr(ps90_vendor, "sleep", lambda _: setattr(device, "lib", replacement))
+    success, detail = device._go_target_ps90(1, 1, before_dispatch=lambda: True)
+    assert not success and detail.startswith("PS90 motion not dispatched")
+    assert not commands
+
+
+@pytest.mark.parametrize("error", [-2, TimeoutError("native transport")])
+def test_native_go_communication_loss_is_unconfirmed(replay, error):
+    device, commands, _ = replay
+
+    def go(unit, axis):
+        commands.append((unit.value, axis.value))
+        if isinstance(error, Exception):
+            raise error
+        return error
+
+    device.lib = SimpleNamespace(PS90_GoTarget=go)
+    success, detail = device._go_target_ps90(1, 1, before_dispatch=lambda: True)
+    assert not success and detail.startswith("PS90 motion unconfirmed")
+    assert commands == [(1, 1)]
+
+
+@pytest.mark.parametrize("replace_at", ["baseline", "status", "count"])
+def test_proof_cannot_span_socket_replacement(replay, replace_at):
+    device, commands, replies = replay
+    controller = device.lib._controller
+    query = controller.query
+    replies.extend(("100", "R", "200"))
+
+    def replace(command):
+        result = query(command)
+        stage = "status" if command == "?ASTAT" else "count" if "PGO1" in commands else "baseline"
+        if stage == replace_at:
+            controller._socket = type(controller._socket)()
+        return result
+
+    controller.query = replace
+    success, detail = device._go_target_ps90(1, 1)
+    assert not success
+    if replace_at == "baseline":
+        assert detail.startswith("PS90 motion not dispatched")
+        assert commands == ["?CNT1"]
+    else:
+        assert detail.startswith("PS90 motion unconfirmed")
+        assert commands.count("PGO1") == 1
