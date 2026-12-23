@@ -22,8 +22,23 @@ from web.backend.vd2_preview_wire import PREVIEW_MEDIA_TYPE as PREVIEW_MEDIA_TYP
 def install_vd2_coordinator_routes(api):
     routes = api.pump_probe_vd2_api
 
-    def status(coordinator):
-        state = json.loads(coordinator.command_inout("GetState"))
+    def status(coordinator, *, refresh=False):
+        state = None
+        if refresh:
+            # Current DS_VD2 returns GetState after reading Kymera and DG645.
+            # Older servers may only acknowledge the command. Do not retry
+            # the refresh or hide failures from the command itself.
+            reply = coordinator.command_inout("RefreshInstrumentValues")
+            try:
+                snapshot = json.loads(reply)
+            except (TypeError, ValueError):
+                snapshot = None
+            if isinstance(snapshot, dict) and {
+                "state", "phase", "time_range", "error", "frames", "prepared", "trigger_rate_hz"
+            } <= snapshot.keys():
+                state = snapshot
+        if state is None:
+            state = json.loads(coordinator.command_inout("GetState"))
         return status_payload(state, api.VD2_COORDINATOR_DEVICE, api.tango_optics.VD2_GRATING_BLAZE_NM)
 
     def proxy(name, timeout):
@@ -259,9 +274,7 @@ def install_vd2_coordinator_routes(api):
                     if path == "/runtime/state":
                         return jsonify(success=True, readout_backend="tango", hpdta_running=False,
                                        remoteex_running=False, device=status(coordinator))
-                    if path == "/refresh":
-                        coordinator.command_inout("RefreshInstrumentValues")
-                    return jsonify(status(coordinator))
+                    return jsonify(status(coordinator, refresh=path == "/refresh"))
                 except Exception as exc:
                     if api.camera_serialization_timeout(exc):
                         return deferred(path)

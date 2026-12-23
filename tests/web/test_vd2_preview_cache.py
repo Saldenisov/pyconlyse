@@ -1,6 +1,7 @@
 """Interleaved VD2 preview requests with fixed camera counters and synthetic pixels."""
 
 import json
+from pathlib import Path
 import struct
 from threading import Lock
 from types import SimpleNamespace
@@ -18,9 +19,12 @@ from web.backend.vd2_coordinator_api import PREVIEW_PNG_TYPE, install_vd2_coordi
 
 @pytest.fixture
 def rig(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "web/backend"))
     app = Flask(__name__)
     routes = Blueprint("vd2", __name__, url_prefix="/vd2")
     routes.add_url_rule("/preview", view_func=lambda: None)
+    routes.add_url_rule("/refresh", endpoint="refresh", methods=["POST"], view_func=lambda: None)
+    routes.add_url_rule("/state", endpoint="state", view_func=lambda: None)
     state = {
         "state": "RUNNING", "time_range": "1 us", "error": "",
         "values": {"delay_burst_mode": "On"},
