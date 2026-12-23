@@ -19,7 +19,9 @@ import uuid
 
 from legacy.xp_acq_agent.elyse_agent.protocol import recv_message, send_message
 from legacy.xp_acq_agent.elyse_agent.supervision_wire import validate_key
-from legacy.xp_acq_agent.elyse_agent.telemetry_relay import DeadlineSocket, MAX_RELAY_FRAME, canonical, sign
+from legacy.xp_acq_agent.elyse_agent.telemetry_relay import (
+    DeadlineSocket, MAX_RELAY_FRAME, TelemetryTCPServer, canonical, sign,
+)
 from legacy.xp_acq_agent.elyse_agent.labview_telemetry import ALL_PUBLICATIONS, validate_packet
 from legacy.xp_acq_agent.elyse_agent.shared_state import (
     BANKS, SNAPSHOT_PUBLICATION, expand_snapshot, validate_snapshot_packet,
@@ -216,7 +218,7 @@ class _Handler(socketserver.BaseRequestHandler):
             return
 
 
-class TelemetrySinkServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+class TelemetrySinkServer(TelemetryTCPServer):
     # server_close joins bounded in-flight handlers before the store is closed.
     daemon_threads = False
     allow_reuse_address = True

@@ -382,10 +382,15 @@ class SharedStateStore(object):
         self.clock = clock or time.monotonic
         self.outbox = LatestSnapshotOutbox(clock=self.clock)
         self.lock = threading.RLock()
-        self._latest = None
+        self._bank_count = 0
         self._received_at = None
         self.accepted = self.rejected = 0
         self.last_error = ""
+
+    def note_ingress_overload(self):
+        with self.lock:
+            self.rejected += 1
+            self.last_error = "VI_INGRESS_BUSY"
 
     def ingest(self, raw, peer):
         if peer != "127.0.0.1":
@@ -422,7 +427,8 @@ class SharedStateStore(object):
             encoded = validate_snapshot_packet(packet)
             received_utc = datetime.datetime.utcnow().isoformat() + "Z"
             self.outbox.enqueue(encoded, received_utc)
-            self._latest = copy.deepcopy(packet)
+            # The outbox owns the payload. Status needs only the accepted count.
+            self._bank_count = len(records)
             self._received_at = self.clock()
             self.accepted += 1
             self.last_error = ""
@@ -450,9 +456,7 @@ class SharedStateStore(object):
                 xml_diagnostics=dict(self.xml_diagnostics),
                 latest_age_seconds=age,
                 stale=age is None or age >= 2,
-                bank_count=0
-                if self._latest is None
-                else len(self._latest["data"]["banks"]),
+                bank_count=self._bank_count,
                 storage_mode="latest_snapshot_plus_one_inflight_ram",
                 hardware_writes=False,
                 physical_measurements_verified=False,

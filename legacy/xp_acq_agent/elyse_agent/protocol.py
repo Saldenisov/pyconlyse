@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+import io
 import json
 import struct
 
@@ -10,15 +11,19 @@ HEADER_SIZE = 4
 
 
 def recv_exact(sock, byte_count):
-    chunks = []
+    # Per-fragment lists and the join table can dwarf a bounded wire frame
+    # when a peer trickles small reads. Keep one contiguous buffer instead.
+    payload = io.BytesIO()
     remaining = byte_count
     while remaining:
-        chunk = sock.recv(remaining)
+        chunk = sock.recv(min(remaining, 65536))
         if not chunk:
             raise EOFError("connection closed while receiving frame")
-        chunks.append(chunk)
+        if len(chunk) == byte_count:
+            return chunk
+        payload.write(chunk)
         remaining -= len(chunk)
-    return b"".join(chunks)
+    return payload.getvalue()
 
 
 def recv_message(sock, max_frame_bytes):

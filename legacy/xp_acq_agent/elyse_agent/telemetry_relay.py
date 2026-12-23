@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import socket
+import socketserver
 import threading
 import time
 import uuid
@@ -19,6 +20,44 @@ from .supervision_wire import validate_key
 
 
 MAX_RELAY_FRAME = 1048576
+
+
+class TelemetryTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """Bound simultaneous decoders and thread stacks before starting workers."""
+    max_handlers = 4
+
+    def __init__(self, address, handler):
+        self._slots = threading.BoundedSemaphore(self.max_handlers)
+        socketserver.TCPServer.__init__(self, address, handler)
+
+    def process_request(self, request, address):
+        if not self._slots.acquire(False):
+            # Fence Initialize before socket I/O. No ACK means the signed
+            # sender retains its in-flight head.
+            try:
+                self.on_overload(address)
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            socketserver.ThreadingMixIn.process_request(self, request, address)
+        except Exception:
+            # Failed worker creation also leaves arriving VI data unread.
+            # socketserver closes this connection after the exception.
+            try:
+                self.on_overload(address)
+            finally:
+                self._slots.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            socketserver.ThreadingMixIn.process_request_thread(self, request, address)
+        finally:
+            self._slots.release()
+
+    def on_overload(self, address):
+        pass
 
 
 class DeadlineSocket(object):
@@ -158,7 +197,8 @@ class TelemetryRelay(object):
 
     def _run(self):
         while not self._stop.is_set():
-            if self.outbox.peek() is None:
+            # peek() decodes a complete JSON packet. Only send_once needs it.
+            if not self.outbox.changed.is_set():
                 self.outbox.changed.wait(0.25)
                 continue
             try:

@@ -5,7 +5,7 @@ import time
 
 from .protocol import recv_exact, send_message
 from .shared_state import MAX_XML_BYTES
-from .telemetry_relay import DeadlineSocket
+from .telemetry_relay import DeadlineSocket, TelemetryTCPServer
 
 
 class _Handler(socketserver.BaseRequestHandler):
@@ -31,7 +31,7 @@ class _Handler(socketserver.BaseRequestHandler):
             pass  # No claim that the VI received the local acknowledgement.
 
 
-class SharedStateServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+class SharedStateServer(TelemetryTCPServer):
     allow_reuse_address = True
     daemon_threads = False
 
@@ -39,4 +39,8 @@ class SharedStateServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
         if address[0] != "127.0.0.1":
             raise ValueError("shared-state ingress must be IPv4 loopback")
         self.store = store
-        socketserver.TCPServer.__init__(self, address, _Handler)
+        TelemetryTCPServer.__init__(self, address, _Handler)
+
+    def on_overload(self, address):
+        if address[0] == "127.0.0.1":
+            self.store.note_ingress_overload()

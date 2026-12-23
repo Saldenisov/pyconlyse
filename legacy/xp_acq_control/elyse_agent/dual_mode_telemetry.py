@@ -47,6 +47,15 @@ class DualModeTelemetryPublisher(StandardTelemetryPublisher):
         self.sequence = packet["sequence"]
         self.error = ""
 
+    def note_ingress_overload(self):
+        # Rejected VI traffic must still inhibit Initialize, without refreshing
+        # the age or sequence of the last successfully decoded snapshot.
+        with self.runtime._lock:
+            self.last_vi_seen = self.clock()
+        with self.lock:
+            self.rejected += 1
+            self.last_error = "VI_INGRESS_BUSY"
+
     def ingest(self, raw, peer):
         if peer != "127.0.0.1":
             raise ValueError("VI snapshot ingestion requires IPv4 loopback")
