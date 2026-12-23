@@ -3,6 +3,7 @@ from base64 import b64encode
 from gzip import compress
 from io import BytesIO
 import struct
+from threading import Lock
 
 from flask import Response, jsonify, request
 import numpy as np
@@ -45,28 +46,19 @@ def _prefer_identity(media_type):
     return encodings.get("identity", encodings.get("*", 1)) > 0
 
 
-def make_preview_response():
-    """Cache only the latest payload and its wire variants per coordinator."""
-    cached_preview_response = None
-    cached_png = None
+class _WireVariant:
+    """One representation of immutable pixels, with the most recent metadata."""
 
-    def preview_response(payload, display):
-        nonlocal cached_preview_response, cached_png
-        if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
-            return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
-        # A plain */* request still gets the original JSON representation.
-        media_type = next((mime for mime, quality in request.accept_mimetypes
-                           if quality > 0 and mime in (PREVIEW_PNG_TYPE, PREVIEW_MEDIA_TYPE, "application/json")),
-                          "application/json")
-        gzip = (media_type != PREVIEW_PNG_TYPE and request.accept_encodings["gzip"] > 0
-                and not _prefer_identity(media_type))
-        # A concurrent reader may replace the cache between lookups.
-        entry = cached_preview_response
-        if entry is None or entry[0] is not payload or entry[1] is not display:
-            entry = cached_preview_response = (payload, display, {})
-        variants = entry[2]
-        data, enc = variants.get((media_type, gzip), (None, None))
-        if data is None:
+    def __init__(self):
+        self.lock = Lock()
+        self.payload = None
+        self.result = None
+        self.png = None
+
+    def encode(self, payload, display, media_type, gzip):
+        with self.lock:
+            if self.payload is payload:
+                return self.result
             if media_type == "application/json":
                 encoded = b64encode(display).decode("ascii")
                 data = jsonify(dict(payload, pixels_b64=encoded)).get_data()
@@ -75,19 +67,50 @@ def make_preview_response():
                 if media_type == PREVIEW_PNG_TYPE:
                     # ROI metadata can differ across tabs viewing the exact same pixels.
                     size = (payload["width"], payload["height"])
-                    png = cached_png
-                    if png is None or png[0] is not display or png[1] != size:
+                    if self.png is None or self.png[0] != size:
                         image = Image.frombytes("L", size, display)
                         output = BytesIO()
                         image.save(output, format="PNG", compress_level=1)
-                        png = cached_png = (display, size, output.getvalue())
-                    display = png[2]
+                        self.png = (size, output.getvalue())
+                    display = self.png[1]
                 data = struct.pack("<I", len(metadata)) + metadata + display
+            enc = None
             if gzip:
                 zipped = compress(data, compresslevel=1)
                 if len(zipped) < len(data):
                     data, enc = zipped, "gzip"
-            variants[media_type, gzip] = (data, enc)
+            self.result = (data, enc)
+            self.payload = payload
+            return self.result
+
+
+def make_preview_response():
+    """Cache only the latest display and its wire variants per coordinator."""
+    cache_lock = Lock()
+    cached_display = None
+    variants = {}
+
+    def preview_response(payload, display):
+        nonlocal cached_display
+        if request.headers.get("X-VD2-Previous-Frame") == payload["received_at"]:
+            return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
+        # A plain */* request still gets the original JSON representation.
+        media_type = next((mime for mime, quality in request.accept_mimetypes
+                           if quality > 0 and mime in (PREVIEW_PNG_TYPE, PREVIEW_MEDIA_TYPE, "application/json")),
+                          "application/json")
+        gzip = (media_type != PREVIEW_PNG_TYPE and request.accept_encodings["gzip"] > 0
+                and not _prefer_identity(media_type))
+        # Detector fallback readers bypass the camera lock. Share only the
+        # requested encoding, so new frames and other formats need not wait.
+        key = (media_type, gzip)
+        with cache_lock:
+            if cached_display is not display:
+                cached_display = display
+                variants.clear()
+            if key not in variants:
+                variants[key] = _WireVariant()
+            variant = variants[key]
+        data, enc = variant.encode(payload, display, media_type, gzip)
         response = Response(data, mimetype=media_type)
         if enc:
             response.headers["Content-Encoding"] = enc
