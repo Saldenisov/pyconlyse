@@ -15,10 +15,8 @@ from scipy.optimize import minimize
 from scipy.signal import find_peaks
 
 from .beam_gaussian import gaussian_beam_overlay, cached_gaussian_beam_overlay
-from .beam_metrics import _grayscale_camera_image, cv2
+from .beam_metrics import RADIAL_CENTRE_VERSION, _grayscale_camera_image, cv2
 from .fit_cache import singleflight_cached
-
-RADIAL_CENTRE_VERSION = 'radial_profile_v5'
 
 
 @lru_cache(maxsize=8)

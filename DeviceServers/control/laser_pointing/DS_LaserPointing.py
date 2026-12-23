@@ -25,7 +25,6 @@ from DeviceServers.control.laser_pointing import adaptive_probes, alignment_jour
 from DeviceServers.control.laser_pointing.alignment_results import AlignmentStage, ContourMeasurement, retain_best
 from DeviceServers.control.laser_pointing.axis_stops import AxisStops
 from DeviceServers.motion.owis.motion_result import requires_verification
-from DeviceServers.control.laser_pointing.beam_radial import RADIAL_CENTRE_VERSION
 from DeviceServers.control.laser_pointing.alignment_journal import (
     AlignmentJournal, shadow_prediction,
 )
@@ -42,6 +41,7 @@ try:
         optical_point_group,
     )
     from DeviceServers.control.laser_pointing.beam_metrics import (
+        RADIAL_CENTRE_VERSION,
         beam_contour_symmetry,
         camera_contour_profile,
     )
@@ -63,7 +63,7 @@ except ModuleNotFoundError:
         bounded_pattern_search,
         optical_point_group,
     )
-    from beam_metrics import beam_contour_symmetry, camera_contour_profile
+    from beam_metrics import RADIAL_CENTRE_VERSION, beam_contour_symmetry, camera_contour_profile
     from DeviceServers.control.laser_pointing.confirmed_search import confirmed_centering_search, CenteringSearchCancelled
     from DeviceServers.control.laser_pointing.aperture_capture import find_capture_window
     from DeviceServers.control.laser_pointing.aperture_geometry import aperture_image_residual, ApertureGeometryUnavailable

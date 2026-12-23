@@ -12,6 +12,9 @@ except ImportError:  # Keep the controller available for manual operation.
     cv2 = None
 
 
+# Search fingerprints need the estimator identity without loading SciPy.
+RADIAL_CENTRE_VERSION = 'radial_profile_v5'
+
 CONTOUR_RELATIVE_HEIGHTS = (
     0.10, 0.16, 0.23, 0.31, 0.40, 0.50, 0.61, 0.72, 0.82
 )

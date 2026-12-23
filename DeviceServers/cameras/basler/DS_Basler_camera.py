@@ -4,11 +4,6 @@ import sys
 import time
 from pathlib import Path
 
-try:
-    import cv2
-except ImportError:  # Optional: only used for center-of-gravity calculation.
-    cv2 = None
-
 app_folder = Path(__file__).resolve().parents[3]
 sys.path.append(str(app_folder))
 
@@ -17,8 +12,6 @@ from threading import Event, Thread, current_thread
 from typing import Union
 
 import numpy as np
-
-from DeviceServers.control.laser_pointing.beam_metrics import beam_visibility
 
 try:
     from pypylon import genicam, pylon
@@ -31,6 +24,19 @@ from tango import AttrWriteType, DevState
 from tango.server import attribute, device_property
 
 from DeviceServers.base.camera import DS_CAMERA_CCD
+
+
+def _beam_metrics():
+    from DeviceServers.control.laser_pointing import beam_metrics
+
+    return beam_metrics
+
+
+def __getattr__(name):
+    """Keep the original module exports available to direct Python callers."""
+    if name in ("beam_visibility", "cv2"):
+        return getattr(_beam_metrics(), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class DS_Basler_camera(DS_CAMERA_CCD):
@@ -415,12 +421,13 @@ class DS_Basler_camera(DS_CAMERA_CCD):
         cX, cY = 1024, 1024
         self.CG_valid = False
         self.CG_area = 0.0
-        if cv2 is None:
+        metrics = _beam_metrics()
+        if metrics.cv2 is None:
             self.warn("OpenCV unavailable; center-of-gravity calculation skipped.")
             self.CG_position = {"X": cX, "Y": cY}
             return
         try:
-            diagnosis = beam_visibility(image, self.cg_threshold)
+            diagnosis = metrics.beam_visibility(image, self.cg_threshold)
             self.beam_visibility_state = str(diagnosis["status"])
             self.beam_visibility_detail = str(diagnosis["message"])
             self.ambient_light_detected = bool(diagnosis["ambient_light_high"])
@@ -578,6 +585,8 @@ class DS_Basler_camera(DS_CAMERA_CCD):
             return "Previous grabbing thread is still exiting"
 
         try:
+            # Load optional OpenCV before the camera starts filling buffers.
+            _beam_metrics()
             stop_event = Event()
             self._grabbing_stop_event = stop_event
             if self.latestimage:

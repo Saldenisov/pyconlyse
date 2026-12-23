@@ -8,7 +8,7 @@ from typing import Dict
 from uuid import uuid4
 
 from .automatic_search import optical_point_group
-from .beam_radial import RADIAL_CENTRE_VERSION
+from .beam_metrics import RADIAL_CENTRE_VERSION
 from .learned_response import ApertureResidualUnidentified
 from .search_configuration import (
     CAPTURE_SEARCH_MODES,
@@ -244,6 +244,10 @@ def cancel_keep_current(controller, *, thread_factory):
 
 def _prepare_search(controller, config, capture_mode, source_staged):
     controller._validate_shape_alignment_layout(config)
+    # Load the fitting stack in the worker, before any axis or optical action.
+    # An unavailable SciPy must fail preparation, never a measurement mid-move.
+    from . import beam_radial  # noqa: F401
+
     controller._alignment_frame_hashes = deque(maxlen=64)
     controller._capture_stage_active = False
     controller._coarse_aperture_specs = {}
