@@ -13,10 +13,16 @@ export const validBruitFrames = (count, mode) => /^[1-9]\d*$/.test(count)
 export const gainLimit = values => Math.min(63, values?.operating_mcp_gain_max ?? (values?.live_mcp_gain_max || 63));
 export const validGain = (gain, limit) => /^\d+$/.test(gain) && Number(gain) <= limit;
 
-async function checkGain(ctx, gain, apply = false) {
+async function checkSetup(ctx, gain, sweep, apply = false) {
   ctx.check();
   const state = await ctx.request('state');
   ctx.check();
+  // Reuse the gain readback to catch a changed setup before moving or recording.
+  const expected = ctx.values || {};
+  if ((expected.grating_index != null && state.values?.grating_index !== expected.grating_index)
+      || (expected.wavelength_nm != null && state.values?.wavelength_nm !== expected.wavelength_nm)
+      || (sweep != null && state.values?.time_range !== sweep))
+    throw new Error('VD2 optics or sweep changed. Check the current settings before repeating the plan.');
   if (state.values?.operating_mcp_gain === gain) return;
   if (!apply || state.values?.operating_mcp_gain == null)
     throw new Error('II-Gain ' + gain + ' is not confirmed. Check VD2.');
@@ -174,7 +180,7 @@ async function fluorescenceRow(ctx, body, count, noiseFrames, reference) {
   return ref;
 }
 
-// A plan lives in one browser tab. Never replay a mutation or resume after loss of job ownership.
+// Only the recipe persists. Each explicit start gets new jobs and a new Bruit cache.
 export async function executePlan(plan, options) {
   const ctx = { request, pause, verify:verifyPlanStage, move:movePlanStage, ...options };
   const { rows, share } = plan;
@@ -213,7 +219,8 @@ export async function executePlan(plan, options) {
     if (status.acquisition_active !== false || status.paired?.active || status.paired_measurement?.close_faraday ||
         status.queue_full) throw new Error('VD2 is busy. Check the acquisition and Faraday.');
     check();
-    if (!plan.cherenkov) await checkGain(ctx, gain, true);
+    const sweep = plan.cherenkov ? item.sweep : ctx.values?.time_range;
+    if (!plan.cherenkov) await checkSetup(ctx, gain, sweep, true);
     ctx.progress('Moving to ' + item.mm + ' mm');
     sampleMap.setMoving?.(true);
     try {
@@ -231,7 +238,7 @@ export async function executePlan(plan, options) {
     const trace = plan.cherenkov ? await planReference(ctx, item, fields.runName) : null;
     if (trace) {
       gain = trace.gain;
-      await checkGain(ctx, gain, true);
+      await checkSetup(ctx, gain, sweep, true);
     }
     const group = trace ? [trace.time_range, gain, trace.key].join('/') : String(gain);
     const reuse = share && references.get(group);
@@ -241,7 +248,7 @@ export async function executePlan(plan, options) {
       ...(trace && {cherenkov_token:trace.token}),
       ...(trace && ctx.paired && {reference_calibration_key:trace.key, band:{...ctx.paired.band, ...trace.reference}}),
       ...(fields.sampleVoice && {sample_voice:fields.sampleVoice})};
-    const verify = async () => { check(); await ctx.verify([item.mm], true); await checkGain(ctx, gain); };
+    const verify = async () => { check(); await ctx.verify([item.mm], true); await checkSetup(ctx, gain, sweep); };
     ctx.open = async blocked => {
       await verify();
       await ask((blocked ? 'Restore light and open' : 'Open') + ' Faraday for ' + item.name,

@@ -177,7 +177,6 @@ export default function VD2PairedCapture({
     return body;
   };
   const start = async () => {
-    if (plan.selected) return plan.start(buildBody(settings.outputRoot));
     setPending(true);
     setError('');
     let folder;
@@ -227,11 +226,12 @@ export default function VD2PairedCapture({
   const validBruit = !directTango || !measureBruit
     || (Number.isInteger(bruitFrames) && bruitFrames >= (mode === 'precision' ? 8 : 2) && bruitFrames <= 65535);
   const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
-  const cannotStart = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live)) || plan.stale
-    || (!plan.selected && (!settings.runName?.trim() || !validLimit || !validBruit))
-    || (!hasReference && !plan.cherenkov)
+  const acquisitionBlocked = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live))
     || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
     || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
+  const cannotStart = acquisitionBlocked || !settings.runName?.trim() || !validLimit || !validBruit || !hasReference;
+  const planBlocked = acquisitionBlocked ? 'Check acquisition readiness and analysis settings.'
+    : !hasReference && !plan.cherenkov ? 'Set a spectral reference for these settings first.' : '';
   const progress = directTango ? measurementProgress(measurement, protocol, run, pending) : null;
   const confirmOperatorStep = () => {
     const job_id = measurement.job_id;
@@ -270,13 +270,12 @@ export default function VD2PairedCapture({
           placeholder={currentMode === 'precision' ? 'No frame limit' : undefined}
           value={active ? run.pair_limit ?? '' : mode === 'fixed' ? pairs : limit} disabled={locked}
           onChange={event => (mode === 'fixed' ? setPairs : setLimit)(event.target.value)} /></label>
-        {plan.selected && <small>Plan Bruit · {plan.noiseLabel}</small>}
-        {directTango && !plan.selected && <label className="vd2-paired-bruit-count" data-help="Number of dark camera frames used to estimate detector background."><span>Bruit frames</span><input type="number"
+        {directTango && <label className="vd2-paired-bruit-count" data-help="Number of dark camera frames used to estimate detector background."><span>Bruit frames</span><input type="number"
           min={mode === 'precision' ? 8 : 2} max="65535" step="1" value={settings.framesPerHis ?? '100'}
           disabled={locked || !measureBruit} onChange={event => onBruitFrames(event.target.value)} /></label>}
         <label className="vd2-paired-check" data-help="Sets the phase of the alternating frames. Match it to the accelerator and camera trigger order."><input type="checkbox" checked={active ? run.first_map_with_electrons : first}
           disabled={locked} onChange={event => setFirst(event.target.checked)} /> First frame with electrons</label>
-        {directTango && !plan.selected && <label className="vd2-paired-check" data-help="Record a fresh Bruit or clear this option to reuse a compatible project Bruit.">
+        {directTango && <label className="vd2-paired-check" data-help="Record a fresh Bruit or clear this option to reuse a compatible project Bruit.">
           <input type="checkbox" checked={measureBruit} disabled={locked}
             onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>}
       </div>
@@ -316,11 +315,12 @@ export default function VD2PairedCapture({
           </select>
         </label>}
       </div>}
-      <div className="vd2-paired-live">
+      <div className="vd2-paired-live" role="group" aria-label="Paired acquisition actions">
         {desk?.liveSlot ? createPortal(liveButton, desk.liveSlot) : liveButton}
         {!desk && switches}
         {plan.button}
-        {directTango && <VD2MeasurementDemo disabled={cannotStart} onStart={start}>
+        {directTango && <VD2MeasurementDemo disabled={cannotStart} onStart={start}
+          plan={plan.menu} planBlocked={planBlocked} onStartPlan={() => plan.menu.start(buildBody(settings.outputRoot))}>
           {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}
         </VD2MeasurementDemo>}
       </div>
@@ -328,8 +328,9 @@ export default function VD2PairedCapture({
       {measurement?.status === 'stopped' && !measurement.close_faraday && !active &&
         <small role="status">Stopped. Check the sample and Faraday, then use Do Measurement for a fresh run.</small>}
       {progress && <small className="vd2-measure-status" role="status">{progress.label}</small>}
-      {directTango && !hasReference && !plan.cherenkov && !locked && !referenceRun &&
-        <small className="vd2-measure-status" role="status">Set a spectral reference in Live before starting measurement.</small>}
+      {directTango && !hasReference && !locked && !referenceRun &&
+        <small className="vd2-measure-status" role="status">{plan.cherenkov ? 'A single measurement needs a spectral reference. Right-click for the Cherenkov plan.'
+          : 'Set a spectral reference in Live before starting measurement.'}</small>}
       {!directTango && <fieldset className={`vd2-spectral-correction vd2-spectral-range ${correctionFixed || active ? 'is-fixed' : ''}`}>
         <legend>{corrected ? 'OD wavelength range' : 'Spectral Correction Range'}</legend>
         <div className="vd2-protocol-settings">

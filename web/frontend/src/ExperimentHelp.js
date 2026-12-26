@@ -368,6 +368,12 @@ export default function ExperimentHelp({ offline = false }) {
               </GuideImage>
               <p>A cold flash lamp uses 100 warm-up frames, about 10 seconds at 10 Hz.
                 For 100 ABS/BASE pairs, allow about 20 seconds for the pair recording itself. Wait for saving to finish.</p>
+              <p>Left-click <strong>Do Measurement</strong> for one recording. For a sequence, use <strong>Plan Measurement</strong>,
+                choose the samples and click <strong>Apply plan</strong>. Right-click <strong>Do Measurement</strong> and choose
+                <strong> Start measurement according to plan</strong>. Check the displayed grating, wavelength and sweep before confirming.</p>
+              <p>To repeat, change the optics or sweep, verify the reference and start the plan again. Explicit Cherenkov sweep
+                choices stay with their rows. This browser retains the plan for this account, folder and measurement mode
+                until you select <strong>Clear plan</strong> in the editor.</p>
               <p>For a guided video, right-click <strong>Do Measurement</strong> and choose <strong>Show step-by-step demo</strong>.</p>
             </GuideStep>
             <GuideStep title="Change the spectrograph grating">

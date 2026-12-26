@@ -4,11 +4,11 @@ import { confirmExperimentFolder } from '../experimentFolders';
 import { coordinates, layoutKey, layoutStore, sampleType, validateLayout } from './vd2SamplePositions';
 import { bruitMinimum, executePlan, gainLimit, validGain, validBruitFrames } from './vd2PlanRunner';
 import { canFindPulse, flashSweeps } from './vd2PlanReference';
+import useVD2PlanTemplate from './useVD2PlanTemplate';
 import './VD2MeasurementPlan.css';
 
 async function readSamples(map) {
-  const user = map.account?.username || (await (await fetch('/api/status', {credentials:'include', cache:'no-store'})).json()).username;
-  const key = layoutKey(user, map.folder);
+  const key = layoutKey(map.account?.username, map.folder);
   const stored = await layoutStore(key);
   const items = stored && coordinates(validateLayout(stored)).filter(item => sampleType(item.kind));
   if (!items?.length) throw new Error('Use Define samples for this project first. Include water or a named sample.');
@@ -29,7 +29,7 @@ function Modal({title, cancel, children}) {
   </dialog>, document.body);
 }
 
-function Editor({config, plan, apply, cancel, signature, title}) {
+function Editor({config, plan, save, cancel, title, storedError}) {
   const {sampleMap, measureBruit, defaultCount, mode, reference} = config;
   const [rows, setRows] = useState([]);
   const {folder,account} = sampleMap;
@@ -39,7 +39,12 @@ function Editor({config, plan, apply, cancel, signature, title}) {
   const perSample = source === 'individual';
   const minimum = bruitMinimum(mode);
   const [initialGain] = useState(() => String(config.values?.operating_mcp_gain ?? config.values?.mcp_gain ?? ''));
-  const [initialSweep] = useState(config.values?.time_range);
+  const currentSweep = config.values?.time_range;
+  const sweep = row => row.sweep ?? currentSweep;
+  const apply = value => {
+    try { save(value); cancel(); }
+    catch (e) { setError(e.message); }
+  };
   const available = canFindPulse(config.values);
   const [cherenkov,setCherenkov] = useState(plan?.cherenkov ?? available);
   const nextId = useRef(0);
@@ -58,7 +63,7 @@ function Editor({config, plan, apply, cancel, signature, title}) {
         return (existing.length ? existing : [null]).map(row => ({
           ...item, id:nextId.current++, selected:Boolean(row), count:row?.count ?? String(defaultCount || 200),
           gain:row?.gain ?? initialGain, bruitFrames:row?.bruitFrames ?? null,
-          sweep:row?.sweep ?? initialSweep, automatic:row?.automatic ?? false,
+          sweep:row?.sweep ?? null, automatic:row?.automatic ?? false,
           order:row ? saved.indexOf(row) : saved.length + item.index,
         }));
       });
@@ -66,7 +71,7 @@ function Editor({config, plan, apply, cancel, signature, title}) {
       setRows(list.sort((a,b) => a.order - b.order));
     }).catch(e => { if (alive) setError(e.message); });
     return () => { alive = false; };
-  }, [folder, username, plan, defaultCount, initialGain, initialSweep]);
+  }, [folder, username, plan, defaultCount, initialGain]);
   const duplicate = i => {
     const next = [...rows];
     next[i] = {...next[i], selected:true};
@@ -83,11 +88,11 @@ function Editor({config, plan, apply, cancel, signature, title}) {
   const valid = r => /^[1-9]\d*$/.test(r.count) && Number(r.count) <= max;
   const total = selected.reduce((n,r) => n + Number(r.count), 0);
   const validNoise = count => validBruitFrames(count, mode);
-  const gains = new Set(selected.map(r => cherenkov ? r.sweep + ' · ' + (r.automatic ? 'Auto' : 'Gain ' + Number(r.gain)) : Number(r.gain)));
+  const gains = new Set(selected.map(r => cherenkov ? sweep(r) + ' · ' + (r.automatic ? 'Auto' : 'Gain ' + Number(r.gain)) : Number(r.gain)));
   const gainsOk = selected.every(r => (cherenkov && r.automatic) || validGain(r.gain, maxGain));
-  const timingOk = !cherenkov || (available && maxGain >= 20 && selected.every(r => flashSweeps.includes(r.sweep)));
+  const timingOk = !cherenkov || (available && maxGain >= 20 && selected.every(r => flashSweeps.includes(sweep(r))));
   const noiseOk = source === 'reuse' ? mode !== 'fluorescence' ||
-    selected.every(r => config.referenceForGain ? config.referenceForGain(Number(r.gain), cherenkov ? r.sweep : undefined) : reference)
+    selected.every(r => config.referenceForGain ? config.referenceForGain(Number(r.gain), cherenkov ? sweep(r) : undefined) : reference)
     : perSample ? selected.every(r => validNoise(r.bruitFrames ?? sharedFrames)) : validNoise(sharedFrames);
   const enabled = selected.length > 0 && selected.every(valid) && timingOk && gainsOk && Boolean(noiseOk);
   const totalNoise = perSample ? selected.reduce((n,r) => n + Number(r.bruitFrames ?? sharedFrames), 0)
@@ -127,9 +132,9 @@ function Editor({config, plan, apply, cancel, signature, title}) {
           <td><input aria-label={'Include ' + r.name} type="checkbox" checked={r.selected}
             onChange={e => change(i,{selected:e.target.checked})} /></td>
           <td>{r.name}</td><td>{r.mm}</td>
-          {cherenkov && <td><select value={r.sweep} aria-label={'Sweep for ' + r.name}
-            onChange={e=>change(i,{sweep:e.target.value,selected:true})}>
-            {flashSweeps.map(t=><option key={t} value={t}>{t.replace('us','µs')}</option>)}
+          {cherenkov && <td><select value={sweep(r)} aria-label={'Sweep for ' + r.name}
+            onChange={e=>change(i,{sweep:e.target.value === currentSweep ? null : e.target.value,selected:true})}>
+            {flashSweeps.map(t=><option key={t} value={t}>{t.replace('us','µs')}{t === currentSweep ? ' · current' : ''}</option>)}
           </select></td>}
           <td>{cherenkov && mode !== 'fluorescence' && <label title="Start at 0, up to 30 or the camera limit. Target >10,000 counts.">
             <input type="checkbox" aria-label={'Auto gain for ' + r.name} checked={r.automatic}
@@ -158,35 +163,41 @@ function Editor({config, plan, apply, cancel, signature, title}) {
       <p>{selected.length} selected · {selected.every(valid) ? total + ' ' + unit.toLowerCase() +
         (mode === 'fluorescence' ? '' : ' · ' + total * 2 + ' frames') : 'Enter a whole number from 1 to ' + max + '.'}</p>
     </>}
-    <footer>{plan && <button type="button" onClick={() => apply(null)}>Clear plan</button>}
+    <small>Saved in this browser for this project. Right-click Do Measurement to start the plan.</small>
+    <footer>{(plan || storedError) && <button type="button" onClick={() => apply(null)}>Clear plan</button>}
       <button type="button" onClick={cancel}>Cancel</button>
       <button type="button" className="primary" disabled={!enabled}
-        onClick={() => apply({rows:selected, source, sharedFrames, share:!perSample, key, cherenkov,
-          signature:cherenkov ? setup(config,true).signature : signature})}>Apply plan</button></footer>
+        onClick={() => apply({rows:selected, source, sharedFrames, key, cherenkov,
+          signature:setup(config,cherenkov).signature})}>Apply plan</button></footer>
   </Modal>;
 }
 
 function setup(config, automatic = false) {
   const {mode, values:v = {}, sampleMap:map} = config;
-  const signature = JSON.stringify([map?.account?.username, map?.folder, mode,
-    v.grating_index, v.wavelength_nm, ...(automatic ? ['sample'] : [v.time_range, v.gate_mode,
-      v.streak_mode, v.acquire_exposure_time])]);
+  // Optics are bound at launch. Once started, only a Cherenkov step may change the sweep.
+  const signature = JSON.stringify([mode, ...(automatic ? ['sample'] : [
+    v.gate_mode, v.streak_mode, v.acquire_exposure_time])]);
+  const runKey = JSON.stringify([map?.account?.username, map?.folder, signature,
+    v.grating_index, v.wavelength_nm, automatic ? null : v.time_range]);
   const title = [mode === 'fluorescence' ? 'Fluorescence · 5 Hz' : 'ABS/BASE · 10 Hz',
     v.time_range?.replace('us','µs'), v.grating_index != null && 'Grating ' + v.grating_index,
     v.wavelength_nm != null && Number(v.wavelength_nm).toFixed(2) + ' nm'].filter(Boolean).join(' · ');
-  return {signature, title};
+  return {signature, title, runKey};
 }
 
 export default function useMeasurementPlan(config) {
-  const [plan, setPlan] = useState(null);
+  const {plan, save, scope, error:storedError} = useVD2PlanTemplate(config.sampleMap, config.mode);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState(null);
   const session = useRef(null);
-  const {signature,title} = setup(config,plan?.cherenkov);
-  const current = useRef(signature);
-  current.current = signature;
-  const stale = Boolean(plan && signature !== plan.signature);
+  const {signature,title,runKey} = setup(config,plan?.cherenkov);
+  const current = useRef(runKey);
+  current.current = runKey;
+  const stale = Boolean(plan && (signature !== plan.signature ||
+    (plan.cherenkov && !canFindPulse(config.values))));
+  const warning = storedError || (stale ? 'Settings changed. Review Plan Measurement.' : '');
   const running = Boolean(status && !status.done);
+  const blocked = config.disabled || config.sampleMap?.locked || running;
   useEffect(() => () => {
     const task = session.current;
     session.current = null;
@@ -201,7 +212,7 @@ export default function useMeasurementPlan(config) {
   }, [running]);
 
   const start = async paired => {
-    if (!plan || stale || session.current) return;
+    if (!plan || stale || blocked || session.current) return;
     const task = {};
     session.current = task;
     const patch = fields => {
@@ -209,7 +220,7 @@ export default function useMeasurementPlan(config) {
     };
     const check = () => {
       if (session.current !== task || task.cancelled) throw new Error('Plan stopped.');
-      if (current.current !== signature) throw new Error('Settings changed. Review the plan.');
+      if (current.current !== runKey) throw new Error('Settings changed. Review the plan.');
     };
     const ask = (message, button) => new Promise((resolve,reject) => {
       check();
@@ -217,7 +228,7 @@ export default function useMeasurementPlan(config) {
       task.reject = reject;
       patch({message,button});
     });
-    setStatus({index:0,message:'Checking project…'});
+    setStatus({index:0,message:'Checking project…', initialSweep:config.values?.time_range});
     try {
       const folder = await confirmExperimentFolder('vd2', config.sampleMap.folder);
       check();
@@ -228,13 +239,14 @@ export default function useMeasurementPlan(config) {
         i.index === r.index && i.name === r.name && i.mm === r.mm && i.path === r.path && i.kind === r.kind)))
         throw new Error('Holder layout changed. Review the plan.');
       const rows = plan.rows.map(r => ({...items.find(i => i.index === r.index), count:r.count,
-        gain:plan.cherenkov && r.automatic ? '0' : r.gain, sweep:r.sweep, automatic:r.automatic,
+        gain:plan.cherenkov && r.automatic ? '0' : r.gain,
+        sweep:plan.cherenkov ? r.sweep ?? config.values.time_range : config.values?.time_range,
+        automatic:plan.cherenkov && r.automatic,
         bruitFrames:r.bruitFrames ?? plan.sharedFrames}));
-      await executePlan({...plan,rows}, {...config, measureBruit:plan.source !== 'reuse', paired, folder, check, ask,
+      await executePlan({...plan,rows,share:plan.source !== 'individual'}, {...config, measureBruit:plan.source !== 'reuse', paired, folder, check, ask,
         setStop:fn => { task.stop = fn; },
         row:index => patch({index}), progress:message => patch({message})});
       patch({done:true, message:'All ' + rows.length + ' measurements saved.', button:null});
-      setPlan(null);
     } catch (error) {
       let message = error.message;
       if (task.stop) {
@@ -264,14 +276,14 @@ export default function useMeasurementPlan(config) {
   const row = status && plan?.rows[status.index];
   const button = config.sampleMap && <>
     <button className="vd2-plan-trigger" type="button" aria-pressed={Boolean(plan)}
-      disabled={config.disabled || config.sampleMap.locked || running}
+      disabled={blocked}
+      title="Edit the saved plan. Right-click Do Measurement to run it."
       onClick={() => setEditing(true)}>Plan Measurement{plan ? ' (' + plan.rows.length + ')' : ''}</button>
-    {editing && <Editor {...{plan,config,title}} signature={setup(config).signature} cancel={() => setEditing(false)}
-      apply={value => { setPlan(value); setEditing(false); }} />}
+    {editing && <Editor key={scope} {...{plan,config,title,save,storedError}} cancel={() => setEditing(false)} />}
     {status && <Modal title={status.done ? status.error ? 'Plan interrupted' : 'Plan complete' : 'Measurement plan'}
       cancel={status.done ? () => setStatus(null) : undefined}>
       <small>{title}</small>
-      {row && <h3>{status.index + 1} / {plan.rows.length} · {row.name} · {row.mm} mm · {plan.cherenkov && row.sweep + ' · '}
+      {row && <h3>{status.index + 1} / {plan.rows.length} · {row.name} · {row.mm} mm · {plan.cherenkov && (row.sweep ?? status.initialSweep) + ' · '}
         II-Gain {plan.cherenkov && row.automatic ? 'Auto' : row.gain}</h3>}
       <p role={status.error ? 'alert' : 'status'}>{status.message}</p>
       <footer>{status.done ? <button type="button" onClick={() => setStatus(null)}>Done</button> : <>
@@ -280,8 +292,8 @@ export default function useMeasurementPlan(config) {
       </>}</footer>
     </Modal>}
   </>;
-  const noiseLabel = plan?.source === 'shared' ? plan.sharedFrames + (plan.cherenkov ? ' per sweep / gain' : ' frames per gain')
-    : plan?.source === 'individual' ? 'Each measurement' : 'Reuse project';
-  return {button, running, selected:Boolean(plan), cherenkov:plan?.cherenkov, start, stale, source:plan?.source, noiseLabel,
-    warning:stale ? 'Settings changed. Review Plan Measurement.' : ''};
+  const menu = config.sampleMap && {
+    count:plan?.rows.length || 0, title, warning, blocked, start, edit:() => setEditing(true),
+  };
+  return {button, running, cherenkov:plan?.cherenkov, menu, warning};
 }

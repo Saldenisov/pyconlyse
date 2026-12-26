@@ -102,8 +102,8 @@ test.each([true,false])('repeat rows 0,10,0 pin two distinct dark references, pa
   expect(captures.map(j=>j.expected_mcp_gain)).toEqual([0,10,0]);
   expect(captures.map(j=>j.sample_name ?? j.run_name)).toEqual(['Water_G0_1','Water_G10_2','Test']);
   expect(captures[2].reuse_bruit).toBe('dark1');
-  if (paired) expect(jobs.map(j=>j.bruit_frames)).toEqual([110,110,null]);
-  else expect(captures.map(j=>j.reuse_bruit)).toEqual(['dark1','dark3','dark1']);
+  const noise = paired ? jobs.map(j=>j.bruit_frames) : captures.map(j=>j.reuse_bruit);
+  expect(noise).toEqual(paired ? [110,110,null] : ['dark1','dark3','dark1']);
 });
 
 test('a rejected or stale gain readback blocks recording', async () => {
@@ -163,11 +163,17 @@ test('per-sample Cherenkov window overrides the old one and dark groups follow m
     wavelength_nm:550,grating_index:2};
   ctx.paired = {mode:'fixed',band:{monitor_rows:5,precision_axis:'kinetics'}};
   const calls = [];
+  let activeSweep;
   const reference = {monitor_start:4, monitor_rows:34, center_nm:541, half_width_nm:49};
   ctx.request = async (path, body) => {
+    if (path === 'state') {
+      const result = await send(path,body);
+      return {values:{...ctx.values, ...result.values, time_range:activeSweep}};
+    }
     if (path !== 'spectral-reference/sample') return send(path,body);
     const {action,spec} = body;
     calls.push(action);
+    activeSweep = spec.time_range;
     if (action === 'dark') return {stage:'beam'};
     if (action === 'beam') return {stage:'finish',result:{gain:25,arrival_row:44}};
     return {stage:'ready',result:{gain:10,reference,time_range:spec.time_range,
@@ -194,3 +200,16 @@ test('reject a continuous-lamp sweep before moving any sample', async () => {
     rows:[{...rows[0],sweep:'10 us'}]},ctx)).rejects.toThrow('Review the sweep');
   expect(events).toHaveLength(0);
 });
+
+test.each([{grating_index:3}, {wavelength_nm:610}, {time_range:'2 us'}])(
+  'a setup change after the start prompt blocks gain, motion and capture %j', async changed => {
+    const {ctx,events,jobs} = scenario();
+    ctx.values = {time_range:'1 us',wavelength_nm:550,grating_index:2};
+    const request = ctx.request;
+    ctx.request = jest.fn((path, body) => path === 'state'
+      ? {values:{...ctx.values,...changed,operating_mcp_gain:5}} : request(path,body));
+    await expect(executePlan({rows,share:true},ctx)).rejects.toThrow('optics or sweep changed');
+    expect(events).toEqual(['Faraday is closed']);
+    expect(ctx.request.mock.calls.map(args=>args[0])).toEqual(['protocol/state','state']);
+    expect(jobs).toHaveLength(0);
+  });

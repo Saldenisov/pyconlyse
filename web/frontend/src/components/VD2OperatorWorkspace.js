@@ -22,8 +22,18 @@ function readLayout(storageKey, tab) {
   return initial;
 }
 
-export function useOperatorWorkspace(tab) {
+// Classic layout has no desk, but its sample holder and plans still belong to the operator.
+export function useOperatorSession(tab) {
   const account = useOperatorAppearance();
+  const desk = useDesk(tab, account);
+  return {account, desk};
+}
+
+export function useOperatorWorkspace(tab) {
+  return useOperatorSession(tab).desk;
+}
+
+function useDesk(tab, account) {
   const storageKey = account && 'pyconlyse.vd2.' + encodeURIComponent(account.username) + '.layout.v1.';
   const [layouts, setLayouts] = useState({});
   const [focused, setFocused] = useState(null);

@@ -1,5 +1,6 @@
 import { useVD2Links } from './components/VD2Reconnect';
 import useMeasurementPlan from './components/VD2MeasurementPlan';
+import VD2MeasurementDemo from './components/VD2MeasurementDemo';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { VD2WorkspaceContext } from './components/VD2OperatorWorkspace';
 import { DeskIcon, deviceSummary } from './components/VD2DeskGraphics';
@@ -386,7 +387,7 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
   const finished = matching && protocol.status === 'completed';
   const closeFaraday = finished && sequence.step === 'signal' && protocol.phase === 'FLUORESCENCE';
   const openFaraday = current && (sequence.step === 'reuse' ||
-    finished && sequence.step === 'noise' && protocol.phase === 'BRUIT' && protocol.artifact_id === sequence.reference);
+    (finished && sequence.step === 'noise' && protocol.phase === 'BRUIT' && protocol.artifact_id === sequence.reference));
   const converting = sameSample && ['queued', 'processing'].includes(protocol?.status);
   const waiting = openFaraday || closeFaraday || converting;
   const batch = useMeasurementPlan({sampleMap:controls.sampleMap, mode:'fluorescence', values:controls.values,
@@ -394,16 +395,14 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
     reference:projectBruit?.id, referenceForGain:(gain,sweep) =>
       fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain,
         time_range:sweep ?? controls.values.time_range}, gain)?.id, onRecord:controls.onRecord});
-  const invalid = batch.warning ? batch.warning
-    : !batch.selected && !settings.runName.trim() ? 'Enter a sample name.'
+  const unavailable = locked || !ready || waiting || batch.running || settings.noteBusy || !settings.outputRoot.trim();
+  const invalid = !settings.runName.trim() ? 'Enter a sample name.'
     : !settings.outputRoot.trim() ? 'Select a project folder.'
-    : !batch.selected && !valid(settings.framesPerHis) ? 'Set integrations between 1 and 65535.'
-    : !batch.selected && measureBruit && !valid(noiseFrames) ? 'Set Bruit frames between 1 and 65535.'
-    : !batch.selected && !measureBruit && !bruit
-      ? 'No matching project Bruit. Select Measure Bruit.' : '';
+    : !valid(settings.framesPerHis) ? 'Set integrations between 1 and 65535.'
+    : measureBruit && !valid(noiseFrames) ? 'Set Bruit frames between 1 and 65535.'
+    : !measureBruit && !bruit ? 'No matching project Bruit. Select Measure Bruit.' : '';
   const begin = () => {
     if (settings.noteBusy) return;
-    if (batch.selected) return batch.start();
     const plan = { root: settings.outputRoot, sample: settings.runName, frames: settings.framesPerHis };
     if (!measureBruit) {
       setSequence({ ...plan, step: 'reuse', reference: bruit.id, source: bruit.sample });
@@ -427,16 +426,17 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
     <div className="vd2-protocol-settings vd2-paired-settings">
       <label><span>Integrations</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting}
         value={settings.framesPerHis} onChange={event => onChange('framesPerHis', event.target.value)} /></label>
-      {batch.selected ? <small>Plan Bruit · {batch.noiseLabel}</small> : <>
       <label><span>Bruit frames</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting || !measureBruit}
         value={noiseFrames} onChange={event => setNoiseFrames(event.target.value)} /></label>
       <label className="vd2-paired-check"><input type="checkbox" checked={measureBruit} disabled={locked || waiting}
-        onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label></>}
+        onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>
     </div>
-    <div className="vd2-paired-live">{batch.button}<span className="vd2-measure-action">
-      <button type="button" className="vd2-measure-button" disabled={locked || !ready || waiting || batch.running || Boolean(invalid)}
-        onClick={begin}>Do Measurement</button>
-    </span></div>
+    <div className="vd2-paired-live">{batch.button}
+      <VD2MeasurementDemo disabled={unavailable || Boolean(invalid)} onStart={begin}
+        plan={batch.menu} planBlocked={unavailable ? 'Check fluorescence readiness and the project folder.' : ''}
+        onStartPlan={() => batch.menu.start()} />
+    </div>
+    {batch.warning && <small role="alert">{batch.warning}</small>}
     {busy && protocol.phase_stop_available && <button type="button" className="vd2-stop"
       disabled={protocol.stop_requested || protocol.status === 'saving'} onClick={controls.stop}>
       {protocol.stop_requested ? 'Stopping…' : 'Stop measurement'}</button>}
@@ -447,7 +447,6 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
       : invalid || (sameSample && protocol.status === 'failed' ? protocol.error
       : sameSample && protocol.phase === 'FLUORESCENCE' && protocol.status === 'completed'
         ? protocol.frame_count + ' frames saved · ' + protocol.h5_path
-        : batch.selected ? 'Plan ready. Do Measurement starts the sequence.'
         : measureBruit ? 'Close Faraday before Do Measurement. Bruit is recorded first.'
         : 'Using Bruit from ' + bruit?.sample + '.')}</small>
     {sameSample && protocol.phase === 'FLUORESCENCE' && protocol.status === 'completed' && !protocol.treatment_warning &&

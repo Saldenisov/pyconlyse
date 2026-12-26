@@ -44,20 +44,22 @@ function Walkthrough({ onClose }) {
   </dialog>, document.body);
 }
 
-export default function VD2MeasurementDemo({ disabled, onStart, children }) {
+export default function VD2MeasurementDemo({ disabled, onStart, plan, planBlocked, onStartPlan, children }) {
   const trigger = useRef(null);
   const group = useRef(null);
-  const menuItem = useRef(null);
+  const menu = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
 
+  const canStartPlan = Boolean(plan?.count && !plan.blocked && !plan.warning && !planBlocked);
+  const items = () => [...menu.current.querySelectorAll('button:not(:disabled)')];
   function focusTrigger() {
     (disabled ? group.current : trigger.current)?.focus();
   }
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-    menuItem.current?.focus();
+    items()[0]?.focus();
     const dismissOutside = event => {
       if (!group.current?.contains(event.target)) setMenuOpen(false);
     };
@@ -72,22 +74,45 @@ export default function VD2MeasurementDemo({ disabled, onStart, children }) {
 
   return <span ref={group} className="vd2-measure-action" role="group" aria-label="Measurement controls"
     tabIndex={disabled ? 0 : undefined} aria-keyshortcuts={disabled ? "Shift+F10" : undefined}
-    data-help="Start guided Bruit and paired ABS/BASE recording. Right-click for the video walkthrough."
+    data-help={plan ? "Left-click for one measurement. Right-click to run a saved plan or watch the walkthrough."
+      : "Start one measurement. Right-click for the video walkthrough."}
     onContextMenu={openMenu} onKeyDown={event => {
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openMenu(event);
+      if (menuOpen && ['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const choices = items();
+        const i = choices.indexOf(document.activeElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1
+          : (i + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
+        choices[next]?.focus();
+      }
       if (event.key === 'Escape' && menuOpen) {
         event.stopPropagation();
         setMenuOpen(false);
         focusTrigger();
       }
     }}>
-    <button ref={trigger} type="button" className="vd2-measure-button" disabled={disabled} onClick={onStart}
-      aria-keyshortcuts="Shift+F10" aria-haspopup="menu" aria-expanded={menuOpen}><DeskIcon name="measure" />Do Measurement</button>
+    <button ref={trigger} type="button" className="vd2-measure-button" disabled={disabled}
+      onClick={() => { setMenuOpen(false); onStart(); }}
+      aria-keyshortcuts="Shift+F10" aria-haspopup="menu" aria-expanded={menuOpen}>
+      <DeskIcon name="measure" />Do Measurement
+      {plan?.count > 0 && <small aria-hidden="true">Right-click for plan</small>}
+    </button>
     {children}
-    {menuOpen && <span className="vd2-demo-menu" role="menu" aria-label="Measurement help">
-      <button type="button" role="menuitem" ref={menuItem}
-        onBlur={() => setMenuOpen(false)}
-        onContextMenu={event => event.preventDefault()}
+    {menuOpen && <span ref={menu} className="vd2-demo-menu" role="menu" aria-label="Measurement options"
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}
+      onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
+      {plan && <>
+        <button type="button" role="menuitem" disabled={!canStartPlan}
+          onClick={() => { setMenuOpen(false); onStartPlan(); }}>Start measurement according to plan</button>
+        <small>{plan.warning || (!plan.count ? 'Create a plan first.' :
+          plan.count + (plan.count === 1 ? ' measurement' : ' measurements') + ' · ' + plan.title)}</small>
+        {plan.count > 0 && !plan.warning && planBlocked && <small>{planBlocked}</small>}
+        <button type="button" role="menuitem" disabled={plan.blocked}
+          onClick={() => { setMenuOpen(false); plan.edit(); }}>{plan.count ? 'Edit plan' : 'Plan Measurement'}</button>
+      </>}
+      <button type="button" role="menuitem"
         onClick={() => { setMenuOpen(false); setDemoOpen(true); }}>Show step-by-step demo</button>
     </span>}
     {demoOpen && <Walkthrough onClose={() => {

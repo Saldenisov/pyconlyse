@@ -12,7 +12,10 @@ jest.mock('../experimentFolders', () => ({
   confirmExperimentFolder: jest.fn(),
 }));
 
-beforeEach(() => confirmExperimentFolder.mockImplementation(async (_experiment, path) => path));
+beforeEach(() => {
+  localStorage.clear();
+  confirmExperimentFolder.mockImplementation(async (_experiment, path) => path);
+});
 
 const band = { center_nm: 510, half_width_nm: 60, monitor_rows: 5 };
 const props = {
@@ -131,7 +134,9 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
   const guided = { ...props, directTango: true, cameraIdle: false, live: true, onUpdate };
   const view = render(<VD2PairedCapture {...guided} />);
   const start = screen.getByRole('button', { name: 'Do Measurement' });
-  expect(start.closest('.vd2-paired-live')).toContainElement(screen.getByRole('button', { name: 'Live' }));
+  const actions = screen.getByRole('group', {name:'Paired acquisition actions'});
+  expect(actions).toContainElement(start);
+  expect(actions).toContainElement(screen.getByRole('button', { name: 'Live' }));
   expect(screen.getByLabelText('Measure Bruit')).toBeChecked();
   expect(screen.queryByLabelText('5 Hz sync')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('OD method')).not.toBeInTheDocument();
@@ -147,21 +152,18 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
     band, reference_calibration_key: props.referenceCalibrationKey });
   expect(JSON.parse(options.body)).not.toHaveProperty('trigger_source');
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: initial }} />);
-  if (requiresLightBlock) {
-    expect(screen.getByRole('dialog', { name: 'Block light for Bruit' })).toBeVisible();
-    expect(screen.getByRole('progressbar', { name: 'Waiting for the light to be blocked' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Light blocked · Record Bruit' }));
-    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(2));
-    [url, options] = fetchVd2.mock.calls.at(-1);
-    expect(url).toMatch(/measurement\/bruit$/);
-    expect(JSON.parse(options.body)).toEqual({ job_id: 'workflow', light_blocked: true });
-  } else {
-    expect(screen.queryByRole('dialog', { name: 'Block light for Bruit' })).not.toBeInTheDocument();
-  }
+  const prompt = screen.queryByRole('dialog', { name: 'Block light for Bruit' });
+  expect(Boolean(prompt)).toBe(requiresLightBlock);
+  const lightStep = screen.queryByRole('progressbar', { name: 'Waiting for the light to be blocked' });
+  expect(Boolean(lightStep)).toBe(requiresLightBlock);
+  if (requiresLightBlock) fireEvent.click(within(prompt).getByRole('button', { name: 'Light blocked · Record Bruit' }));
+  await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(requiresLightBlock ? 2 : 1));
+  const darkRequests = fetchVd2.mock.calls.filter(([path]) => path.endsWith('/measurement/bruit'));
+  expect(darkRequests.map(([,request]) => JSON.parse(request.body))).toEqual(
+    requiresLightBlock ? [{job_id:'workflow', light_blocked:true}] : []);
   view.rerender(<VD2PairedCapture {...guided} disabled protocol={{ paired_measurement: { ...initial, status: 'awaiting_faraday' } }} />);
   expect(screen.getByRole('dialog', { name: 'Open Faraday' })).toBeVisible();
-  if (requiresLightBlock) expect(screen.getByText(/Remove the physical light block/)).toBeVisible();
-  else expect(screen.queryByText(/Remove the physical light block/)).not.toBeInTheDocument();
+  expect(Boolean(screen.queryByText(/Remove the physical light block/))).toBe(requiresLightBlock);
   fireEvent.click(screen.getByRole('button', {
     name: requiresLightBlock ? 'Light restored · Faraday is open' : 'Faraday is open',
   }));
@@ -213,7 +215,9 @@ test('the bulb beside Live can toggle the lamp during Live and locks during pair
   try {
     const bulb = screen.getByRole('button', { name: 'Flash Lamp' });
     const liveButton = screen.getByRole('button', { name: 'Live' });
-    expect(liveButton.closest('.vd2-paired-live')).toContainElement(bulb);
+    const actions = screen.getByRole('group',{name:'Paired acquisition actions'});
+    expect(actions).toContainElement(liveButton);
+    expect(actions).toContainElement(bulb);
     await waitFor(() => expect(bulb).toHaveAttribute('aria-pressed', 'false'));
     expect(bulb).toBeDisabled();
     view.rerender(<VD2PairedCapture {...liveProps} cameraIdle={false} live />);
@@ -269,7 +273,8 @@ test('Do Measurement fills one progress bar from Bruit through saving', () => {
   view.rerender(<VD2PairedCapture {...guided} protocol={{
     paired_measurement: measurement, job_id: 'dark', status: 'acquiring', frames_recorded: 50,
   }} />);
-  const action = screen.getByRole('button', { name: 'Do Measurement' }).parentElement;
+  const action = screen.getByRole('group', { name: 'Measurement controls' });
+  expect(action).toContainElement(screen.getByRole('button', {name:'Do Measurement'}));
   const dark = screen.getByRole('progressbar', { name: 'Recording Bruit' });
   expect(action).toContainElement(dark);
   expect(dark).toHaveAttribute('value', '10');
@@ -398,9 +403,11 @@ test('plan uses defined samples instead of a typed name and honors operator conf
     fireEvent.click(screen.getByLabelText('Move Test up'));
     expect(screen.getByText(/500 pairs/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Apply plan'));
-    expect(run).toBeEnabled();
+    expect(run).toBeDisabled(); // No standalone sample name.
     expect(move).not.toHaveBeenCalled();
-    fireEvent.click(run);
+    fireEvent.contextMenu(run);
+    expect(verify).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('menuitem',{name:'Start measurement according to plan'}));
     await screen.findByText('Faraday is closed');
     expect(verify).toHaveBeenCalledWith([36,0]);
     expect(move).not.toHaveBeenCalled();
@@ -438,11 +445,16 @@ test('flash plan offers only calibrated sweeps through 5 µs and keeps Auto per 
     fireEvent.click(repeat);
     const sweeps = screen.getAllByLabelText(/Sweep for /);
     expect(sweeps[0]).toHaveValue('1 us');
-    expect(sweeps[0].querySelector('option[value="10 us"]')).toBeNull();
+    expect(within(sweeps[0]).queryByRole('option',{name:/^10 µs/})).toBeNull();
     fireEvent.change(sweeps[1], {target:{value:'5 us'}});
     fireEvent.click(screen.getAllByLabelText(/Auto gain for /)[1]);
     fireEvent.click(screen.getByText('Apply plan'));
-    expect(screen.getByRole('button',{name:'Do Measurement'})).toBeEnabled();
+    const run = screen.getByRole('button',{name:'Do Measurement'});
+    expect(run).toBeDisabled(); // A single recording still needs its own reference.
+    fireEvent.contextMenu(run);
+    const start = screen.getByRole('menuitem',{name:'Start measurement according to plan'});
+    expect(start).toBeEnabled();
+    fireEvent.keyDown(start,{key:'Escape'});
     fireEvent.click(screen.getByText('Plan Measurement (2)'));
     expect((await screen.findAllByLabelText(/Sweep for /)).map(i=>i.value)).toEqual(['1 us','5 us']);
     expect(screen.getAllByLabelText(/Auto gain for /).map(i=>i.checked)).toEqual([false,true]);

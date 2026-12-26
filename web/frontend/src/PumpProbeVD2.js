@@ -7,7 +7,7 @@ import { usesContinuousLamp } from "./PumpProbeVD2.API_BASE";
 
 import VD2DcamReadout from './components/VD2DcamReadout';
 import './css/PumpProbeVD2.css';
-import { useOperatorWorkspace, VD2WorkspaceContext } from './components/VD2OperatorWorkspace';
+import { useOperatorSession, VD2WorkspaceContext } from './components/VD2OperatorWorkspace';
 import './css/VD2OperatorWorkspace.css';
 import './css/VD2DeskControls.css';
 import './css/VD2Light.css';
@@ -109,7 +109,7 @@ function PumpProbeVD2() {
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
     resizeImage,
   } = useVd2AcquisitionState(measurementRate, pairedCorrection);
-  const desk = useOperatorWorkspace(activeTab);
+  const { desk, account } = useOperatorSession(activeTab);
 
   const currentClockIsPaired = state?.readout_backend === 'tango'
     && state.values?.trigger_rate_hz === 10 && !state.coordinator?.dark_checkout;
@@ -169,7 +169,7 @@ function PumpProbeVD2() {
   }
 
   return <VD2WorkspaceContext.Provider value={desk}>{renderVd2Acquisition({
-    desk,
+    desk, account,
     kymeraActivity,
     confirmShutters, setConfirmShutters,
     lampSwitch, confirmLampSwitch, cancelLampSwitch: () => setLampSwitch(null),

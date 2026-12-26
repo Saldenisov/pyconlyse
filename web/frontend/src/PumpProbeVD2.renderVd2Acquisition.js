@@ -39,7 +39,7 @@ import { Vd2RepeatDialog } from "./PumpProbeVD2.API_BASE";
 import { Vd2ErrorTray } from "./PumpProbeVD2.Vd2ErrorTray";
 
 export function renderVd2Acquisition({
-  desk, setSampleMoving, onStageSample,
+  desk, account, setSampleMoving, onStageSample,
   measurementRate, setMeasurementRate, pairedCorrection, setPairedCorrection, referenceRun, setReferenceRun,
   waterAtZero, changeWaterAtZero, odReferenceSetup, setOdReferenceSetup,
   pairedStopMode, setPairedStopMode,
@@ -119,7 +119,7 @@ export function renderVd2Acquisition({
   const sweepLamp = values.time_range ? (flashLamp?.continuous ? 'Continuous lamp' : 'Flash lamp') : null;
   const stageLocked = busy || protocolStarting || protocolHardwareActive || Boolean(referenceRun || preparedPhase || repeatConflict);
   const sampleMap = {
-    folder:protocolSettings.outputRoot, account:desk, onSelection:onStageSample, setMoving:setSampleMoving,
+    folder:protocolSettings.outputRoot, account, onSelection:onStageSample, setMoving:setSampleMoving,
     voiceEnabled:protocol?.sample_notes_version === 1,
     locked:!serverWorkspace.ready || Boolean(protocolSettings.noteBusy),
   };

@@ -10,7 +10,9 @@
   position: absolute;
   z-index: 20;
   inset: auto 0 calc(100% + 4px) auto;
+  display: grid;
   width: max-content;
+  max-width: min(320px, 85vw);
   padding: 4px;
   border: 1px solid #657687;
   border-radius: 5px;
@@ -18,8 +20,32 @@
   box-shadow: 0 4px 14px #0008;
 }
 
-.vd2-demo-menu button {
+.vd2-measure-action .vd2-demo-menu button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
   padding: 8px;
+}
+
+.vd2-measure-action .vd2-demo-menu small {
+  color: #b7c8db;
+  padding: 3px 8px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.vd2-measure-action .vd2-measure-button:has(small) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.vd2-measure-action .vd2-measure-button small {
+  display: block;
+  flex-basis: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
 }
 
 .vd2-demo-dialog {
