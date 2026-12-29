@@ -53,7 +53,8 @@ def test_his_matches_materialized_pairs(first_abs, subtract_noise, mode):
     assert actual.tobytes() == expected.tobytes()
 
 
-def test_individual_releases_finished_pairs_before_end_of_input():
+@pytest.mark.parametrize("mode", ["individual", "averaged"])
+def test_releases_finished_pairs_before_end_of_input(mode):
     references = []
 
     def frames():
@@ -65,7 +66,7 @@ def test_individual_releases_finished_pairs_before_end_of_input():
         assert sum(ref() is not None for ref in references) <= 2
 
     result = TreatmentDataService()._compute_his_pair_result(
-        _opener(frames()), Path("sample.his"), "individual", True
+        _opener(frames()), Path("sample.his"), mode, True
     )
     np.testing.assert_allclose(result, np.log10(2))
 
@@ -82,7 +83,8 @@ def test_his_validates_first_pair_before_reduction(mode):
         service._compute_his_pair_result(_opener([(frame, frame)]), path, mode, True, noise)
 
 
-def test_individual_propagates_late_read_error_without_publishing_a_partial_result(monkeypatch):
+@pytest.mark.parametrize("mode", ["individual", "averaged"])
+def test_late_read_error_does_not_publish_a_partial_result(monkeypatch, mode):
     def frames():
         yield SimpleNamespace(data=np.ones((2, 3))), SimpleNamespace(data=np.ones((2, 3)))
         raise OSError("Truncated HIS")
@@ -91,5 +93,27 @@ def test_individual_propagates_late_read_error_without_publishing_a_partial_resu
     monkeypatch.setattr(service, "_require_path", lambda *args: Path("sample.his"))
     monkeypatch.setattr(service, "_get_opener_and_info", lambda path: (_opener(frames()), None))
     with pytest.raises(OSError, match="Truncated HIS"):
-        service.calc_abs("session", {"exp_type": "HIS", "calc_mode": "individual"})
+        service.calc_abs("session", {"exp_type": "HIS", "calc_mode": mode})
     assert not service.runtime_status("session")["result_ready"]
+
+@pytest.mark.parametrize("shape", [(1, 1), (2, 3), (9, 17)])
+def test_averaged_his_matches_stack_order_under_cancellation(shape):
+    rng = np.random.default_rng(411)
+    data = rng.standard_normal((257, 2, *shape))
+    data[::8] += 1e15
+    data[1::8] -= 1e15
+    data[-1] += 500
+    pairs = ((SimpleNamespace(data=a), SimpleNamespace(data=b)) for a, b in data)
+    service = TreatmentDataService()
+    expected = service._safe_log10_ratio(data[:, 1].copy().mean(axis=0), data[:, 0].copy().mean(axis=0))
+    result = service._compute_his_pair_result(_opener(pairs), Path("sample.his"), "averaged", True)
+    assert result.tobytes() == expected.tobytes()
+
+
+def test_averaged_his_rejects_a_broadcastable_shape_change():
+    first = SimpleNamespace(data=np.ones((2, 3)))
+    changed = SimpleNamespace(data=np.ones((1, 3)))
+    with pytest.raises(ValueError, match="same shape"):
+        TreatmentDataService()._compute_his_pair_result(
+            _opener([(first, first), (changed, first)]), Path("sample.his"), "averaged", True
+        )

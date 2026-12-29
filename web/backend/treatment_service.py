@@ -29,6 +29,7 @@ from treatment_network_path import (
     smb_join,
     smb_parent,
 )
+from utilities.dataio.map_mean import MapMean
 from utilities.dataio import (
     OPENER_ACCRODANCE,
     ASCIIOpener,
@@ -508,10 +509,13 @@ class TreatmentDataService(
             return np.divide(result, valid_maps, out=np.full_like(result, np.nan), where=valid_maps > 0)
 
         if calc_mode == "averaged":
-            # Preserve NumPy's reduction order when averaging before the logarithm.
-            pair_data = [first, *pairs]
-            abs_data = np.mean(np.stack([pair[0] for pair in pair_data]), axis=0)
-            base_data = np.mean(np.stack([pair[1] for pair in pair_data]), axis=0)
+            # Average both channels before subtracting noise and taking the log.
+            absorption, base = MapMean(first[0]), MapMean(first[1])
+            del first
+            for abs_map, base_map in pairs:
+                absorption.add(abs_map)
+                base.add(base_map)
+            abs_data, base_data = absorption.mean(), base.mean()
             numerator = base_data if noise_data is None else base_data - noise_data
             denominator = abs_data if noise_data is None else abs_data - noise_data
             return self._safe_log10_ratio(numerator, denominator)
