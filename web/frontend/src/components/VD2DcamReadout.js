@@ -13,6 +13,29 @@ async function readDcam(action, options) {
   return payload;
 }
 
+// Only passive reads have deadlines. A pending hardware command is never
+// retried, replaced or interrupted by the refresh loop.
+async function readPassive(action, controller) {
+  let expired = false;
+  const timer = window.setTimeout(() => {
+    expired = true;
+    controller.abort();
+  }, 8000);
+  const cancelDeadline = () => window.clearTimeout(timer);
+  controller.signal.addEventListener('abort', cancelDeadline, { once: true });
+  try {
+    const payload = await readDcam(action, { signal: controller.signal, cache: 'no-store' });
+    if (!controller.signal.aborted) return payload;
+  } catch (failure) {
+    if (!controller.signal.aborted) throw failure;
+  } finally {
+    controller.signal.removeEventListener('abort', cancelDeadline);
+    cancelDeadline();
+  }
+  if (expired) throw new Error('DCAM read timed out.');
+  return null;
+}
+
 export default function VD2DcamReadout() {
   const [state, setState] = useState(null);
   const [requestActive, setRequestActive] = useState(false);
@@ -24,28 +47,48 @@ export default function VD2DcamReadout() {
   const canvas = useRef(null);
   const lastStamp = useRef(null);
 
-  const refresh = useCallback(async () => {
+  const stateRead = useRef(null);
+  const mounted = useRef(false);
+  const [stateError, setStateError] = useState('');
+  const refresh = useCallback(async (afterCommand = false) => {
+    if (!mounted.current || (stateRead.current && !afterCommand)) return;
+    stateRead.current?.abort();
+    const controller = new AbortController();
+    stateRead.current = controller;
     try {
-      setState(await readDcam('/state', { cache: 'no-store' }));
+      const current = await readPassive('/state', controller);
+      if (current && stateRead.current === controller) {
+        setState(current);
+        setStateError('');
+      }
     } catch (failure) {
-      setError(failure.message);
+      if (stateRead.current === controller) setStateError(failure.message);
+    } finally {
+      if (stateRead.current === controller) stateRead.current = null;
     }
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
     refresh();
     const timer = window.setInterval(refresh, 1500);
-    return () => window.clearInterval(timer);
+    return () => {
+      mounted.current = false;
+      window.clearInterval(timer);
+      stateRead.current?.abort();
+      stateRead.current = null;
+    };
   }, [refresh]);
 
   const live = Boolean(state?.live);
   useEffect(() => {
     if (!live) return undefined;
-    const controller = new AbortController();
+    let controller;
     const stop = startPreviewPolling(async () => {
+      controller = new AbortController();
       try {
-        const { frame } = await readDcam('/preview', { signal: controller.signal, cache: 'no-store' });
-        if (!controller.signal.aborted && frame && frame.received_at !== lastStamp.current
+        const frame = (await readPassive('/preview', controller))?.frame;
+        if (controller && !document.hidden && frame && frame.received_at !== lastStamp.current
             && drawPreview(canvas.current, frame, 'grayscale', 0, 255)) {
           lastStamp.current = frame.received_at;
           setReceived(Date.now());
@@ -53,12 +96,16 @@ export default function VD2DcamReadout() {
           setFrameError('');
         }
       } catch (failure) {
-        if (!controller.signal.aborted) setFrameError(failure.message);
+        if (controller) setFrameError(failure.message);
       }
-    }, 120);
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    }, 120, false, { pauseHidden: true });
+    const tick = () => { if (!document.hidden) setNow(Date.now()); };
+    document.addEventListener('visibilitychange', tick);
+    const timer = window.setInterval(tick, 500);
     return () => {
-      controller.abort();
+      document.removeEventListener('visibilitychange', tick);
+      controller?.abort();
+      controller = null;
       stop();
       window.clearInterval(timer);
       lastStamp.current = null;
@@ -70,8 +117,9 @@ export default function VD2DcamReadout() {
     setError('');
     try {
       const payload = await readDcam(action, { method: 'POST', credentials: 'include' });
+      if (!mounted.current) return;
       if (action === '/blank') setLastBlank(payload);
-      await refresh();
+      await refresh(true);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -99,8 +147,8 @@ export default function VD2DcamReadout() {
       <p role="status">{state?.operation?.status === 'running' ? state.operation.phase
         : live ? (received === null || now - received > 1500 ? 'Waiting for a new frame' : 'DCAM Live')
           : state?.ready ? state.model : state?.owned ? 'DCAM ownership retained. Unprepare to release.' : 'DCAM off'}</p>
-      {(error || state?.operation?.error || (live && frameError)) &&
-        <p role="alert">{error || state?.operation?.error || frameError}</p>}
+      {(error || stateError || state?.operation?.error || (live && frameError)) &&
+        <p role="alert">{error || stateError || state?.operation?.error || frameError}</p>}
       <div className="vd2-preview-canvas-wrap">
         <VD2ImageStage editable={false} enabled={received != null}>
           <canvas className="vd2-preview-canvas" ref={canvas} aria-label="DCAM sensor preview" />
