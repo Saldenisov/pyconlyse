@@ -679,45 +679,33 @@ class TreatmentCleaning:
                 for index, measurement in enumerate(rejected_measurements)
             ]
 
-        indexed_maps: Dict[int, np.ndarray] = {}
-        for index, measurement in zip(selected_indices, kept_measurements):
-            indexed_maps[int(index)] = np.asarray(measurement.data, dtype=float)
-        for index, measurement in zip(rejected_indices, rejected_measurements):
-            if int(index) in indexed_maps:
-                raise ValueError(f"Map {index} is both selected and excluded")
-            indexed_maps[int(index)] = np.asarray(measurement.data, dtype=float)
+        from treatment_cleaning_h5 import write_sam_maps
+        from treatment_h5_conversion import _h5_output, _preserve_h5_context
 
-        expected_indices = set(range(total))
-        if set(indexed_maps) != expected_indices:
+        indexed_maps = dict(zip(selected_indices, kept_measurements))
+        for index, measurement in zip(rejected_indices, rejected_measurements):
+            if index in indexed_maps:
+                raise ValueError(f"Map {index} is both selected and excluded")
+            indexed_maps[index] = measurement
+        if (
+            len(selected_indices) + len(rejected_indices) != total
+            or set(indexed_maps) != set(range(total))
+        ):
             raise ValueError(
                 "SAM cleaning did not retain a complete map archive; refusing to write a lossy H5"
             )
 
-        raw_data = np.asarray([indexed_maps[index] for index in range(total)], dtype=float)
         included = np.zeros(total, dtype=bool)
         included[np.asarray(selected_indices, dtype=int)] = True
         kept_indices_array = np.flatnonzero(included).astype(np.int64)
         removed_indices_array = np.flatnonzero(~included).astype(np.int64)
-        paired_metadata = {}
+        source = None
         if original_file_path.suffix.lower() == ".h5" and original_file_path.is_file():
-            with h5py.File(original_file_path, "r") as original:
-                if "beam_on" in original:
-                    paired_metadata = {key: np.asarray(original[key]) for key in (
-                        "beam_on", "camera_sequence", "camera_timestamp_ms", "background",
-                    ) if key in original}
+            source = original_file_path
 
-        with h5py.File(output_path, "w") as h5_file:
+        with _h5_output(output_path) as h5_file:
             metadata_group = h5_file.create_group("metadata")
-            for key, values in paired_metadata.items():
-                h5_file.create_dataset(key, data=values)
-            h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
-            h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
-            h5_file.create_dataset(
-                "raw_data",
-                data=raw_data,
-                compression="gzip",
-                compression_opts=4,
-            )
+            write_sam_maps(h5_file, source, info, indexed_maps)
             from treatment_service import TreatmentDataService
 
             TreatmentDataService._write_map_selection(
@@ -748,3 +736,5 @@ class TreatmentCleaning:
                 removed_records or [],
                 separators=(",", ":"),
             )
+            if source is not None:
+                _preserve_h5_context(source, h5_file, skip_root=("deleted",))

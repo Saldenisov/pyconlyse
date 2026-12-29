@@ -1,7 +1,10 @@
 """Map selection, raw-frame lifetime and publication in Data Treatment."""
 
 import sys
+import weakref
+from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -193,6 +196,110 @@ def test_legacy_does_not_replace_archive_if_indices_would_lose_a_map(
     with pytest.raises(ValueError, match="indices"):
         TreatmentDataService().restore_cleaned_h5_file(path)
     assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def _save(source, target, maps, **extra):
+    info = SimpleNamespace(
+        wavelengths=np.linspace(600, 400, 5),
+        timedelays=[0.1, 0.3, 0.7],
+        scaling_yunit="us",
+    )
+    TreatmentDataService._write_cleaned_h5(
+        target,
+        info,
+        kept_measurements=[maps[3], maps[0]],
+        removed_measurements=[maps[2], maps[1]],
+        original_file_path=source,
+        original_measurements=4,
+        angle_threshold=20,
+        surface_threshold=15,
+        kept_indices=[3, 0],
+        removed_indices=[2, 1],
+        **extra,
+    )
+
+
+def test_save_streams_complete_raw_archive_without_retaining_converted_maps(tmp_path):
+    refs = []
+
+    class Frame:
+        def __init__(self, index):
+            self.index = index
+
+        @property
+        def data(self):
+            assert not any(ref() is not None for ref in refs)
+            data = np.full((3, 5), self.index, dtype=float).T
+            refs.append(weakref.ref(data))
+            return data
+
+    path = tmp_path / "cleaned.h5"
+    _save(tmp_path / "camera.his", path, [Frame(i) for i in range(4)])
+    with h5py.File(path) as f:
+        assert f["raw_data"].dtype == np.float64
+        assert f["raw_data"].compression == "gzip"
+        assert f["raw_data"][:, 0, 0].tolist() == [0, 1, 2, 3]
+        assert f["map_selection/included"][:].tolist() == [True, False, False, True]
+
+
+@pytest.mark.parametrize("in_place", [True, False])
+def test_sam_preserves_capture_context_and_frame_evidence(tmp_path, in_place):
+    source = tmp_path / "source.h5"
+    target = source if in_place else tmp_path / "clean.h5"
+    raw = _archive(source)
+    with h5py.File(source, "a") as f:
+        f["raw_sha256"] = np.array(
+            [sha256(m).hexdigest().encode() for m in raw], dtype="S64"
+        )
+        f["metadata/voice_note"] = [1, 2, 3]
+        f["metadata"].attrs["configuration"] = '{"gain":10}'
+        f["timedelays"].attrs["unit"] = "us"
+        f["beam_on"] = [1, 0, 1, 0]
+        f["oscilloscope/C2/samples"] = np.array([5, 4, 0])
+        f["bruit"] = h5py.ExternalLink("bruit.h5", "/")
+    original = source.read_bytes()
+    _save(source, target, [SimpleNamespace(data=data) for data in raw])
+    if not in_place:
+        assert source.read_bytes() == original
+    with h5py.File(target) as f:
+        assert f["metadata/voice_note"][:].tolist() == [1, 2, 3]
+        assert f["metadata"].attrs["configuration"] == '{"gain":10}'
+        assert f["timedelays"].attrs["unit"] == "us"
+        assert f["oscilloscope/C2/samples"][:].tolist() == [5, 4, 0]
+        assert f.get("bruit", getlink=True).filename == "bruit.h5"
+        assert f["raw_data"].dtype == raw.dtype
+        assert f["raw_data"][:].tobytes() == raw.tobytes()
+        for frame, digest in zip(f["raw_data"], f["raw_sha256"]):
+            assert sha256(frame).hexdigest().encode() == digest
+
+
+@pytest.mark.parametrize("failure", ["shape", "commit", "digest", "stale"])
+def test_failed_cleaned_save_never_replaces_original(tmp_path, monkeypatch, failure):
+    path = tmp_path / "old.h5"
+    raw = _archive(path)
+    maps = [SimpleNamespace(data=data) for data in raw]
+    if failure == "shape":
+        maps[2].data = raw[2, :1]
+    if failure == "commit":
+
+        def fail(*args, **kwargs):
+            raise OSError("no space")
+
+        monkeypatch.setattr(TreatmentDataService, "_write_map_selection", fail)
+    if failure in ("digest", "stale"):
+        with h5py.File(path, "a") as f:
+            f["raw_sha256"] = np.array(
+                [sha256(m).hexdigest().encode() for m in raw], dtype="S64"
+            )
+            if failure == "digest":
+                f["raw_sha256"][3] = b"invalid"
+            else:
+                maps[0].data = raw[0] + 1
+    original = path.read_bytes()
+    with pytest.raises((ValueError, OSError)):
+        _save(path, path, maps)
+    assert path.read_bytes() == original
     assert list(tmp_path.iterdir()) == [path]
 
 

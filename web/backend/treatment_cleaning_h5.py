@@ -1,6 +1,7 @@
 """H5 storage for SAM selection and restoration."""
 
 import json
+from hashlib import sha256
 
 import numpy as np
 from treatment_h5_conversion import _h5_output, _preserve_h5_context, h5py
@@ -143,16 +144,16 @@ def _legacy_order(source):
     return kept, removed
 
 
-def _raw_dataset(handle, count, shape):
+def _raw_dataset(handle, count, shape, dtype=np.float64):
     if len(shape) != 2 or not all(shape):
         raise ValueError("Expected nonempty 2D detector maps")
     height, width = shape
     # Keep chunks inside one map, so writes never recompress earlier frames.
-    rows = min(height, max(1, 262144 // (8 * width)))
+    rows = min(height, max(1, 262144 // (np.dtype(dtype).itemsize * width)))
     return handle.create_dataset(
         "raw_data",
         shape=(count, *shape),
-        dtype=np.float64,
+        dtype=dtype,
         chunks=(1, rows, width),
         compression="gzip",
         compression_opts=4,
@@ -162,6 +163,8 @@ def _raw_dataset(handle, count, shape):
 def restore_deleted(path, write_selection):
     # The source must close before Windows can replace it.
     with _h5_output(path) as output, h5py.File(path, "r") as source:
+        if "raw_sha256" in source:
+            raise ValueError("Cannot migrate deleted maps with partial frame digests")
         if "map_selection/included" in source or "deleted/data" not in source:
             raise ValueError("H5 map selection changed during restore")
         kept, removed = _legacy_order(source)
@@ -191,3 +194,57 @@ def restore_deleted(path, write_selection):
             h5_schema_version=2,
         )
     return _result(path, count, len(removed), previous_deleted_records=records)
+
+
+def _write_verified_capture(original, output, indexed_maps, info):
+    """Preserve the original detector layout and bytes bound to VD2 frame hashes."""
+    from utilities.dataio import H5Opener
+
+    raw = original["raw_data"]
+    count = len(indexed_maps)
+    hashes = original["raw_sha256"]
+    if raw.ndim != 3 or len(raw) != count or hashes.shape != (count,):
+        raise ValueError("VD2 detector maps and frame hashes have different counts")
+    for key in ("wavelengths", "timedelays"):
+        if not np.array_equal(original[key][:], getattr(info, key), equal_nan=True):
+            raise ValueError("VD2 detector calibration changed after SAM analysis")
+        original.copy(key, output)
+    data = _raw_dataset(output, count, raw.shape[1:], dtype=raw.dtype)
+    digests = hashes[:]
+    opener = H5Opener()
+    for i in range(count):
+        frame = raw[i]
+        if sha256(frame).hexdigest().encode("ascii") != digests[i]:
+            raise ValueError(f"VD2 frame {i} does not match its stored digest")
+        expected = opener._reorient_data2d(frame, info)
+        if not np.array_equal(expected, indexed_maps[i].data, equal_nan=True):
+            raise ValueError(f"VD2 frame {i} changed after SAM analysis")
+        data[i] = frame
+        del expected, frame
+
+
+def write_sam_maps(output, source, info, indexed_maps):
+    """Stream ordered maps from the measurement objects already held by SAM."""
+    count = len(indexed_maps)
+    if source is not None:
+        with h5py.File(source, "r") as original:
+            if "raw_sha256" in original:
+                _write_verified_capture(original, output, indexed_maps, info)
+                return
+            if "deleted/data" in original and original["deleted/data"].size:
+                kept, removed = _legacy_order(original)
+                if len(kept) + len(removed) != count:
+                    raise ValueError("SAM cleaning did not retain all legacy maps")
+            elif "raw_data" in original and len(original["raw_data"]) != count:
+                raise ValueError("H5 map count changed after SAM analysis")
+
+    for key in ("wavelengths", "timedelays"):
+        output[key] = np.asarray(getattr(info, key), dtype=float)
+    for i in range(count):
+        frame = np.asarray(indexed_maps[i].data, dtype=float, order="C")
+        if not i:
+            data = _raw_dataset(output, count, frame.shape)
+        if frame.shape != data.shape[1:]:
+            raise ValueError(f"Map {i + 1} has inconsistent dimensions")
+        data[i] = frame
+        del frame
