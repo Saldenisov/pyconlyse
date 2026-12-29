@@ -320,8 +320,7 @@ def bind(api):
             path = str(cached["cached_path"])
             # Validate before changing the preview. ABS/BASE/NOISE assignments and
             # calculated results remain independent of the inspected DAT.
-            api.treatment_service._read_od_dat(api.Path(path))
-            api.treatment_service.get_selection_view({"active_data_type": "DAT", "dat_preview_path": path})
+            api.treatment_service.validate_dat_preview(api.Path(path))
             api.session_store.set_dat_preview(session_id, path)
             return api._json_response({"success": True, "preview_source": source}, session_id)
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
