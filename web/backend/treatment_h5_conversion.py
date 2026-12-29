@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Dict
 
 import numpy as np
-
 from utilities.dataio import H5Opener
 
 try:
@@ -23,8 +22,9 @@ else:
 @contextmanager
 def _h5_output(target):
     """Publish a complete file only after HDF5 has flushed and closed it."""
-    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".treatment-", suffix=".h5.tmp",
-                                     delete=False) as pending:
+    with tempfile.NamedTemporaryFile(
+        dir=target.parent, prefix=".treatment-", suffix=".h5.tmp", delete=False
+    ) as pending:
         staged = Path(pending.name)
     try:
         with h5py.File(staged, "w") as handle:
@@ -61,7 +61,11 @@ def _preserve_h5_context(source, target):
                 attributes(original[key], target[key])
         for key in ("metadata", "map_selection"):
             if key in original:
-                preserve = ("description", "source_file", "original_measurements") if key == "metadata" else ()
+                preserve = (
+                    ("description", "source_file", "original_measurements")
+                    if key == "metadata"
+                    else ()
+                )
                 attributes(original[key], target[key], preserve)
                 extra_items(original[key], target[key])
 
@@ -143,7 +147,11 @@ class TreatmentH5Conversion:
         else:
             measurements = iter(opener.give_all_maps(source))
         target.parent.mkdir(parents=True, exist_ok=True)
-        reader = closing(measurements) if hasattr(measurements, "close") else nullcontext(measurements)
+        reader = (
+            closing(measurements)
+            if hasattr(measurements, "close")
+            else nullcontext(measurements)
+        )
         # Close the source before replacing an in-place legacy H5 on Windows.
         with _h5_output(target) as h5_file, reader:
             first_measurement = next(measurements, None)
@@ -170,7 +178,9 @@ class TreatmentH5Conversion:
             written_measurements = 1
             for index, measurement in enumerate(measurements, start=1):
                 if index >= expected_measurements:
-                    raise ValueError(f"Expected {expected_measurements} maps, read more")
+                    raise ValueError(
+                        f"Expected {expected_measurements} maps, read more"
+                    )
                 frame = np.asarray(measurement.data, dtype=float)
                 if frame.shape != raw_dataset.shape[1:]:
                     raise ValueError(f"Map {index + 1} has inconsistent dimensions")
@@ -180,7 +190,10 @@ class TreatmentH5Conversion:
                 if progress_callback:
                     progress_callback(written_measurements, expected_measurements)
             if written_measurements != expected_measurements:
-                raise ValueError(f"Expected {expected_measurements} maps, read {written_measurements}")
+                raise ValueError(
+                    f"Expected {expected_measurements} maps, "
+                    f"read {written_measurements}"
+                )
 
             self._write_map_selection(
                 h5_file,

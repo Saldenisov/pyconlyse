@@ -2,9 +2,11 @@
 
 import numpy as np
 import pytest
-
 from utilities.dataio.vd2_spectral_od import (
-    SPECTRAL_INDIVIDUAL, SPECTRAL_SUM, calculate, log10_ratio,
+    SPECTRAL_INDIVIDUAL,
+    SPECTRAL_SUM,
+    calculate,
+    log10_ratio,
 )
 
 
@@ -54,11 +56,15 @@ def test_spectral_reductions_ignore_invalid_pixels_and_reject_no_matches(mode):
     a[0, 0, 3] = np.nan
     a[:, 1, 4] = np.nan
     ids = np.arange(2)
-    result = calculate((ids, a.__getitem__), (ids, b.__getitem__), noise, mode, log10_ratio, (0, 3))
+    result = calculate(
+        (ids, a.__getitem__), (ids, b.__getitem__), noise, mode, log10_ratio, (0, 3)
+    )
     expected = np.zeros_like(noise)
     expected[:, 3:] = np.log10(2)
     expected[1, 4] = np.nan
     np.testing.assert_allclose(result, expected, atol=1e-15)
     a.fill(np.nan)
     with pytest.raises(ValueError, match="No usable ABS/BASE matches"):
-        calculate((ids, a.__getitem__), (ids, b.__getitem__), noise, mode, log10_ratio, (0, 3))
+        calculate(
+            (ids, a.__getitem__), (ids, b.__getitem__), noise, mode, log10_ratio, (0, 3)
+        )

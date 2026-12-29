@@ -17,7 +17,10 @@ def prune_finished(jobs, now):
 
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
-    def _compression_job_snapshot(job_id: str, session_id: str) -> api.Dict[str, object]:
+
+    def _compression_job_snapshot(
+        job_id: str, session_id: str
+    ) -> api.Dict[str, object]:
         with api._compression_jobs_lock:
             job = api._compression_jobs.get(job_id)
             if not job or job["session_id"] != session_id:

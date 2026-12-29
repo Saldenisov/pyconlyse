@@ -442,6 +442,24 @@ In an isolated DOM, visiting Home, Data Treatment, Vacuum, V0 and Home loaded th
 
 Node 24.10.0 ran seven alternating batches of 12 decodes per implementation after five warm-up decodes. Buffer counts include the output and scratch arrays allocated by the decoder. They exclude the input string, canvas, JavaScript runtime and OS working set.
 
+## Data Treatment memory and file publication · 29 December 2026
+
+Baseline `80ce762b3`. Synthetic tests used 640 × 508 maps. A local H5 contained 128 unsigned 16-bit frames, one uncompressed chunk per frame, with every fourth frame excluded. The paired HIS fixture yielded 32 signed 16-bit pairs from memory. Traced peaks cover Python and NumPy allocations during each operation. They exclude fixture generation, OS caches and the full process working set. Times are medians of seven alternating runs per implementation on Everest. The output bytes matched for all five comparisons.
+
+| Operation | Peak MiB before → after | Median ms before → after |
+|---|---:|---:|
+| First selected H5 frame | 158.76 → 0.64 | 79.98 → 3.87 |
+| H5 average, 96 selected frames | 158.76 → 4.98 | 143.89 → 85.75 |
+| H5 average, all 128 frames | 158.76 → 4.98 | 127.85 → 106.50 |
+| HIS average before OD, 32 pairs | 243.17 → 17.75 | 159.74 → 105.98 |
+| VD2 logarithm, two positive float64 maps | 10.23 → 2.86 | 13.56 → 6.42 |
+
+H5 readers visit selected frames in acquisition order. A retained map no longer pins the entire H5 cube. A caller stopping early should close the iterator to release the file. The shared reduction matched NumPy output types and bytes across 1,260 combinations of shapes, types and orientations. Single-pixel sequences retain scalar samples for NumPy’s contiguous reduction order. Spectral OD still evaluates two logarithms separately. Invalid input pairs stay NaN.
+
+Conversion writes a sibling temporary file and closes both the input iterator and the output H5 before replacement. The destination directory must have room for the new file alongside the previous one. Tests covered interruption, wrong frame counts, changed dimensions, voice notes, beam labels, background, scope traces and recalculation after recompression. This local file check does not establish crash consistency across H5 and manifest updates or across SMB.
+
+A failed worker launch releases its session reservation. Disk errors terminate compression polling. Only the owning treatment session receives its compression status. Starting another job of the same kind discards terminal progress records at least one hour old, following the SK-Ana retention interval. Running jobs, measurement plans, files and durable queue history are independent of this cleanup.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.

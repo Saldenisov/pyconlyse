@@ -555,7 +555,9 @@ def bind(api):
                 api._folder_set_jobs.pop(job_id, None)
                 if api._folder_set_session_jobs.get(session_id) == job_id:
                     api._folder_set_session_jobs.pop(session_id)
-            return api._error(f"Could not start folder operation: {exc}", session_id, 503)
+            return api._error(
+                f"Could not start folder operation: {exc}", session_id, 503
+            )
         return api._json_response({"folder_set_job": api._folder_set_job_snapshot(job_id), "success": True}, session_id)
 
 

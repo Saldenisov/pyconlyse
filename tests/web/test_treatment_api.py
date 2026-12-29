@@ -1642,11 +1642,17 @@ def test_folder_set_start_reports_job_progress(client, monkeypatch):
     deadline = time.monotonic() + 20
     try:
         while True:
-            status = test_client.get(f"/api/treatment/session/folder-set/status/{job_id}")
+            status = test_client.get(
+                f"/api/treatment/session/folder-set/status/{job_id}"
+            )
             assert status.status_code == 200
             job = status.get_json()["folder_set_job"]
-            if any(item.get("phase") == "download" and item.get("current") == 1
-                   and item.get("total") == 3 for item in job.get("files", {}).values()):
+            if any(
+                item.get("phase") == "download"
+                and item.get("current") == 1
+                and item.get("total") == 3
+                for item in job.get("files", {}).values()
+            ):
                 progress_seen.set()
             if job["status"] != "running":
                 break
@@ -2789,7 +2795,9 @@ def test_preview_lock_resolves_physical_axes_and_does_not_change_session(client)
 
 @pytest.mark.parametrize("kind", ["folder-set", "compress-file"])
 @pytest.mark.parametrize("failure", ["construct", "start"])
-def test_failed_job_launch_does_not_leave_queued_work_or_a_session_lock(client, monkeypatch, kind, failure):
+def test_failed_job_launch_does_not_leave_queued_work_or_a_session_lock(
+    client, monkeypatch, kind, failure
+):
     test_client, folder = client
     source = folder / "source.his"
     source.touch()
@@ -2817,7 +2825,9 @@ def test_failed_job_launch_does_not_leave_queued_work_or_a_session_lock(client, 
         assert not treatment_api_module._compression_jobs
 
 
-def test_compression_io_failure_terminates_polling_for_the_owning_session(client, monkeypatch):
+def test_compression_io_failure_terminates_polling_for_the_owning_session(
+    client, monkeypatch
+):
     test_client, folder = client
     source = folder / "source.his"
     source.touch()
@@ -2829,7 +2839,9 @@ def test_compression_io_failure_terminates_polling_for_the_owning_session(client
     monkeypatch.setattr(treatment_api_module, "_compression_progress_summary", convert)
     monkeypatch.setattr(treatment_api_module, "Thread", lambda target, args, daemon:
                         SimpleNamespace(start=lambda: target(*args)))
-    response = test_client.post("/api/treatment/session/compress-file/start", json={"file_path": str(source)})
+    response = test_client.post(
+        "/api/treatment/session/compress-file/start", json={"file_path": str(source)}
+    )
     assert response.status_code == 200
     job_id = response.get_json()["compression_job"]["job_id"]
     endpoint = f"/api/treatment/session/compress-file/status/{job_id}"
@@ -2838,13 +2850,24 @@ def test_compression_io_failure_terminates_polling_for_the_owning_session(client
     assert job["status"] == job["phase"] == "error"
     assert job["error"] == "disk full"
     assert "session_id" not in job
-    assert test_client.get(endpoint, headers={"X-Treatment-Session-Id": "other"}).status_code == 404
+    assert (
+        test_client.get(
+            endpoint, headers={"X-Treatment-Session-Id": "other"}
+        ).status_code
+        == 404
+    )
 
 
 def test_expired_progress_is_released_without_removing_running_or_new_jobs():
-    from treatment_api_compression_jobs import PROGRESS_RETENTION_SECONDS, prune_finished
+    from treatment_api_compression_jobs import (
+        PROGRESS_RETENTION_SECONDS,
+        prune_finished,
+    )
 
-    jobs = {status: {"status": status, "updated_at": 1} for status in ("complete", "error", "running")}
+    jobs = {
+        status: {"status": status, "updated_at": 1}
+        for status in ("complete", "error", "running")
+    }
     jobs["recent"] = {"status": "complete", "updated_at": 2}
     prune_finished(jobs, 1 + PROGRESS_RETENTION_SECONDS)
     assert set(jobs) == {"recent", "running"}

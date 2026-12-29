@@ -17,19 +17,29 @@ if str(ROOT) not in sys.path:
 
 from treatment_cleaning import TreatmentCleaning
 from treatment_h5_conversion import TreatmentH5Conversion, h5py
-from treatment_od_stitching import TreatmentODStitching
-from treatment_selection import TreatmentSelection
-from treatment_spectral_od import (
-    SPECTRAL_MODES, calculate as spectral_od, has_paired_background, log10_ratio,
-    maps as spectral_maps, paired_frames, paired_od, reference_columns, reference_window,
-)
 from treatment_network_path import (
     copy_local_file_to_smb_atomic,
     is_smb_path,
     smb_join,
     smb_parent,
 )
-from utilities.dataio.map_mean import MapMean
+from treatment_od_stitching import TreatmentODStitching
+from treatment_selection import TreatmentSelection
+from treatment_spectral_od import (
+    SPECTRAL_MODES,
+    has_paired_background,
+    log10_ratio,
+    paired_frames,
+    paired_od,
+    reference_columns,
+    reference_window,
+)
+from treatment_spectral_od import (
+    calculate as spectral_od,
+)
+from treatment_spectral_od import (
+    maps as spectral_maps,
+)
 from utilities.dataio import (
     OPENER_ACCRODANCE,
     ASCIIOpener,
@@ -37,6 +47,7 @@ from utilities.dataio import (
     HamamatsuFileOpener,
     OpenersTypes,
 )
+from utilities.dataio.map_mean import MapMean
 
 module_logger = logging.getLogger(__name__)
 

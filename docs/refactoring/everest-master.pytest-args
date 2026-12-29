@@ -94,6 +94,9 @@ tests/web/test_vd2_preview_readers.py
 tests/device_servers/base/test_tango_startup.py
 tests/device_servers/motion/test_ps90_startup_availability.py
 tests/unit/test_treatment_his_streaming.py
+tests/unit/test_h5_streaming.py
+tests/unit/test_treatment_h5_publication.py
+tests/unit/test_vd2_spectral_od_memory.py
 tests/web/test_vd2_preview_scaling.py
 tests/web/test_vd2_frame_memory.py
 tests/unit/test_hamamatsu_dcam_tango.py

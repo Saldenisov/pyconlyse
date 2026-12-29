@@ -59,19 +59,25 @@ def test_in_place_conversion_publishes_only_after_reader_closes(tmp_path):
     with h5py.File(source) as handle:
         assert handle["raw_data"].compression == "gzip"
         np.testing.assert_array_equal(handle["raw_data"][:], raw.transpose(0, 2, 1))
-        np.testing.assert_array_equal(handle["map_selection/included"][:], np.ones(5, dtype=bool))
+        np.testing.assert_array_equal(
+            handle["map_selection/included"][:], np.ones(5, dtype=bool)
+        )
 
 
 @pytest.mark.parametrize("shapes", [[(2, 3)], [(2, 3), (1, 3)], [(2, 3)] * 3])
-def test_conversion_rejects_missing_extra_and_broadcastable_maps(tmp_path, monkeypatch, shapes):
+def test_conversion_rejects_missing_extra_and_broadcastable_maps(
+    tmp_path, monkeypatch, shapes
+):
     source = tmp_path / "input.img"
     source.touch()
     target = tmp_path / "new.h5"
     service = TreatmentDataService()
     info = SimpleNamespace(number_maps=2, wavelengths=[400, 500], timedelays=[0, 1, 2])
-    opener = SimpleNamespace(give_all_maps=lambda _: (
-        SimpleNamespace(data=np.ones(shape)) for shape in shapes
-    ))
+    opener = SimpleNamespace(
+        give_all_maps=lambda _: (
+            SimpleNamespace(data=np.ones(shape)) for shape in shapes
+        )
+    )
     monkeypatch.setattr(service, "_get_opener_and_info", lambda _: (opener, info))
     with pytest.raises(ValueError, match="Expected 2 maps|inconsistent dimensions"):
         service.convert_file_to_h5(source, target)
@@ -93,9 +99,17 @@ def test_recompression_preserves_vd2_context_and_paired_result(tmp_path, in_plac
         handle["camera_sequence"] = np.arange(len(raw)) + 100
         handle["background"] = np.zeros((4, 3))
         metadata = handle.create_group("metadata")
-        metadata.attrs.update(phase="PAIRED", description="original", source_file="capture.his",
-                              sample_description="air", machine_before='{"gain":10}', compression="none")
-        voice = metadata.create_dataset("voice_note", data=np.array([9, 7, 5], dtype="u1"))
+        metadata.attrs.update(
+            phase="PAIRED",
+            description="original",
+            source_file="capture.his",
+            sample_description="air",
+            machine_before='{"gain":10}',
+            compression="none",
+        )
+        voice = metadata.create_dataset(
+            "voice_note", data=np.array([9, 7, 5], dtype="u1")
+        )
         voice.attrs["mime"] = "audio/webm"
         traces = handle.create_group("oscilloscope/C2")
         traces.create_dataset("samples", data=raw, compression="gzip")
@@ -115,7 +129,9 @@ def test_recompression_preserves_vd2_context_and_paired_result(tmp_path, in_plac
         assert handle["metadata"].attrs["machine_before"] == '{"gain":10}'
         np.testing.assert_array_equal(handle["metadata/voice_note"][:], [9, 7, 5])
         assert handle["metadata/voice_note"].attrs["mime"] == "audio/webm"
-        np.testing.assert_array_equal(handle["camera_sequence"][:], np.arange(len(raw)) + 100)
+        np.testing.assert_array_equal(
+            handle["camera_sequence"][:], np.arange(len(raw)) + 100
+        )
         np.testing.assert_array_equal(handle["scope_reference/samples"][:], raw)
         assert handle["oscilloscope/C2/samples"].compression == "gzip"
         assert handle["oscilloscope/C2"].attrs["unit"] == "V"

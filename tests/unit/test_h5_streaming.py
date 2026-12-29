@@ -11,8 +11,11 @@ def _write(path, raw, selected=None, *, transpose=False):
     with h5py.File(path, "w") as handle:
         handle["wavelengths"] = np.arange(raw.shape[1])[::-1]
         handle["timedelays"] = np.arange(raw.shape[2]) ** 2
-        handle.create_dataset("raw_data", data=raw.transpose(0, 2, 1) if transpose else raw,
-                              compression="gzip")
+        handle.create_dataset(
+            "raw_data",
+            data=raw.transpose(0, 2, 1) if transpose else raw,
+            compression="gzip",
+        )
         handle.create_group("metadata").attrs["description"] = "run"
         if selected is not None:
             handle.create_group("map_selection")["included"] = selected
@@ -20,7 +23,9 @@ def _write(path, raw, selected=None, *, transpose=False):
 
 
 @pytest.mark.parametrize("transpose", [True, False])
-@pytest.mark.parametrize("dtype", ["uint16", ">i4", "float16", "float32", ">f4", "float64", "complex64"])
+@pytest.mark.parametrize(
+    "dtype", ["uint16", ">i4", "float16", "float32", ">f4", "float64", "complex64"]
+)
 @pytest.mark.parametrize("shape", [(3, 5), (1, 1)])
 def test_average_matches_materialized_numpy(tmp_path, transpose, dtype, shape):
     rng = np.random.default_rng(128)
@@ -70,7 +75,9 @@ def test_reads_selected_frames_only_and_closes_on_early_exit(tmp_path, monkeypat
     np.testing.assert_array_equal(result, raw[[1, 3, 4]].mean(axis=0))
     assert first.original_index == 1
     np.testing.assert_array_equal(first.data, raw[1])
-    assert [m.original_index for m in opener.give_all_maps(path, include_excluded=True)] == list(range(5))
+    assert [
+        m.original_index for m in opener.give_all_maps(path, include_excluded=True)
+    ] == list(range(5))
 
 
 def test_legacy_indices_and_map_ownership_survive_later_reads(tmp_path):
@@ -99,4 +106,6 @@ def test_empty_selection_and_square_frame_convention(tmp_path):
     assert not list(opener.give_all_maps(path))
     with pytest.raises(ValueError, match="excludes every map"):
         opener.average_map(path)
-    np.testing.assert_array_equal(opener.average_map(path, include_excluded=True), raw.mean(axis=0).T)
+    np.testing.assert_array_equal(
+        opener.average_map(path, include_excluded=True), raw.mean(axis=0).T
+    )

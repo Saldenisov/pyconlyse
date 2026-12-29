@@ -6,14 +6,15 @@ Created on 05 june 2024
 
 # import logging
 import logging
-from pathlib import Path
 import re
-from typing import Iterator, Union, Tuple
+from pathlib import Path
+from typing import Iterator, Tuple, Union
+
 import h5py
 import numpy as np
 
 from utilities.dataio.map_mean import MapMean
-from utilities.dataio.opener import Opener, CriticalInfo
+from utilities.dataio.opener import CriticalInfo, Opener
 from utilities.datastructures.mes_independent.measurments_dataclass import Measurement
 from utilities.errors.myexceptions import NoSuchFileType
 
@@ -182,7 +183,11 @@ class H5Opener(Opener):
         kept = self._kept_indices(handle)
         original = self._original_measurements(handle)
         selected = "map_selection" in handle and "included" in handle["map_selection"]
-        comments = handle["metadata"].attrs.get("description", "") if "metadata" in handle else ""
+        comments = (
+            handle["metadata"].attrs.get("description", "")
+            if "metadata" in handle
+            else ""
+        )
         if text_comments:
             comments = self._as_text(comments)
         timestamp = file_path.stat().st_mtime
@@ -208,7 +213,9 @@ class H5Opener(Opener):
 
         return read
 
-    def read_map(self, file_path: Path, map_index=0) -> Tuple[Union[Measurement, bool], str]:
+    def read_map(
+        self, file_path: Path, map_index=0
+    ) -> Tuple[Union[Measurement, bool], str]:
         """Return one wavelength-by-time map, regardless of its selection state."""
         if file_path not in self.paths:
             success, comments = self.fill_critical_info(file_path)
@@ -223,7 +230,9 @@ class H5Opener(Opener):
             return range(count)
         return np.flatnonzero(self._selection_mask(handle, count))
 
-    def average_map(self, file_path: Path, call_back_func=None, include_excluded: bool = False):
+    def average_map(
+        self, file_path: Path, call_back_func=None, include_excluded: bool = False
+    ):
         """Average selected detector frames without materializing the H5 cube."""
         if file_path not in self.paths and not self.fill_critical_info(file_path)[0]:
             return False
@@ -249,7 +258,9 @@ class H5Opener(Opener):
                 average.add(raw[int(index)])
         return self._reorient_data2d(average.mean(), info)
 
-    def give_all_maps(self, file_path, include_excluded: bool = False) -> Iterator[Measurement]:
+    def give_all_maps(
+        self, file_path, include_excluded: bool = False
+    ) -> Iterator[Measurement]:
         """Yield active maps in raw order, or the full archive for a cleaning audit.
 
         The reader stays open until exhaustion or close. Skipped frames are never

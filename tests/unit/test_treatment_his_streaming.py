@@ -105,8 +105,12 @@ def test_averaged_his_matches_stack_order_under_cancellation(shape):
     data[-1] += 500
     pairs = ((SimpleNamespace(data=a), SimpleNamespace(data=b)) for a, b in data)
     service = TreatmentDataService()
-    expected = service._safe_log10_ratio(data[:, 1].copy().mean(axis=0), data[:, 0].copy().mean(axis=0))
-    result = service._compute_his_pair_result(_opener(pairs), Path("sample.his"), "averaged", True)
+    expected = service._safe_log10_ratio(
+        data[:, 1].copy().mean(axis=0), data[:, 0].copy().mean(axis=0)
+    )
+    result = service._compute_his_pair_result(
+        _opener(pairs), Path("sample.his"), "averaged", True
+    )
     assert result.tobytes() == expected.tobytes()
 
 
@@ -115,5 +119,8 @@ def test_averaged_his_rejects_a_broadcastable_shape_change():
     changed = SimpleNamespace(data=np.ones((1, 3)))
     with pytest.raises(ValueError, match="same shape"):
         TreatmentDataService()._compute_his_pair_result(
-            _opener([(first, first), (changed, first)]), Path("sample.his"), "averaged", True
+            _opener([(first, first), (changed, first)]),
+            Path("sample.his"),
+            "averaged",
+            True,
         )
