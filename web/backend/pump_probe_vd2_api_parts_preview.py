@@ -273,7 +273,8 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
         raw = api.request.get_json(silent=True)
         if isinstance(raw, api.Mapping):
             fields |= {"sample_description", "reuse_bruit", "sample_voice", "destination_token",
-                       "expected_mcp_gain", "photodiode_mode", "cherenkov_token", "reference_sample"}.intersection(raw)
+                       "expected_mcp_gain", "photodiode_mode", "cherenkov_token", "reference_sample",
+                       "request_id"}.intersection(raw)
         payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
@@ -319,6 +320,8 @@ def _bind_pump_probe_vd2_api_parts_preview(api):
                 targets, args = api._protocol_authorization(request_data)
             if "destination_token" in payload:
                 args["destination_token"] = destination_token
+            if "request_id" in payload:
+                args["request_id"] = payload["request_id"]
             blocked = api._approval_or_response(
                 "start",
                 targets,

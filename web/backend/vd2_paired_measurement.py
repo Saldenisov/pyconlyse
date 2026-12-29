@@ -86,7 +86,8 @@ class PairedMeasurement:
                 state.update(status=final, close_faraday=True, h5_path=paired.get("h5_path"), error=paired.get("error"))
             return state.copy()
 
-    def start(self, api, plan, frames, measure_bruit=True, *, requires_light_block=False, park_lamp_for_bruit=False):
+    def start(self, api, plan, frames, measure_bruit=True, *, requires_light_block=False,
+              park_lamp_for_bruit=False, request_id=None):
         state = self.status(api._measurement_protocol.status(), api._paired_acquisition.status())
         if state["status"] in ACTIVE or state.get("close_faraday"):
             raise Vd2ProtocolError("Finish the current 10 Hz measurement before starting another")
@@ -102,6 +103,8 @@ class PairedMeasurement:
                  "photodiode_mode": plan.photodiode_mode,
                  "bruit_frames": frames if measure_bruit else 0, "requires_light_block": requires_light_block,
                  "park_lamp_for_bruit": park_lamp_for_bruit, "close_faraday": False, "error": ""}
+        if request_id is not None:
+            state["request_id"] = request_id
         if not measure_bruit:
             root = Path(plan.output_root)
             def compatible(artifact):

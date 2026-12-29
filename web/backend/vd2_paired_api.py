@@ -28,13 +28,22 @@ def accelerator_trigger(payload):
 def install_paired_routes(api):
     blueprint = api.pump_probe_vd2_api
 
+    @blueprint.get("/paired/measurement/request/<request_id>")
+    def measurement_request_status(request_id):
+        return api._start_receipts.lookup("paired", request_id)
+
     @blueprint.post("/paired/measurement/start")
     @api._serialized_vd2_mutation
+    @api._start_receipts.track("paired")
     def measurement_start():
         from treatment_api import _ensure_within_allowed_root
 
-        payload, rejected = api._mutation_payload(START_FIELDS | {
-            "bruit_frames", "measure_bruit", "reference_calibration_key", "expected_mcp_gain", "cherenkov_token"})
+        fields = START_FIELDS | {
+            "bruit_frames", "measure_bruit", "reference_calibration_key", "expected_mcp_gain", "cherenkov_token"}
+        raw = api.request.get_json(silent=True)
+        if isinstance(raw, dict) and "request_id" in raw:
+            fields.add("request_id")
+        payload, rejected = api._mutation_payload(fields)
         if rejected is not None:
             return rejected
         if api.authorization_required():
@@ -73,6 +82,7 @@ def install_paired_routes(api):
             measurement = api._paired_measurement.start(
                 api, replace(plan, native_sequence=False, reference_calibration_key=key),
                 payload.get("bruit_frames"), payload.get("measure_bruit", True), park_lamp_for_bruit=not flash,
+                request_id=payload.get("request_id"),
             )
             return jsonify(success=True, measurement=measurement), 202
         except (KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:

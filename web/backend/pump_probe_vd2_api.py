@@ -42,6 +42,7 @@ from vd2_auto_treatment import enqueue_default_results
 from vd2_phase_destination import PhaseDestinations
 from vd2_paired_acquisition import PairedAcquisition
 from vd2_paired_api import install_paired_routes
+from vd2_start_receipts import StartReceipts
 from vd2_paired_measurement import ACTIVE as PAIRED_MEASUREMENT_ACTIVE, PairedMeasurement
 from vd2_bruit_mirror import darken_continuous_lamp
 from vd2_dcam_api import install_dcam_routes
@@ -312,6 +313,7 @@ _measurement_protocol = Vd2MeasurementProtocol(
 _phase_destinations = PhaseDestinations()
 _paired_acquisition = PairedAcquisition(auto_treatment=enqueue_default_results)
 _paired_measurement = PairedMeasurement()
+_start_receipts = StartReceipts()
 install_paired_routes(_refactor_modules[__name__])
 install_flash_lamp_routes(_refactor_modules[__name__])
 
@@ -593,7 +595,19 @@ def protocol_state():
 protocol_plan = (pump_probe_vd2_api.route("/protocol/plan", methods=["POST"]))(_pump_probe_vd2_api_parts_preview["protocol_plan"])
 
 
-protocol_start = (pump_probe_vd2_api.route("/protocol/start", methods=["POST"]))((_serialized_vd2_mutation)(_pump_probe_vd2_api_parts_preview["protocol_start"]))
+@pump_probe_vd2_api.get("/protocol/request/<request_id>")
+def protocol_request_status(request_id):
+    return _start_receipts.lookup("protocol", request_id)
+
+
+_start_phase = _pump_probe_vd2_api_parts_preview["protocol_start"]
+
+
+@pump_probe_vd2_api.post("/protocol/start")
+@_serialized_vd2_mutation
+@_start_receipts.track("protocol")
+def protocol_start():
+    return _start_phase()
 
 
 runtime_state = (pump_probe_vd2_api.route("/runtime/state", methods=["GET"]))(_pump_probe_vd2_api_parts_preview["runtime_state"])
