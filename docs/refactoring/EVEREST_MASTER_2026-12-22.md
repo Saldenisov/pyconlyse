@@ -531,6 +531,25 @@ The SAM calculation runs outside the shared service lock. A reset or newer analy
 
 The main offline selection passed 2,693 tests in 195.55 s, including 48 new H5 cleaning cases. The Web selection passed 459 tests in 50.33 s. Both used Python 3.12.14 with network access denied. Each reported an already imported pytest isolation plugin. The main run also reported four legacy XP receiver warnings about `utcnow()`. All 20 existing method signatures on the two treatment classes matched the baseline.
 
+## H5 cleaning I/O in Data Treatment · 29 December 2026
+
+Baseline `72c031cda`. The cleaning tab reads on demand. A role change could trigger two requests, and each new threshold caused a complete pass over the detector data. The browser now uses the selected role and paths to decide when to request a view. It accepts a preview supplied by the operation and ignores late replies from previous requests. An in-place save still refreshes the view.
+
+The service shares an in-flight read for the same session and file revision. It retains reduced traces and SAM descriptors for one file per session, up to four sessions with a combined estimated budget of 32 MiB per service. This budget excludes active selections, in-flight operations, native HDF5 buffers and other processes. Files marked as recording and datasets with external or virtual storage bypass retention. File identity, size, modification time and axes determine reuse. An active selection from a replaced H5 requires a reset or new analysis. Export still verifies the source frames. Restoring an already complete selection skips the SMB upload.
+
+| Seven actions on one local H5 | Baseline | Updated |
+|---|---:|---:|
+| Raw map reads | 576 | 96 |
+| Raw array payload (MiB) | 144 | 24 |
+| Process read counter (MiB) | 144.11 | 24.10 |
+| Median elapsed time (ms) | 393.33 | 93.42 |
+
+The sequence comprised two previews, analysis, a selected preview, two threshold changes and a reset with raw preview. Each of three alternating trials per version started with an empty application cache. The temporary, uncompressed H5 contained 96 synthetic 512 × 256 uint16 maps. The process counter includes metadata and Windows can serve reads from memory. Physical disk traffic was not measured. Export was excluded. The regression test counts one additional source pass during verified export.
+
+In a separate five-trial comparison the first preview took 80.97 → 83.68 ms and a repeat took 81.91 → 5.44 ms. Peak traced allocations for the first preview rose from 0.59 to 0.75 MiB. For repeats they fell from 0.59 to 0.08 MiB. After ten cycles the cache held 96 of the 960 tracked traces. A full runtime reset released all of them and left zero H5 handles open. All 216 response comparisons matched across 24 generated files, including both detector layouts, reversed wavelength axes and three dtypes.
+
+The main offline suite passed 2,706 tests in 509.49 s including 13 cleaning I/O cases. One of 459 Web tests exceeded its 15 s process startup deadline during the concurrent run. A separate Web run passed all 459 in 76.41 s with the same deadline. The timing failure was not reproduced in isolation. Python reported the existing pytest isolation and XP receiver warnings. Six frontend suites passed 49 tests. No production service or equipment was restarted.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.

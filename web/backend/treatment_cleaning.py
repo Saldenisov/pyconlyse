@@ -155,7 +155,9 @@ class TreatmentCleaning:
         elif runtime_measurements and isinstance(runtime_measurements[0], H5Profile):
             revision = runtime_measurements[0].revision
             if revision is not None and revision != _file_revision(active_file_path):
-                raise ValueError("H5 changed since SAM analysis. Reset or analyze again.")
+                raise ValueError(
+                    "H5 changed since SAM analysis. Reset or analyze again."
+                )
             kinetics = np.asarray([m.trace for m in runtime_measurements])
         else:
             measurements = runtime_measurements or self._give_all_maps_for_cleaning(
@@ -451,9 +453,10 @@ class TreatmentCleaning:
                     file_path, opener, info, for_sam=True
                 )
             else:
-                traces, source_includes_deleted, measurements = self._cleaning_profiles.read(
+                profiles = self._cleaning_profiles.read(
                     cache_session, file_path, opener, info
                 )
+                traces, source_includes_deleted, measurements = profiles
         elif measurements is None:
             measurements = self._give_all_maps_for_cleaning(opener, file_path)
             measurements, source_includes_deleted = self._reconstruct_h5_measurements_with_deleted(
