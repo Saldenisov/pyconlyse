@@ -190,6 +190,7 @@ def test_overlapping_views_share_one_read_and_reset_discards_inflight_result(
     from threading import Event
 
     import treatment_cleaning_cache as cache
+    import treatment_read_cache
 
     path = tmp_path / "input.h5"
     raw = _write(path)
@@ -207,7 +208,7 @@ def test_overlapping_views_share_one_read_and_reset_discards_inflight_result(
         assert release.wait(10)
         return read(*args, **kwargs)
 
-    monkeypatch.setattr(cache, "Future", WaitingFuture)
+    monkeypatch.setattr(treatment_read_cache, "Future", WaitingFuture)
     monkeypatch.setattr(cache, "read_h5_traces", pause)
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(service.get_cleaning_view, "s", _state(path))
