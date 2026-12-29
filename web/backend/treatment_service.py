@@ -26,6 +26,7 @@ from treatment_network_path import (
 )
 from treatment_od_stitching import TreatmentODStitching
 from treatment_selection import TreatmentSelection
+from treatment_selection_frames import SelectionFrameCache
 from treatment_spectral_od import (
     SPECTRAL_MODES,
     has_paired_background,
@@ -63,6 +64,7 @@ class TreatmentDataService(
         self.logger = module_logger
         self._lock = Lock()
         self._cleaning_profiles = CleaningProfileCache()
+        self._selection_frames = SelectionFrameCache(max_bytes=16 * 1024 * 1024)
         self._openers = {
             OpenersTypes.Hamamatsu: HamamatsuFileOpener(logger=self.logger),
             OpenersTypes.ASCII: ASCIIOpener(logger=self.logger),
@@ -107,6 +109,7 @@ class TreatmentDataService(
     def reset_runtime(self, session_id: Optional[str] = None):
         with self._lock:
             self._cleaning_profiles.clear(session_id)
+            self._selection_frames.clear(session_id)
             if session_id is None:
                 self._runtimes.clear()
                 return

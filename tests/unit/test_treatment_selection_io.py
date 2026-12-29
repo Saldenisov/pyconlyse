@@ -131,3 +131,146 @@ def test_dat_over_budget_is_not_retained(tmp_path, tables):
         assert measurement.data.shape == (4, 3)
     assert len(tables) == 2
     assert not any(ref() is not None for ref in tables)
+
+
+def _h5(path, *, status="completed", offset=0, roles=True, reverse=False):
+    h5py = pytest.importorskip("h5py")
+    data = np.arange(60, dtype=np.uint16).reshape(5, 4, 3) + offset
+    with h5py.File(path, "w") as handle:
+        metadata = handle.create_group("metadata")
+        metadata.attrs.update(status=status, time_scale="us")
+        handle["raw_data"] = data.transpose(0, 2, 1) if reverse else data
+        handle["wavelengths"] = [680, 620, 520, 390]
+        handle["timedelays"] = [-2, 0, 1]
+        if roles:
+            handle["beam_on"] = [0, 1, 0, 1, 0]
+    return {"paths": {"ABS+BASE": str(path)}, "active_data_type": "ABS+BASE"}
+
+
+@pytest.fixture
+def frames(monkeypatch):
+    h5py = pytest.importorskip("h5py")
+    calls = []
+    read = h5py.Dataset.__getitem__
+
+    def observe(dataset, index, *args, **kwargs):
+        result = read(dataset, index, *args, **kwargs)
+        if dataset.name == "/raw_data":
+            calls.append(int(index))
+        return result
+
+    monkeypatch.setattr(h5py.Dataset, "__getitem__", observe)
+    return calls
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_cursor_changes_reuse_only_the_current_frame(tmp_path, frames, reverse):
+    path = tmp_path / "frames.h5"
+    state = _h5(path, reverse=reverse)
+    service = TreatmentDataService()
+    for x in range(3):
+        state["selection"] = {"x1": x, "x2": x + 1}
+        view = service.get_selection_view(state, "s")
+        assert view["kinetics"]["y"] == [x * 3, x * 3 + 1, x * 3 + 2]
+        assert view["spectral_reference_source"] is None
+    assert frames == [0]
+    state["map_index"] = 1
+    view = service.get_selection_view(state, "s")
+    assert view["spectral_reference_source"] == str(path)
+    assert view["kinetics"]["y"] == [18, 19, 20]
+    service.get_selection_view(state, "other")
+    service.get_selection_view(state, "s")
+    service.reset_runtime("s")
+    service.get_selection_view(state, "s")
+    assert frames == [0, 1, 1, 1]
+
+
+def test_changing_first_frame_preserves_role_logic_and_replacement_refreshes(tmp_path):
+    path = tmp_path / "frames.h5"
+    state = _h5(path, roles=False)
+    service = TreatmentDataService()
+    assert service.get_selection_view(state, "s")["spectral_reference_source"] == str(
+        path
+    )
+    state["first_map_with_electrons"] = False
+    before = service.get_selection_view(state, "s")
+    assert before["spectral_reference_source"] is None
+    other = tmp_path / "new.h5"
+    _h5(other, roles=False, offset=120)
+    other.replace(path)
+    after = service.get_selection_view(state, "s")
+    assert after["kinetics"]["y"][0] == before["kinetics"]["y"][0] + 120
+    state["map_index"] = 5
+    with pytest.raises(ValueError, match="outside"):
+        service.get_selection_view(state, "s")
+
+
+def test_growing_h5_and_external_phase_table_are_not_retained(tmp_path, frames):
+    h5py = pytest.importorskip("h5py")
+    state = _h5(tmp_path / "active.h5", status="recording")
+    service = TreatmentDataService()
+    for _ in range(2):
+        service.get_selection_view(state, "s")
+    link = tmp_path / "link.h5"
+    state = _h5(link, roles=False)
+    with h5py.File(link, "a") as source:
+        source["beam_on"] = h5py.ExternalLink("active.h5", "/beam_on")
+    assert service.get_selection_view(state, "s")["spectral_reference_source"] is None
+    with h5py.File(tmp_path / "active.h5", "a") as source:
+        source["beam_on"][0] = 1
+    assert service.get_selection_view(state, "s")["spectral_reference_source"] == str(
+        link
+    )
+    assert frames == [0, 0, 0, 0]
+
+
+def test_one_file_open_for_paired_frame_and_axes(tmp_path, monkeypatch):
+    h5py = pytest.importorskip("h5py")
+    path = tmp_path / "capture.h5"
+    state = _h5(path)
+    service = TreatmentDataService()
+    original = h5py.File
+    opens = []
+
+    def observe(*args, **kwargs):
+        handle = original(*args, **kwargs)
+        opens.append(handle)
+        return handle
+
+    monkeypatch.setattr(h5py, "File", observe)
+    for i in range(3):
+        state["selection"] = {"x1": i, "x2": i + 1}
+        service.get_selection_view(state, "s")
+    assert len(opens) == 1
+    assert not opens[0].id.valid
+
+
+def test_failed_revision_check_cannot_populate_frame_cache(
+    tmp_path, monkeypatch, frames
+):
+    import treatment_selection_frames as module
+
+    path = tmp_path / "capture.h5"
+    state = _h5(path)
+    service = TreatmentDataService()
+    true_revision = module._file_revision(path)
+    revisions = iter((true_revision, ("replaced",)))
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "_file_revision", lambda path: next(revisions))
+        with pytest.raises(ValueError, match="source changed"):
+            service.get_selection_view(state, "s")
+    service.get_selection_view(state, "s")
+    assert frames == [0, 0]
+
+
+def test_preview_dat_is_read_only_and_isolated_from_desktop_edits(tmp_path):
+    path = tmp_path / "data.dat"
+    original = _dat(path)
+    opener = ASCIIOpener()
+    info, frame = opener.preview_map(path)
+    assert not frame.flags.writeable
+    info.timedelays[0] = 100
+    editable, _ = opener.read_map(path)
+    editable.data[0, 0] = 105
+    np.testing.assert_equal(frame, original)
+    assert editable.timedelays[0] == -2

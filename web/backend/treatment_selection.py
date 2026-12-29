@@ -5,14 +5,40 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-
-from treatment_h5_conversion import h5py
 from treatment_preview_ranges import resolve_locked_ranges
-from treatment_spectral_od import paired_frames
-from utilities.dataio import H5Opener
+from treatment_selection_frames import check_index
+from utilities.dataio import ASCIIOpener, H5Opener
 
 
 class TreatmentSelection:
+    def _selection_frame(self, session_id, path, index, first_abs):
+        """Return file metadata, pixels, plot axes and the ABS reference flag.
+
+        Desktop readers may return per-frame axes distinct from the file metadata.
+        """
+        opener = self._get_opener(path)
+        if H5Opener is not None and isinstance(opener, H5Opener):
+            info, data, is_abs = self._selection_frames.read(
+                session_id, path, opener, index, first_abs
+            )
+            return info, data, info, is_abs
+
+        is_abs = index % 2 == (0 if first_abs else 1)
+        if session_id and isinstance(opener, ASCIIOpener) and path.suffix == ".dat":
+            check_index(index, 1)
+            try:
+                info, data = opener.preview_map(path)
+            except OSError as exc:
+                raise ValueError(f"Could not read DAT file '{path}'") from exc
+            return info, data, info, is_abs
+
+        opener, info = self._get_opener_and_info(path)
+        check_index(index, info.number_maps)
+        measurement, comments = opener.read_map(path, index)
+        if measurement is False:
+            raise ValueError(comments or "Could not read selected map")
+        return info, measurement.data, measurement, is_abs
+
     def get_selection_view(
         self,
         session_state: Dict[str, object],
@@ -21,6 +47,7 @@ class TreatmentSelection:
         locked_ranges: Optional[Dict[str, object]] = None,
     ) -> Dict[str, object]:
         active_data_type = str(session_state.get("active_data_type") or "").strip()
+        is_abs = False
         result_payload = None
         if active_data_type == "OD" and session_id:
             with self._lock:
@@ -46,20 +73,17 @@ class TreatmentSelection:
             if active_data_type == "DAT" and session_state.get("dat_preview_path"):
                 preview_state = {**session_state, "paths": {"DAT": session_state["dat_preview_path"]}}
             resolved_active_data_type, file_path = self._resolve_active_path(preview_state)
-            opener, info = self._get_opener_and_info(file_path)
-
             map_index = int(session_state.get("map_index") or 0)
-            if map_index < 0 or map_index >= int(info.number_maps):
-                raise ValueError("Selected map index is outside the available range")
-
-            measurement, comments = opener.read_map(file_path, map_index)
-            if measurement is False:
-                raise ValueError(comments or "Could not read selected map")
-
-            data = np.asarray(measurement.data, dtype=float)
-            wavelengths = np.asarray(measurement.wavelengths, dtype=float)
-            timedelays = np.asarray(measurement.timedelays, dtype=float)
-            time_scale = measurement.time_scale
+            first_abs = None
+            if resolved_active_data_type == "ABS+BASE":
+                first_abs = bool(session_state.get("first_map_with_electrons", True))
+            info, pixels, axes, is_abs = self._selection_frame(
+                session_id, file_path, map_index, first_abs
+            )
+            data = np.asarray(pixels, dtype=float)
+            wavelengths = np.asarray(axes.wavelengths, dtype=float)
+            timedelays = np.asarray(axes.timedelays, dtype=float)
+            time_scale = getattr(axes, "time_scale", getattr(info, "scaling_yunit", ""))
             file_info = self._format_file_info(file_path, info, data.shape)
             # VD2 fluorescence exports keep the calibrated direct-recording axis in µs.
             if resolved_active_data_type == "DAT" and re.search(r"_(?:fluo|fluorescence(?:_v\d+)?)\.dat$", file_path.name, re.I):
@@ -71,16 +95,8 @@ class TreatmentSelection:
         reference_source = None
         if resolved_active_data_type == "ABS":
             reference_source = sources.get("ABS") or paths.get("ABS")
-        elif resolved_active_data_type == "ABS+BASE":
-            if H5Opener is not None and isinstance(opener, H5Opener):
-                with h5py.File(file_path, "r") as handle:
-                    abs_ids, _ = paired_frames(np.array([map_index]), handle,
-                                              session_state.get("first_map_with_electrons", True))
-                    is_abs = bool(len(abs_ids))
-            else:
-                is_abs = map_index % 2 == (0 if session_state.get("first_map_with_electrons", True) else 1)
-            if is_abs:
-                reference_source = sources.get("ABS+BASE") or paths.get("ABS+BASE")
+        elif resolved_active_data_type == "ABS+BASE" and is_abs:
+            reference_source = sources.get("ABS+BASE") or paths.get("ABS+BASE")
         selection_state = session_state.get("selection")
         lock_status = None
         if locked_ranges is not None:

@@ -115,25 +115,24 @@ class H5Opener(Opener):
         ``ScalingYUnit=`` tag in the description. In that case we fall back to a
         dummy scaling unit.
         """
-        if file_path.suffix in self.ALLOWED_FILES_TYPES:
-            with h5py.File(file_path, "r") as f:
-                timedelays = np.array(f["timedelays"])
-                wavelengths = np.array(f["wavelengths"])
-                n_maps = f[self._data_key(f)].shape[0]
-
-                scalingyunit = self._time_unit_from_metadata(f, file_path)
-
-            return CriticalInfo(
-                file_path=file_path,
-                timedelays_length=len(timedelays),
-                wavelengths_length=len(wavelengths),
-                timedelays=timedelays,
-                wavelengths=wavelengths,
-                number_maps=n_maps,
-                scaling_yunit=scalingyunit,
-            )
-        else:
+        if file_path.suffix not in self.ALLOWED_FILES_TYPES:
             raise NoSuchFileType(file_path.suffix)
+        with h5py.File(file_path, "r") as handle:
+            return self.critical_info_from_handle(handle, file_path)
+
+    def critical_info_from_handle(self, handle, file_path: Path) -> CriticalInfo:
+        """Read axes from the same open H5 revision as the detector pixels."""
+        timedelays = np.array(handle["timedelays"])
+        wavelengths = np.array(handle["wavelengths"])
+        return CriticalInfo(
+            file_path=file_path,
+            timedelays_length=len(timedelays),
+            wavelengths_length=len(wavelengths),
+            timedelays=timedelays,
+            wavelengths=wavelengths,
+            number_maps=handle[self._data_key(handle)].shape[0],
+            scaling_yunit=self._time_unit_from_metadata(handle, file_path),
+        )
 
     def _reorient_data2d(self, data: np.ndarray, info: CriticalInfo) -> np.ndarray:
         """Return data with shape (wavelengths, timedelays) based on axis lengths.

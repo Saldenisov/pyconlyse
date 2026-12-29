@@ -88,6 +88,11 @@ class ASCIIOpener(Opener):
             scaling_yunit="??",
         )
 
+    def preview_map(self, file_path: Path):
+        """Provide matching axes and read-only pixels without a full-frame copy."""
+        table = self.table(file_path)
+        return self._info(file_path, table), table.data
+
     def read_critical_info(self, file_path: Path) -> CriticalInfo:
         if file_path.suffix != ".dat":
             raise ValueError(
