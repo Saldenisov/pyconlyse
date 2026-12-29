@@ -1,6 +1,7 @@
 import TreatmentError from './components/TreatmentError';
 import { useTreatmentWorkspace } from "./TabsControl.useTreatmentWorkspace";
 import { useTreatmentQueueAndRefresh } from "./TabsControl.useTreatmentQueueAndRefresh";
+import { useTreatmentCleaningView } from "./useTreatmentCleaningView";
 import { useTreatmentFileActions } from "./TabsControl.useTreatmentFileActions";
 import { useTreatmentAnalysisAndTree } from "./TabsControl.useTreatmentAnalysisAndTree";
 import { renderTreatmentSources } from "./TabsControl.renderTreatmentSources";
@@ -26,10 +27,10 @@ const TabsControl = ({ preview = null }) => {
     cleaningAngleThreshold, setCleaningAngleThreshold, cleaningSurfaceThreshold,
     setCleaningSurfaceThreshold, error, setError, operationMessage, setOperationMessage,
     selectionMessage, setSelectionMessage, cleaningSummary, setCleaningSummary,
-    cleaningView, setCleaningView, pendingCleaningPreview, setPendingCleaningPreview,
+    pendingCleaningPreview, setPendingCleaningPreview,
     savedResultPath, setSavedResultPath, treatmentQueue, setTreatmentQueue, queueLabel,
     setQueueLabel, queueApplyCleaning, setQueueApplyCleaning, isQueueLoading,
-    setIsQueueLoading, isCleaningViewLoading, setIsCleaningViewLoading, stitchFileA,
+    setIsQueueLoading, stitchFileA,
     setStitchFileA, stitchFileB, setStitchFileB, stitchOutputName, setStitchOutputName,
     stitchLeftScale, setStitchLeftScale, stitchLeftOffset, setStitchLeftOffset,
     stitchRightScale, setStitchRightScale, stitchRightOffset, setStitchRightOffset,
@@ -51,22 +52,25 @@ const TabsControl = ({ preview = null }) => {
     preview,
   });
 
+  const { cleaningView, isCleaningViewLoading, applyCleaningResult } =
+    useTreatmentCleaningView(treatmentSessionId, activeTab, session);
+
   const {
     handleQueueEnqueue, handleQueueStandardFolder, handleLoadFolderInputs,
-    handleQueueRemove, loadFileSummary, refreshCleaningView, cacheFolderListing,
+    handleQueueRemove, loadFileSummary, cacheFolderListing,
     refreshFolderListing, loadFolderTreeNode, applyPayload, handleConfigChange,
     handleReset, handleQueueRun,
   } = useTreatmentQueueAndRefresh({
     treeFirst, treatmentContext, treatmentSessionId, treatmentProfile,
-    manifestProjectFolder, isStudioLayout, requestSelectionRefresh, activeTab,
+    manifestProjectFolder, isStudioLayout, requestSelectionRefresh,
     setActiveTab, treatment, setTreatment, queueWasRunningRef, folderQueueActiveRef,
     folderTreeCache, setFolderTreeCache, fileSummaryCache, setFileSummaryCache,
     expandedFolders, setExpandedFolders, setFileContextMenu, setFolderContextMenu,
     setIsFolderTreeOpen, isSelectingFolderRoot, treeRoot, setTreeRoot, setDraftSaveFolder,
     setDraftSaveFileName, setDraftAllowedRoot, cleaningAngleThreshold,
-    cleaningSurfaceThreshold, setError, setOperationMessage, setCleaningView,
+    cleaningSurfaceThreshold, setError, setOperationMessage,
     setPendingCleaningPreview, treatmentQueue, setTreatmentQueue, queueLabel,
-    setQueueLabel, queueApplyCleaning, setIsQueueLoading, setIsCleaningViewLoading,
+    setQueueLabel, queueApplyCleaning, setIsQueueLoading,
     setIsBusy, profilePreset, session, sourceFolder, persistedCleaningPreview,
     assignedCleaningTypes, queueConvertibleHisDataTypes, queueOutputConfigured,
     queueSupportsCurrentRecipeCleaning, requireAppliedCleaningPreview,
@@ -107,7 +111,7 @@ const TabsControl = ({ preview = null }) => {
     selectedFolders, draftKineticsRanges, setDraftKineticsRanges, draftSpectraRanges,
     setDraftSpectraRanges, cleaningAngleThreshold, setCleaningAngleThreshold,
     cleaningSurfaceThreshold, setCleaningSurfaceThreshold, setError, setOperationMessage,
-    setSelectionMessage, setCleaningSummary, setCleaningView, pendingCleaningPreview,
+    setSelectionMessage, setCleaningSummary, applyCleaningResult, pendingCleaningPreview,
     setPendingCleaningPreview, treatmentQueue, isQueueLoading, stitchFileA, stitchFileB,
     stitchOutputName, setStitchOutputName, stitchLeftScale, stitchLeftOffset,
     stitchRightScale, setStitchRightScale, stitchRightOffset, setStitchRightOffset,
@@ -117,7 +121,7 @@ const TabsControl = ({ preview = null }) => {
     stitchRegionStart, setStitchRegionStart, stitchRegionEnd, setStitchRegionEnd,
     stitchRegions, setStitchRegions, stitchPreview, setStitchPreview, setStitchSummary,
     isBusy, setIsBusy, isV0Profile, session, sourceFolder, cleaningActiveDataType,
-    cleaningSourcePath, canApplyCleaningPreview, refreshCleaningView, cacheFolderListing,
+    cleaningSourcePath, canApplyCleaningPreview, cacheFolderListing,
     refreshFolderListing, handlePreviewFile, handleFolderTreeToggle, handleFileContextMenu,
     setDetailFile, loadFileSummary, loadFolderTreeNode,
     handleFolderContextMenu, handleTreeFolderClick, toggleBatchFolder, formatExportRanges,

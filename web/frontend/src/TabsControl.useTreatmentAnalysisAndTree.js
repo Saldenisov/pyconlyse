@@ -22,7 +22,7 @@ export function useTreatmentAnalysisAndTree({
   selectedFolders, draftKineticsRanges, setDraftKineticsRanges, draftSpectraRanges,
   setDraftSpectraRanges, cleaningAngleThreshold, setCleaningAngleThreshold,
   cleaningSurfaceThreshold, setCleaningSurfaceThreshold, setError, setOperationMessage,
-  setSelectionMessage, setCleaningSummary, setCleaningView, pendingCleaningPreview,
+  setSelectionMessage, setCleaningSummary, applyCleaningResult, pendingCleaningPreview,
   setPendingCleaningPreview, treatmentQueue, isQueueLoading, stitchFileA, stitchFileB,
   stitchOutputName, setStitchOutputName, stitchLeftScale, stitchLeftOffset,
   stitchRightScale, setStitchRightScale, stitchRightOffset, setStitchRightOffset,
@@ -32,7 +32,7 @@ export function useTreatmentAnalysisAndTree({
   stitchRegionStart, setStitchRegionStart, stitchRegionEnd, setStitchRegionEnd,
   stitchRegions, setStitchRegions, stitchPreview, setStitchPreview, setStitchSummary,
   isBusy, setIsBusy, isV0Profile, session, sourceFolder, cleaningActiveDataType,
-  cleaningSourcePath, canApplyCleaningPreview, refreshCleaningView, cacheFolderListing,
+  cleaningSourcePath, canApplyCleaningPreview, cacheFolderListing,
   refreshFolderListing, handlePreviewFile, handleFolderTreeToggle, handleFileContextMenu, setDetailFile, loadFileSummary, loadFolderTreeNode,
   handleFolderContextMenu, handleTreeFolderClick, toggleBatchFolder, formatExportRanges,
 }) {
@@ -131,7 +131,6 @@ export function useTreatmentAnalysisAndTree({
       if (requestSelectionRefresh) {
         requestSelectionRefresh();
       }
-      await refreshCleaningView();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -194,14 +193,10 @@ export function useTreatmentAnalysisAndTree({
         );
       }
 
+      applyCleaningResult(payload);
       if (mode === 'reset') {
         setCleaningSummary(null);
         setPendingCleaningPreview(null);
-        if (payload.cleaning_view) {
-          setCleaningView(payload.cleaning_view);
-        } else {
-          refreshCleaningView();
-        }
         setOperationMessage(
           payload.cleaning.discarded_measurements
             ? `Cleaning state reset for ${payload.cleaning.file_path}.`
@@ -211,9 +206,6 @@ export function useTreatmentAnalysisAndTree({
         setTreatment(payload);
         setCleaningSummary(payload.cleaning);
         setPendingCleaningPreview(null);
-        if (payload.cleaning_view) {
-          setCleaningView(payload.cleaning_view);
-        }
         if (payload.cleaning?.output_path) {
           setFileSummaryCache((current) => {
             const next = { ...current };
@@ -231,9 +223,6 @@ export function useTreatmentAnalysisAndTree({
         }
       } else {
         setCleaningSummary(payload.cleaning);
-        if (payload.cleaning_view) {
-          setCleaningView(payload.cleaning_view);
-        }
         if (mode === 'save') {
           setTreatment(payload);
           setPendingCleaningPreview(null);
@@ -243,7 +232,6 @@ export function useTreatmentAnalysisAndTree({
           if (requestSelectionRefresh) {
             requestSelectionRefresh();
           }
-          refreshCleaningView();
         } else if (payload.cleaning.state_updated === false) {
           setPendingCleaningPreview(null);
           setOperationMessage(payload.cleaning.warning || 'No measurements passed the thresholds.');

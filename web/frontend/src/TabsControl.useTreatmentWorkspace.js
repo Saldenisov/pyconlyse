@@ -79,14 +79,12 @@ export function useTreatmentWorkspace({
   const [operationMessage, setOperationMessage] = useState('');
   const [selectionMessage, setSelectionMessage] = useState('');
   const [cleaningSummary, setCleaningSummary] = useState(null);
-  const [cleaningView, setCleaningView] = useState(null);
   const [pendingCleaningPreview, setPendingCleaningPreview] = useState(null);
   const [savedResultPath, setSavedResultPath] = useState('');
   const [treatmentQueue, setTreatmentQueue] = useState(null);
   const [queueLabel, setQueueLabel] = useState('');
   const [queueApplyCleaning, setQueueApplyCleaning] = useState(true);
   const [isQueueLoading, setIsQueueLoading] = useState(false);
-  const [isCleaningViewLoading, setIsCleaningViewLoading] = useState(false);
   const [stitchFileA, setStitchFileA] = useState('');
   const [stitchFileB, setStitchFileB] = useState('');
   const [stitchOutputName, setStitchOutputName] = useState('stitched_od.dat');
@@ -363,10 +361,10 @@ export function useTreatmentWorkspace({
     cleaningAngleThreshold, setCleaningAngleThreshold, cleaningSurfaceThreshold,
     setCleaningSurfaceThreshold, error, setError, operationMessage, setOperationMessage,
     selectionMessage, setSelectionMessage, cleaningSummary, setCleaningSummary,
-    cleaningView, setCleaningView, pendingCleaningPreview, setPendingCleaningPreview,
+    pendingCleaningPreview, setPendingCleaningPreview,
     savedResultPath, setSavedResultPath, treatmentQueue, setTreatmentQueue, queueLabel,
     setQueueLabel, queueApplyCleaning, setQueueApplyCleaning, isQueueLoading,
-    setIsQueueLoading, isCleaningViewLoading, setIsCleaningViewLoading, stitchFileA,
+    setIsQueueLoading, stitchFileA,
     setStitchFileA, stitchFileB, setStitchFileB, stitchOutputName, setStitchOutputName,
     stitchLeftScale, setStitchLeftScale, stitchLeftOffset, setStitchLeftOffset,
     stitchRightScale, setStitchRightScale, stitchRightOffset, setStitchRightOffset,

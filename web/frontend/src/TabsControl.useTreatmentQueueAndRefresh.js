@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { fetchCleaningView, fetchFileSummary, fetchFolderListing, fetchTreatmentSession, enqueueStandardFolderTreatment, enqueueTreatmentRecipe, postTreatment, removeTreatmentQueueJob, runTreatmentQueue } from './api/treatmentClient';
+import { fetchFileSummary, fetchFolderListing, fetchTreatmentSession, enqueueStandardFolderTreatment, enqueueTreatmentRecipe, postTreatment, removeTreatmentQueueJob, runTreatmentQueue } from './api/treatmentClient';
 import { sessionBackupKey } from "./TabsControl.PROFILE_PRESETS";
 import { isEmptyTreatmentSession } from "./TabsControl.PROFILE_PRESETS";
 import { hasRecoverableTreatmentWork } from "./TabsControl.PROFILE_PRESETS";
@@ -13,15 +13,15 @@ import { folderPathChain } from "./TabsControl.PROFILE_PRESETS";
 
 export function useTreatmentQueueAndRefresh({
   treeFirst, treatmentContext, treatmentSessionId, treatmentProfile,
-  manifestProjectFolder, isStudioLayout, requestSelectionRefresh, activeTab,
+  manifestProjectFolder, isStudioLayout, requestSelectionRefresh,
   setActiveTab, treatment, setTreatment, queueWasRunningRef, folderQueueActiveRef,
   folderTreeCache, setFolderTreeCache, fileSummaryCache, setFileSummaryCache,
   expandedFolders, setExpandedFolders, setFileContextMenu, setFolderContextMenu,
   setIsFolderTreeOpen, isSelectingFolderRoot, treeRoot, setTreeRoot, setDraftSaveFolder,
   setDraftSaveFileName, setDraftAllowedRoot, cleaningAngleThreshold,
-  cleaningSurfaceThreshold, setError, setOperationMessage, setCleaningView,
+  cleaningSurfaceThreshold, setError, setOperationMessage,
   setPendingCleaningPreview, treatmentQueue, setTreatmentQueue, queueLabel,
-  setQueueLabel, queueApplyCleaning, setIsQueueLoading, setIsCleaningViewLoading,
+  setQueueLabel, queueApplyCleaning, setIsQueueLoading,
   setIsBusy, profilePreset, session, sourceFolder, persistedCleaningPreview,
   assignedCleaningTypes, queueConvertibleHisDataTypes, queueOutputConfigured,
   queueSupportsCurrentRecipeCleaning, requireAppliedCleaningPreview,
@@ -191,20 +191,6 @@ export function useTreatmentQueueAndRefresh({
     },
     [fileSummaryCache, treatmentSessionId]
   );
-
-  const refreshCleaningView = useCallback(async () => {
-    setIsCleaningViewLoading(true);
-    try {
-      const payload = await fetchCleaningView(treatmentSessionId);
-      setCleaningView(payload.cleaning_view);
-      return payload.cleaning_view;
-    } catch (err) {
-      setCleaningView(null);
-      return null;
-    } finally {
-      setIsCleaningViewLoading(false);
-    }
-  }, [treatmentSessionId]);
 
   const cacheFolderListing = useCallback((folderPath, payload) => {
     if (!folderPath) {
@@ -409,12 +395,6 @@ export function useTreatmentQueueAndRefresh({
   }, [isStudioLayout, refreshTreatmentQueue, treatmentQueue?.running]);
 
   useEffect(() => {
-    if (activeTab === 'cleaning') {
-      refreshCleaningView();
-    }
-  }, [activeTab, refreshCleaningView, session?.active_data_type, session?.paths]);
-
-  useEffect(() => {
     const closeContextMenu = () => {
       setFileContextMenu(null);
       setFolderContextMenu(null);
@@ -564,7 +544,7 @@ export function useTreatmentQueueAndRefresh({
 
   return {
     handleQueueEnqueue, handleQueueStandardFolder, handleLoadFolderInputs,
-    handleQueueRemove, loadFileSummary, refreshCleaningView, cacheFolderListing,
+    handleQueueRemove, loadFileSummary, cacheFolderListing,
     refreshFolderListing, loadFolderTreeNode, applyPayload, handleConfigChange,
     handleReset, handleQueueRun,
   };
