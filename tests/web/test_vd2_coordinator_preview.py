@@ -16,6 +16,7 @@ from DeviceServers.cameras.hamamatsu_streak.live_display import LIVE_DISPLAY_HEA
 from web.backend.vd2_coordinator_api import PREVIEW_MEDIA_TYPE, PREVIEW_PNG_TYPE, install_vd2_coordinator_routes
 
 
+@pytest.mark.usefixtures("vd2_preview_backend")
 def test_direct_preview_binary_pixels_match_json_and_wait_for_a_new_frame():
     app = Flask(__name__)
     routes = Blueprint("vd2", __name__, url_prefix="/vd2")
@@ -86,6 +87,7 @@ def test_live_display_reduces_complete_pairs_before_calculating_od():
 
 
 @pytest.mark.parametrize("recording", [False, True])
+@pytest.mark.usefixtures("vd2_preview_backend")
 def test_live_od_preview_keeps_raw_alignment_and_paired_phase(monkeypatch, recording):
     app = Flask(__name__)
     routes = Blueprint("vd2", __name__, url_prefix="/vd2")

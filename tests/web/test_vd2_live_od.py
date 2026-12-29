@@ -44,7 +44,10 @@ def test_spectral_od_removes_pre_pulse_colour_mismatch(monkeypatch):
 
 
 @pytest.mark.parametrize("time_range, stage", [("1 us", "measure_flash"), ("50 us", "block_light")])
-def test_live_od_background_collects_once_and_rejects_stale_gain(monkeypatch, time_range, stage):
+@pytest.mark.usefixtures("vd2_preview_backend")
+def test_live_od_background_collects_once_and_rejects_stale_gain(
+    monkeypatch, time_range, stage
+):
     app = Flask(__name__)
     routes = Blueprint("vd2", __name__, url_prefix="/vd2")
     state = {
