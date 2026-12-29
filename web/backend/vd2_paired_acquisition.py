@@ -177,19 +177,28 @@ class PairedAcquisition:
                 "target_mod": request.target_mod, "estimate_mod": None, "error_mod": None,
                 "pairs_recorded": 0, "frames_recorded": 0, "roi_pairs": 0, "h5_path": None, "error": "",
             }
-            self._thread = threading.Thread(target=self._run, args=(api, request, job),
-                                            name="vd2-paired-acquisition", daemon=True)
             try:
-                self._thread.start()
-            except BaseException:
+                thread = threading.Thread(
+                    target=self._run, args=(api, request, job),
+                    name="vd2-paired-acquisition", daemon=True,
+                )
+                thread.start()
+            except BaseException as exc:
+                self._thread = None
                 self._audit = None
-                self._state.update(status="failed", active=False)
+                self._state.update(
+                    status="failed", active=False, stage="", stop_reason="fault",
+                    completed_at=_utc_now(), error=str(exc),
+                )
                 raise
+            self._thread = thread
             return self._state.copy()
 
     def wait(self, timeout):
-        if self._thread:
-            self._thread.join(timeout)
+        with self._lock:
+            thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
 
     def stop(self, job):
         with self._lock:

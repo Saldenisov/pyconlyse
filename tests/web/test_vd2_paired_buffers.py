@@ -3,6 +3,7 @@
 import base64
 import importlib
 import struct
+import threading
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
@@ -359,3 +360,46 @@ def test_pair_count_tracks_h5_checkpoint_even_if_profile_fails(paired, failure):
         )
     assert run.status()["pairs_recorded"] == recording.committed
     assert recording.committed == int(failure != "commit")
+
+
+@pytest.mark.parametrize("failure", ["construct", "start"])
+def test_paired_worker_failure_releases_camera_and_allows_retry(
+    paired, monkeypatch, tmp_path, failure
+):
+    audit = importlib.import_module("audit_log")
+    monkeypatch.setattr(audit, "capture_background_activity", lambda: lambda *_: None)
+    run = paired.PairedAcquisition()
+    request = paired.PairedRequest(
+        str(tmp_path), "test", "latest", "fixed", True, 1, None, "external_rising", None
+    )
+
+    def fail():
+        raise RuntimeError("thread unavailable")
+
+    def factory(**kwargs):
+        if failure == "construct":
+            fail()
+        return SimpleNamespace(start=fail)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            paired, "threading", SimpleNamespace(Thread=factory, Event=threading.Event)
+        )
+        with pytest.raises(RuntimeError, match="thread unavailable"):
+            run.start(None, request)
+    failed = run.status()
+    assert failed["active"] is False
+    assert failed["status"] == "failed"
+    assert failed["stop_reason"] == "fault"
+    assert failed["error"] == "thread unavailable"
+    assert run._thread is None and run._audit is None
+    run.wait(0)
+
+    def finish(*args):
+        run._update(status="stopped", active=False)
+
+    monkeypatch.setattr(run, "_run", finish)
+    retry = run.start(None, request)
+    run.wait(3)
+    assert retry["job_id"] != failed["job_id"]
+    assert run.status()["status"] == "stopped"
