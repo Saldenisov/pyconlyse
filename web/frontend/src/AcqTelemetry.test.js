@@ -34,15 +34,31 @@ test('shows typed names and neutral booleans, no hardware controls', async () =>
   view.unmount();
 });
 
-test('polls updates and marks changed value, then aborts on unmount', async () => {
+test('marks changed values and stops polling after a completed read on unmount', async () => {
   const client = { telemetry: jest.fn().mockResolvedValueOnce(payload()).mockResolvedValue(payload(3.5)) };
   const view = await mount(client);
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(screen.getByRole('row', { name: /Mes température Canon/ })).toHaveClass('acq-telemetry__changed');
   expect(client.telemetry).toHaveBeenCalledTimes(2);
-  const signal = client.telemetry.mock.calls[1][0];
+  const completed = client.telemetry.mock.calls[1][0];
   view.unmount();
-  expect(signal.aborted).toBe(true);
+  expect(completed.aborted).toBe(false);
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(client.telemetry).toHaveBeenCalledTimes(2);
+});
+
+test('unmount aborts an outstanding read and a late response cannot restart polling', async () => {
+  let finish;
+  const client = { telemetry: jest.fn().mockResolvedValueOnce(payload())
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })) };
+  const view = await mount(client);
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(client.telemetry).toHaveBeenCalledTimes(2);
+  const pending = client.telemetry.mock.calls[1][0];
+  expect(pending.aborted).toBe(false);
+  view.unmount();
+  expect(pending.aborted).toBe(true);
+  await act(async () => { finish(payload(3.5)); });
   await act(async () => { jest.advanceTimersByTime(5000); });
   expect(client.telemetry).toHaveBeenCalledTimes(2);
 });
