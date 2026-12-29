@@ -73,7 +73,8 @@ class DS_HAMAMATSU_DCAM(Device):
         self._sweep_frame = None
         self._sweep_frame_count = 0
         self._sweep_vrt_count = 0
-        self._display_frames = deque(maxlen=2 * MAX_LIVE_AVERAGE)
+        # A leading half-pair must not evict the oldest complete pair yet.
+        self._display_frames = deque(maxlen=2 * MAX_LIVE_AVERAGE + 1)
         self._capture_buffer = None
         self._capture_remaining = 0
         self._software_period = None

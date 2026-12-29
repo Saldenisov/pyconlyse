@@ -356,6 +356,41 @@ def gain_live(ready_with_head):
     return dcam, device, camera, head
 
 
+@pytest.mark.parametrize("origin", [1, 2])
+def test_full_od_window_survives_first_half_of_next_pair(gain_live, origin):
+    dcam, device, camera, _ = gain_live
+    window = dcam.MAX_LIVE_AVERAGE
+
+    def publish(first, last):
+        for i in range(first, last + 1):
+            info = SimpleNamespace(timestamp_us=i * 100_000, framestamp=i)
+            camera.pending_frames.append((np.full((2, 2), i, dtype=np.uint16), info))
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            if device._display_frames and device._display_frames[-1][0] == last:
+                return
+            time.sleep(.001)
+        pytest.fail("Simulated camera did not publish its frames")
+
+    def snapshots():
+        return (device.ReadOpticalDensityFrames([window, origin, 1, 1, 1]),
+                device.ReadLiveDisplay([window, origin, 1, 1]))
+
+    end = origin + 2 * window - 1
+    publish(1, end)
+    before = snapshots()
+    assert before[0][0] == "vd2-od-means-v1"
+    assert before[1][0] == "vd2-live-display-v1"
+    publish(end + 1, end + 1)
+    assert snapshots() == before
+    publish(end + 2, end + 2)
+    for _, packet in snapshots():
+        assert dcam.LIVE_DISPLAY_HEADER.unpack_from(packet) == ((end + 2) * 100_000, end + 2, 2, 2, window)
+    assert len(device._display_frames) == 2 * window + 1
+    device.StopLive()
+    assert not device._display_frames
+
+
 @pytest.mark.parametrize("synchronized", [False, True])
 def test_late_start_stops_on_sdk_thread_and_never_arms_after_timeout(
         ready_with_head, monkeypatch, synchronized):
