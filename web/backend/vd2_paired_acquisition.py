@@ -80,12 +80,32 @@ def _raw_frame(payload, shape):
     return image, sequence, timestamp
 
 
+def _preview_pixels(image):
+    """Scale detector counts with the original 1st and 99th percentiles."""
+    # DCAM images normally arrive transposed. Partition an owned, contiguous
+    # copy in storage order, leaving the pixels for analysis untouched.
+    low, high = np.percentile(
+        image.flatten(order="K"), (1, 99), overwrite_input=True
+    )
+    scale = 255 / max(1, high - low)
+
+    def convert(values):
+        return np.clip((values - low) * scale, 0, 255).astype("u1")
+
+    if image.dtype.kind == "u" and image.itemsize <= 2:
+        levels = 1 << (8 * image.itemsize)
+        if image.size >= levels:
+            table = convert(np.arange(levels, dtype=np.float32))
+            return np.ascontiguousarray(table[image.T])
+    # Retain scalar promotion for the wider RemoteEx counts too.
+    return convert(image.T.astype(np.float32, order="C"))
+
+
 def _preview(image, sequence):
-    low, high = np.percentile(image, (1, 99))
-    display = np.clip((image.T.astype(np.float32) - low) * (255 / max(1, high - low)), 0, 255).astype("u1")
+    display = _preview_pixels(image)
     return {"success": True, "frame_available": True, "stream_state": "acquiring",
             "width": image.shape[0], "height": image.shape[1], "frame_sequence": sequence,
-            "pixels_b64": base64.b64encode(display.tobytes()).decode("ascii"),
+            "pixels_b64": base64.b64encode(display).decode("ascii"),
             "received_at": _utc_now()}
 
 

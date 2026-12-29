@@ -1,5 +1,6 @@
 """VD2 pair calculations and frame ownership without devices or network I/O."""
 
+import base64
 import importlib
 from pathlib import Path
 from types import SimpleNamespace
@@ -228,3 +229,33 @@ def test_bad_pair_cannot_broadcast_or_partially_update_spectral_totals(paired):
     model.calculate()
     assert np.isnan(model.corrected_map()[3, 5])
     assert np.isnan(model.spectrum[2])
+
+
+@pytest.mark.parametrize("dtype", ["uint8", "uint16", ">u2", "uint32"])
+@pytest.mark.parametrize("layout", ["C", "T", "strided", "flat", "small"])
+def test_preview_preserves_percentiles_orientation_and_raw_counts(
+    paired, dtype, layout
+):
+    rng = np.random.default_rng(42)
+    maximum = np.iinfo(dtype).max
+    pixels = rng.integers(0, maximum, size=(573, 339), dtype=np.uint32).astype(dtype)
+    pixels[0, 0], pixels[-1, -1] = 0, maximum
+    if layout == "T":
+        pixels = pixels.T
+    if layout == "strided":
+        pixels = pixels[::-2, ::-1]
+    if layout == "flat":
+        pixels.fill(maximum)
+    if layout == "small":
+        pixels = pixels[:7, :11]
+    pixels.setflags(write=False)
+    before = pixels.tobytes()
+    low, high = np.percentile(pixels, (1, 99))
+    expected = np.clip(
+        (pixels.T.astype(np.float32) - low) * (255 / max(1, high - low)), 0, 255
+    ).astype("u1")
+    result = paired._preview(pixels, 123)
+    assert result["frame_sequence"] == 123
+    assert (result["width"], result["height"]) == pixels.shape
+    assert base64.b64decode(result["pixels_b64"]) == expected.tobytes()
+    assert pixels.tobytes() == before
