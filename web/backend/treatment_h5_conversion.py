@@ -1,6 +1,9 @@
 """Canonical HDF5 conversion for treatment inputs."""
 
 import json
+import os
+import tempfile
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from typing import Dict
 
@@ -15,6 +18,20 @@ except ImportError:  # pragma: no cover - optional runtime dependency
 else:
     if not hasattr(h5py, "File"):  # pragma: no cover - broken namespace install
         h5py = None
+
+
+@contextmanager
+def _h5_output(target):
+    """Publish a complete file only after HDF5 has flushed and closed it."""
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".treatment-", suffix=".h5.tmp",
+                                     delete=False) as pending:
+        staged = Path(pending.name)
+    try:
+        with h5py.File(staged, "w") as handle:
+            yield handle
+        os.replace(staged, target)
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 class TreatmentH5Conversion:
@@ -93,15 +110,17 @@ class TreatmentH5Conversion:
             measurements = iter(opener.give_all_maps(source, include_excluded=True))
         else:
             measurements = iter(opener.give_all_maps(source))
-        first_measurement = next(measurements, None)
-        if first_measurement is None:
-            raise ValueError("No measurements were found in the selected file")
-
-        first_map = np.asarray(first_measurement.data, dtype=float)
-        expected_measurements = int(getattr(info, "number_maps", 0) or 0) or 1
         target.parent.mkdir(parents=True, exist_ok=True)
+        reader = closing(measurements) if hasattr(measurements, "close") else nullcontext(measurements)
+        # Close the source before replacing an in-place legacy H5 on Windows.
+        with _h5_output(target) as h5_file, reader:
+            first_measurement = next(measurements, None)
+            if first_measurement is None:
+                raise ValueError("No measurements were found in the selected file")
 
-        with h5py.File(target, "w") as h5_file:
+            first_map = np.asarray(first_measurement.data, dtype=float)
+            expected_measurements = int(getattr(info, "number_maps", 0) or 0) or 1
+
             metadata_group = h5_file.create_group("metadata")
             h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
             h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
@@ -113,14 +132,24 @@ class TreatmentH5Conversion:
                 compression_opts=4,
             )
             raw_dataset[0] = first_map
+            del first_map, first_measurement
             if progress_callback:
                 progress_callback(1, expected_measurements)
             written_measurements = 1
             for index, measurement in enumerate(measurements, start=1):
-                raw_dataset[index] = np.asarray(measurement.data, dtype=float)
+                if index >= expected_measurements:
+                    raise ValueError(f"Expected {expected_measurements} maps, read more")
+                frame = np.asarray(measurement.data, dtype=float)
+                if frame.shape != raw_dataset.shape[1:]:
+                    raise ValueError(f"Map {index + 1} has inconsistent dimensions")
+                raw_dataset[index] = frame
+                del frame
                 written_measurements = index + 1
                 if progress_callback:
                     progress_callback(written_measurements, expected_measurements)
+            if written_measurements != expected_measurements:
+                raise ValueError(f"Expected {expected_measurements} maps, read {written_measurements}")
+
             self._write_map_selection(
                 h5_file,
                 selection_mask
@@ -168,7 +197,7 @@ class TreatmentH5Conversion:
         target = Path(output_path).expanduser()
         target.parent.mkdir(parents=True, exist_ok=True)
 
-        with h5py.File(target, "w") as h5_file:
+        with _h5_output(target) as h5_file:
             metadata_group = h5_file.create_group("metadata")
             h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
             h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
