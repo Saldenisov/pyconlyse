@@ -482,6 +482,32 @@ The synthetic preview benchmark above reported a process working set of 52.51 Mi
 
 Both offline selections ran under Python 3.12.14 with network access denied. The main selection passed 2,601 tests in 219.80 s and the Web selection passed 459 tests in 55.00 s. Each reported an already imported pytest isolation plugin. The main run also reported four `utcnow()` deprecation warnings in the two legacy XP receivers.
 
+## VD2 paired recording and spectral processing · 29 December 2026
+
+Baseline `f4afe9c66`. Spectral precision uses the mean Bruit as a fixed reference. Keeping up to 16 full dark blocks consumed memory without contributing to that estimator. The reader now reuses a single block buffer and preserves the original reduction order, minimum frame count and cancellation checks. Ordinary ROI errors retain the required blocks. Band analysis releases the source blocks after projecting them onto its traces.
+
+Rectangular spectral regions use slices. Irregular delay selections retain explicit indices. Cumulative traces preserve the wavelength summation order. Corrected frames go out of scope before the 20- and 40-pair block calculations. The preview scales common unsigned detector counts through a lookup table and encodes a contiguous buffer without changing the source image.
+
+| Synthetic operation on Everest | Peak traced MiB before → after | Median ms before → after |
+|---|---:|---:|
+| Read 37 Bruit frames for spectral precision | 47.47 → 10.06 | 98.24 → 70.00 |
+| Accumulate one spectral pair | 7.21 → 5.10 | 8.53 → 5.90 |
+| Calculate cumulative kinetics and spectrum | 8.73 → 2.89 | 10.78 → 8.26 |
+| Build and serialize the corrected OD map | 7.82 → 4.96 | 8.91 → 6.10 |
+| Accumulate the pair closing both block sizes | 13.72 → 5.10 | 25.37 → 17.13 |
+| Generate a paired preview, 640 × 508 | 2.48 → 1.14 | 8.21 → 5.46 |
+| Generate a paired preview, 1024 × 1024 | 8.00 → 3.67 | 37.82 → 20.63 |
+
+Unless specified otherwise, frames were 640 × 508 uint16, with transposed camera input and a float64 background for spectral processing. Each timing is the median of 11 alternating runs per implementation. Each allocation peak is the median of three independent `tracemalloc` runs with fixtures allocated beforehand. These are operation costs. Process RSS, camera transport, SDK scheduling and live display rate were outside the benchmark.
+
+Read-only replay of four files from `E:/DATA_VD2/20261222_Air_WS10_gratings` covered 3,000 pairs. Each replay used the saved spectral reference, the stored background and both precision axes. At all 600 five-pair checkpoints, kinetics, spectra and their error arrays matched the baseline byte for byte. All four corrected OD maps matched as well. This comparison checks numerical equivalence on those recordings.
+
+The stream and HIS paths now publish the pair count immediately after `commit_pair()`. A profile failure after the third commit previously left `metadata/committed_pairs` at 3 and the final summary at 2. Twelve temporary H5 cases per version covered both paths, both frame orders and three outcomes. After reopening, the new summary, pair count and checkpoint agreed in all cases. Four pairs survived a clean run, two survived failure before the third commit and three survived failure in the subsequent profile. Raw counts and frame roles matched the supplied frames.
+
+Lifetime tests check that a consumed DCAM packet, warmup frames and completed pairs are released before the next read. A synthetic stream with a counting writer ran once for 1,000 pairs and five times for 40 pairs at 640 × 508. Weak references confirmed that no completed input pair survived into the next pair and that the detector accumulators were released after each run. Injected failures during thread construction and startup now release camera ownership and allow a fresh job. The 44 cases in `tests/web/test_vd2_paired_buffers.py` are part of the main offline selection.
+
+Both offline selections ran under Python 3.12.14 with network access denied. The main selection passed 2,645 tests in 218.71 s. The Web selection passed 459 tests in 61.62 s. Each reported an already imported pytest isolation plugin. The main run also reported four `utcnow()` deprecation warnings in the legacy XP receivers. No instrument or service was restarted.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
