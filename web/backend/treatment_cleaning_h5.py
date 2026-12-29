@@ -77,13 +77,14 @@ def _reset_mask(handle, previous, restored):
     previous_attrs = [
         (g, {name: g.attrs.get(name) for name in values}) for g, values in changes
     ]
-    included[:] = True
     try:
+        included[:] = True
         for target, values in changes:
             _set_attrs(target, values)
         handle.flush()
     except Exception:
-        included[:] = previous
+        if not np.array_equal(included[:], previous):
+            included[:] = previous
         for target, saved in previous_attrs:
             _set_attrs(target, saved)
         raise
@@ -163,7 +164,7 @@ def _raw_dataset(handle, count, shape, dtype=np.float64):
 
 def restore_deleted(path, write_selection):
     # The source must close before Windows can replace it.
-    with _h5_output(path) as output, h5py.File(path, "r") as source:
+    with _h5_output(path, guard_source=path) as output, h5py.File(path, "r") as source:
         if "raw_sha256" in source:
             raise ValueError("Cannot migrate deleted maps with partial frame digests")
         if "map_selection/included" in source or "deleted/data" not in source:

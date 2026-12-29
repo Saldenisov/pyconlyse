@@ -90,7 +90,10 @@ def test_bad_mask_is_rejected_without_writing(tmp_path):
     assert path.read_bytes() == before
 
 
-def test_failed_mask_write_keeps_previous_selection_and_metadata(tmp_path, monkeypatch):
+@pytest.mark.parametrize("partial", [False, True])
+def test_failed_mask_write_keeps_previous_selection_and_metadata(
+    tmp_path, monkeypatch, partial
+):
     path = tmp_path / "run.h5"
     _archive(path)
     original = [True, False, True, False]
@@ -98,7 +101,9 @@ def test_failed_mask_write_keeps_previous_selection_and_metadata(tmp_path, monke
     old = h5py.Dataset.__setitem__
 
     def fail(self, *args):
-        if self.name == "/map_selection/included":
+        if self.name == "/map_selection/included" and args[-1] is True:
+            if partial:
+                old(self, slice(0, 2), True)
             raise OSError("no space")
         return old(self, *args)
 
@@ -196,6 +201,27 @@ def test_legacy_does_not_replace_archive_if_indices_would_lose_a_map(
     with pytest.raises(ValueError, match="indices"):
         TreatmentDataService().restore_cleaned_h5_file(path)
     assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_sam_in_place_save_cannot_overwrite_replaced_source(tmp_path, monkeypatch):
+    path = tmp_path / "active.h5"
+    maps = _archive(path)
+    replacement = tmp_path / "new.h5"
+    _archive(replacement, 12)
+    replaced = replacement.read_bytes()
+    write = TreatmentDataService._write_map_selection
+
+    def swap(*args, **kwargs):
+        write(*args, **kwargs)
+        replacement.replace(path)
+
+    monkeypatch.setattr(
+        TreatmentDataService, "_write_map_selection", staticmethod(swap)
+    )
+    with pytest.raises(ValueError, match="changed"):
+        _save(path, path, [SimpleNamespace(data=data) for data in maps])
+    assert path.read_bytes() == replaced
     assert list(tmp_path.iterdir()) == [path]
 
 

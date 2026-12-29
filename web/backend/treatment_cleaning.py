@@ -737,7 +737,7 @@ class TreatmentCleaning:
         if original_file_path.suffix.lower() == ".h5" and original_file_path.is_file():
             source = original_file_path
 
-        with _h5_output(output_path) as h5_file:
+        with _h5_output(output_path, guard_source=source) as h5_file:
             metadata_group = h5_file.create_group("metadata")
             write_sam_maps(h5_file, source, info, indexed_maps)
             from treatment_service import TreatmentDataService

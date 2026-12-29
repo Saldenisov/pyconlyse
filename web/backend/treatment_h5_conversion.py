@@ -19,9 +19,16 @@ else:
         h5py = None
 
 
+def _file_revision(path):
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 @contextmanager
-def _h5_output(target):
+def _h5_output(target, *, guard_source=None):
     """Publish a complete file only after HDF5 has flushed and closed it."""
+    if guard_source is not None:
+        revision = _file_revision(guard_source)
     with tempfile.NamedTemporaryFile(
         dir=target.parent, prefix=".treatment-", suffix=".h5.tmp", delete=False
     ) as pending:
@@ -29,6 +36,8 @@ def _h5_output(target):
     try:
         with h5py.File(staged, "w") as handle:
             yield handle
+        if guard_source is not None and _file_revision(guard_source) != revision:
+            raise ValueError("The source H5 changed while the result was being saved")
         os.replace(staged, target)
     finally:
         staged.unlink(missing_ok=True)
