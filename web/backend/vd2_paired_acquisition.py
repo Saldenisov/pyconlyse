@@ -190,6 +190,21 @@ class PairedAcquisition:
         if self._state.get("job_id") != job or not self._state["active"]:
             raise ValueError("Paired measurement is no longer active")
 
+    def _load_dark(self, root, request, compatible, *, direct):
+        # The legacy profile path requires eight dark frames even for a
+        # fixed run. Keep that check independent of retaining block images.
+        precision = request.mode == "precision" or (not direct and bool(request.band))
+        options = {}
+        if self._dark_reader is load_dark_reference:
+            options["retain_blocks"] = request.method != SPECTRAL_METHOD
+            options["compatible"] = compatible
+        elif direct:
+            options["compatible"] = compatible
+        return self._dark_reader(
+            root, request.sample_name, request.reuse_bruit,
+            None if request.band else request.roi, precision, self._stop, **options
+        )
+
     def _run(self, api, request, job):
         if getattr(api, "VD2_COORDINATOR_DEVICE", None):
             self._run_direct(api, request, job)
@@ -214,11 +229,7 @@ class PairedAcquisition:
                 raise ValueError("Set Live exposure to the Acquire exposure before precision Measurement")
             def compatible(artifact):
                 return _dark_matches(api, current, artifact, request.native_sequence)
-            dark_options = {"compatible": compatible} if self._dark_reader is load_dark_reference else {}
-            dark = self._dark_reader(root, request.sample_name, request.reuse_bruit,
-                                     None if request.band else request.roi,
-                                     request.mode == "precision" or bool(request.band), self._stop,
-                                     **dark_options)
+            dark = self._load_dark(root, request, compatible, direct=False)
             if dark is None or self._stop.is_set():
                 return
             if not compatible(dark.artifact):
@@ -245,6 +256,8 @@ class PairedAcquisition:
                             raise ValueError("Selected wavelength band is outside the measured wavelength span")
             if request.band:
                 kinetics = _profile_analysis(request, dark)
+                # The band estimator now owns just the projected dark traces.
+                dark = replace(dark, roi_blocks=())
             folder = (root / request.sample_name).resolve()
             if not folder.is_relative_to(root):
                 raise ValueError("Sample path is outside the project folder")
@@ -421,9 +434,7 @@ class PairedAcquisition:
                     return all(old_optics.get(key) == optics[key] for key in ("wavelength_nm", "grating"))
                 return True
 
-            dark = self._dark_reader(root, request.sample_name, request.reuse_bruit,
-                                     None if request.band else request.roi, request.mode == "precision",
-                                     self._stop, compatible=matches)
+            dark = self._load_dark(root, request, matches, direct=True)
             if dark is None or self._stop.is_set():
                 return
             if dark.image.shape != (len(wavelengths), len(axes[2])):
@@ -441,6 +452,7 @@ class PairedAcquisition:
                 # on the full CCD while keeping the measured wavelength span in the metadata.
                 reference_columns = (0, len(wavelengths) - 1) if extrapolated else columns
                 kinetics = _profile_analysis(request, dark, reference_columns)
+                dark = replace(dark, roi_blocks=())
                 if request.reference_calibration_key:
                     first, last = sorted(reference_columns)
                     wave = np.asarray(wavelengths)

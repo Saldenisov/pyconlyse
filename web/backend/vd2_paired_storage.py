@@ -49,7 +49,9 @@ def select_dark_artifact(root, sample, reuse, *, compatible=None):
     return max(candidates, key=lambda entry: entry["completed_at"])
 
 
-def load_dark_reference(root, sample, reuse, roi, precision, stop, *, compatible=None):
+def load_dark_reference(
+    root, sample, reuse, roi, precision, stop, *, compatible=None, retain_blocks=True
+):
     artifact = select_dark_artifact(root, sample, reuse, compatible=compatible)
     path = artifact_file(root, artifact)
     blocks = []
@@ -70,23 +72,37 @@ def load_dark_reference(root, sample, reuse, roi, precision, stop, *, compatible
         image_sum = np.zeros((width, height), dtype=np.float64)
         block_count = min(16, count // 2) if precision else 1
         block_width = count // block_count
+        # Preserve the precision grouping even when spectral SE uses a fixed
+        # background. Only ordinary ROI and band errors require dark blocks.
+        block_sum = np.empty_like(image_sum) if precision else image_sum
         for block in range(block_count):
             start = block * block_width
             end = (block + 1) * block_width if block + 1 < block_count else count
-            block_sum = np.zeros_like(image_sum)
+            if precision:
+                block_sum.fill(0)
             for offset in range(start, end, 4):
                 if stop.is_set():
                     return None
                 block_sum += np.sum(raw[offset:min(end, offset + 4)], axis=0, dtype=np.float64)
-            image_sum += block_sum
             if precision:
-                blocks.append((block_sum[roi.slices] if roi else block_sum) / (end - start))
-        image = image_sum / count
-        if not np.isfinite(image).all():
+                image_sum += block_sum
+                if retain_blocks:
+                    section = block_sum[roi.slices] if roi else block_sum
+                    blocks.append(section / (end - start))
+        image_sum /= count
+        if not np.isfinite(image_sum).all():
             raise ValueError("Bruit contains invalid detector counts")
         attrs = file["metadata"].attrs
-        return DarkReference(artifact["id"], artifact, image, tuple(blocks), wavelengths,
-                             timedelays, str(attrs.get("time_scale", "")), str(attrs.get("description", "")))
+        return DarkReference(
+            artifact["id"],
+            artifact,
+            image_sum,
+            tuple(blocks),
+            wavelengths,
+            timedelays,
+            str(attrs.get("time_scale", "")),
+            str(attrs.get("description", "")),
+        )
 
 
 def capture_digest(file):
