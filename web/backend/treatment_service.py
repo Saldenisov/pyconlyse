@@ -595,11 +595,22 @@ class TreatmentDataService(
 
     @staticmethod
     def _finite_list(data: np.ndarray) -> list:
-        return np.where(np.isfinite(data), data, None).tolist()
+        data = np.asarray(data)
+        if data.dtype.kind in "biu":
+            return data.tolist()
+        valid = np.isfinite(data)
+        if valid.all():
+            return data.tolist()
+        return np.where(valid, data, None).tolist()
 
     @staticmethod
     def _finite_statistics(data: np.ndarray) -> Dict[str, object]:
-        finite = data[np.isfinite(data)]
+        # Keep the original C-order reduction for transposed detector frames.
+        if data.dtype.kind in "biu":
+            finite = data.ravel(order="C")
+        else:
+            valid = np.isfinite(data)
+            finite = data.ravel(order="C") if valid.all() else data[valid]
         return {
             "min": float(finite.min()) if finite.size else None,
             "max": float(finite.max()) if finite.size else None,

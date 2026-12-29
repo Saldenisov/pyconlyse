@@ -353,3 +353,31 @@ def test_remote_summary_uses_seekable_metadata_only(tmp_path, frames):
     assert summary["file_path"] == remote
     assert stream.closed and 0 < stream.received < path.stat().st_size // 10
     assert not frames
+
+
+@pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("kind", ["uint", "float", "missing", "all_missing", "empty"])
+def test_preview_preserves_statistics_and_nonfinite_gaps(kind, transpose):
+    data = np.linspace(-10, 5, 121).reshape(11, 11)
+    if kind == "uint":
+        data = (data + 10).astype(np.uint16)
+    elif kind == "missing":
+        data[4, :3] = [np.nan, np.inf, -np.inf]
+    elif kind == "all_missing":
+        data.fill(np.nan)
+    elif kind == "empty":
+        data = data[:0]
+    if transpose:
+        data = data.T
+    valid = np.isfinite(data)
+    expected = data[valid]
+    assert (
+        TreatmentDataService._finite_list(data) == np.where(valid, data, None).tolist()
+    )
+    assert TreatmentDataService._finite_statistics(data) == {
+        "min": float(expected.min()) if expected.size else None,
+        "max": float(expected.max()) if expected.size else None,
+        "mean": float(expected.mean()) if expected.size else None,
+        "valid_pixels": int(expected.size),
+        "invalid_pixels": int(data.size - expected.size),
+    }
