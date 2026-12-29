@@ -385,7 +385,13 @@ def test_full_od_window_survives_first_half_of_next_pair(gain_live, origin):
     assert snapshots() == before
     publish(end + 2, end + 2)
     for _, packet in snapshots():
-        assert dcam.LIVE_DISPLAY_HEADER.unpack_from(packet) == ((end + 2) * 100_000, end + 2, 2, 2, window)
+        assert dcam.LIVE_DISPLAY_HEADER.unpack_from(packet) == (
+            (end + 2) * 100_000,
+            end + 2,
+            2,
+            2,
+            window,
+        )
     assert len(device._display_frames) == 2 * window + 1
     device.StopLive()
     assert not device._display_frames
@@ -625,3 +631,76 @@ def test_idle_worker_does_not_keep_last_successful_focus_window(session):
     # the device's last pending call with another SDK operation.
     device._worker.submit(lambda: None).result(timeout=2)
     assert not any(ref() is not None for ref in frames)
+
+
+@pytest.mark.parametrize(
+    ("acquired", "window", "floor"),
+    [(0, 3, 0), (2, 5, 1), (19, 16, 0), (8, 6, 6), (8, 6, 8), (8, 6, 9)],
+)
+def test_focus_preview_averages_before_reused_sdk_buffer_changes(
+    session, acquired, window, floor
+):
+    dcam, device, camera, _ = session
+    device.OpenReadout()
+    device.StartLive()
+    camera.get_frames_status = lambda: SimpleNamespace(acquired=acquired)
+    source = np.random.default_rng(42).integers(
+        65536, size=(acquired, 2, 2), dtype="uint16"
+    )
+    source[:, 0, 0] = 65535
+
+    def read(bounds, *, peek, return_info):
+        camera.record_thread()
+        assert acquired and bounds == (max(0, acquired - window), acquired)
+        assert peek and return_info
+        indices = range(*bounds)
+
+        def reused_buffer():
+            buf = np.empty((2, 2), dtype="uint16").T
+            for i in indices:
+                buf[:] = source[i]
+                yield buf
+
+        return reused_buffer(), [
+            SimpleNamespace(frame_index=i, timestamp_us=123 + i, framestamp=87 + i)
+            for i in indices
+        ]
+
+    camera.read_multiple_images = read
+    result = device.ReadLiveDisplay([window, 0, 1, floor])
+    expected = source[max(0, acquired - window, floor - 1) :]
+    if len(expected):
+        header = dcam.LIVE_DISPLAY_HEADER.pack(
+            122 + acquired, 86 + acquired, 2, 2, len(expected)
+        )
+        assert result == (
+            "vd2-live-display-v1",
+            header + expected.mean(axis=0, dtype="<f4").tobytes(),
+        )
+    else:
+        assert result == ("vd2-live-wait", b"")
+    assert len(camera.threads) == 1
+
+
+def test_fault_does_not_pin_failed_focus_read_until_manual_close(session):
+    import gc
+    import weakref
+
+    dcam, device, camera, _ = session
+    device.OpenReadout()
+    device.StartLive()
+    camera.get_frames_status = lambda: SimpleNamespace(acquired=1)
+    frames = []
+
+    def malformed_read(*args, **kwargs):
+        bad = np.zeros((128, 128), dtype="uint16")
+        frames.append(weakref.ref(bad))
+        return [bad], [SimpleNamespace()]
+
+    camera.read_multiple_images = malformed_read
+    with pytest.raises(RuntimeError, match="Unexpected DCAM raw frame"):
+        device.ReadLiveDisplay([1, 0, 1, 0])
+    assert device.get_state() == dcam.DevState.FAULT
+    device._worker.submit(lambda: None).result(timeout=2)
+    gc.collect()
+    assert frames[0]() is None

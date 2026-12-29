@@ -118,11 +118,15 @@ class DS_HAMAMATSU_DCAM(Device):
                 self._pending = self._worker.submit(self._stop_after_timeout, message)
             raise RuntimeError(message) from exc
         except Exception as exc:
+            # A failed Future retains the SDK traceback, including any raw
+            # images. Keep the guard only while a call is still in flight.
+            if self._pending is pending and pending.done():
+                self._pending = None
             self._sweep_token = None
             self.set_state(DevState.FAULT)
             self.set_status(f"DCAM {operation.__name__} failed: {exc}")
             raise
-        # A completed Future owns its result, sometimes a whole focus history.
+        # A completed Future owns its result, sometimes a full camera frame.
         # Keep unresolved calls and queued timeout cleanup visible to the guard.
         if self._pending is pending:
             self._pending = None
@@ -574,15 +578,18 @@ class DS_HAMAMATSU_DCAM(Device):
         if self._sweep_head is None:
             if burst_start:
                 return "vd2-live-wait", b""
-            frames = self._sdk(self._read_focus_history, window)
+            reduced = self._sdk(self._read_focus_average, window, first_valid)
         else:
             frames = tuple(self._display_frames)
-        if burst_start and frames and frames[-1][1] > burst_start:
-            return "vd2-live-phase-lost", b""
-        reduced = reduce_live_display(frames, window, burst_start, bool(first_abs), first_valid)
+            if burst_start and frames and frames[-1][1] > burst_start:
+                return "vd2-live-phase-lost", b""
+            reduced = reduce_live_display(
+                frames, window, burst_start, bool(first_abs), first_valid
+            )
         if reduced is None:
             return "vd2-live-wait", b""
-        (timestamp, stamp, _), used, image = reduced
+        frame, used, image = reduced
+        timestamp, stamp = frame[:2]
         height, width = image.shape
         header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, used)
         return "vd2-live-display-v1", display_bytes(header, image)
@@ -625,20 +632,34 @@ class DS_HAMAMATSU_DCAM(Device):
         header = LIVE_DISPLAY_HEADER.pack(timestamp, stamp, width, height, count)
         return encoding, display_bytes(header, image)
 
-    def _read_focus_history(self, window):
+    def _read_focus_average(self, window, first_valid):
+        """Average borrowed images before the SDK can reuse their buffers."""
         acquired = self._camera.get_frames_status().acquired
         if not acquired:
-            return ()
+            return None
         images, metadata = self._camera.read_multiple_images(
             (max(0, acquired - window), acquired), peek=True, return_info=True)
         if images is None or metadata is None:
-            return ()
-        frames = []
+            return None
+        used = 0
         for image, info in zip(images, metadata):
             self._validate_frame(image, info)
-            frames.append((int(info.frame_index) + 1, 0,
-                           (int(info.timestamp_us), int(info.framestamp), image.copy(order="C"))))
-        return frames
+            number = int(info.frame_index) + 1
+            stamp = int(info.timestamp_us), int(info.framestamp)
+            if number < first_valid:
+                continue
+            # All sums of up to 16 uint16 frames are exact in float32.
+            if used == 0:
+                average = image.astype(np.float32, order="C")
+            else:
+                average += image
+            used += 1
+            last_stamp = stamp
+        if not used:
+            return None
+        if used > 1:
+            average /= used
+        return last_stamp, used, average
 
     def _take_sequence_frame(self):
         if self._capture_buffer is None:
