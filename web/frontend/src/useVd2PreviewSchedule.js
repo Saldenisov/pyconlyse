@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { startPreviewPolling } from './vd2PreviewPolling';
 
 function subscribeVisibility(notify) {
@@ -15,6 +15,9 @@ export default function useVd2PreviewSchedule({
 }) {
   const pageVisible = useSyncExternalStore(subscribeVisibility, visible);
   const active = pageVisible || (tab === 'alignment' && alignmentRunning);
+  // Requests rotate while polling. Cleanup must cancel the current request,
+  // even when it started after this effect was mounted.
+  const abortRead = useCallback(() => controller.current?.abort(), [controller]);
   useEffect(() => {
     if (!active || !allowed) return undefined;
     if (!polling) {
@@ -24,9 +27,9 @@ export default function useVd2PreviewSchedule({
     const stop = startPreviewPolling(loadPreview, period, direct, { paceCamera: direct && !odView });
     return () => {
       stop();
-      controller.current?.abort();
+      abortRead();
     };
-  }, [tab, active, allowed, polling, period, direct, odView, loadPreview, controller]);
+  }, [tab, active, allowed, polling, period, direct, odView, loadPreview, abortRead]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -36,6 +39,6 @@ export default function useVd2PreviewSchedule({
     return () => window.clearInterval(timer);
   }, [active, setClock]);
 
-  useEffect(() => () => controller.current?.abort(), [controller]);
+  useEffect(() => abortRead, [abortRead]);
   return active;
 }

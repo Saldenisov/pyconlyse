@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import VD2AlignmentControls from './VD2AlignmentControls';
 import { AlignmentChannels } from './AlignmentChannels';
 import { elyseSupervisionClient } from '../api/elyseSupervisionClient';
@@ -8,8 +8,12 @@ const mockCommand = jest.fn();
 const mockZero = jest.fn();
 const mockSequence = jest.fn();
 
+let mockSetRunning;
 jest.mock('./VD2Alignment', () => ({
-  VD2AlignmentMagnets: ({ renderToolbar }) => <>{renderToolbar(null)}<section aria-label="VD2 iTest magnets" /></>,
+  VD2AlignmentMagnets: ({ renderToolbar, onRunning }) => {
+    mockSetRunning = onRunning;
+    return <>{renderToolbar(null)}<section aria-label="VD2 iTest magnets" /></>;
+  },
 }));
 jest.mock('../useAcquisitionTelemetry', () => () => ({
   payload: null, failure: '', elapsed: 0, refresh: jest.fn(),
@@ -39,6 +43,17 @@ function showControls(account, props) {
   });
   return render(<VD2AlignmentControls {...props} />).container.firstChild;
 }
+
+test('alignment releases its demand for preview frames on completion and unmount', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+  const onRunning = jest.fn();
+  const view = render(<VD2AlignmentControls onRunning={onRunning} />);
+  await act(async () => mockSetRunning(true));
+  act(() => mockSetRunning(false));
+  act(() => mockSetRunning(true));
+  view.unmount();
+  expect(onRunning.mock.calls).toEqual([[true], [false], [true], [false]]);
+});
 
 test('uses the light theme for the authenticated Jean-Philippe account only', async () => {
   const controls = showControls({ authenticated: true, username: 'jplarbre' });
