@@ -9,6 +9,7 @@ import math
 import os
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
@@ -18,6 +19,8 @@ from jwt.exceptions import PyJWTError
 from werkzeug.exceptions import RequestEntityTooLarge
 
 import tango_gateway
+import acq_command_history as journal
+from acq_command_history import receipt as _receipt
 from auth import browser_session
 from legacy.xp_acq_control.elyse_agent.command_protocol import (MAX_COMMAND_BYTES, OPERATIONS,
                                                                validate_request, strict_json)
@@ -52,6 +55,15 @@ def bound_command_body():
 @api.errorhandler(RequestEntityTooLarge)
 def oversized_command(_error):
     return jsonify(error="Bounded command JSON required", dispatch_attempted=False), 413
+
+
+@api.errorhandler(sqlite3.Error)
+def journal_unavailable(error):
+    # A storage error can occur after submission. Never infer non-dispatch.
+    current_app.logger.error("ACQ command journal unavailable: %s", type(error).__name__)
+    return jsonify(schema_version=1, mode="XP_CONTROL", state="UNAVAILABLE", execution_allowed=False,
+                   source_selected=False, source_mode="UNKNOWN", topology=topology(), capabilities={},
+                   commands=[], automatic_retry=False, error="COMMAND_JOURNAL_UNAVAILABLE"), 503
 
 
 install_mutation_auth(api, protected_get_endpoints=("get_control",))
@@ -213,16 +225,7 @@ def read_view(allow_labview=False):
 
 def _database():
     path = current_app.config.get("ELYSE_CONTROL_STATE_DB", str(Path(current_app.instance_path) / "acq_control.sqlite3"))
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=3, isolation_level=None)
-    db.execute("PRAGMA synchronous=FULL")
-    db.execute("CREATE TABLE IF NOT EXISTS commands (id TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT NOT NULL)")
-    return db
-
-
-def _receipt(command, outcome, **extra):
-    return dict(command_id=command["command_id"], session_id=command["session_id"], operation=command["operation"],
-                outcome=outcome, hardware_acknowledged=False, automatic_retry=False, **extra)
+    return journal.connect(path)
 
 
 def hardware_intent(command):
@@ -240,24 +243,8 @@ def hardware_intent(command):
 
 
 def _history(results=(), session=None):
-    db = _database()
-    try:
-        # Only exact receipts for a locally dispatched intent may update it.
-        for result in results:
-            if not isinstance(result, dict) or result.get("session_id") != session:
-                continue
-            row = db.execute("SELECT request FROM commands WHERE id=?", (result.get("command_id"),)).fetchone()
-            if row:
-                command = json.loads(row[0])
-                if (result.get("session_id") == command["session_id"] and result.get("operation") == command["operation"]
-                        and result.get("hardware_acknowledged") is False and result.get("outcome") in
-                        ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "DISPATCHED")):
-                    error = result.get("error") or result.get("native_error") or ""
-                    safe = _receipt(command, result["outcome"], error=str(error)[:300])
-                    db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(safe), command["command_id"]))
-        return [json.loads(row[0]) for row in db.execute("SELECT receipt FROM commands ORDER BY rowid DESC LIMIT 30")]
-    finally:
-        db.close()
+    with closing(_database()) as db:
+        return journal.history(db, results, session)
 
 
 def public_view(view):
@@ -268,8 +255,9 @@ def public_view(view):
         source_mode = "UNKNOWN"
     if vi_mode:
         source_mode = "LABVIEW_VI"
-    history = _history(runtime["control"].get("results", []), runtime["session_id"])
-    unknown = any(item["session_id"] == runtime["session_id"] and item["outcome"] == "INDETERMINATE" for item in history)
+    with closing(_database()) as db:
+        history = journal.history(db, runtime["control"].get("results", []), runtime["session_id"])
+        unknown = journal.unresolved(db, runtime["session_id"])
     enabled = (view.get("commands_enabled") is True and runtime["control"]["enabled"] is True
                and (vi_mode or (runtime.get("remote_setpoints_enabled") is True and source_mode == "PYTHON_NATIVE")))
     inactive = "VI_COMMAND_SOURCE_NOT_ACTIVE" if vi_mode else "PYTHON_CONTROL_SOURCE_NOT_ACTIVE"
@@ -362,6 +350,8 @@ def get_control():
                 for item in public["capabilities"].values():
                     item.update(enabled=False, reason=SUPERVISION_ACCESS_REQUIRED)
         return jsonify(public)
+    except sqlite3.Error as error:
+        return journal_unavailable(error)
     except Exception as error:
         current_app.logger.warning("ACQ control read unavailable: %s", type(error).__name__)
         return jsonify(schema_version=1, mode="XP_CONTROL", execution_allowed=False,
@@ -464,57 +454,39 @@ def dispatch_authorized_command(command, started=None):
     authorized = time.perf_counter()
     started = authorized if started is None else started
     vi_mode = _uses_supervision_vi()
-    encoded = json.dumps(command, sort_keys=True, separators=(",", ":"))
-    db = _database()
-    try:
-        # Durable at-most-once *dispatch*: never reissue an unknown attempt.
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT request,receipt FROM commands WHERE id=?", (command["command_id"],)).fetchone()
-        if row:
-            db.execute("COMMIT")
-            if row[0] != encoded:
-                return jsonify(error="COMMAND_ID_REUSED_WITH_DIFFERENT_REQUEST"), 409
-            return jsonify(schema_version=1, receipt=json.loads(row[1]), duplicate=True)
-        if _uses_supervision_vi() or command["operation"] != "modulator.general.stop":
-            for previous, receipt in db.execute("SELECT request,receipt FROM commands"):
-                if (json.loads(previous)["session_id"] == command["session_id"]
-                        and json.loads(receipt)["outcome"] == "INDETERMINATE"):
-                    db.execute("ROLLBACK")
-                    return jsonify(error="UNRESOLVED_DISPATCH_DO_NOT_RESEND"), 409
+
+    def read_current():
+        proxy, view = read_view()
+        _check_current_command(command, view)
+        return proxy, view
+
+    with closing(_database()) as db:
         try:
-            proxy, view = read_view()
-            runtime = view["runtime"]
-            _check_current_command(command, view)
-        except Exception as error:
-            db.execute("ROLLBACK")
-            # Fresh first-attempt ID, no reservation/ExecuteCommand yet.
-            # A source/boot/capability change is a refusal, not an unknown
-            # actuation result. Existing-ID branches above never use this.
-            message = str(error)[:300]
+            previous, current = journal.reserve(db, command, vi_mode=vi_mode, read_current=read_current)
+        except journal.DispatchConflict as error:
+            return jsonify(error=str(error)), 409
+        except journal.PreDispatchRejected as error:
+            message = str(error)
             return jsonify(schema_version=1, error=message,
                 code="acquisition_pre_dispatch_rejected", automatic_retry=False,
                 receipt=_receipt(command, "REJECTED", dispatch_attempted=False, error=message)), 409
-        receipt = _receipt(command, "INDETERMINATE", error="Dispatch reserved; check XP receipt, never retry automatically")
-        db.execute("INSERT INTO commands VALUES (?,?,?)", (command["command_id"], encoded, json.dumps(receipt)))
-        db.execute("COMMIT")
+        if previous is not None:
+            return jsonify(schema_version=1, receipt=previous, duplicate=True)
+        proxy, view = current
         reserved = time.perf_counter()
         try:
             if view.get("source") == "supervision_vi_command_bridge":
-                result = proxy.submit(command, runtime)
+                result = proxy.submit(command, view["runtime"])
             else:
                 proxy.set_timeout_millis(5000)
                 result = _json(proxy.command_inout("ExecuteCommand", json.dumps(command)))
             if (any(result.get(key) != command[key] for key in ("command_id", "session_id", "operation"))
-                    or result.get("hardware_acknowledged") is not False or result.get("outcome") not in
-                    ("QUEUED", "EXECUTING", "COMPLETED", "FAILED", "REJECTED", "INTERRUPTED", "INDETERMINATE",
-                     "DISPATCHED")):
+                    or result.get("hardware_acknowledged") is not False
+                    or result.get("outcome") not in journal.OUTCOMES):
                 raise ValueError("Command receipt mismatch; result unknown")
-            receipt = _receipt(command, result["outcome"], error=str(result.get("error", ""))[:300])
-            if result["outcome"] == "REJECTED" and result.get("dispatch_attempted") is False:
-                receipt["dispatch_attempted"] = False
         except Exception as error:
-            receipt = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
-        db.execute("UPDATE commands SET receipt=? WHERE id=?", (json.dumps(receipt), command["command_id"]))
+            result = _receipt(command, "INDETERMINATE", error=type(error).__name__ + ": " + str(error)[:200])
+        receipt = journal.finish_dispatch(db, result)
         response = jsonify(schema_version=1, receipt=receipt, duplicate=False)
         if vi_mode:
             finished = time.perf_counter()
@@ -523,8 +495,6 @@ def dispatch_authorized_command(command, started=None):
             response.headers["Server-Timing"] = ", ".join(
                 f"{name};dur={seconds * 1000:.2f}" for name, seconds in timings)
         return response
-    finally:
-        db.close()
 
 
 def control_telemetry():
