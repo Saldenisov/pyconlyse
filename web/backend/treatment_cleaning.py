@@ -176,85 +176,25 @@ class TreatmentCleaning:
         if not path.is_file():
             raise ValueError("Selected file does not exist")
 
+        from treatment_cleaning_h5 import restore_selection
+
+        result = restore_selection(path)
+        if result is not None:
+            return result
+
         with h5py.File(path, "r") as h5_file:
-            if "raw_data" not in h5_file:
-                raise ValueError("H5 file does not contain raw_data")
             raw_data = np.asarray(h5_file["raw_data"], dtype=float)
             if raw_data.ndim != 3:
                 raise ValueError("Restore denoising requires map-based H5 data")
             wavelengths = np.asarray(h5_file["wavelengths"], dtype=float)
             timedelays = np.asarray(h5_file["timedelays"], dtype=float)
             metadata_attrs = dict(h5_file["metadata"].attrs) if "metadata" in h5_file else {}
-            has_map_selection = (
-                "map_selection" in h5_file
-                and "included" in h5_file["map_selection"]
-            )
-            selection_mask = (
-                np.asarray(h5_file["map_selection"]["included"], dtype=bool)
-                if has_map_selection
-                else None
-            )
-            selection_records = []
-            if has_map_selection and "records_json" in h5_file["map_selection"].attrs:
-                try:
-                    selection_records = json.loads(
-                        str(h5_file["map_selection"].attrs["records_json"])
-                    )
-                except (TypeError, ValueError):
-                    selection_records = []
             kept_indices = (
                 [int(value) for value in np.asarray(metadata_attrs.get("kept_indices"), dtype=int).tolist()]
                 if "kept_indices" in metadata_attrs
                 else list(range(raw_data.shape[0]))
             )
             deleted_data, deleted_indices, deleted_records = self._existing_deleted_payload(path)
-
-        if has_map_selection:
-            if selection_mask.shape != (raw_data.shape[0],):
-                raise ValueError("H5 map_selection/included does not match raw_data")
-            restored_count = int(np.count_nonzero(~selection_mask))
-            if restored_count == 0:
-                return {
-                    "file_path": str(path),
-                    "restored": False,
-                    "restored_measurements": 0,
-                    "current_measurements": int(raw_data.shape[0]),
-                    "original_measurements": int(raw_data.shape[0]),
-                }
-
-            with h5py.File(path, "r+") as h5_file:
-                metadata_group = h5_file.require_group("metadata")
-                selection_group = h5_file["map_selection"]
-                del selection_group["included"]
-                selection_group.create_dataset(
-                    "included",
-                    data=np.ones(raw_data.shape[0], dtype=bool),
-                )
-                selection_group.attrs["schema_version"] = 1
-                selection_group.attrs["method"] = "restore"
-                selection_group.attrs["records_json"] = "[]"
-                for attr_name in ("sam_angle_threshold", "sam_surface_threshold"):
-                    if attr_name in selection_group.attrs:
-                        del selection_group.attrs[attr_name]
-                metadata_group.attrs["original_measurements"] = int(raw_data.shape[0])
-                metadata_group.attrs["cleaned_measurements"] = int(raw_data.shape[0])
-                metadata_group.attrs["h5_schema_version"] = 2
-                metadata_group.attrs["kept_indices"] = np.arange(
-                    raw_data.shape[0], dtype=np.int64
-                )
-                metadata_group.attrs["removed_indices"] = np.asarray([], dtype=np.int64)
-                metadata_group.attrs["removed_records_json"] = "[]"
-                metadata_group.attrs["restored_excluded_measurements"] = restored_count
-                metadata_group.attrs["restored_from_map_selection"] = True
-
-            return {
-                "file_path": str(path),
-                "restored": True,
-                "restored_measurements": restored_count,
-                "current_measurements": int(raw_data.shape[0]),
-                "original_measurements": int(raw_data.shape[0]),
-                "previous_removed_records": selection_records[:128],
-            }
 
         if deleted_data.size == 0 or not deleted_indices:
             return {
