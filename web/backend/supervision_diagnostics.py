@@ -111,6 +111,42 @@ def decode_frame(camera_id, value):
                 fingerprint=fingerprint.hexdigest(), raw=raw)
 
 
+def _spot_profiles(gray, floor, peak):
+    """Keep the original reduction order unless all partial sums are exact."""
+    height, width = gray.shape
+    if floor >= peak:
+        return 0, 0.0, np.zeros(width), np.zeros(height)
+
+    if not (floor * 2).is_integer():
+        # A nonbinary noise threshold makes the last bits of both the
+        # centroid and the profiles sensitive to the order of summation.
+        foreground = np.count_nonzero(gray > int(floor))
+        weights = np.subtract(gray, floor, dtype=np.float64)
+        np.maximum(weights, 0.0, out=weights)
+        return foreground, float(weights.sum()), weights.sum(0), weights.sum(1)
+
+    # U8 minus an integer or half integer is exact in float32. A strip
+    # of 32768 pixels sums to at most 8355840, below 2**23. Keep the
+    # half-count precision on unusually wide rows and across strips.
+    rows = min(height, max(1, 32768 // width))
+    work = np.empty((rows, width), dtype=np.float32)
+    row_dtype = np.float32 if width <= 32768 else np.float64
+    px, py = np.zeros(width), np.zeros(height)
+    foreground = 0
+    for start in range(0, height, rows):
+        block = gray[start:start + rows]
+        count = np.count_nonzero(block > int(floor))
+        if not count:
+            continue
+        foreground += count
+        weights = work[:len(block)]
+        np.subtract(block, floor, dtype=np.float32, out=weights)
+        np.maximum(weights, 0.0, out=weights)
+        px += weights.sum(axis=0)
+        weights.sum(axis=1, dtype=row_dtype, out=py[start:start + rows])
+    return foreground, float(px.sum()), px, py
+
+
 def analyse_u8(raw, width, height):
     """Single-frame intensity centroid and marginal profiles; no time averaging.
 
@@ -123,19 +159,12 @@ def analyse_u8(raw, width, height):
     background = float(np.median(border))
     noise = float(np.median(np.abs(border - background))) * 1.4826
     floor = background + max(3.0, 4.0 * noise)
-    # Keep raw U8 pixels as a view. Only the background-corrected weights
-    # need a full-size float64 buffer, including for fractional thresholds.
-    weights = np.subtract(gray, floor, dtype=np.float64)
-    np.maximum(weights, 0.0, out=weights)
-    foreground = np.count_nonzero(weights)
-    fraction = foreground / weights.size
-    total = float(weights.sum())
     peak = float(gray.max())
+    foreground, total, px, py = _spot_profiles(gray, floor, peak)
+    fraction = foreground / gray.size
     valid = bool(total > 0 and foreground >= 3 and fraction < .60)
     reason = '' if valid else ('No separated beam above background/noise' if fraction < .60
                                else 'Broad illumination cannot identify a laser centroid')
-    px = weights.sum(axis=0)
-    py = weights.sum(axis=1)
     x = float(np.dot(px, np.arange(width)) / total) if valid else None
     y = float(np.dot(py, np.arange(height)) / total) if valid else None
     return dict(x=x, y=y, valid=valid, reason=reason, peak=peak,
