@@ -366,6 +366,22 @@ class UnavailableDiagnosticsStore:
         raise RuntimeError(self.reason)
 
 
+def _age_duplicate(prior, decoded, now):
+    """Only newer evidence of age or loss of freshness can change a repeat."""
+    data = prior['data']
+    if decoded['fingerprint'] != data['fingerprint']:
+        raise ObservationConflict('Camera identity reused with different pixels')
+    # Keep the original arrival time. Project any older age reported by
+    # the source back to that instant so the elapsed time is counted once.
+    elapsed = max(0., now - prior['at'])
+    age = max(data['age_seconds'], decoded['age_seconds'] - elapsed)
+    current = (data['source_current'] and decoded['source_current']
+               and decoded['age_seconds'] < STALE_SECONDS)
+    if age == data['age_seconds'] and current == data['source_current']:
+        return prior
+    return dict(prior, data=dict(data, age_seconds=age, source_current=current))
+
+
 class DiagnosticsService:
     def __init__(self, read_video, store, *, camera_ids=(), clock=None, poll_period=.04,
                  archive_capacity=512, calibrations=None):
@@ -415,9 +431,12 @@ class DiagnosticsService:
                     if decoded['sequence'] < prior['data']['sequence']:
                         raise ObservationConflict('Regressed camera frame cannot refresh centroid')
                     if decoded['sequence'] == prior['data']['sequence']:
-                        if decoded['fingerprint'] != prior['data']['fingerprint']:
-                            raise ObservationConflict('Camera identity reused with different pixels')
-                        return self._row(camera_id, sample=prior)
+                        sample = _age_duplicate(prior, decoded, now)
+                        if sample is not prior:
+                            self.latest[camera_id] = sample
+                            recent = self.recent[camera_id]
+                            recent[-1] = dict(recent[-1], data=sample['data'])
+                        return self._row(camera_id, sample=sample)
                 elif prior:
                     if len(retired) >= 64:
                         raise ObservationConflict('Camera capture history bound reached')
@@ -436,7 +455,7 @@ class DiagnosticsService:
                 self.latest[camera_id] = sample
                 # Numeric-only immutable click history; no image byte copies.
                 recent = self.recent.setdefault(camera_id, deque(maxlen=64))
-                recent.append(dict(data=copy.deepcopy(decoded), at=now, epoch=epoch,
+                recent.append(dict(data=decoded, at=now, epoch=epoch,
                                    metrics={k: v for k, v in metrics.items() if k != 'profiles'}))
                 if len(self.pending) < self.capacity:
                     self.pending.append(record)
@@ -451,7 +470,10 @@ class DiagnosticsService:
 
     def _row(self, camera_id, sample=None):
         with self.lock:
-            sample = copy.deepcopy(sample if sample is not None else self.latest.get(camera_id))
+            # Published observations are replaced, never edited. Only the
+            # two lists exposed to a caller need copies of their own.
+            if sample is None:
+                sample = self.latest.get(camera_id)
             state = copy.deepcopy(self.states.get(camera_id, dict(reference=None, mode='manual', mode_revision=0)))
             archive = dict(self.archive)
             archive['oldest_pending_age_seconds'] = (max(0., self.clock() - self.pending[0]['enqueued_at'])
@@ -476,7 +498,9 @@ class DiagnosticsService:
                 reason=metrics['reason'] if quality == 'NO_BEAM' else '' if valid else 'Camera observation expired',
                 peak=metrics['peak'], background=metrics['background'], threshold=metrics['threshold'],
                 total_intensity=metrics['total_intensity'], analysis_version=ANALYSIS_VERSION)
-            row['profiles'] = metrics['profiles']
+            row['profiles'] = {
+                axis: values.copy() for axis, values in metrics['profiles'].items()
+            }
             reference = row['reference']
             if (valid and reference and (reference['width'], reference['height']) == (data['width'], data['height'])
                     and reference.get('source_kind') == data['source_kind']
