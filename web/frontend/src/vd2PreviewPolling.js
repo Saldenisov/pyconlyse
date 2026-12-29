@@ -80,9 +80,10 @@ function detectorPeriod(last, next) {
 
 // One request at a time, including when a hidden Live tab becomes visible.
 export function startPreviewPolling(readFrame, period = 190, retryWaiting = false,
-  { paceCamera = false, pauseHidden = false } = {}) {
+  { paceCamera = false, pauseHidden = false, onError = console.error } = {}) {
   let stopped = false;
   let reading = false;
+  let generation = 0;
   let lastFrame;
   let timer;
   let due = performance.now();
@@ -92,14 +93,35 @@ export function startPreviewPolling(readFrame, period = 190, retryWaiting = fals
     if (stopped || reading || hidden()) return;
     reading = true;
     const started = performance.now();
-    const result = await readFrame();
-    reading = false;
+    const current = generation;
+    let result;
+    let failed = false;
+    try {
+      result = await readFrame();
+    } catch (error) {
+      failed = true;
+      if (!stopped && current === generation) onError(error);
+    } finally {
+      reading = false;
+    }
     if (stopped || hidden()) return;
+    if (current !== generation) {
+      // The tab became visible again while the old request was settling.
+      due = performance.now();
+      return poll();
+    }
+    if (failed) {
+      lastFrame = null;
+      retries = 0;
+      due = performance.now() + period;
+      timer = window.setTimeout(poll, period);
+      return;
+    }
     const now = performance.now();
     const frame = paceCamera && Number.isSafeInteger(result?.frame_stamp)
       && Number.isSafeInteger(result?.camera_timestamp_us) ? result : null;
     const spacing = detectorPeriod(lastFrame, frame);
-    if (frame) lastFrame = frame;
+    if (frame) lastFrame = { frame_stamp: frame.frame_stamp, camera_timestamp_us: frame.camera_timestamp_us };
     if (spacing) {
       // Keep the detector phase. Shaving milliseconds from every period
       // eventually forces a duplicate read even on an exactly periodic stream.
@@ -120,6 +142,7 @@ export function startPreviewPolling(readFrame, period = 190, retryWaiting = fals
     }
   };
   const visibility = () => {
+    generation += 1;
     window.clearTimeout(timer);
     due = performance.now();
     retries = 0;

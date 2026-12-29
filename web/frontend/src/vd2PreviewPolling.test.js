@@ -246,3 +246,40 @@ test('hidden Live suspends preview and resumes once without racing an outstandin
   expect(read).toHaveBeenCalledTimes(2);
   expect(time.pending).toHaveLength(0);
 });
+
+test('a rejected read releases the scheduler and waits a full period before retrying', async () => {
+  const time = clock();
+  const failure = new Error('transport failed');
+  const onError = jest.fn();
+  const read = jest.fn(async () => false).mockImplementationOnce(async () => { throw failure; });
+  const stop = startPreviewPolling(read, 100, true, { onError });
+  time.advance(350);
+  await Promise.resolve();
+  expect(onError).toHaveBeenCalledWith(failure);
+  expect(time.pending.map(item => item.delay)).toEqual([100]);
+  time.advance(100);
+  await time.pending[0].callback();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(time.pending[1].delay).toBe(100);
+  stop();
+});
+
+test('one fresh read follows a hidden to visible transition during an outstanding read', async () => {
+  const time = clock();
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  let finish;
+  const read = jest.fn(async () => ({ frame_stamp: 2, camera_timestamp_us: 200000 }))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const stop = startPreviewPolling(read, 50, true, { paceCamera: true, pauseHidden: true });
+  for (const value of [true, false, true, false]) {
+    hidden.mockReturnValue(value);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  expect(read).toHaveBeenCalledTimes(1);
+  finish({ frame_stamp: 1, camera_timestamp_us: 100000 });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(time.pending.map(item => item.delay)).toEqual([50]);
+  stop();
+});

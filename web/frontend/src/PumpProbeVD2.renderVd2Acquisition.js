@@ -55,7 +55,7 @@ export function renderVd2Acquisition({
   selectedRoiId, setSelectedRoiId, drawingRoi, setDrawingRoi, protocol,
   protocolHardwareActive, protocolSaving, projectError, protocolSettings, project,
   serverWorkspace, preparedPhase, protocolStarting, repeatConflict, setRepeatConflict,
-  alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
+  alignmentMeasurements, setAlignmentRunning, previewPaused, previewCanvas, previewOverlay, loadPreview,
   previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
   resizeImage, writeParameter, kymeraActivity, runCommand, reconnect, refreshAll, updateProtocolSetting,
   startProtocolPhase, cancelPreparedPhase, phaseDiode, setPhaseDiode,
@@ -430,7 +430,7 @@ export function renderVd2Acquisition({
                 </VD2LiveAverage>
                 : <div className="vd2-live-average">{alignmentLiveControls}</div>}
               {liveCameraSettings}
-              <VD2AlignmentControls measurements={alignmentMeasurements} live={live && !liveDisplay.odView}
+              <VD2AlignmentControls measurements={alignmentMeasurements} onRunning={setAlignmentRunning} live={live && !liveDisplay.odView}
                 readOnly={alignmentControlsBlocked || Boolean(preparedPhase) || (!acquisitionIdle && !live)} />
             </> : <>
             {!lima && protocol?.paired_available && (desk

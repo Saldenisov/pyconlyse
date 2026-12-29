@@ -103,7 +103,7 @@ function PumpProbeVD2() {
     setProtocolSettings, project, serverWorkspace, preparedPhase, setPreparedPhase,
     preparationTick, setPreparationTick, protocolStarting,
     setProtocolStarting, protocolStartActive, protocolAlive, phasePlanAbort,
-    repeatConflict, setRepeatConflict, alignmentMeasurements, stateReadEpoch,
+    repeatConflict, setRepeatConflict, alignmentMeasurements, setAlignmentRunning, stateReadEpoch,
     previewPaused, previewReadComplete, previewController, previewCanvas, previewOverlay,
     nextRoiId, phaseClickTimer, lastPollError, reportError, resolveReadErrors, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
@@ -188,7 +188,7 @@ function PumpProbeVD2() {
     serverWorkspace, preparedPhase, protocolStarting:protocolStarting || sampleMoving, repeatConflict, setRepeatConflict,
     setSampleMoving, onStageSample: (folder, fields) => setProtocolSettings(previous =>
       previous.outputRoot === folder ? {...previous, ...fields} : previous),
-    alignmentMeasurements, previewPaused, previewCanvas, previewOverlay, loadPreview,
+    alignmentMeasurements, setAlignmentRunning, previewPaused, previewCanvas, previewOverlay, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,
     resizeImage, writeParameter: requestParameter, runCommand, reconnect, refreshAll, updateProtocolSetting,
     startProtocolPhase, cancelPreparedPhase, phaseDiode, setPhaseDiode,

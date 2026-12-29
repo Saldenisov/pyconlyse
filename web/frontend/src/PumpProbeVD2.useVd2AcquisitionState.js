@@ -4,7 +4,8 @@ import useVd2OdBackground from './useVd2OdBackground';
 import { workspaceHeaders } from './browserWorkspaceIdentity';
 import useFrameDisplayRate from './useFrameDisplayRate';
 import { AlignmentSignalBuffer } from './vd2AlignmentSearch';
-import { cameraFrameRate, readPreviewResponse, startPreviewPolling, VD2_PREVIEW_TYPE } from './vd2PreviewPolling';
+import { cameraFrameRate, readPreviewResponse, VD2_PREVIEW_TYPE } from './vd2PreviewPolling';
+import useVd2PreviewSchedule from './useVd2PreviewSchedule';
 import { createPreviewFreshnessClock } from './vd2PreviewFreshness';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
 import { alignmentRegionGeometry, VD2_AUTO_REFERENCE_PROTOCOL } from './vd2RoiMath';
@@ -160,6 +161,7 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
   const [repeatConflict,setRepeatConflict]=useState(null);
   useEffect(()=>{protocolAlive.current=true;return()=>{protocolAlive.current=false;phasePlanAbort.current?.abort();};},[]);
   const alignmentMeasurements = useMemo(() => new AlignmentSignalBuffer(), []);
+  const [alignmentRunning, setAlignmentRunning] = useState(false);
   const requestActive = useRef(false);
   const stateReadEpoch = useRef(0);
   const protocolRequestActive = useRef(false);
@@ -438,33 +440,25 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
       : (tenHzTrigger ? 70 : 140);
   const previewAllowed = hasVd2Preview(activeTab) && previewEnabled && !protocolSaving
     && (previewPolling || Boolean(state?.connected && state?.application_running));
-  useEffect(() => {
-    if (!previewAllowed) return undefined;
-    if (!previewPolling) { loadPreview(); return undefined; }
-    const stop = startPreviewPolling(loadPreview, previewPeriod, directPreview, {
-      paceCamera: directPreview && !odView,
-      pauseHidden: directPreview && activeTab === 'live',
-    });
-    return () => { stop(); previewController.current?.abort(); };
-  }, [activeTab, directPreview, loadPreview, odView, previewAllowed, previewPolling, previewPeriod]);
+  const previewActive = useVd2PreviewSchedule({
+    allowed: previewAllowed, polling: previewPolling, period: previewPeriod,
+    direct: directPreview, odView, tab: activeTab, alignmentRunning,
+    loadPreview, controller: previewController, setClock: setPreviewClock,
+  });
 
   useEffect(() => {
-    if (previewPolling) return;
+    if (previewActive && previewPolling) return;
     cameraRateSamples.current.length = 0;
     setCameraHz(null);
-  }, [previewPolling]);
+  }, [previewActive, previewPolling]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setPreviewClock(performance.now()), 500);
-    return () => { window.clearInterval(timer); previewController.current?.abort(); };
-  }, []);
   const previewTiming = previewFreshness.status(previewClock);
   const previewFresh = previewAvailable && !previewError && previewTiming.fresh;
   const previewStride = activeTab === 'alignment' && previewPolling
     && String(state?.acquisition_mode).toLowerCase() === 'live' && alignmentAverage?.enabled
     ? alignmentAverage.frames : 1;
   const { hz: previewHz, frameDisplayed } = useFrameDisplayRate('vd2',
-    hasVd2Preview(activeTab) && previewEnabled, previewStride, false);
+    previewActive && hasVd2Preview(activeTab) && previewEnabled, previewStride, false);
 
   useEffect(() => {
     const canvas = mountedCanvas.current;
@@ -586,7 +580,7 @@ export function useVd2AcquisitionState(measurementRate, pairedCorrection) {
     setProtocolSettings, project, serverWorkspace, preparedPhase, setPreparedPhase,
     preparationTick, setPreparationTick, protocolStarting,
     setProtocolStarting, protocolStartActive, protocolAlive, phasePlanAbort,
-    repeatConflict, setRepeatConflict, alignmentMeasurements, stateReadEpoch,
+    repeatConflict, setRepeatConflict, alignmentMeasurements, setAlignmentRunning, stateReadEpoch,
     previewPaused, previewReadComplete, previewController, previewCanvas, previewOverlay,
     nextRoiId, phaseClickTimer, lastPollError, reportError, resolveReadErrors, loadPreview,
     previewTiming, previewFresh, previewStride, previewHz, cameraHz, alignment, alignmentContext,

@@ -12,20 +12,25 @@ import { zeroElyseMagnets } from '../vd2ElyseZero';
 import { VD2WorkspaceContext } from './VD2OperatorWorkspace';
 import './VD2AlignmentControls.css';
 
-export default function VD2AlignmentControls({ measurements, live, readOnly }) {
+export default function VD2AlignmentControls({ measurements, live, readOnly, onRunning }) {
   const lightTheme = useAlignmentLightTheme();
   const telemetry = useAcquisitionTelemetry(elyseSupervisionClient);
 
   return <div className={`vd2-alignment-controls${lightTheme ? ' is-light' : ''}`}>
     <AcquisitionCommands client={elyseSupervisionClient} onVICommand={telemetry.refresh}>
-      <VD2MagnetPanels measurements={measurements} live={live} readOnly={readOnly} telemetry={telemetry} />
+      <VD2MagnetPanels measurements={measurements} onRunning={onRunning} live={live} readOnly={readOnly} telemetry={telemetry} />
     </AcquisitionCommands>
   </div>;
 }
 
-function VD2MagnetPanels({ measurements, live, readOnly, telemetry }) {
+function VD2MagnetPanels({ measurements, live, readOnly, telemetry, onRunning }) {
   const minimal = Boolean(React.useContext(VD2WorkspaceContext));
   const [alignmentRunning, setAlignmentRunning] = useState(false);
+  useEffect(() => {
+    if (!alignmentRunning) return undefined;
+    onRunning?.(true);
+    return () => onRunning?.(false);
+  }, [alignmentRunning, onRunning]);
   const [targetBusy, setTargetBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [zeroRunning, setZeroRunning] = useState(false);
