@@ -8,10 +8,11 @@ Created on 05 june 2024
 import logging
 from pathlib import Path
 import re
-from typing import Union, Tuple
+from typing import Iterator, Union, Tuple
 import h5py
 import numpy as np
 
+from utilities.dataio.map_mean import MapMean
 from utilities.dataio.opener import Opener, CriticalInfo
 from utilities.datastructures.mes_independent.measurments_dataclass import Measurement
 from utilities.errors.myexceptions import NoSuchFileType
@@ -174,160 +175,92 @@ class H5Opener(Opener):
         )
         return data
 
-    def read_map(self, file_path: Path, map_index=0) -> Union[Measurement, Tuple[bool, str]]:
-        """Return a single map with data shaped (wavelengths, timedelays).
+    def _map_reader(self, handle, file_path, *, text_comments=False):
+        """Read metadata once per open file. Each returned map owns its pixels."""
+        info = self.paths[file_path]
+        raw = handle[self._data_key(handle)]
+        kept = self._kept_indices(handle)
+        original = self._original_measurements(handle)
+        selected = "map_selection" in handle and "included" in handle["map_selection"]
+        comments = handle["metadata"].attrs.get("description", "") if "metadata" in handle else ""
+        if text_comments:
+            comments = self._as_text(comments)
+        timestamp = file_path.stat().st_mtime
 
-        We inspect the raw_data slice shape and transpose only when necessary so
-        that all Measurement instances are consistent with HamamatsuFileOpener.
-        """
-        if file_path not in self.paths:
-            res, comments = self.fill_critical_info(file_path)
-        else:
-            res = True
-        if res:
-            info: CriticalInfo = self.paths[file_path]
-            with h5py.File(file_path, "r") as f:
-                data_key = self._data_key(f)
-                data = f[data_key][map_index]
-                kept_indices = self._kept_indices(f)
-                original_measurements = self._original_measurements(f)
-                has_map_selection = (
-                    "map_selection" in f and "included" in f["map_selection"]
-                )
-                comments = ""
-                if "metadata" in f and "description" in f["metadata"].attrs:
-                    comments = self._as_text(f["metadata"].attrs["description"])
-
-            data = self._reorient_data2d(data, info)
-
-            scalingyunit = info.scaling_yunit
-
+        def read(index):
             measurement = Measurement(
                 type=file_path.suffix,
                 comments=comments,
                 author="",
-                timestamp=file_path.stat().st_mtime,
-                data=data,
+                timestamp=timestamp,
+                data=self._reorient_data2d(raw[index], info),
                 wavelengths=info.wavelengths,
                 timedelays=info.timedelays,
-                time_scale=scalingyunit,
+                time_scale=info.scaling_yunit,
             )
-            if (
-                kept_indices is not None
-                and not has_map_selection
-                and map_index < len(kept_indices)
-            ):
-                measurement.original_index = int(kept_indices[map_index])
+            if kept is not None and not selected and index < len(kept):
+                measurement.original_index = int(kept[index])
             else:
-                measurement.original_index = int(map_index)
-            if original_measurements is not None:
-                measurement.original_measurements = int(original_measurements)
-            return (measurement, "")
-            return False, comments
+                measurement.original_index = int(index)
+            if original is not None:
+                measurement.original_measurements = original
+            return measurement
+
+        return read
+
+    def read_map(self, file_path: Path, map_index=0) -> Tuple[Union[Measurement, bool], str]:
+        """Return one wavelength-by-time map, regardless of its selection state."""
+        if file_path not in self.paths:
+            success, comments = self.fill_critical_info(file_path)
+            if not success:
+                return False, comments
+        with h5py.File(file_path, "r") as handle:
+            read = self._map_reader(handle, file_path, text_comments=True)
+            return read(map_index), ""
+
+    def _active_indices(self, handle, count, include_excluded):
+        if include_excluded or "map_selection" not in handle:
+            return range(count)
+        return np.flatnonzero(self._selection_mask(handle, count))
 
     def average_map(self, file_path: Path, call_back_func=None, include_excluded: bool = False):
-        """Average selected maps, or the complete raw archive when requested.
-
-        ``raw_data`` may be stored either as (n_maps, timedelays, wavelengths)
-        or (n_maps, wavelengths, timedelays). We detect and transpose as needed.
-        """
-        if file_path not in self.paths:
-            res, comments = self.fill_critical_info(file_path)
-        else:
-            res = True
-        if not res:
+        """Average selected detector frames without materializing the H5 cube."""
+        if file_path not in self.paths and not self.fill_critical_info(file_path)[0]:
             return False
 
-        info: CriticalInfo = self.paths[file_path]
-        with h5py.File(file_path, "r") as f:
-            data3d = np.array(f[self._data_key(f)])
-            selection_mask = self._selection_mask(f, data3d.shape[0])
-            original_measurements = self._original_measurements(f)
-
-        if include_excluded and original_measurements is not None and original_measurements > data3d.shape[0]:
-            raise ValueError(
-                "Legacy H5 does not contain all original maps in raw_data; "
-                "restore its raw-map selection before uncleaned calculation"
-            )
-
-        if not include_excluded:
-            data3d = data3d[selection_mask]
-        if data3d.shape[0] == 0:
-            raise ValueError("H5 map selection excludes every map")
-
-        # Inspect one slice to decide orientation.
-        sample = data3d[0]
-        self._reorient_data2d(sample, info)
-
-        # Apply the same transformation to the whole stack by checking whether
-        # a transpose was needed for the sample.
-        nt, nw = sample.shape
-        expected_t = len(info.timedelays)
-        expected_w = len(info.wavelengths)
-        if (nt, nw) == (expected_t, expected_w):
-            # need transpose for all slices
-            data3d = np.transpose(data3d, (0, 2, 1))
-
-        avg = np.average(data3d, axis=0)
-        return avg
-
-    def give_all_maps(
-        self,
-        file_path,
-        include_excluded: bool = False,
-    ) -> Union[Measurement, Tuple[bool, str]]:
-        """Yield active maps, or every raw map when cleaning needs an audit view.
-
-        ``raw_data`` is deliberately never filtered on disk.  The default view
-        honours ``map_selection/included`` so downstream averages and OD
-        calculations use the selected maps only.  Cleaning callers pass
-        ``include_excluded=True`` to inspect and re-evaluate the full archive.
-        """
-        res = True
-        if file_path not in self.paths:
-            res, comments = self.fill_critical_info(file_path)
-        if res:
-            info: CriticalInfo = self.paths[file_path]
-            with h5py.File(file_path, "r") as f:
-                data_key = self._data_key(f)
-                data3d = np.array(f[data_key])
-                kept_indices = self._kept_indices(f)
-                original_measurements = self._original_measurements(f)
-                selection_mask = self._selection_mask(f, data3d.shape[0])
-                has_map_selection = (
-                    "map_selection" in f and "included" in f["map_selection"]
+        info = self.paths[file_path]
+        with h5py.File(file_path, "r") as handle:
+            raw = handle[self._data_key(handle)]
+            original = self._original_measurements(handle)
+            if include_excluded and original is not None and original > len(raw):
+                raise ValueError(
+                    "Legacy H5 does not contain all original maps in raw_data; "
+                    "restore its raw-map selection before uncleaned calculation"
                 )
-                comments = ""
-                if "metadata" in f and "description" in f["metadata"].attrs:
-                    comments = f["metadata"].attrs["description"]
+            indices = iter(self._active_indices(handle, len(raw), include_excluded))
+            first = next(indices, None)
+            if first is None:
+                raise ValueError("H5 map selection excludes every map")
+            if raw.ndim != 3:
+                raise ValueError("Expected 2D H5 detector maps")
 
-            indices = np.arange(data3d.shape[0], dtype=int)
-            if not include_excluded:
-                indices = indices[selection_mask]
-
+            average = MapMean(raw[int(first)])
             for index in indices:
-                data_i = data3d[int(index)]
-                data_i = self._reorient_data2d(data_i, info)
-                measurement = Measurement(
-                    type=file_path.suffix,
-                    comments=comments,
-                    author="",
-                    timestamp=file_path.stat().st_mtime,
-                    data=data_i,
-                    wavelengths=info.wavelengths,
-                    timedelays=info.timedelays,
-                    time_scale=info.scaling_yunit,
-                )
-                if (
-                    kept_indices is not None
-                    and not has_map_selection
-                    and index < len(kept_indices)
-                ):
-                    measurement.original_index = int(kept_indices[index])
-                else:
-                    measurement.original_index = int(index)
-                if original_measurements is not None:
-                    measurement.original_measurements = int(original_measurements)
-                yield measurement
-        else:
-            return res, comments
+                average.add(raw[int(index)])
+        return self._reorient_data2d(average.mean(), info)
+
+    def give_all_maps(self, file_path, include_excluded: bool = False) -> Iterator[Measurement]:
+        """Yield active maps in raw order, or the full archive for a cleaning audit.
+
+        The reader stays open until exhaustion or close. Skipped frames are never
+        decoded. Retaining a measurement cannot retain the rest of the archive.
+        """
+        if file_path not in self.paths:
+            success, comments = self.fill_critical_info(file_path)
+            if not success:
+                return success, comments
+        with h5py.File(file_path, "r") as handle:
+            count = len(handle[self._data_key(handle)])
+            read = self._map_reader(handle, file_path)
+            for index in self._active_indices(handle, count, include_excluded):
+                yield read(int(index))
