@@ -76,3 +76,48 @@ def test_conversion_rejects_missing_extra_and_broadcastable_maps(tmp_path, monke
     with pytest.raises(ValueError, match="Expected 2 maps|inconsistent dimensions"):
         service.convert_file_to_h5(source, target)
     assert list(tmp_path.iterdir()) == [source]
+
+
+@pytest.mark.parametrize("in_place", [True, False])
+def test_recompression_preserves_vd2_context_and_paired_result(tmp_path, in_place):
+    from utilities.dataio.vd2_spectral_od import read_paired_od
+
+    source = tmp_path / "paired.h5"
+    output = source if in_place else tmp_path / "converted.h5"
+    raw = _legacy_h5(source)
+    with h5py.File(source, "a") as handle:
+        handle.attrs["measurement_type"] = "absorption"
+        handle["timedelays"].attrs["unit"] = "us"
+        handle["raw_data"].attrs["detector"] = "C13410"
+        handle["beam_on"] = [True, False, True, False, True]
+        handle["camera_sequence"] = np.arange(len(raw)) + 100
+        handle["background"] = np.zeros((4, 3))
+        metadata = handle.create_group("metadata")
+        metadata.attrs.update(phase="PAIRED", description="original", source_file="capture.his",
+                              sample_description="air", machine_before='{"gain":10}', compression="none")
+        voice = metadata.create_dataset("voice_note", data=np.array([9, 7, 5], dtype="u1"))
+        voice.attrs["mime"] = "audio/webm"
+        traces = handle.create_group("oscilloscope/C2")
+        traces.create_dataset("samples", data=raw, compression="gzip")
+        traces.attrs["unit"] = "V"
+        handle["scope_reference"] = h5py.SoftLink("/oscilloscope/C2")
+    expected = read_paired_od(source, "averaged")[0]
+    TreatmentDataService().convert_file_to_h5(source, output)
+    with h5py.File(output, "r") as handle:
+        assert handle.attrs["measurement_type"] == "absorption"
+        assert handle["timedelays"].attrs["unit"] == "us"
+        assert handle["raw_data"].attrs["detector"] == "C13410"
+        assert handle["metadata"].attrs["phase"] == "PAIRED"
+        assert handle["metadata"].attrs["description"] == "original"
+        assert handle["metadata"].attrs["source_file"] == "capture.his"
+        assert handle["metadata"].attrs["compression"] == "gzip"
+        assert handle["metadata"].attrs["sample_description"] == "air"
+        assert handle["metadata"].attrs["machine_before"] == '{"gain":10}'
+        np.testing.assert_array_equal(handle["metadata/voice_note"][:], [9, 7, 5])
+        assert handle["metadata/voice_note"].attrs["mime"] == "audio/webm"
+        np.testing.assert_array_equal(handle["camera_sequence"][:], np.arange(len(raw)) + 100)
+        np.testing.assert_array_equal(handle["scope_reference/samples"][:], raw)
+        assert handle["oscilloscope/C2/samples"].compression == "gzip"
+        assert handle["oscilloscope/C2"].attrs["unit"] == "V"
+    actual = read_paired_od(output, "averaged")[0]
+    assert actual.tobytes() == expected.tobytes()

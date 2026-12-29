@@ -34,6 +34,38 @@ def _h5_output(target):
         staged.unlink(missing_ok=True)
 
 
+def _preserve_h5_context(source, target):
+    """Keep capture metadata and auxiliary datasets beside the rewritten maps."""
+    def attributes(original, output, preserve=()):
+        for name in original.attrs:
+            if name not in output.attrs or name in preserve:
+                output.attrs[name] = original.attrs[name]
+
+    def extra_items(original, output):
+        for name in original:
+            if name in output:
+                continue
+            link = original.get(name, getlink=True)
+            if isinstance(link, h5py.HardLink):
+                # HDF5 copies the stored data, including compressed scope traces,
+                # without building a second image or waveform cube in Python.
+                original.copy(name, output)
+            else:
+                output[name] = link
+
+    with h5py.File(source, "r") as original:
+        attributes(original, target)
+        extra_items(original, target)
+        for key in ("raw_data", "wavelengths", "timedelays", "map_selection/included"):
+            if key in original:
+                attributes(original[key], target[key])
+        for key in ("metadata", "map_selection"):
+            if key in original:
+                preserve = ("description", "source_file", "original_measurements") if key == "metadata" else ()
+                attributes(original[key], target[key], preserve)
+                extra_items(original[key], target[key])
+
+
 class TreatmentH5Conversion:
     def convert_file_to_h5(self, source_path: Path, output_path: Path, progress_callback=None) -> Dict[str, object]:
         if h5py is None:
@@ -171,6 +203,8 @@ class TreatmentH5Conversion:
             metadata_group.attrs["compression_level"] = 4
             metadata_group.attrs["time_scale"] = str(time_scale)
             metadata_group.attrs["scaling_yunit"] = str(time_scale)
+            if isinstance(opener, H5Opener):
+                _preserve_h5_context(source, h5_file)
 
         return {
             "source_path": str(source),
