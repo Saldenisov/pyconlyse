@@ -222,3 +222,42 @@ def test_overlapping_views_share_one_read_and_reset_discards_inflight_result(
     assert len(reads) == len(raw)
     service.get_cleaning_view("s", _state(path))
     assert len(reads) == 2 * len(raw)
+
+
+@pytest.mark.parametrize("excluded", [False, True])
+def test_smb_restore_publishes_only_if_selection_changed(tmp_path, excluded):
+    from unittest.mock import Mock
+
+    import treatment_api_cleaning_routes
+
+    path = tmp_path / "cached.h5"
+    raw = _write(path)
+    with h5py.File(path, "a") as source:
+        included = np.ones(len(raw), dtype=bool)
+        included[1] = not excluded
+        source["map_selection/included"] = included
+
+    origin = "smb://test/data/sample.h5"
+    api = Mock(Path=Path)
+    api._current_session_id.return_value = "s"
+    api.session_store.snapshot.return_value = {
+        **_state(path),
+        "path_sources": {"ABS": origin},
+    }
+    api._active_assignable_data_type.return_value = "ABS"
+    api._path_suffix.return_value = ".h5"
+    api.is_smb_path.return_value = True
+    api._cache_assignable_source.return_value = {"cached_path": str(path)}
+    api.treatment_service = TreatmentDataService()
+    api._session_payload.return_value = {}
+    api._json_response.side_effect = lambda payload, session: payload
+    treatment_api_cleaning_routes.bind(api)
+    result = api.restore_sam_cleaning()
+    assert result["cleaning"]["restored"] is excluded
+    assert result["cleaning_view"]["current_measurements"] == len(raw)
+    if excluded:
+        api.copy_local_file_to_smb_atomic.assert_called_once_with(path, origin)
+    else:
+        api.copy_local_file_to_smb_atomic.assert_not_called()
+    with h5py.File(path, "r") as source:
+        assert source["map_selection/included"][:].all()

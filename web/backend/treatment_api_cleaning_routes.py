@@ -97,7 +97,8 @@ def bind(api):
                 cached = api._cache_assignable_source(source_path)
                 local_path = api.Path(str(cached["cached_path"]))
                 restored = api.treatment_service.restore_cleaned_h5_file(local_path)
-                api.copy_local_file_to_smb_atomic(local_path, source_path)
+                if restored["restored"]:
+                    api.copy_local_file_to_smb_atomic(local_path, source_path)
                 restored["output_path"] = source_path
                 restored["cached_file"] = cached
                 api.session_store.set_data_path(
