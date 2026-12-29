@@ -422,6 +422,26 @@ python -B -m tools.benchmark_preview_memory --frames 60 --cycles 10
 
 All ten simulated stops released frame history, channels and subscribers. Hardware validation still needs real PS90 bridge timing and separate Web, browser, DCAM and XP memory traces. A code update alone does not replace running services.
 
+## Browser startup and preview lifetime · 29 December 2026
+
+Baseline `5072fa82c`. Production builds used the same installed dependencies and disabled source maps. The initial JavaScript entry fell from 1,842,652 to 401,760 bytes with gzip level 9. The 460,338-byte stylesheet was byte-identical. Deploy the build directory as a unit. Data Treatment, Vacuum and V0 request a shared Plotly chunk and their own route code on first use. A failed import leaves navigation available and offers an explicit reload.
+
+In an isolated DOM, visiting Home, Data Treatment, Vacuum, V0 and Home loaded the common plotting code once. All application requests were intercepted locally. No write request was observed. This check covers loading and navigation. It does not measure canvas rendering or device throughput.
+
+### Image buffers and recovery
+
+- Hidden VD2 pages suspend passive preview polling and the display clock. Active Alignment continues to receive measurement frames. Recording and protocol polling remain independent. The separate DCAM readout permits one state read at a time and cancels superseded state reads after a command. Its eight-second read deadline does not apply to commands.
+- ELYSE preview consumers share a capability request. The last departing consumer cancels that request. A failed negotiation falls back to full frames for the waiting consumers and permits negotiation on reconnect. A successful response remains cached.
+- For legacy full frames, the client validates base64 once and decodes six rows at a time. Six rows keep three-byte groups and two-row averaging aligned at every width. In 4,092 comparisons against the baseline, the pixel bytes and metadata matched across widths 1–33, heights 1–31, both input formats and both display modes. The two versions also returned the same pixels or validation errors in 16,384 cases with one edited base64 character.
+
+| Synthetic ELYSE frame | U8 buffers per preview, before → after | Median decode time, before → after |
+|---|---:|---:|
+| 768 × 576, server preview | 110,592 → 110,592 bytes | 3.072 → 1.637 ms |
+| 768 × 576, full frame | 552,960 → 115,200 bytes | 13.055 → 6.708 ms |
+| 1024 × 512, full frame | 655,360 → 137,216 bytes | 14.986 → 8.098 ms |
+
+Node 24.10.0 ran seven alternating batches of 12 decodes per implementation after five warm-up decodes. Buffer counts include the output and scratch arrays allocated by the decoder. They exclude the input string, canvas, JavaScript runtime and OS working set.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
@@ -436,7 +456,7 @@ Follow dependency order within a row. Work on unrelated rows can proceed indepen
 | 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. Stitching now normalizes descending axes. Check other interpolation entry points independently. |
 | 2 | `elyse_supervision_service.py` (1,161), `Supervision`, `legacy/xp_acq_control` | Separate telemetry decoding from command planning and execution. Replay stale ACK, missing phase readback, duplicate requests and reconnects. Assert that lost acknowledgement never causes blind command replay. |
 | 2 | `pump_probe_v0_scanplan.py`, V0 controller and file routes, VD2 measurement protocol | Share path validation and manifest I/O only where schemas match. Keep roots, sample selection, units and control state independent. Open an archived sample while a simulated scan continues. Verify stop and restart at the correct point. |
-| 2 | `TopSection.js` (934), `PumpProbeVD2.renderVd2Acquisition.js` (909), `ITestPSUClient`, V0, Data Treatment and CSS | Split by screen and user action. Load heavy plots and analysis views on demand. Check keyboard, wheel, ROI selection, themes, tab changes and polling cleanup. Compare initial JS size with the 1.83 MB compressed build and verify that switching tabs sends no device command. |
+| 2 | `TopSection.js` (934), `PumpProbeVD2.renderVd2Acquisition.js` (909), `ITestPSUClient`, V0, Data Treatment and CSS | Measure the first plot after route loading. Check keyboard, wheel, ROI selection, themes, tab changes and polling cleanup in the browser. Track the 401,760-byte initial gzip entry separately from the Plotly chunk and confirm that navigation sends no device command. |
 | 3 | `main_app/ui`, `gui`, `Treatment`, `legacy/main_ctrl.py` | Separate client discovery, tab construction and shutdown. Load desktop dependencies only when needed. Test Qt offscreen, receiver cleanup, close during startup, and existing launcher imports. |
 | 3 | `add_ds_AVANTES_CCD.py` (4,220), both Avantes viewers, `Gamma-spectrometer` | Inventory calibration literals separately from executable logic. Compare device registration payloads and spectra before sharing readers. Retain instrument-specific configuration and both entry points. |
 | 3 | `tools`, `scripts`, `bin`, launchers, firmware and historical assets | Classify deployed, diagnostic, generated and archived files. Retain paths used by Starter, scheduled tasks and external PCs. Test packaging from a clean checkout. Archive only after confirming the deployed references. Exclude bundled libraries and generated UI from manual rewrites. |
@@ -459,7 +479,7 @@ Run frontend checks from `web/frontend` with dependencies installed. Build in a 
 
 ```powershell
 $env:CI = 'true'
-npm.cmd test -- --watchAll=false --runInBand --silent VD2 vd2 plotNavigation RoiProfiles
+npm.cmd test -- --watchAll=false --runInBand --silent
 Remove-Item Env:CI
 $env:BUILD_PATH = Join-Path $env:TEMP ('pyconlyse-build-' + [Guid]::NewGuid().ToString('N'))
 $env:GENERATE_SOURCEMAP = 'false'
