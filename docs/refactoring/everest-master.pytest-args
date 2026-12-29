@@ -8,6 +8,7 @@ tests/web/test_trancon_andor_context.py
 tests/web/test_trancon_andor_order.py
 tests/web/test_v0_andor_commissioning.py
 tests/web/test_vd2_paired_acquisition.py
+tests/web/test_vd2_paired_finalization.py
 tests/web/test_vd2_paired_kinetics.py
 tests/unit/test_vd2_paired_od.py
 tests/unit/test_vd2_paired_analysis.py

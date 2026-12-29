@@ -15,6 +15,7 @@ tests/web/test_vd2_dcam_api.py
 tests/web/test_vd2_kymera_handoff.py
 tests/web/test_vd2_owis_recovery.py
 tests/web/test_vd2_phase_destination_api.py
+tests/web/test_vd2_start_receipts.py
 tests/web/test_vd2_preview_wire.py
 tests/web/test_vd2_reconnect.py
 tests/web/test_vd2_retained_servers.py

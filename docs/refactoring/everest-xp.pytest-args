@@ -5,6 +5,7 @@ tests/unit/test_acq_telemetry_encoding.py
 tests/unit/test_acq_standard_telemetry.py
 tests/unit/test_acq_dual_mode_telemetry.py
 tests/web/test_acq_control_api.py
+tests/web/test_acq_command_history.py
 tests/web/test_acq_control_pipeline.py
 tests/web/test_acq_telemetry_api.py
 legacy/xp_acq_control/tests/test_telemetry_ack_recovery.py

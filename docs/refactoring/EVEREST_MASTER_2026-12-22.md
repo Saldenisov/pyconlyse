@@ -389,6 +389,39 @@ The [Acquisition verifier](../../tools/acquisition_xp_efficiency/README.md) pass
 
 The patches target archived local packages. The revisions running on the two XP computers remain unverified. A deployment review must account for local ACK recovery changes on Acquisition and the previously installed receipt window on SuperVision. No service was restarted or hardware commanded.
 
+## Stability and preview memory · 29 December 2026
+
+Baseline `ceaa1e9a4`. Tests used local fixtures, simulated clocks and transports. No physical motion, illumination, beam or recording was requested during verification.
+
+### Recovery boundaries
+
+| Area | Behavior and operational limit |
+|---|---|
+| VD2 measurement plans | The browser aborts stalled reads, including response bodies. It stores a separate interruption marker and keeps the saved recipe. Use **Check interrupted plan** before another run. A lookup never starts a measurement. For an unknown receipt after a restart the operator must verify the instrument and confirm an idle state. |
+| Paired and fluorescence starts | Optional `request_id` correlates the start with a server job. The Web process retains the last 1,024 decisions, without payloads or audio. A missing decision is unknown. A client must never retry a start on that basis. Deploy the backend before enabling the new plan UI. |
+| OWIS and PS90 | OWIS has no cross-client motion identifier. A readback failure blocks the plan, with no unsolicited axis stop. The TCP adapter shares a 1.5 s confirmation deadline across exchanges after dispatch. Delayed or missing evidence produces `GO_UNCONFIRMED` without a second move. Physical stopping time remains unmeasured. |
+| VD2 files | After successful H5 finalization, metadata, project history and DAT processing report independent failures. A history failure leaves the H5 available for offline verification. A failed H5 close remains a recording failure. |
+| Spectral stitching | Normalize descending wavelengths together with the corresponding OD rows at the stitching boundary. Reject duplicate or nonfinite wavelengths. Stitched DAT uses 17 significant digits to retain the preview values and wavelength grid. Unrelated DAT reads retain the original orientation. |
+| LaserPointing | A failed restore thread launch preserves the pending decision. A delayed worker checks the owner and session before it can restore. |
+| ELYSE commands | The first final receipt stays canonical. The journal stores contradictory final outcomes separately. A session index protects unresolved commands beyond the latest 30 visible entries. A duplicate request never initiates a second dispatch. |
+
+### Deployment and verification
+
+The first open of the ELYSE Web command database creates virtual JSON columns and an index in a transaction. The database requires SQLite with JSON functions and generated columns. Keep a consistent backup before upgrading. A copy of the Everest database migrated in memory with all 709 original row IDs, requests and receipts unchanged. The source file was byte-identical after the check. No live migration was run.
+
+With a temporary database, 256 unchanged receipts produced zero SQL updates, previously 256. The median of five simulated rejected commands with 10,000 rows fell from 118.19 to 1.56 ms. These measurements exclude real device latency.
+
+For one simulated 384 × 288 ELYSE channel and three preview consumers, traced memory after 120 frames fell from 731 to 186 KiB. It fell to 5 KiB after a three-second gap and a stale read. VD2 reuses one scratch array per OD computation and separately reduces the two spectral reference planes. At 640 × 508 with a transposed float64 background and a deliberately wide 480-row reference, traced peak memory fell from 4,951 to 2,557 KiB. Across 300 synthetic OD cases the float32 output matched the baseline byte for byte.
+
+Run the following checks from the repository root with the project interpreter. The second command reuses one Python process across reconnects. Compare Python allocations separately from the OS working set.
+
+```powershell
+python -B -m tools.benchmark_preview_memory --frames 2000
+python -B -m tools.benchmark_preview_memory --frames 60 --cycles 10
+```
+
+All ten simulated stops released frame history, channels and subscribers. Hardware validation still needs real PS90 bridge timing and separate Web, browser, DCAM and XP memory traces. A code update alone does not replace running services.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
@@ -400,7 +433,7 @@ Follow dependency order within a row. Work on unrelated rows can proceed indepen
 | 1 | VD2 project history | Review proposed entries on local project copies. Check for older writers and review crash consistency across H5 and manifest updates before adding an import command. Keep network files out of automatic recovery until remote identity and rename behavior are verified. |
 | 1 | `DS_VD2.py`, `pump_probe_vd2_api.py` | Compare burst phase, persisted gain and command order through disconnects. Check multi-viewer delays on an idle system after the offline polling comparisons. |
 | 1 | LaserPointing and Standa | Obtain representative archived pointing images. Compare motion decisions, convergence, restore and stop timing against the simulated sequences before changing search thresholds. |
-| 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. DAT accepts descending wavelengths while interpolation expects ascending input. Decide the intended behavior in a dedicated scientific change. |
+| 2 | `utilities/dataio`, `treatment_cleaning.py` (895), `spectrokinetic_transformers.py` (1,543), `skana` | Separate format adapters, mask creation, calibration and numerical kernels. Compare Web, batch and desktop outputs on identical arrays. Test missing pulses, invalid pixels, reversed axes and nonuniform times. Stitching now normalizes descending axes. Check other interpolation entry points independently. |
 | 2 | `elyse_supervision_service.py` (1,161), `Supervision`, `legacy/xp_acq_control` | Separate telemetry decoding from command planning and execution. Replay stale ACK, missing phase readback, duplicate requests and reconnects. Assert that lost acknowledgement never causes blind command replay. |
 | 2 | `pump_probe_v0_scanplan.py`, V0 controller and file routes, VD2 measurement protocol | Share path validation and manifest I/O only where schemas match. Keep roots, sample selection, units and control state independent. Open an archived sample while a simulated scan continues. Verify stop and restart at the correct point. |
 | 2 | `TopSection.js` (934), `PumpProbeVD2.renderVd2Acquisition.js` (909), `ITestPSUClient`, V0, Data Treatment and CSS | Split by screen and user action. Load heavy plots and analysis views on demand. Check keyboard, wheel, ROI selection, themes, tab changes and polling cleanup. Compare initial JS size with the 1.83 MB compressed build and verify that switching tabs sends no device command. |
