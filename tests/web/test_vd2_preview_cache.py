@@ -225,7 +225,11 @@ def test_stop_live_clears_a_late_preview_without_waiting_for_frame_io(rig):
             rig.api._alignment_readout.end_stream.assert_called_once_with()
         finally:
             release.set()
-        assert read.result(timeout=5).status_code == 200
+        late = read.result(timeout=5)
+        assert late.status_code == 200
+        assert late.json == dict(
+            success=True, frame_available=False, stream_state="no_valid_image"
+        )
     assert rig.api._alignment_readout.end_stream.call_count == 2
     # A busy preview reader must not find the late frame in the fallback cache.
     with rig.lock:

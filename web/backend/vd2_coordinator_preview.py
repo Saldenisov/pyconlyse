@@ -96,6 +96,9 @@ def install_preview(api, proxy, status, clock):
             readout.end_stream()
 
     stream_epoch = object()
+    # Only the preview owner starts a read. Fallback encoders take a local
+    # copy of its epoch before looking at pixels shared with that reader.
+    read_epoch = stream_epoch
     last_received = None
 
     def received_at():
@@ -401,6 +404,19 @@ def install_preview(api, proxy, status, clock):
         return (camera_backend(state), state.get("live_display", {}).get("stream_id"),
                 state.get("preview_configuration"))
 
+    def finish_preview(result, epoch):
+        if not isinstance(result, _PendingDisplay):
+            return result
+        # Stop can finish during either the camera transfer or compression.
+        # Never publish a frame from the stopped stream in either case.
+        if epoch is stream_epoch:
+            response = result.encode()
+            if epoch is stream_epoch:
+                return response
+        return jsonify(
+            success=True, frame_available=False, stream_state="no_valid_image"
+        )
+
     def preview():
         try:
             display_settings = live_display_settings()
@@ -426,10 +442,12 @@ def install_preview(api, proxy, status, clock):
         now = clock()
 
         def fallback():
+            epoch = read_epoch
             respond = cache.respond
             cached = cache.detector
             if not display_settings and not profile_settings and cached and now - cached[3] < .4:
-                return respond(cached[1], cached[2])
+                pending = _PendingDisplay(respond, cached[1], cached[2])
+                return finish_preview(pending, epoch)
             return jsonify(success=True, frame_available=False, stream_state="waiting_for_frame")
 
         if not preview_owner.acquire(blocking=False):
@@ -444,12 +462,13 @@ def install_preview(api, proxy, status, clock):
                 api._preview_lock.release()
             # A slow PNG or gzip must not delay instrument changes. A change
             # replaces the responder, so a late encode cannot repopulate it.
-            return result.encode() if isinstance(result, _PendingDisplay) else result
+            return finish_preview(result, read_epoch)
         finally:
             preview_owner.release()
 
     def read_preview(now, display_settings, roi, profile_settings):
-        epoch = stream_epoch
+        nonlocal read_epoch
+        read_epoch = stream_epoch
         try:
             previous = cache.status
             if previous is None or now - previous[0] > 1:
@@ -485,7 +504,7 @@ def install_preview(api, proxy, status, clock):
             cache.clear()
             raise
         finally:
-            if epoch is not stream_epoch:
+            if read_epoch is not stream_epoch:
                 # The camera replied after Stop. Discard its history and
                 # responder before a new stream can take the lock.
                 cache.clear()

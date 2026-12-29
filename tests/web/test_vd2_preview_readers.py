@@ -211,3 +211,56 @@ def test_png_failure_releases_viewer_without_resetting_camera(rig, monkeypatch):
     assert locks == [False, False]
     rig.coordinator.command_inout.assert_called_once_with("GetState")
     assert rig.reader.ReadLiveDisplay.call_count == 2
+
+
+def test_stop_discards_inflight_encodes_for_owner_and_fallback(rig, monkeypatch):
+    rig.api._mutation_payload = lambda _fields: ({}, None)
+    rig.api._target = lambda *_: {}
+    rig.api._approval_or_response = lambda *_: None
+    ready = Barrier(3)
+    release = Event()
+    compress = wire.compress
+    save = wire.Image.Image.save
+
+    def suspend(fn):
+        def encode(*args, **kwargs):
+            ready.wait(timeout=5)
+            assert release.wait(5)
+            return fn(*args, **kwargs)
+
+        return encode
+
+    def command(name):
+        if name == "StopLive":
+            rig.state.update(state="ON", phase="idle")
+            return None
+        assert name == "GetState"
+        return json.dumps(rig.state)
+
+    rig.coordinator.command_inout.side_effect = command
+    monkeypatch.setattr(wire, "compress", suspend(compress))
+    monkeypatch.setattr(wire.Image.Image, "save", suspend(save))
+    # Warm up the detector so either pending request can use the fallback.
+    assert rig.client.get("/vd2/preview").json["frame_available"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(_remote_read, rig)
+        second = pool.submit(
+            rig.client.application.test_client().get,
+            "/vd2/preview",
+            headers={"Accept": wire.PREVIEW_PNG_TYPE},
+        )
+        try:
+            ready.wait(timeout=5)
+            stop = rig.client.post("/vd2/command/StopAcquisition", json={})
+            assert stop.status_code == 200
+        finally:
+            release.set()
+        for read in (first, second):
+            response = read.result(timeout=5)
+            assert response.status_code == 200
+            assert response.json == dict(
+                success=True, frame_available=False, stream_state="no_valid_image"
+            )
+    rig.state.update(state="RUNNING", phase="live")
+    rig.now += 1
+    assert rig.client.get("/vd2/preview").json["frame_available"]
