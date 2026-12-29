@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-
+from treatment_cleaning_h5 import H5Profile, read_h5_traces
 from treatment_cleaning_math import (
     can_use_log_scale,
     kinetics_traces,
@@ -15,7 +15,12 @@ from treatment_cleaning_math import (
     sam_angles_and_surface,
 )
 from treatment_h5_conversion import h5py
-from treatment_network_path import copy_local_file_to_smb_atomic, is_smb_path, smb_join, smb_parent
+from treatment_network_path import (
+    copy_local_file_to_smb_atomic,
+    is_smb_path,
+    smb_join,
+    smb_parent,
+)
 from utilities.dataio import H5Opener
 
 
@@ -124,9 +129,11 @@ class TreatmentCleaning:
 
         includes_deleted = False
         if not has_cleaning_state and isinstance(opener, H5Opener):
-            from treatment_cleaning_h5 import read_h5_traces
-
-            kinetics, includes_deleted = read_h5_traces(active_file_path, opener, info)
+            kinetics, includes_deleted, _ = read_h5_traces(
+                active_file_path, opener, info
+            )
+        elif runtime_measurements and isinstance(runtime_measurements[0], H5Profile):
+            kinetics = np.asarray([m.trace for m in runtime_measurements])
         else:
             measurements = runtime_measurements or self._give_all_maps_for_cleaning(
                 opener, active_file_path
@@ -408,7 +415,12 @@ class TreatmentCleaning:
         if not hasattr(opener, "give_all_maps"):
             raise ValueError("Selected file type does not support SAM cleaning")
 
-        if measurements is None:
+        traces = None
+        if measurements is None and isinstance(opener, H5Opener):
+            traces, source_includes_deleted, measurements = read_h5_traces(
+                file_path, opener, info, for_sam=True
+            )
+        elif measurements is None:
             measurements = self._give_all_maps_for_cleaning(opener, file_path)
             measurements, source_includes_deleted = self._reconstruct_h5_measurements_with_deleted(
                 file_path,
@@ -435,9 +447,10 @@ class TreatmentCleaning:
             source_indices = list(range(len(measurements)))
         previous_removed_records = list(previous_removed_records or [])
 
-        traces = kinetics_traces(
-            [measurement.data for measurement in measurements], context="SAM cleaning"
-        )
+        if traces is None:
+            traces = kinetics_traces(
+                [m.data for m in measurements], context="SAM cleaning"
+            )
         spectral_angles, average_surface = sam_angles_and_surface(traces)
 
         kept_measurements = []
@@ -461,7 +474,11 @@ class TreatmentCleaning:
                 })
                 continue
 
-            surface = map_surface(measurement.data, traces[index])
+            surface = (
+                measurement.surface
+                if isinstance(measurement, H5Profile)
+                else map_surface(measurement.data, traces[index])
+            )
             diff = abs((average_surface - surface) / average_surface * 100.0)
             if diff >= surface_threshold:
                 removed_by_surface += 1

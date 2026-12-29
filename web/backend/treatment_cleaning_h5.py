@@ -1,6 +1,7 @@
 """H5 storage for SAM selection and restoration."""
 
 import json
+from dataclasses import dataclass
 from hashlib import sha256
 
 import numpy as np
@@ -196,6 +197,39 @@ def restore_deleted(path, write_selection):
     return _result(path, count, len(removed), previous_deleted_records=records)
 
 
+@dataclass(frozen=True)
+class H5Profile:
+    """The data a session needs after the source H5 handle closes."""
+
+    original_index: int
+    original_measurements: int
+    trace: np.ndarray
+    surface: float
+    dtype: np.dtype
+    fingerprint: int
+
+    def matches(self, frame):
+        # A previous in-place SAM save can promote the source to float64.
+        if self.dtype != frame.dtype:
+            converted = frame.astype(self.dtype)
+            if not np.array_equal(converted, frame, equal_nan=True):
+                return False
+            frame = converted
+        return _session_fingerprint(frame) == self.fingerprint
+
+
+def _session_fingerprint(frame):
+    # This cache never crosses process boundaries. Persisted VD2 digests
+    # are checked separately against the original detector bytes.
+    return hash((frame.shape, frame.tobytes()))
+
+
+def _check_axes(original, info):
+    for key in ("wavelengths", "timedelays"):
+        if not np.array_equal(original[key][:], getattr(info, key), equal_nan=True):
+            raise ValueError("H5 detector calibration changed after SAM analysis")
+
+
 def _write_verified_capture(original, output, indexed_maps, info):
     """Preserve the original detector layout and bytes bound to VD2 frame hashes."""
     from utilities.dataio import H5Opener
@@ -205,9 +239,8 @@ def _write_verified_capture(original, output, indexed_maps, info):
     hashes = original["raw_sha256"]
     if raw.ndim != 3 or len(raw) != count or hashes.shape != (count,):
         raise ValueError("VD2 detector maps and frame hashes have different counts")
+    _check_axes(original, info)
     for key in ("wavelengths", "timedelays"):
-        if not np.array_equal(original[key][:], getattr(info, key), equal_nan=True):
-            raise ValueError("VD2 detector calibration changed after SAM analysis")
         original.copy(key, output)
     data = _raw_dataset(output, count, raw.shape[1:], dtype=raw.dtype)
     digests = hashes[:]
@@ -216,20 +249,54 @@ def _write_verified_capture(original, output, indexed_maps, info):
         frame = raw[i]
         if sha256(frame).hexdigest().encode("ascii") != digests[i]:
             raise ValueError(f"VD2 frame {i} does not match its stored digest")
-        expected = opener._reorient_data2d(frame, info)
-        if not np.array_equal(expected, indexed_maps[i].data, equal_nan=True):
+        record = indexed_maps[i]
+        if isinstance(record, H5Profile):
+            matches = record.matches(opener._reorient_data2d(frame, info))
+        else:
+            matches = np.array_equal(
+                opener._reorient_data2d(frame, info), record.data, equal_nan=True
+            )
+        if not matches:
             raise ValueError(f"VD2 frame {i} changed after SAM analysis")
         data[i] = frame
-        del expected, frame
+        del frame
+
+
+def _write_profile_maps(original, output, indexed_maps, info):
+    from utilities.dataio import H5Opener
+
+    _check_axes(original, info)
+    rows, _ = _source_rows(original)
+    if len(rows) != len(indexed_maps):
+        raise ValueError("H5 map count changed after SAM analysis")
+    opener = H5Opener()
+    for key in ("wavelengths", "timedelays"):
+        output[key] = np.asarray(getattr(info, key), dtype=float)
+    for i, (dataset, offset) in enumerate(rows):
+        plane = opener._reorient_data2d(dataset[offset], info)
+        if not indexed_maps[i].matches(plane):
+            raise ValueError(f"H5 frame {i} changed after SAM analysis")
+        frame = np.ascontiguousarray(plane, dtype=float)
+        if not i:
+            data = _raw_dataset(output, len(rows), frame.shape)
+        # H5Opener interprets a square detector as time by wavelength.
+        data[i] = frame.T if frame.shape[0] == frame.shape[1] else frame
+        del frame, plane
 
 
 def write_sam_maps(output, source, info, indexed_maps):
     """Stream ordered maps from the measurement objects already held by SAM."""
     count = len(indexed_maps)
+    profiles = isinstance(indexed_maps[0], H5Profile)
+    if profiles and source is None:
+        raise ValueError("H5 source unavailable after SAM analysis")
     if source is not None:
         with h5py.File(source, "r") as original:
             if "raw_sha256" in original:
                 _write_verified_capture(original, output, indexed_maps, info)
+                return
+            if profiles:
+                _write_profile_maps(original, output, indexed_maps, info)
                 return
             if "deleted/data" in original and original["deleted/data"].size:
                 kept, removed = _legacy_order(original)
@@ -265,18 +332,31 @@ def _source_rows(source):
     return rows, True
 
 
-def read_h5_traces(path, opener, info):
+def read_h5_traces(path, opener, info, *, for_sam=False):
     """Reduce the complete archive, including hidden maps, in original order."""
-    from treatment_cleaning_math import kinetics_traces
+    from treatment_cleaning_math import kinetics_traces, map_surface
 
     with h5py.File(path, "r") as source:
         rows, includes_deleted = _source_rows(source)
         if not rows:
             raise ValueError("No measurements were found in the selected file")
+        profiles = []
         for i, (dataset, offset) in enumerate(rows):
-            frame = opener._reorient_data2d(dataset[offset], info)
+            raw = dataset[offset]
+            frame = opener._reorient_data2d(raw, info)
             if not i:
                 traces = np.empty((len(rows), frame.shape[1]), dtype=float)
             traces[i] = kinetics_traces([frame], context="Cleaning preview")[0]
-            del frame
-    return traces, includes_deleted
+            if for_sam:
+                profiles.append(
+                    H5Profile(
+                        i,
+                        len(rows),
+                        traces[i],
+                        map_surface(frame, traces[i]),
+                        frame.dtype,
+                        _session_fingerprint(frame),
+                    )
+                )
+            del frame, raw
+    return traces, includes_deleted, profiles

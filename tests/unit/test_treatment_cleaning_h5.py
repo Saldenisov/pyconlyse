@@ -199,6 +199,105 @@ def test_legacy_does_not_replace_archive_if_indices_would_lose_a_map(
     assert list(tmp_path.iterdir()) == [path]
 
 
+@pytest.mark.parametrize("signed", [False, True])
+@pytest.mark.parametrize("shape", [(3, 5), (5, 3), (3, 3)])
+def test_h5_session_round_trip_preserves_detector_orientation(tmp_path, signed, shape):
+    path = tmp_path / "series.h5"
+    raw = np.arange(4 * shape[0] * shape[1], dtype=np.uint16).reshape(4, *shape) + 10
+    with h5py.File(path, "w") as f:
+        f["timedelays"] = [0.0, 0.25, 0.5]
+        f["wavelengths"] = np.linspace(690, 500, raw.shape[1] * raw.shape[2] // 3)
+        f["raw_data"] = raw
+        if signed:
+            f["raw_sha256"] = np.array(
+                [sha256(m).hexdigest().encode() for m in raw], dtype="S64"
+            )
+    service = TreatmentDataService()
+    state = _session(path)
+    original = service.get_cleaning_view("fresh", state)
+    summary = service.analyze_sam_cleaning("test", state, 90, 500)
+    assert summary["cleaned_measurements"] == 4
+    for _ in range(2):
+        service.save_sam_cleaned_h5("test", state, 90, 500)
+        updated = service.get_cleaning_view("fresh", state)
+        assert updated["traces"] == original["traces"]
+        with h5py.File(path) as f:
+            if signed:
+                assert f["raw_data"][:].tobytes() == raw.tobytes()
+                assert len(f["raw_sha256"]) == 4
+
+
+def test_session_keeps_no_detector_maps_and_exports_same_selection(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "active.h5"
+    maps = _archive(path, 32)
+    service = TreatmentDataService()
+    state = _session(path)
+    refs = []
+    read = h5py.Dataset.__getitem__
+
+    def observe(self, key, *args, **kwargs):
+        data = read(self, key, *args, **kwargs)
+        if self.name == "/raw_data":
+            refs.append(weakref.ref(data))
+        return data
+
+    with monkeypatch.context() as patch:
+        patch.setattr(h5py.Dataset, "__getitem__", observe)
+        summary = service.analyze_sam_cleaning("test", state, 50, 45)
+    assert summary["cleaned_measurements"] > 0 and summary["removed_measurements"] > 0
+    assert len(refs) == len(maps)
+    assert not any(ref() is not None for ref in refs)
+    kept = summary["kept_indices"]
+    with monkeypatch.context() as patch:
+        _block_cube_reads(patch)
+        view = service.get_cleaning_view("test", state)
+    assert [t["y"] for t in view["traces"]] == maps[kept].mean(axis=1).tolist()
+    assert view["cleaned_state"] and view["original_measurements"] == 32
+    service.save_sam_cleaned_h5("test", state, 50, 45, "export")
+    with h5py.File(tmp_path / "export.h5") as h:
+        assert np.flatnonzero(h["map_selection/included"][:]).tolist() == kept
+        np.testing.assert_array_equal(h["raw_data"][:], maps)
+
+
+@pytest.mark.parametrize("change", ["pixel", "calibration", "removed"])
+def test_cached_sam_selection_cannot_be_applied_to_changed_source(tmp_path, change):
+    path = tmp_path / "sample.h5"
+    target = tmp_path / "export.h5"
+    target.write_bytes(b"old")
+    _archive(path)
+    service = TreatmentDataService()
+    state = _session(path)
+    service.analyze_sam_cleaning("test", state, 90, 200)
+    if change == "removed":
+        path.unlink()
+    else:
+        with h5py.File(path, "a") as f:
+            if change == "pixel":
+                f["raw_data"][1, 1, 1] += 1
+            else:
+                f["timedelays"][0] += 1
+    with pytest.raises(ValueError, match="changed|unavailable"):
+        service.save_sam_cleaned_h5("test", state, 90, 200, "export.h5")
+    assert target.read_bytes() == b"old"
+
+
+def test_repeated_sam_save_after_in_place_legacy_migration(tmp_path):
+    path = tmp_path / "old.h5"
+    maps = _legacy(path, kept=None)
+    service = TreatmentDataService()
+    state = _session(path)
+    summary = service.analyze_sam_cleaning("test", state, 90, 500)
+    assert summary["source_includes_deleted_measurements"]
+    for _ in range(2):
+        service.save_sam_cleaned_h5("test", state, 90, 500)
+        with h5py.File(path) as f:
+            np.testing.assert_array_equal(f["raw_data"][:], maps)
+            assert "deleted" not in f
+            assert f["metadata/voice_note"][:].tolist() == [25, 30]
+
+
 def _session(path):
     return {"paths": {"ABS": str(path)}}
 
