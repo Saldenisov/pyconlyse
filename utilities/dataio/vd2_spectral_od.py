@@ -104,9 +104,13 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
     if frame_stride is None:
         order = np.argsort(brightness, kind="stable")
         brightness, b_ids = brightness[order], b_ids[order]
-    summed_abs = np.zeros_like(noise, dtype=float)
-    summed_base = np.zeros_like(summed_abs)
-    counts = np.zeros_like(summed_abs, dtype=np.int64)
+    individual = mode == SPECTRAL_INDIVIDUAL
+    summed_base = np.zeros_like(noise, dtype=float)
+    if individual:
+        counts = np.zeros_like(summed_base, dtype=np.int64)
+    else:
+        summed_abs = np.zeros_like(summed_base)
+        matched = False
     cache = OrderedDict()
     for index in a_ids:
         absorption = read_abs(index)
@@ -138,18 +142,21 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
             scale = np.pad(scale, (first, noise.shape[0] - last), mode="edge")
         a = absorption - noise
         b = (cache[selected] - noise) * scale[:, None]
-        if mode == SPECTRAL_INDIVIDUAL:
+        if individual:
             od = log_ratio(b, a)
             valid = np.isfinite(od)
             np.add(summed_base, od, out=summed_base, where=valid)
+            counts += valid
         else:
             valid = np.isfinite(a) & np.isfinite(b)
             np.add(summed_abs, a, out=summed_abs, where=valid)
             np.add(summed_base, b, out=summed_base, where=valid)
-        counts += valid
-    if not counts.any():
+            matched = matched or valid.any()
+    if individual:
+        matched = counts.any()
+    if not matched:
         raise ValueError("No usable ABS/BASE matches in the selected reference window")
-    if mode == SPECTRAL_INDIVIDUAL:
+    if individual:
         return np.divide(summed_base, counts, out=np.full_like(summed_base, np.nan), where=counts > 0)
     return log_ratio(summed_base, summed_abs)
 
@@ -193,10 +200,28 @@ def log10_ratio(numerator, denominator):
     denominator = np.asarray(denominator, dtype=float)
     if numerator.shape != denominator.shape:
         raise ValueError("Numerator and denominator shapes do not match")
-    valid = (np.isfinite(numerator) & np.isfinite(denominator)
-             & (numerator > 0) & (denominator > 0))
     od = np.full(numerator.shape, np.nan)
-    od[valid] = np.log10(numerator[valid]) - np.log10(denominator[valid])
+    if od.size == 0:
+        return od
+
+    # Limit temporary storage to a strip. Keep the two logarithms separate:
+    # taking log10 of a quotient can overflow on a valid intensity pair.
+    num = np.atleast_1d(numerator)
+    den = np.atleast_1d(denominator)
+    out = np.atleast_1d(od)
+    rows = max(1, 32_768 // num[0].size)
+    scratch = np.empty_like(out[:rows])
+    for first in range(0, len(out), rows):
+        span = slice(first, first + rows)
+        a, b, target = num[span], den[span], out[span]
+        valid = np.isfinite(a) & np.isfinite(b) & (a > 0) & (b > 0)
+        temp = scratch[:len(target)]
+        if valid.all():
+            np.log10(a, out=target)
+            np.log10(b, out=temp)
+            np.subtract(target, temp, out=target)
+        else:
+            target[valid] = np.log10(a[valid]) - np.log10(b[valid])
     return od
 
 
