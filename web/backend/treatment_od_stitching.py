@@ -47,7 +47,8 @@ class TreatmentODStitching(ODDat):
         first_delays = stitch["timedelays"]
         payload = self._build_od_dat_table(stitched_data, stitched_wavelengths, first_delays)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        np.savetxt(str(output_path), payload, delimiter="\t", fmt="%.6g")
+        # Round-trip the preview values and keep nearby wavelengths distinct.
+        np.savetxt(str(output_path), payload, delimiter="\t", fmt="%.17g")
 
         return {
             "first_path": str(first_path),
@@ -73,6 +74,19 @@ class TreatmentODStitching(ODDat):
             "right_delay_shift_pixels": int(right_delay_shift_pixels),
         }
 
+    def _read_stitch_input(self, path: Path) -> Dict[str, np.ndarray]:
+        """Keep DAT order for general readers, but give interpolation an ascending axis."""
+        scan = self._read_od_dat(path)
+        waves = scan["wavelengths"]
+        if not np.all(np.isfinite(waves)):
+            raise ValueError(f"Non-finite wavelength in OD DAT file '{path}'")
+        # The DAT reader already checks monotonicity in either direction.
+        if np.any(waves[1:] == waves[:-1]):
+            raise ValueError(f"Duplicate wavelength in OD DAT file '{path}'")
+        if waves[0] > waves[-1]:
+            return {**scan, "wavelengths": waves[::-1], "data": scan["data"][::-1]}
+        return scan
+
     def build_od_stitch(
         self,
         first_path: Path,
@@ -84,8 +98,8 @@ class TreatmentODStitching(ODDat):
         right_delay_shift_pixels: int = 0,
         time_regions: Optional[List[Dict[str, float]]] = None,
     ) -> Dict[str, object]:
-        first = self._read_od_dat(first_path)
-        second = self._read_od_dat(second_path)
+        first = self._read_stitch_input(first_path)
+        second = self._read_stitch_input(second_path)
         first_delays = first["timedelays"]
         second_delays = second["timedelays"]
         if first_delays.shape != second_delays.shape or not np.allclose(

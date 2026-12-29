@@ -51,7 +51,7 @@ class ODDat:
         if data.shape != (len(wavelengths), len(timedelays)):
             raise ValueError("OD DAT file axis headers do not match data shape")
         if not cls._is_monotonic(wavelengths):
-            raise ValueError("OD DAT wavelength axis must be monotonic")
+            raise ValueError(f"OD DAT wavelength axis must be monotonic in '{file_path}'")
         return {
             "wavelengths": np.asarray(wavelengths, dtype=float),
             "timedelays": np.asarray(timedelays, dtype=float),
