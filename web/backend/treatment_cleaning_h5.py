@@ -1,6 +1,7 @@
 """H5 storage for SAM selection and restoration."""
 
 import json
+from contextlib import nullcontext
 from dataclasses import dataclass
 from hashlib import sha256
 
@@ -209,6 +210,7 @@ class H5Profile:
     surface: float
     dtype: np.dtype
     fingerprint: int
+    revision: tuple | None = None
 
     def matches(self, frame):
         # A previous in-place SAM save can promote the source to float64.
@@ -334,11 +336,11 @@ def _source_rows(source):
     return rows, True
 
 
-def read_h5_traces(path, opener, info, *, for_sam=False):
+def read_h5_traces(path, opener, info, *, for_sam=False, handle=None, revision=None):
     """Reduce the complete archive, including hidden maps, in original order."""
     from treatment_cleaning_math import kinetics_traces, map_surface
 
-    with h5py.File(path, "r") as source:
+    with nullcontext(handle) if handle is not None else h5py.File(path, "r") as source:
         rows, includes_deleted = _source_rows(source)
         if not rows:
             raise ValueError("No measurements were found in the selected file")
@@ -358,6 +360,7 @@ def read_h5_traces(path, opener, info, *, for_sam=False):
                         map_surface(frame, traces[i]),
                         frame.dtype,
                         _session_fingerprint(frame),
+                        revision,
                     )
                 )
             del frame, raw

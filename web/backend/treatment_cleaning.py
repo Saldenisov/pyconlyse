@@ -14,7 +14,7 @@ from treatment_cleaning_math import (
     map_surface,
     sam_angles_and_surface,
 )
-from treatment_h5_conversion import h5py
+from treatment_h5_conversion import _file_revision, h5py
 from treatment_network_path import (
     copy_local_file_to_smb_atomic,
     is_smb_path,
@@ -68,6 +68,7 @@ class TreatmentCleaning:
             session_state,
             angle_threshold,
             surface_threshold,
+            cache_session=session_id,
         )
         summary["file_path"] = str(file_path)
         with self._lock:
@@ -148,10 +149,13 @@ class TreatmentCleaning:
 
         includes_deleted = False
         if not has_cleaning_state and isinstance(opener, H5Opener):
-            kinetics, includes_deleted, _ = read_h5_traces(
-                active_file_path, opener, info
+            kinetics, includes_deleted, _ = self._cleaning_profiles.read(
+                session_id, active_file_path, opener, info
             )
         elif runtime_measurements and isinstance(runtime_measurements[0], H5Profile):
+            revision = runtime_measurements[0].revision
+            if revision is not None and revision != _file_revision(active_file_path):
+                raise ValueError("H5 changed since SAM analysis. Reset or analyze again.")
             kinetics = np.asarray([m.trace for m in runtime_measurements])
         else:
             measurements = runtime_measurements or self._give_all_maps_for_cleaning(
@@ -244,7 +248,8 @@ class TreatmentCleaning:
                 file_path, info, _measurements, kept_measurements,
                 removed_measurements, summary,
             ) = self._compute_sam_cleaning(
-                session_state, angle_threshold, surface_threshold
+                session_state, angle_threshold, surface_threshold,
+                cache_session=session_id,
             )
             summary["file_path"] = str(file_path)
             with self._lock:
@@ -425,6 +430,8 @@ class TreatmentCleaning:
         original_measurement_count: Optional[int] = None,
         source_indices: Optional[List[int]] = None,
         previous_removed_records: Optional[List[Dict[str, object]]] = None,
+        *,
+        cache_session=None,
     ):
         if not np.isfinite(angle_threshold) or angle_threshold <= 0:
             raise ValueError("angle_threshold must be positive")
@@ -438,9 +445,15 @@ class TreatmentCleaning:
 
         traces = None
         if measurements is None and isinstance(opener, H5Opener):
-            traces, source_includes_deleted, measurements = read_h5_traces(
-                file_path, opener, info, for_sam=True
-            )
+            if cache_session is None:
+                # Batch jobs consume each input once and do not own a viewer.
+                traces, source_includes_deleted, measurements = read_h5_traces(
+                    file_path, opener, info, for_sam=True
+                )
+            else:
+                traces, source_includes_deleted, measurements = self._cleaning_profiles.read(
+                    cache_session, file_path, opener, info
+                )
         elif measurements is None:
             measurements = self._give_all_maps_for_cleaning(opener, file_path)
             measurements, source_includes_deleted = self._reconstruct_h5_measurements_with_deleted(

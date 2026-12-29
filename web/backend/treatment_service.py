@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from treatment_cleaning import TreatmentCleaning
+from treatment_cleaning_cache import CleaningProfileCache
 from treatment_h5_conversion import TreatmentH5Conversion, h5py
 from treatment_network_path import (
     copy_local_file_to_smb_atomic,
@@ -61,6 +62,7 @@ class TreatmentDataService(
     def __init__(self):
         self.logger = module_logger
         self._lock = Lock()
+        self._cleaning_profiles = CleaningProfileCache()
         self._openers = {
             OpenersTypes.Hamamatsu: HamamatsuFileOpener(logger=self.logger),
             OpenersTypes.ASCII: ASCIIOpener(logger=self.logger),
@@ -104,6 +106,7 @@ class TreatmentDataService(
 
     def reset_runtime(self, session_id: Optional[str] = None):
         with self._lock:
+            self._cleaning_profiles.clear(session_id)
             if session_id is None:
                 self._runtimes.clear()
                 return
