@@ -12,16 +12,11 @@ const positiveInteger = (value) => Number.isSafeInteger(value) && value > 0;
 const uint32 = (value) => Number.isInteger(value) && value >= 0 && value <= 0xFFFFFFFF;
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function digit(code) {
-  if (code >= 65 && code <= 90) return code - 65;
-  if (code >= 97 && code <= 122) return code - 71;
-  if (code >= 48 && code <= 57) return code + 4;
-  if (code === 43) return 62;
-  if (code === 47) return 63;
-  return -1;
-}
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const digits = new Uint8Array(128);
+for (let i = 0; i < alphabet.length; i += 1) digits[alphabet.charCodeAt(i)] = i;
 
-function decodeBase64(data, count) {
+function validateBase64(data, count) {
   const encodedLength = 4 * Math.ceil(count / 3);
   if (typeof data !== 'string' || data.length !== encodedLength) {
     throw new Error('Taille de l’image U8 incompatible avec sa géométrie.');
@@ -30,31 +25,65 @@ function decodeBase64(data, count) {
   const end = data.length - padding;
   // Validate before allocating. Avoid a repeated-regex-group stack growing
   // with a maximum-size image, and reject whitespace/alternate encodings.
-  for (let index = 0; index < end; index += 1) {
-    if (digit(data.charCodeAt(index)) < 0) throw new Error('Image U8 : base64 invalide.');
-  }
+  const invalid = data.search(/[^A-Za-z0-9+/]/);
+  if (invalid !== -1 && invalid < end) throw new Error('Image U8 : base64 invalide.');
   for (let index = end; index < data.length; index += 1) {
     if (data[index] !== '=') throw new Error('Image U8 : terminaison base64 invalide.');
   }
-  if ((padding === 2 && (digit(data.charCodeAt(end - 1)) & 15) !== 0)
-    || (padding === 1 && (digit(data.charCodeAt(end - 1)) & 3) !== 0)) {
+  const last = digits[data.charCodeAt(end - 1)];
+  if ((padding === 2 && (last & 15) !== 0) || (padding === 1 && (last & 3) !== 0)) {
     throw new Error('Image U8 : base64 non canonique.');
   }
-  const pixels = new Uint8Array(count);
+}
+
+// Input starts on a complete base64 group. Only the last group can be padded.
+function decodeBlock(data, start, count, pixels) {
   let output = 0;
-  for (let index = 0; index < data.length; index += 4) {
-    const a = digit(data.charCodeAt(index));
-    const b = digit(data.charCodeAt(index + 1));
-    const c = index + 2 < end ? digit(data.charCodeAt(index + 2)) : 0;
-    const d = index + 3 < end ? digit(data.charCodeAt(index + 3)) : 0;
+  for (let index = start; output < count; index += 4) {
+    const a = digits[data.charCodeAt(index)];
+    const b = digits[data.charCodeAt(index + 1)];
+    const c = digits[data.charCodeAt(index + 2)];
+    const d = digits[data.charCodeAt(index + 3)];
     pixels[output++] = (a << 2) | (b >> 4);
     if (output < count) pixels[output++] = ((b & 15) << 4) | (c >> 2);
     if (output < count) pixels[output++] = ((c & 3) << 6) | d;
+  }
+}
+
+function decodePixels({ data, width, height }, reduce) {
+  const count = width * height;
+  validateBase64(data, count);
+  if (!reduce) {
+    const pixels = new Uint8Array(count);
+    decodeBlock(data, 0, count, pixels);
+    return pixels;
+  }
+  // Six rows align both three-byte base64 groups and two-row box filters
+  // for every image width. Keep just one strip of the legacy full-size feed.
+  const strip = new Uint8Array(width * Math.min(6, height));
+  const pixels = new Uint8Array(Math.ceil(width / 2) * Math.ceil(height / 2));
+  let target = 0;
+  for (let first = 0; first < height; first += 6) {
+    const rows = Math.min(6, height - first);
+    decodeBlock(data, first * width / 3 * 4, rows * width, strip);
+    for (let y = 0; y < rows; y += 2) {
+      const top = y * width;
+      const bottom = Math.min(y + 1, rows - 1) * width;
+      for (let x = 0; x < width; x += 2) {
+        const right = Math.min(x + 1, width - 1);
+        pixels[target++] = (strip[top + x] + strip[top + right]
+          + strip[bottom + x] + strip[bottom + right] + 2) >> 2;
+      }
+    }
   }
   return pixels;
 }
 
 export function decodeSupervisionU8Frame(frame) {
+  return decodeFrame(frame, false);
+}
+
+function decodeFrame(frame, requestPreview) {
   if (!object(frame) || !positiveInteger(frame.width) || !positiveInteger(frame.height)
     || frame.width > MAX_U8_BYTES || frame.height > MAX_U8_BYTES
     || frame.width * frame.height > MAX_U8_BYTES
@@ -78,12 +107,14 @@ export function decodeSupervisionU8Frame(frame) {
     || preview.width !== Math.ceil(frame.width / 2) || preview.height !== Math.ceil(frame.height / 2))) {
     throw new Error('Géométrie de l’aperçu SuperVision incompatible.');
   }
-  const display = preview ?? frame;
+  const reduce = requestPreview && preview === undefined;
+  const isPreview = reduce || preview !== undefined;
   return { width: frame.width, height: frame.height, sequence: frame.sequence,
     captureSessionId: frame.capture_session_id, sourceSessionId: frame.source_session_id || null,
     source: frame.source, channel: frame.channel, observedUtc: frame.observed_utc,
-    displayWidth: display.width, displayHeight: display.height, isPreview: preview !== undefined,
-    pixels: decodeBase64(display.data, display.width * display.height) };
+    displayWidth: isPreview ? Math.ceil(frame.width / 2) : frame.width,
+    displayHeight: isPreview ? Math.ceil(frame.height / 2) : frame.height, isPreview,
+    pixels: decodePixels(preview ?? frame, reduce) };
 }
 
 export function decodeSupervisionVideo(payload, { preview = false } = {}) {
@@ -100,7 +131,7 @@ export function decodeSupervisionVideo(payload, { preview = false } = {}) {
   if (payload.stale !== false || !nonnegative(payload.age_seconds) || !SESSION.test(payload.session_id)) {
     throw new Error('Fraîcheur ou session vidéo SuperVision incompatible.');
   }
-  const frame = decodeSupervisionU8Frame(payload.frame);
+  const frame = decodeFrame(payload.frame, preview);
   const matching = ['capture_session_id', 'sequence', 'width', 'height', 'pixel_type',
     'encoding', 'channel', 'processing', 'observed_utc', 'source'];
   if (matching.some((key) => payload[key] !== payload.frame[key])
@@ -108,23 +139,6 @@ export function decodeSupervisionVideo(payload, { preview = false } = {}) {
     || payload.source_mode !== (frame.source === 'labview_supervision_ni1409' ? 'LABVIEW_BRIDGE' : 'PYTHON_NATIVE')
     || (frame.sourceSessionId !== null && payload.source_session_id !== frame.sourceSessionId)) {
     throw new Error('Identité externe de l’image SuperVision incompatible.');
-  }
-  if (preview && !frame.isPreview) {
-    const { width, height, pixels } = frame;
-    frame.displayWidth = Math.ceil(width / 2);
-    frame.displayHeight = Math.ceil(height / 2);
-    frame.isPreview = true;
-    frame.pixels = new Uint8Array(frame.displayWidth * frame.displayHeight);
-    let target = 0;
-    for (let y = 0; y < height; y += 2) {
-      const top = y * width;
-      const bottom = Math.min(y + 1, height - 1) * width;
-      for (let x = 0; x < width; x += 2) {
-        const right = Math.min(x + 1, width - 1);
-        frame.pixels[target++] = (pixels[top + x] + pixels[top + right]
-          + pixels[bottom + x] + pixels[bottom + right] + 2) >> 2;
-      }
-    }
   }
   const stream = `${payload.session_id}:${frame.captureSessionId}:${frame.source}:${frame.sourceSessionId || ''}:${frame.channel}`;
   const age = Math.max(payload.age_seconds, payload.frame.source_age_seconds);

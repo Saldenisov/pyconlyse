@@ -143,3 +143,30 @@ test('RGBA conversion cannot allocate from arbitrary unbounded/non-U8 values', (
   expect(() => grayscaleRgba(new Uint8Array())).toThrow();
   expect(() => grayscaleRgba(new Uint8Array(MAX_U8_BYTES + 1))).toThrow();
 });
+
+test.each([[1, 1], [1, 13], [2, 7], [5, 6], [7, 11], [8, 12], [13, 17], [1024, 512]])(
+  'fallback preview is byte-identical to full-frame averaging at %i by %i', (width, height) => {
+    const raw = Uint8Array.from({ length: width * height }, (_, i) => (i * 73 + (i >> 2)) & 255);
+    const input = { ...frame(raw), width, height };
+    const result = decodeSupervisionVideo(payload(input), { preview: true }).frame;
+    const expected = new Uint8Array(Math.ceil(width / 2) * Math.ceil(height / 2));
+    const pixel = (x, y) => raw[Math.min(y, height - 1) * width + Math.min(x, width - 1)];
+    let index = 0;
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        expected[index++] = Math.round((pixel(x, y) + pixel(x + 1, y)
+          + pixel(x, y + 1) + pixel(x + 1, y + 1)) / 4);
+      }
+    }
+    expect(result).toMatchObject({ width, height, isPreview: true,
+      displayWidth: Math.ceil(width / 2), displayHeight: Math.ceil(height / 2) });
+    expect(result.pixels.buffer.byteLength).toBe(expected.length);
+    expect(Buffer.compare(Buffer.from(result.pixels), Buffer.from(expected))).toBe(0);
+    const { data, ...metadata } = input;
+    const scaled = { ...metadata, preview: {
+      width: result.displayWidth, height: result.displayHeight, data: Buffer.from(expected).toString('base64'),
+    } };
+    const preview = decodeSupervisionVideo(payload(scaled), { preview: true }).frame;
+    expect(Buffer.compare(Buffer.from(preview.pixels), Buffer.from(expected))).toBe(0);
+  },
+);
