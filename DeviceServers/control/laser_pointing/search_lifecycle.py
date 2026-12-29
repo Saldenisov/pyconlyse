@@ -108,6 +108,61 @@ def resume_search(controller):
     controller._record_alignment_event("resume_requested")
     return 0
 
+
+def _start_completed_restore(controller, pending, thread_factory):
+    baseline = pending.get("initial_state") or controller._search_initial_state
+    config = dict(pending.get("search_config") or controller._search_config)
+    session_id = str(pending.get("session_id", ""))
+    lock = controller._search_lock
+
+    def restore(baseline, config):
+        # Wait for start() to succeed and publish the owner. A delayed target
+        # from a failed launch must never act on a retry or a new session.
+        with lock:
+            if (
+                controller._search_thread is not worker
+                or controller._alignment_pending_reference is not pending
+                or controller._search_session_id != session_id
+            ):
+                return
+        controller._restore_completed_alignment_worker(baseline, config)
+
+    worker = thread_factory(
+        target=restore,
+        args=(baseline, config),
+        name=f"{controller.device_name}-restore-alignment",
+        daemon=True,
+    )
+    worker.start()
+    controller._search_thread = worker
+    controller._search_session_id = session_id
+    controller._restore_on_cancel = True
+    controller._search_stop.clear()
+    controller._search_pause.clear()
+    controller._search_status = "restoring"
+    controller._record_alignment_event("completed_alignment_rejected")
+
+
+def _resolve_pending_alignment(controller, pending, *, restore, thread_factory):
+    # Competing decisions must not queue a second restore behind the first.
+    lock = controller._search_lock
+    if not lock.acquire(blocking=False):
+        return -1
+    try:
+        if (
+            controller._alignment_pending_reference is not pending
+            or controller._search_is_running()
+        ):
+            return -1
+        if restore:
+            _start_completed_restore(controller, pending, thread_factory)
+        else:
+            _keep_completed_alignment(controller, pending)
+        return 0
+    finally:
+        lock.release()
+
+
 def stop_and_restore(controller, *, thread_factory):
     controller._require_confirmed_axis_stop()
     if controller._search_status in ("cancelling", "restoring", "cancelling; keeping current"):
@@ -118,26 +173,11 @@ def stop_and_restore(controller, *, thread_factory):
     pending = controller._alignment_pending_reference
     if running and pending:
         return -1
-    controller._restore_on_cancel = True
     if pending:
-        candidate = dict(pending)
-        baseline = candidate.get("initial_state") or controller._search_initial_state
-        restore_config = dict(
-            candidate.get("search_config") or controller._search_config
+        return _resolve_pending_alignment(
+            controller, pending, restore=True, thread_factory=thread_factory
         )
-        controller._search_session_id = str(candidate.get("session_id", ""))
-        controller._search_stop.clear()
-        controller._search_pause.clear()
-        controller._search_status = "restoring"
-        controller._search_thread = thread_factory(
-            target=controller._restore_completed_alignment_worker,
-            args=(baseline, restore_config),
-            name=f"{controller.device_name}-restore-alignment",
-            daemon=True,
-        )
-        controller._record_alignment_event("completed_alignment_rejected")
-        controller._search_thread.start()
-        return 0
+    controller._restore_on_cancel = True
     controller._search_stop.set()
     controller._search_pause.clear()
     controller.cgc = False
@@ -194,33 +234,11 @@ def cancel_keep_current(controller, *, thread_factory):
     pending = controller._alignment_pending_reference
     if running and pending:
         return -1
-    controller._restore_on_cancel = False
     if pending:
-        retained_point = str(pending.get("active_point", ""))
-        controller._clear_pending_reference()
-        if retained_point in controller.controller_rules:
-            controller._active_point = retained_point
-            controller._actuator_initialization_status = {
-                "phase": "manual_point_selected",
-                "group": optical_point_group(retained_point),
-                "point": retained_point,
-                "message": (
-                    f"Kept {retained_point} after cancelling without restore"
-                ),
-            }
-        controller._search_status = "cancelled; current alignment kept"
-        controller._search_progress = {
-            **controller._search_progress,
-            "phase": "cancelled_keep_current",
-            "session_id": controller._search_session_id,
-            "message": (
-                "Stopped without restoring; current alignment is kept"
-            ),
-        }
-        controller._record_alignment_event(
-            "completed_alignment_kept_without_reference"
+        return _resolve_pending_alignment(
+            controller, pending, restore=False, thread_factory=thread_factory
         )
-        return 0
+    controller._restore_on_cancel = False
     if not (controller._search_is_running() or controller._point_application_is_running()):
         return -1
     controller.cgc = False
@@ -240,6 +258,28 @@ def cancel_keep_current(controller, *, thread_factory):
             point=controller._search_progress.get("point", ""),
         )
     return 0
+
+
+def _keep_completed_alignment(controller, pending):
+    controller._restore_on_cancel = False
+    retained_point = str(pending.get("active_point", ""))
+    controller._clear_pending_reference()
+    if retained_point in controller.controller_rules:
+        controller._active_point = retained_point
+        controller._actuator_initialization_status = {
+            "phase": "manual_point_selected",
+            "group": optical_point_group(retained_point),
+            "point": retained_point,
+            "message": f"Kept {retained_point} after cancelling without restore",
+        }
+    controller._search_status = "cancelled; current alignment kept"
+    controller._search_progress = {
+        **controller._search_progress,
+        "phase": "cancelled_keep_current",
+        "session_id": controller._search_session_id,
+        "message": "Stopped without restoring; current alignment is kept",
+    }
+    controller._record_alignment_event("completed_alignment_kept_without_reference")
 
 
 def _prepare_search(controller, config, capture_mode, source_staged):

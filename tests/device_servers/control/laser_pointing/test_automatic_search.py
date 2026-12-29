@@ -1714,6 +1714,7 @@ def test_plain_cancel_requests_stop_without_restoring_current_alignment():
 
 def test_plain_cancel_discards_pending_decision_without_hardware_restore():
     controller = object.__new__(DS_LaserPointing)
+    controller._search_lock = Lock()
     controller._search_thread = None
     controller._alignment_pending_reference = {
         "session_id": "session-2", "active_point": "point6"
