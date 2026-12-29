@@ -25,6 +25,27 @@ from utilities.dataio import H5Opener
 
 
 class TreatmentCleaning:
+    def _accept_cleaning(self, session_id, request):
+        """Under the runtime lock, discard work superseded by reset or reanalysis."""
+        runtime = self._runtimes.get(session_id)
+        if runtime is None or runtime.get("cleaning_request") is not request:
+            raise ValueError("SAM analysis was superseded by another request")
+        runtime.pop("cleaning_request")
+        return runtime
+
+    @staticmethod
+    def _cache_cleaning(runtime, path, info, kept, removed, summary):
+        runtime.update(
+            cleaning_file_path=path,
+            cleaning_info=info,
+            cleaning_measurements=list(kept),
+            cleaning_indices=list(summary["kept_indices"]),
+            cleaning_removed_measurements=list(removed),
+            cleaning_removed_records=list(summary["removed_records"]),
+            cleaning_original_count=int(summary["original_measurements"]),
+            cleaning_summary=dict(summary),
+        )
+
     def analyze_sam_cleaning(
         self,
         session_id: str,
@@ -36,6 +57,7 @@ class TreatmentCleaning:
 
         with self._lock:
             runtime = self._runtimes.setdefault(session_id, self._empty_runtime())
+            request = runtime["cleaning_request"] = object()
             has_cleaning_state = (
                 runtime["cleaning_file_path"] == active_file_path
                 and runtime["cleaning_measurements"] is not None
@@ -49,16 +71,12 @@ class TreatmentCleaning:
         )
         summary["file_path"] = str(file_path)
         with self._lock:
-            runtime = self._runtimes.setdefault(session_id, self._empty_runtime())
+            runtime = self._accept_cleaning(session_id, request)
             if kept_measurements:
-                runtime["cleaning_file_path"] = file_path
-                runtime["cleaning_info"] = info
-                runtime["cleaning_measurements"] = list(kept_measurements)
-                runtime["cleaning_indices"] = list(summary["kept_indices"])
-                runtime["cleaning_removed_measurements"] = list(removed_measurements)
-                runtime["cleaning_removed_records"] = list(summary["removed_records"])
-                runtime["cleaning_original_count"] = int(summary["original_measurements"])
-                runtime["cleaning_summary"] = dict(summary)
+                self._cache_cleaning(
+                    runtime, file_path, info, kept_measurements,
+                    removed_measurements, summary,
+                )
                 summary["state_updated"] = True
             else:
                 summary["state_updated"] = False
@@ -81,6 +99,7 @@ class TreatmentCleaning:
         _active_data_type, file_path = self._resolve_active_path(session_state)
         with self._lock:
             runtime = self._runtimes.setdefault(session_id, self._empty_runtime())
+            runtime.pop("cleaning_request", None)
             has_matching_state = runtime["cleaning_file_path"] == file_path
             discarded_measurements = (
                 int(len(runtime["cleaning_measurements"]))
@@ -218,21 +237,23 @@ class TreatmentCleaning:
                 removed_measurements = list(runtime.get("cleaning_removed_measurements") or [])
                 summary = runtime_summary
             else:
-                file_path, info, _measurements, kept_measurements, removed_measurements, summary = self._compute_sam_cleaning(
-                    session_state,
-                    angle_threshold,
-                    surface_threshold,
-                )
-                summary["file_path"] = str(file_path)
+                request = runtime["cleaning_request"] = object()
+
+        if not thresholds_match:
+            (
+                file_path, info, _measurements, kept_measurements,
+                removed_measurements, summary,
+            ) = self._compute_sam_cleaning(
+                session_state, angle_threshold, surface_threshold
+            )
+            summary["file_path"] = str(file_path)
+            with self._lock:
+                runtime = self._accept_cleaning(session_id, request)
                 if kept_measurements:
-                    runtime["cleaning_file_path"] = file_path
-                    runtime["cleaning_info"] = info
-                    runtime["cleaning_measurements"] = list(kept_measurements)
-                    runtime["cleaning_indices"] = list(summary["kept_indices"])
-                    runtime["cleaning_removed_measurements"] = list(removed_measurements)
-                    runtime["cleaning_removed_records"] = list(summary["removed_records"])
-                    runtime["cleaning_original_count"] = int(summary["original_measurements"])
-                    runtime["cleaning_summary"] = dict(summary)
+                    self._cache_cleaning(
+                        runtime, file_path, info, kept_measurements,
+                        removed_measurements, summary,
+                    )
 
         if not kept_measurements:
             raise ValueError(

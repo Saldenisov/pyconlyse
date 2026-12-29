@@ -199,6 +199,41 @@ def test_legacy_does_not_replace_archive_if_indices_would_lose_a_map(
     assert list(tmp_path.iterdir()) == [path]
 
 
+@pytest.mark.parametrize("operation", ["analysis", "save"])
+@pytest.mark.parametrize("reset", ["session", "cleaning", "new_analysis"])
+def test_slow_sam_releases_service_lock_and_rejects_stale_results(
+    tmp_path, monkeypatch, operation, reset
+):
+    path = tmp_path / "current.h5"
+    _archive(path)
+    state = _session(path)
+    service = TreatmentDataService()
+    compute = service._compute_sam_cleaning
+
+    def interleave(*args, **kwargs):
+        assert service._lock.acquire(blocking=False), "calculation holds global lock"
+        service._lock.release()
+        assert service.runtime_status("other")["cleaning_ready"] is False
+        result = compute(*args, **kwargs)
+        if reset == "session":
+            service.reset_runtime("s")
+        elif reset == "cleaning":
+            service.reset_sam_cleaning("s", state)
+        else:
+            monkeypatch.setattr(service, "_compute_sam_cleaning", compute)
+            service.analyze_sam_cleaning("s", state, 89, 499)
+        return result
+
+    monkeypatch.setattr(service, "_compute_sam_cleaning", interleave)
+    with pytest.raises(ValueError, match="superseded"):
+        if operation == "save":
+            service.save_sam_cleaned_h5("s", state, 90, 500, "stale.h5")
+        else:
+            service.analyze_sam_cleaning("s", state, 90, 500)
+    assert service.runtime_status("s")["cleaning_ready"] is (reset == "new_analysis")
+    assert not (tmp_path / "stale.h5").exists()
+
+
 @pytest.mark.parametrize("signed", [False, True])
 @pytest.mark.parametrize("shape", [(3, 5), (5, 3), (3, 3)])
 def test_h5_session_round_trip_preserves_detector_orientation(tmp_path, signed, shape):
