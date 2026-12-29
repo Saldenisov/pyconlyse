@@ -157,6 +157,7 @@ def _raw_dataset(handle, count, shape, dtype=np.float64):
         shape=(count, *shape),
         dtype=dtype,
         chunks=(1, rows, width),
+        shuffle=True,
         compression="gzip",
         compression_opts=4,
     )

@@ -451,6 +451,7 @@ def test_save_streams_complete_raw_archive_without_retaining_converted_maps(tmp_
     with h5py.File(path) as f:
         assert f["raw_data"].dtype == np.float64
         assert f["raw_data"].compression == "gzip"
+        assert f["raw_data"].shuffle and f["raw_data"].chunks[0] == 1
         assert f["raw_data"][:, 0, 0].tolist() == [0, 1, 2, 3]
         assert f["map_selection/included"][:].tolist() == [True, False, False, True]
 
@@ -481,6 +482,7 @@ def test_sam_preserves_capture_context_and_frame_evidence(tmp_path, in_place):
         assert f["oscilloscope/C2/samples"][:].tolist() == [5, 4, 0]
         assert f.get("bruit", getlink=True).filename == "bruit.h5"
         assert f["raw_data"].dtype == raw.dtype
+        assert f["raw_data"].shuffle
         assert f["raw_data"][:].tobytes() == raw.tobytes()
         for frame, digest in zip(f["raw_data"], f["raw_sha256"]):
             assert sha256(frame).hexdigest().encode() == digest
