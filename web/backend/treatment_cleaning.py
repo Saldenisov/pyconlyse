@@ -176,81 +176,12 @@ class TreatmentCleaning:
         if not path.is_file():
             raise ValueError("Selected file does not exist")
 
-        from treatment_cleaning_h5 import restore_selection
+        from treatment_cleaning_h5 import restore_deleted, restore_selection
 
         result = restore_selection(path)
         if result is not None:
             return result
-
-        with h5py.File(path, "r") as h5_file:
-            raw_data = np.asarray(h5_file["raw_data"], dtype=float)
-            if raw_data.ndim != 3:
-                raise ValueError("Restore denoising requires map-based H5 data")
-            wavelengths = np.asarray(h5_file["wavelengths"], dtype=float)
-            timedelays = np.asarray(h5_file["timedelays"], dtype=float)
-            metadata_attrs = dict(h5_file["metadata"].attrs) if "metadata" in h5_file else {}
-            kept_indices = (
-                [int(value) for value in np.asarray(metadata_attrs.get("kept_indices"), dtype=int).tolist()]
-                if "kept_indices" in metadata_attrs
-                else list(range(raw_data.shape[0]))
-            )
-            deleted_data, deleted_indices, deleted_records = self._existing_deleted_payload(path)
-
-        if deleted_data.size == 0 or not deleted_indices:
-            return {
-                "file_path": str(path),
-                "restored": False,
-                "restored_measurements": 0,
-                "current_measurements": int(raw_data.shape[0]),
-                "original_measurements": int(raw_data.shape[0]),
-            }
-
-        indexed_maps: Dict[int, np.ndarray] = {}
-        for fallback_index, data in enumerate(raw_data):
-            index = kept_indices[fallback_index] if fallback_index < len(kept_indices) else fallback_index
-            indexed_maps[int(index)] = np.asarray(data, dtype=float)
-        for data, index in zip(deleted_data, deleted_indices):
-            indexed_maps[int(index)] = np.asarray(data, dtype=float)
-
-        ordered = sorted(indexed_maps.items(), key=lambda item: item[0])
-        restored_data = np.asarray([data for _index, data in ordered], dtype=float)
-        restored_indices = np.asarray([index for index, _data in ordered], dtype=np.int64)
-        restored_count = int(len(deleted_indices))
-        metadata_attrs["original_measurements"] = int(restored_data.shape[0])
-        metadata_attrs["cleaned_measurements"] = int(restored_data.shape[0])
-        metadata_attrs["kept_indices"] = restored_indices
-        metadata_attrs["removed_indices"] = np.asarray([], dtype=np.int64)
-        metadata_attrs["removed_records_json"] = "[]"
-        metadata_attrs["restored_deleted_measurements"] = restored_count
-        metadata_attrs["restored_from_deleted"] = True
-        metadata_attrs["h5_schema_version"] = 2
-
-        with h5py.File(path, "w") as h5_file:
-            metadata_group = h5_file.create_group("metadata")
-            h5_file.create_dataset("timedelays", data=timedelays)
-            h5_file.create_dataset("wavelengths", data=wavelengths)
-            h5_file.create_dataset(
-                "raw_data",
-                data=restored_data,
-                compression="gzip",
-                compression_opts=4,
-            )
-            self._write_map_selection(
-                h5_file,
-                np.ones(restored_data.shape[0], dtype=bool),
-                method="restore",
-            )
-            for key, value in metadata_attrs.items():
-                metadata_group.attrs[key] = value
-
-        return {
-            "file_path": str(path),
-            "restored": True,
-            "restored_measurements": restored_count,
-            "current_measurements": int(restored_data.shape[0]),
-            "original_measurements": int(restored_data.shape[0]),
-            "previous_deleted_records": deleted_records[:128],
-        }
+        return restore_deleted(path, self._write_map_selection)
 
     def save_sam_cleaned_h5(
         self,

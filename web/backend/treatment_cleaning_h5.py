@@ -3,7 +3,7 @@
 import json
 
 import numpy as np
-from treatment_h5_conversion import h5py
+from treatment_h5_conversion import _h5_output, _preserve_h5_context, h5py
 
 
 def _records(group):
@@ -112,3 +112,82 @@ def restore_selection(path):
         records = _records(handle["map_selection"])
         _reset_mask(handle, previous, restored)
     return _result(path, count, restored, previous_removed_records=records)
+
+
+def _legacy_indices(attrs, name, count):
+    values = np.asarray(attrs.get(name, []))
+    if values.shape != (count,) or values.dtype.kind not in "iu":
+        raise ValueError(f"Invalid legacy H5 {name} indices for {count} maps")
+    return [int(i) for i in values]
+
+
+def _legacy_order(source):
+    raw, deleted = source["raw_data"], source["deleted/data"]
+    if raw.ndim != 3 or deleted.ndim != 3 or raw.shape[1:] != deleted.shape[1:]:
+        raise ValueError("Inconsistent legacy H5 detector dimensions")
+    attrs = source["metadata"].attrs if "metadata" in source else {}
+    total = len(raw) + len(deleted)
+    if int(attrs.get("original_measurements", total)) != total:
+        raise ValueError(
+            "Legacy H5 indices do not cover the original measurement count"
+        )
+    removed = _legacy_indices(source["deleted"].attrs, "indices", len(deleted))
+    all_indices = set(range(total))
+    if "kept_indices" in attrs:
+        kept = _legacy_indices(attrs, "kept_indices", len(raw))
+    else:
+        # Legacy writers stored retained maps in acquisition order.
+        kept = sorted(all_indices.difference(removed))
+    if len(kept) != len(raw) or set(kept + removed) != all_indices:
+        raise ValueError("Legacy H5 indices overlap or omit original maps")
+    return kept, removed
+
+
+def _raw_dataset(handle, count, shape):
+    if len(shape) != 2 or not all(shape):
+        raise ValueError("Expected nonempty 2D detector maps")
+    height, width = shape
+    # Keep chunks inside one map, so writes never recompress earlier frames.
+    rows = min(height, max(1, 262144 // (8 * width)))
+    return handle.create_dataset(
+        "raw_data",
+        shape=(count, *shape),
+        dtype=np.float64,
+        chunks=(1, rows, width),
+        compression="gzip",
+        compression_opts=4,
+    )
+
+
+def restore_deleted(path, write_selection):
+    # The source must close before Windows can replace it.
+    with _h5_output(path) as output, h5py.File(path, "r") as source:
+        if "map_selection/included" in source or "deleted/data" not in source:
+            raise ValueError("H5 map selection changed during restore")
+        kept, removed = _legacy_order(source)
+        count = len(kept) + len(removed)
+        records = _records(source["deleted"])
+        for axis in ("wavelengths", "timedelays"):
+            output[axis] = np.asarray(source[axis], dtype=float)
+        shape = source["raw_data"].shape[1:]
+        data = _raw_dataset(output, count, shape)
+        buffer = np.empty(shape, dtype=np.float64)
+        for key, indices in (("raw_data", kept), ("deleted/data", removed)):
+            maps = source[key]
+            for offset, index in enumerate(indices):
+                maps.read_direct(buffer, source_sel=np.s_[offset, :, :])
+                data[index] = buffer
+        write_selection(output, np.ones(count, dtype=bool), method="restore")
+        meta = output.create_group("metadata")
+        _preserve_h5_context(path, output, skip_root=("deleted",))
+        meta.attrs.update(
+            original_measurements=count,
+            cleaned_measurements=count,
+            kept_indices=np.arange(count, dtype=np.int64),
+            removed_indices=np.empty(0, dtype=np.int64),
+            removed_records_json="[]",
+            restored_deleted_measurements=len(removed),
+            restored_from_deleted=True,
+            h5_schema_version=2,
+        )
+    return _result(path, count, len(removed), previous_deleted_records=records)

@@ -128,3 +128,86 @@ def test_failed_metadata_update_restores_mask_and_attributes(tmp_path, monkeypat
         assert f["map_selection/included"][:].tolist() == original
         assert f["map_selection"].attrs["method"] == "sam"
         assert set(f["metadata"].attrs) == {"time_scale"}
+
+
+def _legacy(path, kept=(0, 2, 4, 5), deleted=(3, 1)):
+    raw = _archive(path)
+    lost = raw[:2] + 200
+    with h5py.File(path, "a") as f:
+        f.attrs["project"] = "air"
+        f["metadata"].attrs["original_measurements"] = 6
+        if kept is not None:
+            f["metadata"].attrs["kept_indices"] = kept
+        f["metadata/voice_note"] = [25, 30]
+        f["wavelengths"].attrs["unit"] = "nm"
+        f["deleted/data"] = lost
+        f["deleted"].attrs["indices"] = deleted
+        f["deleted"].attrs["records_json"] = '[{"index":3}]'
+    return np.stack((raw[0], lost[1], raw[1], lost[0], raw[2], raw[3]))
+
+
+@pytest.mark.parametrize("kept", [(0, 2, 4, 5), None])
+def test_legacy_restore_in_original_order_with_one_map_reads(
+    tmp_path, monkeypatch, kept
+):
+    path = tmp_path / "old.h5"
+    expected = _legacy(path, kept)
+    original = h5py.Dataset.__array__
+
+    def no_cube(self, *args, **kwargs):
+        assert self.name not in ("/raw_data", "/deleted/data")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(h5py.Dataset, "__array__", no_cube)
+    result = TreatmentDataService().restore_cleaned_h5_file(path)
+    assert result["restored_measurements"] == 2
+    assert result["previous_deleted_records"] == [{"index": 3}]
+    with h5py.File(path) as f:
+        assert f["raw_data"].dtype == np.float64
+        np.testing.assert_array_equal(f["raw_data"][:], expected)
+        assert f.attrs["project"] == "air"
+        assert f["wavelengths"].attrs["unit"] == "nm"
+        assert f["metadata/voice_note"][:].tolist() == [25, 30]
+        assert f["metadata"].attrs["kept_indices"].tolist() == list(range(6))
+        assert f["map_selection/included"][:].all()
+        assert "deleted" not in f
+
+
+@pytest.mark.parametrize(
+    ("kept", "deleted"),
+    [
+        ((0, 1, 4, 5), (3, 1)),
+        ((0, 2, 4, 5), (3, 3)),
+        ((0, 2, 4, 5), (3,)),
+        ((0, 2, 4), (3, 1)),
+        ((0, 2, 4, 5), (3, 6)),
+        (None, (-1, 1)),
+    ],
+)
+def test_legacy_does_not_replace_archive_if_indices_would_lose_a_map(
+    tmp_path, kept, deleted
+):
+    path = tmp_path / "old.h5"
+    _legacy(path, kept, deleted)
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="indices"):
+        TreatmentDataService().restore_cleaned_h5_file(path)
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_legacy_failed_restore_leaves_original_intact(tmp_path, monkeypatch):
+    path = tmp_path / "old.h5"
+    _legacy(path)
+    before = path.read_bytes()
+    service = TreatmentDataService()
+
+    def fail(*args, **kwargs):
+        assert path.read_bytes() == before
+        raise OSError("no space")
+
+    monkeypatch.setattr(service, "_write_map_selection", fail)
+    with pytest.raises(OSError, match="no space"):
+        service.restore_cleaned_h5_file(path)
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]

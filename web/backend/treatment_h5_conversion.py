@@ -34,16 +34,16 @@ def _h5_output(target):
         staged.unlink(missing_ok=True)
 
 
-def _preserve_h5_context(source, target):
+def _preserve_h5_context(source, target, *, skip_root=()):
     """Keep capture metadata and auxiliary datasets beside the rewritten maps."""
     def attributes(original, output, preserve=()):
         for name in original.attrs:
             if name not in output.attrs or name in preserve:
                 output.attrs[name] = original.attrs[name]
 
-    def extra_items(original, output):
+    def extra_items(original, output, skip=()):
         for name in original:
-            if name in output:
+            if name in skip or name in output:
                 continue
             link = original.get(name, getlink=True)
             if isinstance(link, h5py.HardLink):
@@ -55,7 +55,7 @@ def _preserve_h5_context(source, target):
 
     with h5py.File(source, "r") as original:
         attributes(original, target)
-        extra_items(original, target)
+        extra_items(original, target, skip_root)
         for key in ("raw_data", "wavelengths", "timedelays", "map_selection/included"):
             if key in original:
                 attributes(original[key], target[key])
