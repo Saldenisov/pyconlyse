@@ -2,6 +2,8 @@
 
 import base64
 import importlib
+import struct
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -259,3 +261,101 @@ def test_preview_preserves_percentiles_orientation_and_raw_counts(
     assert (result["width"], result["height"]) == pixels.shape
     assert base64.b64decode(result["pixels_b64"]) == expected.tobytes()
     assert pixels.tobytes() == before
+
+
+class _Recording:
+    frame_count = 0
+    committed = 0
+
+    def append(self, image, sequence, timestamp, role):
+        self.frame_count += 1
+
+    def commit_pair(self):
+        self.committed += 1
+
+
+def _fixed_request(**options):
+    settings = dict(
+        pair_limit=3,
+        guided=False,
+        target_mod=None,
+        mode="fixed",
+        first_map_with_electrons=True,
+        method="mean_pair_od",
+    )
+    return SimpleNamespace(**dict(settings, **options))
+
+
+def test_paired_read_only_keeps_the_unmatched_frame_between_reads(paired):
+    refs = []
+    seen = []
+
+    def read(_):
+        seen.append([i for i, ref in enumerate(refs) if ref() is not None])
+        sequence = len(refs)
+        image = np.full((2, 3), sequence + 1, dtype="uint16")
+        refs.append(weakref.ref(image))
+        return image, sequence, 100.0 * sequence
+
+    run = paired.PairedAcquisition()
+    recording = _Recording()
+    analysis = paired.PairedAnalysis(np.zeros((2, 3)), None)
+    reason = run._read_pairs(
+        None, _fixed_request(), recording, analysis, read_frame=read, skip_frames=2
+    )
+    assert reason == "pair_count_reached"
+    assert recording.committed == run.status()["pairs_recorded"] == 3
+    assert seen == [[], [], [], [2], [], [4], [], [6]]
+    assert not any(ref() is not None for ref in refs)
+
+
+def test_suspended_dcam_iterator_does_not_pin_a_consumed_packet(paired):
+    direct = importlib.import_module("vd2_direct_recording")
+
+    class Packet(bytearray):
+        pass
+
+    refs = []
+
+    def read():
+        raw = Packet(struct.pack("<qqHH", 100, 1, 200, 201))
+        refs.append(weakref.ref(raw))
+        return "vd2-frame-v1", raw
+
+    ccd = SimpleNamespace(ReadSequenceFrame=read)
+    frames = direct._sequence_frames(ccd, (None, ([1, 2],), [0]))
+    _, _, pixels = next(frames)
+    assert pixels.tolist() == [[200, 201]]
+    assert refs[0]() is not None
+    del pixels
+    assert refs[0]() is None
+    frames.close()
+
+
+@pytest.mark.parametrize("failure", ["commit", "kinetics", "calculate"])
+def test_pair_count_tracks_h5_checkpoint_even_if_profile_fails(paired, failure):
+    run = paired.PairedAcquisition()
+    run._update(pairs_recorded=0)
+    recording = _Recording()
+    analysis = paired.PairedAnalysis(np.zeros((2, 3)), None)
+
+    def fail(*args):
+        raise RuntimeError("injected")
+
+    if failure == "commit":
+        recording.commit_pair = fail
+    kinetics = SimpleNamespace(
+        add=fail if failure == "kinetics" else lambda *args: True, calculate=fail
+    )
+    frames = iter((np.ones((2, 3)), i, i * 100.0) for i in range(2))
+    with pytest.raises(RuntimeError, match="injected"):
+        run._read_pairs(
+            None,
+            _fixed_request(),
+            recording,
+            analysis,
+            kinetics,
+            read_frame=lambda _: next(frames),
+        )
+    assert run.status()["pairs_recorded"] == recording.committed
+    assert recording.committed == int(failure != "commit")

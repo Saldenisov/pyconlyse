@@ -635,12 +635,22 @@ class PairedAcquisition:
             if first:
                 first_image = image
             else:
-                pair = (first_image, image) if request.first_map_with_electrons else (image, first_image)
-                analysis.add(*pair)
-                recording.commit_pair()
-                if kinetics is not None:
-                    kinetics.add(*pair)
-                self._update(pairs_recorded=(sequence + 1) // 2)
+                self._commit_pair(
+                    request, recording, analysis, kinetics, first_image, image
+                )
+                first_image = image = None
+
+    def _commit_pair(self, request, recording, analysis, kinetics, first, second):
+        """Publish the raw checkpoint even if a subsequent profile fails."""
+        absorption, base = (
+            (first, second) if request.first_map_with_electrons else (second, first)
+        )
+        block_done = analysis.add(absorption, base)
+        recording.commit_pair()
+        self._update(pairs_recorded=recording.frame_count // 2)
+        if kinetics is not None:
+            block_done = kinetics.add(absorption, base)
+        return block_done
 
     def _read_pairs(self, camera, request, recording, analysis, kinetics=None, *, read_frame=None, skip_frames=0, scope=None):
         warmup_frames = skip_frames
@@ -663,6 +673,7 @@ class PairedAcquisition:
                 self._stop.wait(0.025)
                 continue
             image, sequence, timestamp = data if read_frame else _raw_frame(json.loads(data), analysis.background.shape)
+            del data
             is_contiguous = sequence >= 0 and math.isfinite(timestamp) and (
                 previous_sequence is None
                 or (sequence == previous_sequence + 1 and abs(timestamp - previous_time - 100.0) <= 5.0)
@@ -679,6 +690,7 @@ class PairedAcquisition:
                     self._update(warmup_frames_recorded=warmup_frames - skip_frames)
                 if not skip_frames:
                     self._update(stage="Recording 10 Hz pairs")
+                del image
                 continue
             if recording.frame_count == 0:
                 self._update(capture_started_at=_utc_now())
@@ -701,19 +713,16 @@ class PairedAcquisition:
             if is_first:
                 first_image = image
                 continue
-            absorption, base = (first_image, image) if request.first_map_with_electrons else (image, first_image)
-            block_done = analysis.add(absorption, base)
-            recording.commit_pair()
+            block_done = self._commit_pair(
+                request, recording, analysis, kinetics, first_image, image
+            )
+            # Do not keep a completed pair during trace updates or a slow read.
+            first_image = image = None
             estimate = analysis
             updates = {"estimate_mod": analysis.estimate_mod, "error_mod": analysis.error_mod,
                        "roi_pairs": analysis.roi_pair_count}
             count += 1
             if kinetics is not None:
-                try:
-                    block_done = kinetics.add(absorption, base)
-                except ValueError:
-                    self._update(pairs_recorded=count)
-                    raise
                 if block_done or (request.method == SPECTRAL_METHOD and count % TRACE_UPDATE_PAIRS == 0):
                     kinetics.calculate()
                     updates = self._profile_status(kinetics)
@@ -735,11 +744,11 @@ class PairedAcquisition:
                                 confirmations += 1
                     if request.method == SPECTRAL_METHOD:
                         updates["precision_first_met_pair"] = first_met
-                    self._state.update(pairs_recorded=count, **updates)
+                    self._state.update(updates)
                     if confirmations >= ERROR_CONFIRMATIONS and not self._stop.is_set():
                         return "precision_reached"
-            else:
-                self._update(pairs_recorded=count, **updates)
+            elif updates:
+                self._update(**updates)
             if request.pair_limit is not None and count >= request.pair_limit:
                 return "pair_limit" if request.mode == "precision" else "pair_count_reached"
         return "operator_stop"

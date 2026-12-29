@@ -160,21 +160,24 @@ def _write_sequence(path, count, axes, frames, rate):
 def _sequence_frames(ccd, axes, checkpoint=lambda: None):
     width, height = len(axes[1][0]), len(axes[2])
     while True:
-        deadline = monotonic() + 5
-        while monotonic() < deadline:
-            checkpoint()
-            encoding, raw = ccd.ReadSequenceFrame()
-            if encoding != "vd2-frame-v1":
-                raise Vd2ProtocolError("Unrecognized DCAM sequence encoding")
-            if len(raw):
-                if len(raw) != FRAME_METADATA_BYTES + width * height * 2:
-                    raise Vd2ProtocolError("Incomplete DCAM sequence frame")
-                yield (*struct.unpack_from("<qq", raw),
-                       np.frombuffer(raw, dtype="<u2", offset=FRAME_METADATA_BYTES).reshape(height, width))
-                break
-            sleep(.015)
-        else:
-            raise Vd2ProtocolError("No new synchronized DCAM frame in 5 seconds")
+        # Only the consumer's pixel view owns the packet across a yield.
+        yield _next_sequence_frame(ccd, width, height, checkpoint)
+
+
+def _next_sequence_frame(ccd, width, height, checkpoint):
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        checkpoint()
+        encoding, raw = ccd.ReadSequenceFrame()
+        if encoding != "vd2-frame-v1":
+            raise Vd2ProtocolError("Unrecognized DCAM sequence encoding")
+        if len(raw):
+            if len(raw) != FRAME_METADATA_BYTES + width * height * 2:
+                raise Vd2ProtocolError("Incomplete DCAM sequence frame")
+            pixels = np.frombuffer(raw, dtype="<u2", offset=FRAME_METADATA_BYTES)
+            return *struct.unpack_from("<qq", raw), pixels.reshape(height, width)
+        sleep(.015)
+    raise Vd2ProtocolError("No new synchronized DCAM frame in 5 seconds")
 
 
 def _machine(configuration, axes):
