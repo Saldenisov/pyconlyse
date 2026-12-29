@@ -52,7 +52,8 @@ def load_manifest(path):
     # Close before decoding. Readers keep their original snapshot while a
     # concurrent writer atomically replaces the directory entry.
     data = json.loads(_manifest_io(_read_manifest_bytes, Path(path)).decode("utf-8"))
-    if (not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("version") != 1
+    if (not isinstance(data, dict) or data.get("schema") != SCHEMA
+            or type(data.get("version")) is not int or data["version"] != 1
             or not isinstance(data.get("project_id"), str)
             or not isinstance(data.get("samples"), dict) or not isinstance(data.get("artifacts"), dict)):
         raise ValueError("Not a supported VD2 project manifest")
@@ -61,10 +62,15 @@ def load_manifest(path):
                 or not isinstance(sample.get("phases"), dict) or PureWindowsPath(name).name != name
                 or PureWindowsPath(name).drive or name in {".", ".."}):
             raise ValueError("Invalid manifest sample identity")
+        references = (*sample["phases"].values(), sample.get("bruit_reference"), sample.get("pending_bruit_reference"))
+        if any(value is not None and not isinstance(value, str) for value in references):
+            raise ValueError("Invalid manifest sample reference")
     for identity, artifact in data["artifacts"].items():
         if (not isinstance(artifact, dict) or artifact.get("id") != identity
-                or artifact.get("sample") not in data["samples"]
-                or artifact.get("phase") not in {"BRUIT", "BASE", "ABSORPTION", "FLUORESCENCE"}):
+                or not isinstance(artifact.get("sample"), str) or artifact["sample"] not in data["samples"]
+                or not isinstance(artifact.get("phase"), str)
+                or artifact["phase"] not in {"BRUIT", "BASE", "ABSORPTION", "FLUORESCENCE"}
+                or not isinstance(artifact.get("status", ""), str)):
             raise ValueError("Invalid manifest acquisition identity")
     return data
 

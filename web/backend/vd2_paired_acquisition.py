@@ -307,31 +307,22 @@ class PairedAcquisition:
         final = "bruit_required" if bruit_required else "failed" if errors else "stopped" if stop_reason == "operator_stop" else "completed"
         result = {"status": final, "stop_reason": "fault" if errors else stop_reason,
                   "completed_at": _utc_now(), "error": " | ".join(errors)}
-        if recording:
+        summary = None
+        if recording is not None:
             self._update(status="saving", stage="Finalizing paired H5")
             try:
                 summary = {**self.status(), **result, "active": False}
                 recording.finish(analysis, summary, kinetics)
             except Exception as exc:
+                summary = None
                 result.update(status="failed", stop_reason="fault",
                               error=" | ".join(filter(None, (result["error"], f"H5 finalization failed: {exc}"))))
-            else:
-                if machine is not None:
-                    try:
-                        from vd2_paired_export import write_paired_metadata
-                        result.update(write_paired_metadata(summary["h5_path"], summary, machine))
-                    except (OSError, ValueError, RuntimeError) as exc:
-                        result["export_warning"] = f"H5 saved; JSON metadata unavailable: {exc}"
-                if summary["frames_recorded"]:
-                    try:
-                        result["manifest_path"] = self._project_writer(
-                            root, request.sample_name, Path(summary["h5_path"]),
-                            {**summary, **result, **getattr(recording, "note_info", {}), "machine_before": recording.machine_before,
-                             "machine_after": recording.machine_after})
-                    except (OSError, ValueError, KeyError) as exc:
-                        result["manifest_warning"] = f"Paired H5 saved; project history unavailable: {exc}"
-        # Publish capture completion first so the Faraday prompt is independent of DAT processing.
-        self._update(**result, active=False, stage="")
+        try:
+            if summary is not None:
+                self._publish_saved(root, request, recording, summary, machine, result)
+        finally:
+            # Release previews and publish the capture outcome before any DAT processing.
+            self._update(**result, active=False, stage="")
         if self._auto_treatment is not None and result["status"] == "completed" and result.get("manifest_path"):
             job_id = summary["job_id"]
 
@@ -340,7 +331,30 @@ class PairedAcquisition:
                     if self._state.get("job_id") == job_id:
                         self._state.update(fields)
 
-            self._auto_treatment(result["manifest_path"], request.sample_name, report, paired_run_id=job_id)
+            try:
+                self._auto_treatment(result["manifest_path"], request.sample_name, report, paired_run_id=job_id)
+            except Exception as exc:
+                report(treatment_status="failed", treatment_warning=f"DAT export unavailable: {exc}")
+
+    def _publish_saved(self, root, request, recording, summary, machine, result):
+        """Only a successful H5 close permits publication. Neither sink owns the capture outcome."""
+        if machine is not None:
+            try:
+                from vd2_paired_export import write_paired_metadata
+                metadata = write_paired_metadata(summary["h5_path"], summary, machine)
+                result["metadata_path"] = metadata["metadata_path"]
+            except Exception as exc:
+                result["export_warning"] = f"H5 saved; JSON metadata unavailable: {exc}"
+        if summary["frames_recorded"]:
+            try:
+                result["manifest_path"] = self._project_writer(
+                    root, request.sample_name, Path(summary["h5_path"]),
+                    {**summary, **result, **getattr(recording, "note_info", {}),
+                     "machine_before": recording.machine_before, "machine_after": recording.machine_after})
+            except Exception as exc:
+                result["manifest_warning"] = f"Paired H5 saved; project history unavailable: {exc}"
+                if self._auto_treatment is not None and result["status"] == "completed":
+                    result.update(treatment_status="skipped", treatment_warning="DAT export requires project history")
 
     def _run_direct(self, api, request, job):
         from contextlib import ExitStack
