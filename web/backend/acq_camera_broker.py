@@ -72,7 +72,9 @@ class CameraFrameBroker:
         self.decorate = None
         self.frame_events = frame_events
         self.pending_events = deque(maxlen=8)
-        self._reduce_frame = lru_cache(maxsize=4)(_half_frame)
+        # Unscoped preview calls have no publication lifetime. Camera
+        # streams cache reductions on the current publication instead.
+        self._reduce_frame = lru_cache(maxsize=1)(_half_frame)
         self.event_reads = self.event_drops = self.event_errors = 0
         self.source_mode = 'tango_poll'
         self.stop = threading.Event()
@@ -144,6 +146,16 @@ class CameraFrameBroker:
                 self.changed_frames += 1
             self.condition.notify_all()
 
+    def _expire_pixels(self, now):
+        """Under condition, drop expired images but keep identity and diagnostic age."""
+        for entry in self.entries.values():
+            value = entry['value']
+            age = value.get('age_seconds')
+            if (value.get('frame') and type(age) in (int, float)
+                    and age + max(0., now - entry['at']) >= 2.):
+                value.update(available=False, stale=True, frame=None)
+                entry.pop('reduce', None)
+
     def snapshot(self, channel=None, *, wait=.25):
         self._touch(channel)
         deadline = time.monotonic() + wait
@@ -156,6 +168,7 @@ class CameraFrameBroker:
             entry = self.entries.get(channel)
             if entry is None:
                 return unavailable('Waiting for camera observation')
+            self._expire_pixels(self.clock())
             value = copy.deepcopy(entry['value'])
             age = value.get('age_seconds')
             if type(age) in (int, float):
@@ -260,6 +273,7 @@ class CameraFrameBroker:
             self._update_metadata(self.clock())
             with self.condition:
                 self.condition.wait_for(lambda: self.pending_events or self.stop.is_set(), timeout=.25)
+                self._expire_pixels(self.clock())
                 if self.stop.is_set():
                     return
                 if not self.pending_events:
@@ -285,6 +299,7 @@ class CameraFrameBroker:
         while not self.stop.is_set():
             started = self.clock()
             with self.condition:
+                self._expire_pixels(started)
                 channels = [key for key, until in self.demand.items()
                             if until >= started or self.subscribers.get(key)]
                 if self.monitor_all:
@@ -321,7 +336,23 @@ class CameraFrameBroker:
             self.stop.wait(max(0., period - (self.clock() - started)))
 
     def preview(self, value):
-        return video_preview(value, reduce_frame=self._reduce_frame)
+        frame = value.get('frame')
+        if not frame or not value.get('available'):
+            return value
+        channel = frame.get('channel')
+        with self.condition:
+            reduce = self._reduce_frame if channel is None else _half_frame
+            # The immutable base64 string is shared by snapshot() and its
+            # source entry. Don't cache a late resize on a newer publication.
+            for key in (channel, None):
+                entry = self.entries.get(key)
+                current = entry and entry['value'].get('frame')
+                if current and current.get('data') is frame.get('data'):
+                    if 'reduce' not in entry:
+                        entry['reduce'] = lru_cache(maxsize=1)(_half_frame)
+                    reduce = entry['reduce']
+                    break
+        return video_preview(value, reduce_frame=reduce)
 
     def _publication(self, channel):
         # Wait on a token rather than keeping an obsolete entry and its

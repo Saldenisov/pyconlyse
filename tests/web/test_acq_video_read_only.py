@@ -201,6 +201,41 @@ def test_preview_stream_shutdown_releases_both_pixel_buffers(monkeypatch, close_
     assert ref() is None and reduced[0]() is None
 
 
+def test_live_reductions_follow_publications_and_expire_with_pixels(monkeypatch):
+    now = [0.]
+    resized = []
+    half_frame = acq_camera_broker._half_frame
+
+    def resize(width, height, data):
+        w, h, encoded = half_frame(width, height, data)
+        reduced = _Pixels(encoded)
+        resized.append(weakref.ref(reduced))
+        return w, h, reduced
+
+    monkeypatch.setattr(acq_camera_broker, '_half_frame', resize)
+    broker = CameraFrameBroker(None, None, clock=lambda: now[0])
+    monkeypatch.setattr(broker, 'start', lambda: None)
+    originals = []
+    for sequence in range(10):
+        data = _Pixels(base64.b64encode(bytes([sequence] * 4)).decode())
+        originals.append(weakref.ref(data))
+        broker.publish(2, dict(available=True, age_seconds=0., stale=False,
+                               frame=dict(width=2, height=2, sequence=sequence, channel=2, data=data)))
+        del data
+        for _ in range(3):
+            assert broker.preview(broker.snapshot(2))['frame']['preview']['width'] == 1
+        assert len(resized) == sequence + 1
+        assert all(ref() is None for ref in originals[:-1] + resized[:-1])
+        now[0] += .04
+
+    assert originals[-1]() is not None and resized[-1]() is not None
+    now[0] += 2
+    stale = broker.snapshot(2)
+    assert stale['stale'] and not stale['available'] and stale['frame'] is None
+    assert originals[-1]() is None and resized[-1]() is None
+    assert broker.close()
+
+
 def test_preview_cache_is_shared_by_one_brokers_views_only(monkeypatch):
     resize = acq_camera_broker._half_frame
     calls = []
