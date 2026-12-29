@@ -8,7 +8,16 @@ import Settings from './Settings';
 import Equipment from './Equipment';
 import TopasControl from './TopasControl';
 import Elyse from "./Elyse";
-import DataTreatment from "./DataTreatment";
+// The plot-heavy routes share global styles with other pages. Keep the
+// existing cascade in the entry bundle regardless of navigation order.
+import './css/TreatmentPreviewPlots.css';
+import './plotNavigation.css';
+import './css/TopSection.css';
+import './SkanaPanel.css';
+import './components/TreatmentFileDetails.css';
+import './css/DataWindowVD2.css';
+import './components/ServerSessionPicker.css';
+import './css/datatreatment.css';
 import StandaMotorsExample from './StandaMotorsExample';
 import DeviceClients from './DeviceClients';
 import PDUClients from './PDUClients';
@@ -16,10 +25,21 @@ import MagnetsClients from './MagnetsClients';
 import CamerasClients from './CamerasClients';
 import SpectroscopyClients from './SpectroscopyClients';
 import DAQmxClients from './DAQmxClients';
-import VacuumClients from './VacuumClients';
+import './css/VacuumClients.css';
 import LaserPointingClients from './LaserPointingClients';
 import ElectronicsClients from './ElectronicsClients';
-import PumpProbeV0 from './PumpProbeV0';
+import './pump-probe-v0/ReferenceQuality.css';
+import './components/VD2SampleLayout.css';
+import './pump-probe-v0/CurrentMonitor.css';
+import './components/AlignmentChannels.css';
+import './components/NeutralDensityFilter.css';
+import './components/VD2AlignmentControls.css';
+import './components/VD2ServerActions.css';
+import './components/VD2PDUControl.css';
+import './components/PumpProbeHelp.css';
+import './pump-probe-v0/TreatmentPanel.css';
+import './pump-probe-v0/RealZeroCalibration.css';
+import './css/PumpProbeV0.css';
 import PumpProbeVD2 from './PumpProbeVD2';
 import VD2ArduinoPage from './VD2ArduinoPage';
 import ZaberStagePage from './ZaberStagePage';
@@ -27,6 +47,29 @@ import { NeutralDensityPage } from './components/NeutralDensityFilter';
 import ExperimentPreparation from './ExperimentPreparation';
 import ExperimentHelp from './ExperimentHelp';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+
+function deferredPage(label, load) {
+  // Keep navigation usable if a deploy retired an old chunk. Never reload
+  // automatically while an operator may have other work in progress.
+  const Page = React.lazy(() => load().catch(() => ({
+    default: () => (
+      <div role="alert">
+        Could not load {label}. <button type="button" onClick={() => window.location.reload()}>Reload page</button>
+      </div>
+    ),
+  })));
+  return function DeferredPage() {
+    return (
+      <React.Suspense fallback={<div role="status">Loading {label}…</div>}>
+        <Page />
+      </React.Suspense>
+    );
+  };
+}
+
+const DataTreatment = deferredPage('Data Treatment', () => import(/* webpackChunkName: "treatment" */ './DataTreatment'));
+const VacuumClients = deferredPage('Vacuum', () => import(/* webpackChunkName: "vacuum" */ './VacuumClients'));
+const PumpProbeV0 = deferredPage('Pump-Probe V0', () => import(/* webpackChunkName: "v0" */ './PumpProbeV0'));
 
 function App() {
   return (
