@@ -83,7 +83,7 @@ class CameraFrameBroker:
 
     def start(self):
         with self.condition:
-            if self.thread is None:
+            if self.thread is None and not self.stop.is_set():
                 self.thread = threading.Thread(target=self._run, name='supervision-camera-web', daemon=True)
                 self.thread.start()
 
@@ -91,6 +91,8 @@ class CameraFrameBroker:
         if channel is not None and (type(channel) is not int or not 0 <= channel <= 4294967295):
             raise ValueError('Actual unsigned camera channel required')
         with self.condition:
+            if self.stop.is_set():
+                return
             if channel not in self.demand and len(self.demand) >= self.max_channels:
                 expired = [key for key, until in self.demand.items()
                            if until < self.clock() and not self.subscribers.get(key)]
@@ -124,6 +126,8 @@ class CameraFrameBroker:
         value = copy.deepcopy(value)
         identity = camera_identity(value)
         with self.condition:
+            if self.stop.is_set():
+                return
             if channel not in self.entries and len(self.entries) >= self.max_channels:
                 victims = [key for key in self.entries if not self.subscribers.get(key)
                            and self.demand.get(key, 0) < stamp]
@@ -160,11 +164,13 @@ class CameraFrameBroker:
         self._touch(channel)
         deadline = time.monotonic() + wait
         with self.condition:
-            while channel not in self.entries and wait > 0:
+            while channel not in self.entries and wait > 0 and not self.stop.is_set():
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
                 self.condition.wait(remaining)
+            if self.stop.is_set():
+                return unavailable('Camera observer stopped')
             entry = self.entries.get(channel)
             if entry is None:
                 return unavailable('Waiting for camera observation')
@@ -246,6 +252,8 @@ class CameraFrameBroker:
             self.metadata_error = True
 
     def _publish_observation(self, channel, value, read_started, *, alias=False):
+        if self.stop.is_set():
+            return False
         elapsed = max(0., self.clock() - read_started)
         if type(value.get('age_seconds')) in (int, float):
             value = copy.deepcopy(value)
@@ -382,6 +390,8 @@ class CameraFrameBroker:
                 if self.stop.is_set() or started >= deadline:
                     break
                 value = self.snapshot(channel, wait=.25)
+                if self.stop.is_set():
+                    break
                 identity = camera_identity(value)
                 marker = (identity, value.get('available'), value.get('stale'), value.get('error'))
                 # No repeated pixel copies on owner heartbeats. Status refreshes
@@ -403,18 +413,18 @@ class CameraFrameBroker:
     def close(self):
         self.stop.set()
         with self.condition:
+            # A stalled source can outlive join(). Release stored frames now.
+            # publish() and _queue_event() reject late reads under this lock.
+            self.pending_events.clear()
+            self.entries.clear()
+            self.demand.clear()
             # Detach the cache. A concurrent resize can finish after close()
             # and repopulate an LRU if it is only cleared in place.
             self._reduce_frame = _half_frame
             self.condition.notify_all()
         if self.thread:
             self.thread.join(4 if self.frame_events is not None else 2)
-        if self.thread is not None and self.thread.is_alive():
-            return False
-        with self.condition:
-            self.pending_events.clear()
-            self.entries.clear()
-        return True
+        return self.thread is None or not self.thread.is_alive()
 
 
 def gzip_events(events):

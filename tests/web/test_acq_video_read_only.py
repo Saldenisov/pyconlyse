@@ -161,6 +161,56 @@ def test_broker_shutdown_releases_queued_wire_records_and_latest_pixels():
     assert all(ref() is None for ref in refs)
 
 
+def test_stalled_camera_shutdown_drops_backlog_and_refuses_late_publication():
+    broker = CameraFrameBroker(None, None)
+    held = []
+
+    def publish(sequence):
+        pixels = _Pixels('AQIDBA==')
+        held.append(weakref.ref(pixels))
+        broker.publish(2, dict(available=True, frame=dict(
+            sequence=sequence, channel=2, data=pixels,
+        )))
+        broker._queue_event(lambda: pixels)
+
+    publish(1)
+    assert held[0]() is not None
+    # A worker returning from an in-flight read during join must not
+    # repopulate the broker, even when it misses the shutdown deadline.
+    broker.thread = SimpleNamespace(
+        join=lambda timeout: publish(2), is_alive=lambda: True
+    )
+    assert broker.close() is False
+    publish(3)
+    assert not broker.entries and not broker.pending_events
+    assert all(ref() is None for ref in held)
+    broker.thread = None
+    assert broker.close() is True
+    assert not broker.snapshot(2, wait=0)['available']
+    assert broker.thread is None
+
+
+def test_close_interrupts_snapshot_wait_without_a_new_frame(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    broker = CameraFrameBroker(None, None)
+    waiting = Event()
+    wait = broker.condition.wait
+
+    def observed_wait(timeout):
+        waiting.set()
+        return wait(timeout)
+
+    monkeypatch.setattr(broker, 'start', lambda: None)
+    monkeypatch.setattr(broker.condition, 'wait', observed_wait)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(broker.snapshot, 2, wait=4)
+        assert waiting.wait(2)
+        assert broker.close()
+        assert not result.result(timeout=1)['available']
+
+
 def test_observer_json_size_limit_counts_utf8_bytes(monkeypatch):
     monkeypatch.setattr(api, 'MAX_JSON_BYTES', 9)
     assert api._observer_json('{"x":"1"}') == {'x': '1'}
