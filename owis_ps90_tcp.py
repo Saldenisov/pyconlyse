@@ -22,7 +22,7 @@ from contextlib import nullcontext
 from functools import wraps
 from math import isfinite
 from threading import Lock
-from typing import Callable, Optional, Tuple, Union
+from typing import Callable, Optional
 
 
 _log = logging.getLogger(__name__)
@@ -30,14 +30,25 @@ _STOP_COMMANDS = frozenset(f"STOP{axis}" for axis in range(1, 10))
 
 
 class DispatchCancelled(Exception):
-    """The dispatch guard rejected a command before any bytes were sent."""
+    """A guard or deadline prevented a command before any bytes were sent."""
 
 
 def _serialized(function):
     @wraps(function)
     def exchange(self, *args, **kwargs):
-        with self.exchange_lock:
+        deadline = kwargs.get("deadline")
+        if deadline is None:
+            with self.exchange_lock:
+                return function(self, *args, **kwargs)
+        if self._replies is None:
+            raise ValueError("A PS90 query deadline requires framed transport")
+        left = self._replies.time_left(deadline)
+        if not left or not self.exchange_lock.acquire(timeout=left):
+            raise socket.timeout("PS90 exchange lock deadline expired")
+        try:
             return function(self, *args, **kwargs)
+        finally:
+            self.exchange_lock.release()
     return exchange
 
 
@@ -148,6 +159,7 @@ class OwisPS90TCP:
     def send_command(
         self, command: str, expect_response: bool = True, *,
         before_dispatch: Optional[Callable[[], bool]] = None,
+        deadline: Optional[float] = None,
     ) -> str:
         """
         Send ASCII command and receive response.
@@ -156,6 +168,7 @@ class OwisPS90TCP:
             command: Command string (CR will be appended)
             expect_response: Whether to wait for response
             before_dispatch: Lock-free permission check inside the exchange lock
+            deadline: Absolute monotonic deadline for a framed query
             
         Returns:
             Response string (stripped of whitespace)
@@ -176,7 +189,7 @@ class OwisPS90TCP:
             raise ConnectionError("PS90 stream lost synchronization, reconnect required")
         started = time.monotonic()
         try:
-            reply = self._exchange(command, expect_response, before_dispatch)
+            reply = self._exchange(command, expect_response, before_dispatch, deadline)
         except OSError as error:
             self._replies.synchronized = False
             _log.warning(
@@ -193,7 +206,7 @@ class OwisPS90TCP:
             )
         return reply
 
-    def _exchange(self, command, expect_response, before_dispatch):
+    def _exchange(self, command, expect_response, before_dispatch, deadline=None):
         # Consume pending action acknowledgements before sending the query.
         if expect_response:
             self._drain_socket()
@@ -207,10 +220,23 @@ class OwisPS90TCP:
                 raise DispatchCancelled("Dispatch guard failed") from error
             if not allowed:
                 raise DispatchCancelled("Dispatch cancelled")
-        self._socket.sendall(cmd_bytes)
-        
-        if self.command_delay > 0:
-            time.sleep(self.command_delay)
+        delay = self.command_delay
+        if deadline is None:
+            self._socket.sendall(cmd_bytes)
+        else:
+            left = self._replies.time_left(deadline)
+            if left <= delay:
+                # The query has not gone out. No untagged reply can be pending.
+                raise DispatchCancelled("PS90 query deadline exhausted")
+            self._socket.settimeout(min(self.timeout, left))
+            try:
+                self._socket.sendall(cmd_bytes)
+            finally:
+                self._socket.settimeout(self.timeout)
+            delay = min(delay, self._replies.time_left(deadline))
+
+        if delay > 0:
+            time.sleep(delay)
         
         if not expect_response:
             if self._replies is not None:
@@ -219,7 +245,7 @@ class OwisPS90TCP:
             return ""
             
         if self._replies is not None:
-            return self._replies.read(self._socket, self.timeout)
+            return self._replies.read(self._socket, self.timeout, deadline=deadline)
 
         # Legacy standalone callers expect a single receive and "" on timeout.
         try:
@@ -228,9 +254,9 @@ class OwisPS90TCP:
         except socket.timeout:
             return ""
     
-    def query(self, command: str) -> str:
+    def query(self, command: str, *, deadline: Optional[float] = None) -> str:
         """Send query command and return response."""
-        return self.send_command(command, expect_response=True)
+        return self.send_command(command, expect_response=True, deadline=deadline)
     
     # ==================== System Commands ====================
     
@@ -289,12 +315,16 @@ class OwisPS90TCP:
         except:
             return -1
     
-    def get_position(self, axis: int, *, strict: bool = False) -> float:
+    def get_position(
+        self, axis: int, *, strict: bool = False, deadline: Optional[float] = None,
+    ) -> float:
         """Get increments. Strict readback distinguishes lost telemetry from zero."""
-        return self._read_counts(f"?CNT{axis}", axis, strict)
+        return self._read_counts(f"?CNT{axis}", axis, strict, deadline)
 
-    def _read_counts(self, command: str, axis: int, strict: bool) -> float:
-        resp = self.query(command)
+    def _read_counts(
+        self, command: str, axis: int, strict: bool, deadline: Optional[float] = None,
+    ) -> float:
+        resp = self.query(command) if deadline is None else self.query(command, deadline=deadline)
         if strict:
             if "_" in resp:  # Python numeric separators are not PS90 wire syntax.
                 raise ValueError(f"Malformed count for axis {axis}")

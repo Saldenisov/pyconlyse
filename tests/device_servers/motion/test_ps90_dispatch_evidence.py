@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture
 def replay(monkeypatch):
-    from DeviceServers.motion.owis import ps90_tcp_adapter, ps90_vendor
+    from DeviceServers.motion.owis import ps90_stream, ps90_tcp_adapter, ps90_vendor
 
     device = ps90_vendor.PS90VendorCalls()
     device.lib = ps90_tcp_adapter._PS90TcpAdapter("simulator", command_delay=0)
@@ -16,6 +16,9 @@ def replay(monkeypatch):
     replies = []
 
     class Socket:
+        def settimeout(self, value):
+            self.timeout = value
+
         def sendall(self, data):
             commands.append(data.decode("ascii").rstrip("\r"))
 
@@ -31,10 +34,11 @@ def replay(monkeypatch):
     device.lib._controller._drain_socket = lambda: None
     monkeypatch.setattr(ps90_vendor, "sleep", lambda _: None)
     # Advance beyond the deadline after one observation. Never sleep on hardware.
-    clock = iter((0.0, 0.1, 2.0))
-    monkeypatch.setattr(ps90_tcp_adapter, "time", SimpleNamespace(
-        monotonic=lambda: next(clock), sleep=lambda _: None
-    ))
+    clock = SimpleNamespace(now=0.0)
+    clock.monotonic = lambda: clock.now
+    clock.sleep = lambda _: setattr(clock, "now", 2.0)
+    monkeypatch.setattr(ps90_tcp_adapter, "time", clock)
+    monkeypatch.setattr(ps90_stream, "monotonic", clock.monotonic)
     return device, commands, replies
 
 
@@ -238,8 +242,8 @@ def test_proof_cannot_span_socket_replacement(replay, replace_at):
     query = controller.query
     replies.extend(("100", "R", "200"))
 
-    def replace(command):
-        result = query(command)
+    def replace(command, **options):
+        result = query(command, **options)
         stage = "status" if command == "?ASTAT" else "count" if "PGO1" in commands else "baseline"
         if stage == replace_at:
             controller._socket = type(controller._socket)()
@@ -253,4 +257,7 @@ def test_proof_cannot_span_socket_replacement(replay, replace_at):
         assert commands == ["?CNT1"]
     else:
         assert detail.startswith("PS90 motion unconfirmed")
-        assert commands.count("PGO1") == 1
+        expected = ["?CNT1", "PGO1", "?ASTAT"]
+        if replace_at == "count":
+            expected.append("?CNT1")
+        assert commands == expected

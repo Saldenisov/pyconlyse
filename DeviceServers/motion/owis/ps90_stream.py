@@ -56,23 +56,35 @@ class ReplyStream:
             self._ack_started = True
         return answer
 
-    def read(self, sock: socket.socket, timeout: float) -> str:
-        # A trickle of bytes or acknowledgements must not reset the deadline.
-        deadline = monotonic() + timeout
+    @staticmethod
+    def time_left(deadline: float) -> float:
+        return max(0.0, deadline - monotonic())
+
+    def read(
+        self, sock: socket.socket, timeout: float, *, deadline: Optional[float] = None,
+    ) -> str:
+        # A trickle of bytes or acknowledgements must not reset either deadline.
+        expires = monotonic() + timeout
+        if deadline is not None:
+            expires = min(expires, deadline)
         remaining = self.MAX_BYTES
         changed_timeout = False
         try:
             while remaining > 0:
+                if deadline is not None or remaining < self.MAX_BYTES:
+                    left = self.time_left(expires)
+                    if not left:
+                        raise socket.timeout("PS90 reply deadline expired")
+                    sock.settimeout(left)
+                    changed_timeout = True
                 chunk = sock.recv(min(1024, remaining))
                 remaining -= len(chunk)
                 answer = self.feed(chunk, waiting=True)
                 if answer is not None:
+                    # recv may resume after its deadline with a complete line.
+                    if monotonic() >= expires:
+                        raise socket.timeout("PS90 reply deadline expired")
                     return answer
-                left = deadline - monotonic()
-                if left <= 0:
-                    raise socket.timeout("PS90 reply deadline expired")
-                sock.settimeout(left)
-                changed_timeout = True
             raise ProtocolError("PS90 reply exceeded byte budget")
         finally:
             if changed_timeout:

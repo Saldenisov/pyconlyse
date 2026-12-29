@@ -1,6 +1,5 @@
 """Exercise public PS90 commands through the vendor wrapper with simulated TCP and DLL backends."""
 
-from itertools import count
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +18,9 @@ class SimulatedSocket:
     @property
     def writes(self):
         return [cmd for cmd in self.commands if not cmd.startswith("?")]
+
+    def settimeout(self, value):
+        self.timeout = value
 
     def sendall(self, data):
         command = data.decode("ascii").rstrip("\r")
@@ -44,7 +46,8 @@ class SimulatedSocket:
 
 @pytest.fixture
 def rig(monkeypatch):
-    from DeviceServers.motion.owis import DS_OWIS_PS90 as ps90, ps90_tcp_adapter, ps90_vendor
+    from DeviceServers.motion.owis import DS_OWIS_PS90 as ps90
+    from DeviceServers.motion.owis import ps90_stream, ps90_tcp_adapter, ps90_vendor
 
     device = ps90.DS_OWIS_PS90()
     device.device_id = "1"
@@ -72,10 +75,11 @@ def rig(monkeypatch):
 
     monkeypatch.setattr(ps90, "Thread", schedule)
     monkeypatch.setattr(ps90_vendor, "sleep", lambda _: None)
-    ticks = count(step=0.25)
-    monkeypatch.setattr(ps90_tcp_adapter, "time", SimpleNamespace(
-        monotonic=lambda: next(ticks), sleep=lambda _: None
-    ))
+    clock = SimpleNamespace(now=0.0)
+    clock.monotonic = lambda: clock.now
+    clock.sleep = lambda t: setattr(clock, "now", clock.now + t)
+    monkeypatch.setattr(ps90_tcp_adapter, "time", clock)
+    monkeypatch.setattr(ps90_stream, "monotonic", clock.monotonic)
     return SimpleNamespace(device=device, wire=wire, workers=workers, states=ps90.DevState)
 
 
@@ -168,8 +172,8 @@ def test_stop_between_exchanges_cannot_be_undone_by_inflight_move(rig, before_di
     query = controller.query
     stops = []
 
-    def interrupt(command):
-        reply = query(command)
+    def interrupt(command, **options):
+        reply = query(command, **options)
         # Issue a real stop after the exchange lock is released, before the
         # adapter consumes its preflight count or first confirmation status.
         dispatched = "PGO1" in rig.wire.commands

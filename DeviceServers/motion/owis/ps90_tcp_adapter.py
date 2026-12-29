@@ -117,16 +117,18 @@ class _PS90TcpAdapter:
         gear_ratio = float(gear_ratio) if gear_ratio else 1.0
         return pitch, inc_rev, gear_ratio
 
-    def _status_vector(self) -> str:
-        astat = (self._controller.query("?ASTAT") or "").strip().upper()
+    def _status_vector(self, *, deadline: Optional[float] = None) -> str:
+        query = self._controller.query
+        reply = query("?ASTAT") if deadline is None else query("?ASTAT", deadline=deadline)
+        astat = (reply or "").strip().upper()
         # A diagnostic like TIMEOUT or ERROR is not an array of axis
         # states. U denotes an unused slot on the supported firmware.
         if any(ch not in "RTMOLUI" for ch in astat):
             return ""
         return astat
 
-    def _astat_axis_char(self, axis: int) -> str:
-        astat = self._status_vector()
+    def _astat_axis_char(self, axis: int, *, deadline: Optional[float] = None) -> str:
+        astat = self._status_vector(deadline=deadline)
         idx = int(axis) - 1
         return astat[idx] if 0 <= idx < len(astat) else ""
 
@@ -415,11 +417,12 @@ class _PS90TcpAdapter:
             target = self._target_counts.get(axis_i)
             deadline = time.monotonic() + 1.5
             while time.monotonic() < deadline:
-                ch = self._astat_axis_char(axis_i)
+                ch = self._astat_axis_char(axis_i, deadline=deadline)
                 if self._controller._socket is not connection or ch not in ("R", "T", "M"):
                     return self._fail(GO_UNCONFIRMED)
-                pos_now = self._controller.get_position(axis_i, strict=True)
-                if self._controller._socket is not connection:
+                pos_now = self._controller.get_position(axis_i, strict=True, deadline=deadline)
+                left = deadline - time.monotonic()
+                if self._controller._socket is not connection or left <= 0:
                     return self._fail(GO_UNCONFIRMED)
                 if ch == "T":
                     return self._ok()
@@ -427,7 +430,7 @@ class _PS90TcpAdapter:
                     return self._ok()
                 if abs(pos_now - pos_before) >= 2.0:
                     return self._ok()
-                time.sleep(0.05)
+                time.sleep(min(0.05, left))
         except Exception:
             return self._fail(GO_UNCONFIRMED)
         return self._fail(GO_UNCONFIRMED)
