@@ -550,6 +550,32 @@ In a separate five-trial comparison the first preview took 80.97 → 83.68 ms an
 
 The main offline suite passed 2,706 tests in 509.49 s including 13 cleaning I/O cases. One of 459 Web tests exceeded its 15 s process startup deadline during the concurrent run. A separate Web run passed all 459 in 76.41 s with the same deadline. The timing failure was not reproduced in isolation. Python reported the existing pytest isolation and XP receiver warnings. Six frontend suites passed 49 tests. No production service or equipment was restarted.
 
+## Selection previews and folder I/O · 29 December 2026
+
+Baseline `f26436c54`. Moving a cursor changes the averaging region. For a fixed frame it leaves the calibrated axes, pixels and beam label unchanged. Previously the paired H5 viewer opened the file three times per request and DAT validation parsed the table separately from both display reads. The H5 reader now obtains axes, phase and the selected frame from one handle. The DAT reader detaches axis arrays from their parent table, so retaining file metadata no longer keeps past detector maps alive.
+
+| Local synthetic workload | Baseline | Updated |
+|---|---:|---:|
+| 20 cursor positions on one H5 frame, file opens | 60 | 1 |
+| Raw H5 array payload, MiB | 5 | 0.25 |
+| Same 20 views, median ms | 106.06 | 25.26 |
+| DAT validation and six views, table parses | 3 | 1 |
+| Same DAT workflow, median ms | 71.11 | 25.76 |
+| Retained Python allocations after 16 DAT files, MiB | 8.12 | 0.31 |
+| Peak Python allocations for finite frame statistics, MiB | 1.126 | 0.134 |
+
+The two workflows used 512 × 256 maps and three alternating trials. The four-frame H5 stored uint16 pixels. The DAT contained six decimal places. The memory checks used 16 distinct 256 × 128 DAT maps under `tracemalloc` after garbage collection, and a contiguous 512 × 256 float64 frame for statistics. These measurements exclude native caches. Timing includes local I/O. Array payload measures decoded samples requested by the service. It does not measure storage-device traffic.
+
+One read-only DAT table up to 16 MiB can remain in each opener. Desktop maps remain writable and independent. The selection cache retains one H5 frame per session, up to four sessions and an estimated 16 MiB combined per service, separate from the SAM cache. The key includes file identity, size, modification time, frame number and the first-frame rule. Recording, external and virtual inputs bypass retention. A full reset released all 32 tracked frames after 96 requests across eight sessions. Four frames remained before the reset. No H5 handles remained open.
+
+Folder summaries now inspect the H5 axes and dataset shape directly. A seekable in-memory SMB test stream served 14,568 of 2,114,080 bytes without staging the file or decoding a detector map. Local mappings take precedence. Non-seekable SMB inputs keep the existing staging path. Network latency and physical disk activity were not measured. File inspection checks metadata only. Export continues to verify source frames independently.
+
+Comparisons matched all 432 file-info, preview and selection responses across 24 H5 and 24 DAT inputs. Cases included legacy indices, beam labels, both detector orientations, square maps, nonfinite pixels and both first-frame rules.
+
+Read-only checks on `E:/DATA_VD2/20261222_Air_WS10_gratings` used the four canonical paired H5 captures and the four photodiode DAT exports. All 24 responses matched the baseline, covering file metadata and two selections on the first frame of each file. Across both implementations the check requested 10,403,840 bytes of raw detector arrays. The updated summary requested no detector pixels. File sizes and modification times were unchanged and no HDF5 handles remained open. The separate instrument dumps with `frames` instead of `raw_data` are outside the canonical reader's schema.
+
+The final offline run passed 2,734 main tests in 196.23 s and 459 Web tests in 48.13 s. This includes 28 new selection and I/O cases. The existing pytest isolation and XP receiver warnings remain. No server, site configuration or hardware state was changed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.

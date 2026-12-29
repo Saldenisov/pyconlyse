@@ -70,6 +70,7 @@ tests/device_servers/motion/test_ps90_tcp_concurrency.py
 tests/unit/test_treatment_cleaning_math.py
 tests/unit/test_treatment_cleaning_h5.py
 tests/unit/test_treatment_cleaning_io.py
+tests/unit/test_treatment_selection_io.py
 tests/web/test_vd2_preview_polling.py
 tests/unit/test_vd2_project_inspection.py
 tests/web/test_vd2_waveform_evidence.py
