@@ -10,7 +10,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Union, Tuple
+from typing import Tuple, Union
 
 import numpy as np
 
@@ -43,13 +43,14 @@ class Opener:
         if not logger:
             logger = module_logger
         self.logger = logger
-        self.paths: Dict[Path, CriticalInfo] = OrderedDict()
+        self.paths: OrderedDict[Path, CriticalInfo] = OrderedDict()
 
     def add_critical_info(self, info: CriticalInfo):
-        if info.file_path not in self.paths:
-            if len(self.paths) > 100:
-                self.paths.popitem()  # Remove first element from ordered dict
-            self.paths[info.file_path] = info
+        # A restore or in-place export can replace the file under the same name.
+        self.paths[info.file_path] = info
+        self.paths.move_to_end(info.file_path)
+        if len(self.paths) > 100:
+            self.paths.popitem(last=False)
 
     def fill_critical_info(self, file_path: Path) -> Tuple[bool, str]:
         if file_path.suffix not in ['.img', '.his', '.dat', '.h5']:
