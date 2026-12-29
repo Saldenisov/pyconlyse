@@ -122,24 +122,20 @@ class TreatmentCleaning:
         if not hasattr(opener, "give_all_maps"):
             raise ValueError("Selected file type does not support cleaning preview")
 
-        measurements = runtime_measurements or self._give_all_maps_for_cleaning(
-            opener,
-            active_file_path,
-        )
-        if not has_cleaning_state:
-            measurements, includes_deleted = self._reconstruct_h5_measurements_with_deleted(
-                active_file_path,
-                info,
-                measurements,
-            )
-        else:
-            includes_deleted = False
-        if not measurements:
-            raise ValueError("No measurements were found in the selected file")
+        includes_deleted = False
+        if not has_cleaning_state and isinstance(opener, H5Opener):
+            from treatment_cleaning_h5 import read_h5_traces
 
-        kinetics = kinetics_traces(
-            [measurement.data for measurement in measurements], context="Cleaning preview"
-        )
+            kinetics, includes_deleted = read_h5_traces(active_file_path, opener, info)
+        else:
+            measurements = runtime_measurements or self._give_all_maps_for_cleaning(
+                opener, active_file_path
+            )
+            if not measurements:
+                raise ValueError("No measurements were found in the selected file")
+            kinetics = kinetics_traces(
+                [m.data for m in measurements], context="Cleaning preview"
+            )
         average = np.mean(kinetics, axis=0)
         indices = self._sample_indices(kinetics.shape[0], max(1, int(trace_limit)))
         can_use_log = can_use_log_scale(kinetics)
@@ -150,9 +146,9 @@ class TreatmentCleaning:
             "cleaned_state": bool(has_cleaning_state),
             "includes_deleted_measurements": bool(includes_deleted),
             "original_measurements": (
-                runtime_original_count if has_cleaning_state else int(len(measurements))
+                runtime_original_count if has_cleaning_state else len(kinetics)
             ),
-            "current_measurements": int(len(measurements)),
+            "current_measurements": len(kinetics),
             "shown_measurements": int(len(indices)),
             "time_scale": getattr(info, "scaling_yunit", "") or "",
             "x": np.asarray(info.timedelays, dtype=float).tolist(),

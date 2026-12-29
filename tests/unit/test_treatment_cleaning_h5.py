@@ -199,6 +199,58 @@ def test_legacy_does_not_replace_archive_if_indices_would_lose_a_map(
     assert list(tmp_path.iterdir()) == [path]
 
 
+def _session(path):
+    return {"paths": {"ABS": str(path)}}
+
+
+@pytest.mark.parametrize("transpose", [True, False])
+@pytest.mark.parametrize("dtype", ["uint16", "float32", "float64"])
+def test_h5_preview_reads_one_map_including_excluded_frames(
+    tmp_path, monkeypatch, transpose, dtype
+):
+    path = tmp_path / "test.h5"
+    maps = _archive(path, 32).astype(dtype)
+    if dtype.startswith("float"):
+        maps = np.random.default_rng(42).normal(size=maps.shape).astype(dtype)
+    with h5py.File(path, "a") as f:
+        del f["raw_data"]
+        f["raw_data"] = maps.transpose(0, 2, 1) if transpose else maps
+    _selection(path, [False, True] * 16)
+    seen = []
+    getitem = h5py.Dataset.__getitem__
+
+    def observe(self, key, *args, **kw):
+        if self.name == "/raw_data":
+            assert isinstance(key, (int, np.integer))
+            assert not any(ref() is not None for ref in seen)
+        data = getitem(self, key, *args, **kw)
+        if self.name == "/raw_data":
+            seen.append(weakref.ref(data))
+        return data
+
+    monkeypatch.setattr(h5py.Dataset, "__getitem__", observe)
+    view = TreatmentDataService().get_cleaning_view(
+        "sample", _session(path), trace_limit=2
+    )
+    assert len(seen) == len(maps)
+    assert not any(ref() is not None for ref in seen)
+    expected = maps.astype(float).mean(axis=1)
+    assert view["average"] == expected.mean(axis=0).tolist()
+    assert [t["y"] for t in view["traces"]] == expected[[0, -1]].tolist()
+    assert view["current_measurements"] == 32
+    assert view["x"] == [0.1, 0.3, 0.7]
+
+
+def test_preview_restores_implicit_legacy_indices_without_changing_original(tmp_path):
+    path = tmp_path / "legacy.h5"
+    raw = _legacy(path, kept=None)
+    before = path.read_bytes()
+    view = TreatmentDataService().get_cleaning_view("sample", _session(path))
+    assert view["includes_deleted_measurements"]
+    assert [t["y"] for t in view["traces"]] == raw.mean(axis=1).tolist()
+    assert before == path.read_bytes()
+
+
 def _save(source, target, maps, **extra):
     info = SimpleNamespace(
         wavelengths=np.linspace(600, 400, 5),

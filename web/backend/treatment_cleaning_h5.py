@@ -248,3 +248,35 @@ def write_sam_maps(output, source, info, indexed_maps):
             raise ValueError(f"Map {i + 1} has inconsistent dimensions")
         data[i] = frame
         del frame
+
+
+def _source_rows(source):
+    raw = source["raw_data"]
+    if raw.ndim != 3:
+        raise ValueError("Cleaning preview requires map-based treatment data")
+    if "deleted/data" not in source or not source["deleted/data"].size:
+        return [(raw, i) for i in range(len(raw))], False
+    kept, removed = _legacy_order(source)
+    deleted = source["deleted/data"]
+    rows = [None] * (len(kept) + len(removed))
+    for dataset, indices in ((raw, kept), (deleted, removed)):
+        for offset, index in enumerate(indices):
+            rows[index] = (dataset, offset)
+    return rows, True
+
+
+def read_h5_traces(path, opener, info):
+    """Reduce the complete archive, including hidden maps, in original order."""
+    from treatment_cleaning_math import kinetics_traces
+
+    with h5py.File(path, "r") as source:
+        rows, includes_deleted = _source_rows(source)
+        if not rows:
+            raise ValueError("No measurements were found in the selected file")
+        for i, (dataset, offset) in enumerate(rows):
+            frame = opener._reorient_data2d(dataset[offset], info)
+            if not i:
+                traces = np.empty((len(rows), frame.shape[1]), dtype=float)
+            traces[i] = kinetics_traces([frame], context="Cleaning preview")[0]
+            del frame
+    return traces, includes_deleted
