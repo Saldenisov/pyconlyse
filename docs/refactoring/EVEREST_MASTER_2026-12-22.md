@@ -460,6 +460,28 @@ Conversion writes a sibling temporary file and closes both the input iterator an
 
 A failed worker launch releases its session reservation. Disk errors terminate compression polling. Only the owning treatment session receives its compression status. Starting another job of the same kind discards terminal progress records at least one hour old, following the SK-Ana retention interval. Running jobs, measurement plans, files and durable queue history are independent of this cleanup.
 
+## VD2 Live and ELYSE camera stability · 29 December 2026
+
+Baseline `f409eac59`. At an average of 16 pairs, a 32-frame VD2 ring lost the oldest complete pair as soon as the first frame of the next pair arrived. The full-window reader returned `vd2-live-wait`, while the partial-window display fell back to 15 pairs. Both now retain the same 16 complete pairs until the next pair closes. The extra history slot costs at most one more uint16 frame, 0.62 MiB at 640 × 508 or 8 MiB at 2048 × 2048. Recording queue capacity, trigger order and the loss-of-phase check are unchanged.
+
+The independent focus reader accumulates validated uint16 frames into one float32 map on the SDK thread. Sums of up to 16 frames are exact. Tests covered a reused noncontiguous SDK buffer, empty windows, a first-valid cutoff and an invalid frame. Completed failures release their traceback references. Timed-out operations retain their existing outstanding-call guard. The class declaration comparison reports the replacement of private `_read_focus_history` with `_read_focus_average`. All 41 public declaration entries matched the baseline.
+
+| Synthetic operation on Everest | Peak traced MiB before → after | Median ms before → after |
+|---|---:|---:|
+| DCAM focus average, 16 frames, 640 × 508 | 12.41 → 2.48 | 9.41 → 5.61 |
+| DCAM focus average, 16 frames, 2048 × 2048 | 160.01 → 32.00 | 127.50 → 84.03 |
+| ELYSE centroid, 768 × 576, uniform background and localized spot | 3.51 → 0.17 | 3.98 → 0.72 |
+| ELYSE centroid, same geometry, noisy background and localized spot | 3.51 → 3.51 | 4.17 → 2.61 |
+| ELYSE centroid, same geometry, uniform field | 3.51 → 0.06 | 4.03 → 0.22 |
+
+Timings are medians of 11 alternating runs per implementation. The memory column reports the median of three separate tracemalloc peaks. The DCAM comparison includes packet assembly with preallocated fake camera inputs, excluding SDK scheduling and transport. All 1,200 focus replies matched byte for byte. All 600 serialized ELYSE analyses matched, including profiles and centroid coordinates. Integer and half-integer thresholds allow exact strip sums. Other thresholds retain the full float64 reduction order.
+
+After a confirmed Stop, a VD2 read or an encode still in progress returns `no_valid_image`. Tests held the camera transfer, PNG encoder and gzip encoder across Stop. In ELYSE a repeated observation can increase the recorded age or expire the centroid. A duplicate cannot make it current again or add an archive entry. The broker drops queued events and cached images before waiting for a stalled source. Its close result still reports whether the worker exited.
+
+The synthetic preview benchmark above reported a process working set of 52.51 MiB initially, 69.64 MiB after 500 frames, 69.63 MiB after 2,000 and 53.14 MiB after closure. Ten separate 60-frame cycles released all VD2 history frames, ELYSE channels and subscribers. These checks do not measure a hardware session, browser process, native DCAM buffers or the XP acquisition service.
+
+Both offline selections ran under Python 3.12.14 with network access denied. The main selection passed 2,601 tests in 219.80 s and the Web selection passed 459 tests in 55.00 s. Each reported an already imported pytest isolation plugin. The main run also reported four `utcnow()` deprecation warnings in the two legacy XP receivers.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
