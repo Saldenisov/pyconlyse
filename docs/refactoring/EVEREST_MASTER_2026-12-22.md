@@ -508,6 +508,29 @@ Lifetime tests check that a consumed DCAM packet, warmup frames and completed pa
 
 Both offline selections ran under Python 3.12.14 with network access denied. The main selection passed 2,645 tests in 218.71 s. The Web selection passed 459 tests in 61.62 s. Each reported an already imported pytest isolation plugin. The main run also reported four `utcnow()` deprecation warnings in the legacy XP receivers. No instrument or service was restarted.
 
+## H5 cleaning in Data Treatment · 29 December 2026
+
+Baseline `618ccc621`. The SAM preview held every detector map while drawing a subset of the traces. After analysis the session retained both the selected and the rejected maps. The H5 reader now reduces one map at a time. Sessions retain the traces, surfaces, indices and a process-local fingerprint for each map. Export rereads the source and verifies the axes and pixels against the selection. VD2 recordings with `raw_sha256` also retain the original detector layout and dtype. Export checks the persisted SHA-256 values independently.
+
+| Synthetic operation on Everest | Peak traced MiB before → after | Median ms before → after |
+|---|---:|---:|
+| Preview 96 maps, show 8 traces | 24.36 → 0.58 | 41.81 → 31.71 |
+| Analyze 96 maps | 24.35 → 0.73 | 46.78 → 45.01 |
+| Reset the selection on 96 maps, including mask setup | 96.03 → 0.027 | 57.74 → 22.15 |
+| Export 24 resident maps as a new gzip H5 | 48.02 → 1.03 | 576.04 → 436.86 |
+
+Inputs were 512 × 256 uint16 maps. The first three timings are medians of seven alternating runs per implementation. Export used five. Peak allocations are medians of three independent `tracemalloc` runs excluding the input fixtures. Timings include local file I/O and can vary with other workloads. Memory retained after analysis and collection fell from 24.04 to 0.22 MiB for one session. Across 25 cycles of analysis, reanalysis and reset, weak references confirmed that all 4,800 traces were released. The HDF5 file handle count returned to zero. These figures exclude native HDF5 caches and process RSS.
+
+The export benchmark used a float64 output and gzip level 4. With chunks confined to a single map and byte shuffling before compression, the output fell from 7,660,048 to 5,092,693 bytes. The compression ratio depends on detector counts. Across 72 synthetic H5 series, both versions produced identical preview values, SAM summaries and saved detector arrays, axes, inclusion masks and removal records. Cases included reversed wavelengths, nonuniform time axes, both detector layouts and three input dtypes.
+
+Read-only checks on the four air captures in `E:/DATA_VD2/20261222_Air_WS10_gratings` covered 6,000 detector frames. The baseline numerical functions ran on groups of eight maps to limit memory. Each trace matched byte for byte. The per-frame surfaces, SAM angles and mean surfaces also matched. No archive was rewritten.
+
+Resetting a canonical selection updates its existing mask and metadata without loading detector pixels. Exceptions during a partial mask write or a metadata update trigger rollback. This in-place operation has no power-loss guarantee. Legacy restoration and SAM exports instead use a temporary file beside the destination, which requires space for the new archive. A changed source revision blocks replacement. When legacy kept indices are absent, retained maps are assumed to follow acquisition order. Conflicting or incomplete indices block migration.
+
+The SAM calculation runs outside the shared service lock. A reset or newer analysis invalidates a pending calculation before it can restore a stale selection. Regression tests also cover voice notes, scope traces, external Bruit links, repeated in-place saves and failures before publication.
+
+The main offline selection passed 2,693 tests in 195.55 s, including 48 new H5 cleaning cases. The Web selection passed 459 tests in 50.33 s. Both used Python 3.12.14 with network access denied. Each reported an already imported pytest isolation plugin. The main run also reported four legacy XP receiver warnings about `utcnow()`. All 20 existing method signatures on the two treatment classes matched the baseline.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
