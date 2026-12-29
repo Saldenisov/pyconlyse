@@ -60,15 +60,51 @@ function video(signal, { channel, preview = false } = {}) {
     const encoded = query.toString();
     return readJson(VIDEO + (encoded ? `?${encoded}` : ''), signal);
   };
-  return preview && !signal?.aborted ? supportsPreview().then(read) : read(false);
+  return preview && !signal?.aborted ? supportsPreview(signal).then(read) : read(false);
 }
 
 function channels(signal) { return readJson(`${VIDEO}/channels`, signal); }
 
 let previewCapability;
-function supportsPreview() {
-  previewCapability ??= channels().then((value) => value?.preview_scale === 2, () => false);
-  return previewCapability;
+let pendingProbe;
+
+function startProbe() {
+  const probe = { controller: new AbortController(), readers: new Set() };
+  const settle = (scaled, cache) => {
+    if (pendingProbe !== probe) return;
+    pendingProbe = undefined;
+    if (cache) previewCapability = scaled;
+    for (const finish of probe.readers) finish(scaled);
+    probe.readers.clear();
+  };
+  // Only a successful response establishes server capabilities. A timeout
+  // falls back to full frames for these readers, not for the whole session.
+  channels(probe.controller.signal).then(
+    value => settle(value?.preview_scale === 2, true),
+    () => settle(false, false),
+  );
+  return probe;
+}
+
+function supportsPreview(signal) {
+  if (previewCapability !== undefined) return Promise.resolve(previewCapability);
+  const probe = pendingProbe ??= startProbe();
+  return new Promise((resolve, reject) => {
+    const finish = scaled => {
+      signal?.removeEventListener('abort', cancel);
+      resolve(scaled);
+    };
+    const cancel = () => {
+      probe.readers.delete(finish);
+      if (!probe.readers.size && pendingProbe === probe) {
+        pendingProbe = undefined;
+        probe.controller.abort();
+      }
+      reject(new DOMException('Lecture vidéo annulée', 'AbortError'));
+    };
+    probe.readers.add(finish);
+    signal?.addEventListener('abort', cancel, { once: true });
+  });
 }
 
 function subscribe({ onFrame, onError, signal, channel, targetFps = 25, preview = false } = {}) {
@@ -79,10 +115,12 @@ function subscribe({ onFrame, onError, signal, channel, targetFps = 25, preview 
   const selected = channelQuery(channel);
   if (signal?.aborted) return () => {};
   let source;
+  const negotiation = preview ? new AbortController() : null;
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
+    negotiation?.abort();
     source?.close();
     source?.removeEventListener('frame', receive);
     source?.removeEventListener('status', receive);
@@ -112,7 +150,7 @@ function subscribe({ onFrame, onError, signal, channel, targetFps = 25, preview 
     source.addEventListener('error', failure);
   };
   signal?.addEventListener('abort', close, { once: true });
-  if (preview) supportsPreview().then(start).catch(failure);
+  if (preview) supportsPreview(negotiation.signal).then(start).catch(failure);
   else start(false);
   return close;
 }

@@ -134,3 +134,60 @@ test.each([[{}, ''], [{ preview_scale: 2 }, '&scale=2']])(
     stop();
   },
 );
+
+describe('scaled preview reader lifetime', () => {
+  let client;
+  beforeEach(() => {
+    jest.isolateModules(() => { client = require('./acqVideoClient').acqVideoClient; });
+    global.EventSource = jest.fn(() => ({
+      addEventListener: jest.fn(), removeEventListener: jest.fn(), close: jest.fn(),
+    }));
+  });
+
+  test('a cancelled stream leaves the shared capability read alive for a snapshot', async () => {
+    let finish;
+    global.fetch = jest.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue(response());
+    const onError = jest.fn();
+    const close = client.subscribe({ onFrame: jest.fn(), onError, preview: true });
+    const waiting = client.video(undefined, { preview: true });
+    close();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+    finish(response({ preview_scale: 2 }));
+    await waiting;
+    expect(fetch.mock.calls[1][0]).toMatch(/\?scale=2$/);
+    expect(EventSource).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test('last reader cancels a hung probe and a new connection starts independently', async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn().mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(response({ preview_scale: 2 })).mockResolvedValue(response());
+    const controller = new AbortController();
+    const cancelled = client.video(controller.signal, { preview: true });
+    const close = client.subscribe({ onFrame: jest.fn(), preview: true });
+    controller.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+    close();
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    await client.video(undefined, { preview: true });
+    expect(fetch.mock.calls.map(([url]) => url.split('/').pop())).toEqual([
+      'channels', 'channels', 'video?scale=2',
+    ]);
+    expect(EventSource).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('a transient failure only selects full size for current readers', async () => {
+    global.fetch = jest.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(response()).mockResolvedValueOnce(response({ preview_scale: 2 }))
+      .mockResolvedValue(response());
+    for (let i = 0; i < 3; i += 1) await client.video(undefined, { preview: true });
+    expect(fetch.mock.calls.map(([url]) => url.split('/').pop())).toEqual([
+      'channels', 'video', 'channels', 'video?scale=2', 'video?scale=2',
+    ]);
+  });
+});
