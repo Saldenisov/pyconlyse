@@ -11,9 +11,22 @@ PRECISION_AXES = ("kinetics", "spectrum", "both")
 TRACE_UPDATE_PAIRS = 5
 
 
-def _od(absorption, base):
+def _od(absorption, base, *, out=None, order="K"):
+    """Report mOD, preserving the original ratio, log and scaling order."""
     with np.errstate(divide="ignore", invalid="ignore"):
-        return np.where((absorption > 0) & (base > 0), 1000 * np.log10(base / absorption), np.nan)
+        ratio = np.divide(base, absorption, out=out, order=order)
+        np.log10(ratio, out=ratio)
+        ratio *= 1000
+        ratio[~((absorption > 0) & (base > 0))] = np.nan
+    return ratio
+
+
+def _region(columns, rows):
+    """Use views for rectangular selections, exact indices for irregular axes."""
+    x, y = np.flatnonzero(columns), np.flatnonzero(rows)
+    if x[-1] - x[0] + 1 == len(x) and y[-1] - y[0] + 1 == len(y):
+        return slice(x[0], x[-1] + 1), slice(y[0], y[-1] + 1)
+    return np.ix_(x, y)
 
 
 def _fit_gain(design, absorption, base, columns=None):
@@ -92,6 +105,7 @@ class SpectralPairAnalysis:
         self._shape = background.shape
         self._background = background[self.calibrated]
         self._total = np.zeros((2, *self._background.shape), dtype=float)
+        self._region = _region(self.columns, self.rows)
         self._block = np.zeros((2, len(self.wavelengths), len(self.time)), dtype=float)
         self._previous_block = None
         self._short = []
@@ -101,23 +115,25 @@ class SpectralPairAnalysis:
         self.values = self.errors = self.spectrum = self.spectrum_errors = None
         self.estimate_mod = self.error_mod = self.kinetics_error_mod = self.spectrum_error_mod = None
 
-    def _traces(self, sums):
+    def _traces(self, sums, *, wavelength_first=False):
         absorption, base = sums
-        kinetics = _od(absorption.sum(axis=0), base.sum(axis=0))
-        spectrum = _od(absorption, base).mean(axis=1)
+
+        def integrated(plane):
+            # Only the cumulative profile used wavelength-first storage.
+            # Keep its reduction order with one transient plane at a time.
+            if wavelength_first:
+                plane = np.asfortranarray(plane)
+            return plane.sum(axis=0)
+
+        kinetics = _od(integrated(absorption), integrated(base))
+        order = "F" if wavelength_first else "K"
+        spectrum = _od(absorption, base, order=order).mean(axis=1)
         return kinetics, spectrum
 
     def add(self, absorption, base):
-        ref = self.reference_rows
-        a = absorption[self.calibrated] - self._background
-        b = base[self.calibrated] - self._background
-        gain = _fit_gain(self._design, a[:, ref].sum(axis=1), b[:, ref].sum(axis=1), self.reference_columns)
-        b *= gain[:, None]
-        self._total[0] += a
-        self._total[1] += b
-        bounds = np.ix_(self.columns, self.rows)
-        self._block[0] += a[bounds]
-        self._block[1] += b[bounds]
+        if absorption.shape != self._shape or base.shape != self._shape:
+            raise ValueError("ABS and BASE frame dimensions must match Bruit")
+        self._accumulate(absorption, base)
         self.pairs_used += 1
         if self.pairs_used % BLOCK_PAIRS:
             return False
@@ -125,16 +141,35 @@ class SpectralPairAnalysis:
         if self._previous_block is None:
             self._previous_block = self._block.copy()
         else:
-            self._long.append(self._traces(self._previous_block + self._block))
+            self._previous_block += self._block
+            self._long.append(self._traces(self._previous_block))
             self._previous_block = None
         self._block.fill(0)
         self._errors_dirty = True
         return True
 
+    def _accumulate(self, absorption, base):
+        # Release both corrected frames before building the 20/40-pair traces.
+        ref = self.reference_rows
+        a = absorption[self.calibrated] - self._background
+        b = base[self.calibrated] - self._background
+        gain = _fit_gain(
+            self._design,
+            a[:, ref].sum(axis=1),
+            b[:, ref].sum(axis=1),
+            self.reference_columns,
+        )
+        b *= gain[:, None]
+        self._total[0] += a
+        self._total[1] += b
+        self._block[0] += a[self._region]
+        self._block[1] += b[self._region]
+
     def calculate(self):
         if not self.pairs_used:
             return
-        self.values, self.spectrum = self._traces(self._total[:, self.columns][:, :, self.rows])
+        region = (plane[self._region] for plane in self._total)
+        self.values, self.spectrum = self._traces(region, wavelength_first=True)
         self.estimate_mod = float(self.values.mean()) if np.isfinite(self.values).all() else None
         if self._errors_dirty and len(self._short) >= MIN_BLOCKS:
             # Independent contiguous 20/40-pair blocks. The shared BRUIT is fixed.
@@ -157,5 +192,7 @@ class SpectralPairAnalysis:
     def corrected_map(self):
         """Return OD in detector coordinates, matching the ordinary H5 map."""
         result = np.full(self._shape, np.nan)
-        result[self.calibrated] = _od(*self._total) / 1000
+        selected = result[self.calibrated]
+        _od(*self._total, out=selected)
+        selected /= 1000
         return result

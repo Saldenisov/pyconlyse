@@ -112,3 +112,119 @@ def test_spectral_dark_still_rejects_short_invalid_or_cancelled_input(
         run._load_dark(tmp_path, _request(paired), bool, direct=True)
     run._stop.set()
     assert run._load_dark(tmp_path, _request(paired), bool, direct=True) is None
+
+
+def _full_od(a, b):
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where((a > 0) & (b > 0), 1000 * np.log10(b / a), np.nan)
+
+
+def _full_traces(sums):
+    a, b = sums
+    return _full_od(a.sum(0), b.sum(0)), _full_od(a, b).mean(1)
+
+
+@pytest.mark.parametrize("irregular", [True, False])
+@pytest.mark.parametrize("limit", ["all", "single_row", "single_column"])
+def test_spectral_blocks_and_trace_order(paired, monkeypatch, irregular, limit):
+    spectral = importlib.import_module("vd2_paired_spectral")
+    kinetics = importlib.import_module("vd2_paired_kinetics")
+    detector = importlib.import_module("vd2_paired_analysis")
+    rng = np.random.default_rng(42)
+    shape = 55, 37
+    dark = rng.uniform(1, 10, shape)
+    wave = np.linspace(700, 300, shape[0])
+    times = np.arange(shape[1], dtype=float)
+    if irregular:
+        rng.shuffle(times[5:])
+    x1, y1 = shape[0] - 3, shape[1] - 1
+    if limit == "single_row":
+        y1 = 7
+        times[7] = 15
+    if limit == "single_column":
+        x1 = 5
+    roi = detector.DetectorROI(5, x1, 7, y1, *shape)
+    model = paired.SpectralPairAnalysis(
+        dark,
+        wave,
+        times,
+        kinetics.SpectralBand(500, 140, 5),
+        delay_range=(6, 32),
+        calibrated_columns=(2, shape[0] - 3),
+        precision_axis="both",
+        roi=roi,
+    )
+    gain = rng.uniform(0.9, 1.1, len(wave) - 4)
+    monkeypatch.setattr(spectral, "_fit_gain", lambda *_: gain)
+    total = np.zeros_like(model._total)
+    block = np.zeros_like(model._block)
+    bounds = np.ix_(model.columns, model.rows)
+    previous = None
+    short, long = [], []
+    for i in range(1, 182):
+        a, b = rng.integers(30, 60000, (2, *shape[::-1]), dtype="uint16")
+        a, b = a.T, b.T
+        a.setflags(write=False)
+        b.setflags(write=False)
+        for role, plane in enumerate((a - dark, b - dark)):
+            part = plane[model.calibrated]
+            if role:
+                part *= gain[:, None]
+            total[role] += part
+            block[role] += part[bounds]
+        assert model.add(a, b) == (i % 20 == 0)
+        if i % 20 == 0:
+            short.append(_full_traces(block))
+            if previous is None:
+                previous = block.copy()
+            else:
+                long.append(_full_traces(previous + block))
+                previous = None
+            block.fill(0)
+        if i not in (1, 20, 40, 159, 160, 180, 181):
+            continue
+        model.calculate()
+        expected = _full_traces(total[:, model.columns][:, :, model.rows])
+        assert model.values.tobytes() == expected[0].tobytes()
+        assert model.spectrum.tobytes() == expected[1].tobytes()
+        expected_map = np.full(shape, np.nan)
+        expected_map[model.calibrated] = _full_od(*total) / 1000
+        assert model.corrected_map().tobytes() == expected_map.tobytes()
+        assert model._total.tobytes() == total.tobytes()
+        if i < 160:
+            assert model.error_mod is None
+            continue
+        errors = []
+        for axis in (0, 1):
+            estimates = [
+                np.std([pair[axis] for pair in series], axis=0, ddof=1)
+                / np.sqrt(len(series))
+                for series in (short, long)
+            ]
+            errors.append(np.maximum(*estimates))
+        assert model.errors.tobytes() == errors[0].tobytes()
+        assert model.spectrum_errors.tobytes() == errors[1].tobytes()
+        assert model.error_mod == max(errors[0].max(), errors[1].max())
+
+
+def test_bad_pair_cannot_broadcast_or_partially_update_spectral_totals(paired):
+    kinetics = importlib.import_module("vd2_paired_kinetics")
+    shape = 9, 7
+    model = paired.SpectralPairAnalysis(
+        np.ones(shape),
+        np.linspace(300, 700, 9),
+        np.arange(7),
+        kinetics.SpectralBand(500, 150, 2),
+    )
+    valid = np.full(shape, 200, dtype=np.uint16)
+    for invalid in (valid[:1], valid[:, :1], valid[:, :-1], valid.T):
+        with pytest.raises(ValueError, match="dimensions"):
+            model.add(valid, invalid)
+        assert not model._total.any() and not model._block.any()
+        assert model.pairs_used == 0
+    base = valid.copy()
+    base[3, 5] = 0
+    model.add(valid, base)
+    model.calculate()
+    assert np.isnan(model.corrected_map()[3, 5])
+    assert np.isnan(model.spectrum[2])
