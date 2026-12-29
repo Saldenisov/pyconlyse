@@ -17,7 +17,7 @@ from web.backend.vd2_live_od import calculate_display_od
 from web.backend.vd2_preview_wire import scale_od
 
 
-def benchmark(nframes):
+def benchmark(nframes, cycles=1):
     process = psutil.Process()
     rng = np.random.default_rng(42)
     clock = 0.0
@@ -30,9 +30,7 @@ def benchmark(nframes):
             # SSE representations without starting any reader thread.
             pass
 
-    broker = SyntheticBroker(None, None, clock=lambda: clock)
     alignment = AlignmentReadout()
-    streams = [broker.events(2, preview=small, duration=nframes + 1) for small in (False, True)]
 
     def sample(label):
         gc.collect()
@@ -61,21 +59,30 @@ def benchmark(nframes):
     print("sample,rss_MiB,private_MiB,live_MiB,peak_since_sample_MiB,vd2_frames,elyse_channels")
     tracemalloc.start()
     try:
-        sample("start")
-        try:
-            for index in range(nframes):
-                clock += .12
-                frame(index)
-                if index + 1 in (100, nframes) or (index + 1) % 500 == 0:
-                    sample(index + 1)
-        finally:
-            for stream in streams:
-                stream.close()
-            broker.close()
-            alignment.end_stream()
-        sample("closed")
-        if broker.entries or broker.subscribers or alignment._frames:
-            raise RuntimeError("Stream shutdown retained frame history or subscribers")
+        for cycle in range(cycles):
+            broker = SyntheticBroker(None, None, clock=lambda: clock)
+            streams = [broker.events(2, preview=small, duration=nframes + 1) for small in (False, True)]
+            sample("start")
+            try:
+                for index in range(nframes):
+                    clock += .12
+                    frame(cycle * nframes + index)
+                    if index + 1 in (100, nframes) or (index + 1) % 500 == 0:
+                        sample(index + 1)
+            finally:
+                for stream in streams:
+                    stream.close()
+                alignment.end_stream()
+                if cycles > 1:
+                    # No camera event for three seconds, but Web is still running.
+                    clock += 3.
+                    if broker.snapshot(2)["available"]:
+                        raise RuntimeError("Stale camera remained available")
+                    sample("idle")
+                broker.close()
+            sample("closed")
+            if broker.entries or broker.subscribers or alignment._frames:
+                raise RuntimeError("Stream shutdown retained frame history or subscribers")
     finally:
         tracemalloc.stop()
 
@@ -83,7 +90,8 @@ def benchmark(nframes):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--frames", type=int, default=2000)
+    parser.add_argument("--cycles", type=int, default=1, help="Repeat Live, Stop and reconnect in one process")
     args = parser.parse_args()
-    if args.frames < 1:
-        parser.error("--frames must be positive")
-    benchmark(args.frames)
+    if min(args.frames, args.cycles) < 1:
+        parser.error("--frames and --cycles must be positive")
+    benchmark(args.frames, args.cycles)

@@ -92,8 +92,8 @@ def test_detector_history_does_not_broadcast_mismatched_images():
 
 
 @pytest.mark.parametrize("paired", [True, False])
-@pytest.mark.parametrize("spectral", [True, False])
-def test_od_matches_full_frame_and_preserves_input(paired, spectral, monkeypatch):
+@pytest.mark.parametrize("reference", [None, (4, 80, 510, 180), (0, 184, 510, 180)])
+def test_od_matches_full_frame_and_preserves_input(paired, reference, monkeypatch):
     from pathlib import Path
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "web/backend"))
     from vd2_paired_spectral import _fit_gain
@@ -110,18 +110,20 @@ def test_od_matches_full_frame_and_preserves_input(paired, spectral, monkeypatch
     noise.setflags(write=False)
     absorption, base = planes - noise
     wavelengths = np.linspace(300., 760., w)
-    if spectral:
+    if reference:
+        start, stop, _, _ = reference
         design = np.polynomial.polynomial.polyvander(
             2 * (wavelengths - wavelengths.min()) / np.ptp(wavelengths) - 1, 3)
-        base *= _fit_gain(design, absorption[4:80].sum(axis=0), base[4:80].sum(axis=0),
+        base *= _fit_gain(design, absorption[start:stop].sum(axis=0), base[start:stop].sum(axis=0),
                           np.abs(wavelengths - 510) <= 90)
     valid = (absorption > 0) & (base > 0)
     expected = np.full((h, w), np.nan, dtype=np.float32)
     np.divide(base, absorption, out=expected, where=valid)
     np.log10(expected, out=expected, where=valid)
     expected *= 1000
-    actual = calculate_display_od(planes, noise, {"wavelengths": wavelengths},
-                                  (4, 80, 510, 180) if spectral else None)
+    before = planes.tobytes(), noise.tobytes()
+    actual = calculate_display_od(planes, noise, {"wavelengths": wavelengths}, reference)
+    assert (planes.tobytes(), noise.tobytes()) == before
     assert actual.tobytes() == expected.tobytes()
 
 

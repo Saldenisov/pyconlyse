@@ -79,9 +79,12 @@ def _reference_gain(means, background, calibration, spectral_reference):
     columns = np.abs(wavelengths - center) <= bandwidth / 2
     design = np.polynomial.polynomial.polyvander(
         2 * (wavelengths - wavelengths.min()) / np.ptp(wavelengths) - 1, 3)
-    # Fit the original reference rows before dividing the image into strips.
-    absorption, base = means[:, start:stop] - background[start:stop]
-    return _fit_gain(design, absorption.sum(axis=0), base.sum(axis=0), columns)
+    # Sum one corrected plane at a time. Keep NumPy's original reduction
+    # order, including for non-contiguous detector or dark-reference views.
+    def total(plane):
+        return (plane[start:stop] - background[start:stop]).sum(axis=0)
+
+    return _fit_gain(design, total(means[0]), total(means[1]), columns)
 
 
 def calculate_display_od(means, background, calibration, spectral_reference=None):
@@ -96,9 +99,15 @@ def calculate_display_od(means, background, calibration, spectral_reference=None
     # and cast only at division, as in the full-frame reduction.
     result = np.full(background.shape, np.nan, dtype=np.float32)
     rows = max(1, 32_768 // max(1, background.shape[1]))
+    # Local scratch is shared across strips, never across simultaneous viewers.
+    scratch = np.empty((2, min(rows, len(background)), background.shape[1]),
+                       dtype=np.result_type(means, background))
     for start in range(0, len(background), rows):
         block = slice(start, start + rows)
-        absorption, base = means[:, block] - background[block]
+        dark = background[block]
+        work = scratch[:, :len(dark)]
+        np.subtract(means[:, block], dark, out=work)
+        absorption, base = work
         if gain is not None:
             base *= gain
         valid = (absorption > 0) & (base > 0)
