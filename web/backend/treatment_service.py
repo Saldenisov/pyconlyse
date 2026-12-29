@@ -161,8 +161,23 @@ class TreatmentDataService(
                 time_scale=getattr(info, 'scaling_yunit', '') or '??',
                 signal_unit='OD', source='Calculated OD')
 
+    def get_h5_file_info(self, file_path: Path, source) -> Dict[str, object]:
+        """Inspect the axes of a local file or an already authorized SMB stream."""
+        opener = self._get_opener(file_path)
+        try:
+            with h5py.File(source, "r") as handle:
+                info, shape, original = opener.inspect_maps(handle, file_path)
+            return self._format_file_info(file_path, info, shape, original)
+        except (OSError, KeyError, IndexError, TypeError) as exc:
+            raise ValueError(f"Could not inspect H5 file '{file_path}'") from exc
+
     def get_file_info(self, file_path: Path) -> Dict[str, object]:
+        if file_path.suffix == ".h5":
+            return self.get_h5_file_info(file_path, file_path)
         opener, info = self._get_opener_and_info(file_path)
+        if isinstance(opener, ASCIIOpener):
+            shape = (info.wavelengths_length, info.timedelays_length)
+            return self._format_file_info(file_path, info, shape)
         preview, _ = opener.read_map(file_path, 0)
         if preview is False:
             raise ValueError("Could not read first map from file")

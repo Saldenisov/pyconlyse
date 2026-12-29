@@ -134,6 +134,20 @@ class H5Opener(Opener):
             scaling_yunit=self._time_unit_from_metadata(handle, file_path),
         )
 
+    @staticmethod
+    def _time_first(shape, info):
+        return shape == (len(info.timedelays), len(info.wavelengths))
+
+    def inspect_maps(self, handle, file_path: Path):
+        """Report the reader's output layout without decoding a detector frame."""
+        info = self.critical_info_from_handle(handle, file_path)
+        if not info.number_maps:
+            raise ValueError("Could not read first map from file")
+        shape = handle[self._data_key(handle)].shape[1:]
+        if self._time_first(shape, info):
+            shape = shape[::-1]
+        return info, shape, self._original_measurements(handle)
+
     def _reorient_data2d(self, data: np.ndarray, info: CriticalInfo) -> np.ndarray:
         """Return data with shape (wavelengths, timedelays) based on axis lengths.
 
@@ -155,7 +169,7 @@ class H5Opener(Opener):
         expected_t = len(info.timedelays)
         expected_w = len(info.wavelengths)
 
-        if (nt, nw) == (expected_t, expected_w):
+        if self._time_first(data.shape, info):
             # Stored as (timedelays, wavelengths) → transpose.
             return data.T
         if (nt, nw) == (expected_w, expected_t):

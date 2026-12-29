@@ -274,3 +274,82 @@ def test_preview_dat_is_read_only_and_isolated_from_desktop_edits(tmp_path):
     editable.data[0, 0] = 105
     np.testing.assert_equal(frame, original)
     assert editable.timedelays[0] == -2
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_file_info_gets_layout_and_legacy_count_without_pixels(
+    tmp_path, frames, reverse
+):
+    h5py = pytest.importorskip("h5py")
+    path = tmp_path / "capture.h5"
+    _h5(path, reverse=reverse)
+    with h5py.File(path, "a") as source:
+        source["metadata"].attrs["original_measurements"] = 9
+    info = TreatmentDataService().get_file_info(path)
+    assert info["data_shape"] == [4, 3]
+    assert info["number_maps"] == 5
+    assert info["original_number_maps"] == 9
+    assert info["time_scale"] == "us"
+    assert frames == []
+
+
+def test_file_info_rejects_empty_h5(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    path = tmp_path / "empty.h5"
+    _h5(path)
+    with h5py.File(path, "a") as source:
+        del source["raw_data"]
+        source.create_dataset("raw_data", shape=(0, 4, 3))
+    with pytest.raises(ValueError, match="first map"):
+        TreatmentDataService().get_file_info(path)
+
+
+def test_remote_summary_uses_seekable_metadata_only(tmp_path, frames):
+    import io
+    from unittest.mock import Mock
+
+    import treatment_api_file_routes
+
+    h5py = pytest.importorskip("h5py")
+    path = tmp_path / "capture.h5"
+    with h5py.File(path, "w") as handle:
+        handle["raw_data"] = np.ones((8, 512, 256), dtype=np.uint16)
+        handle["wavelengths"] = np.linspace(780, 300, 512)
+        handle["timedelays"] = np.linspace(-2, 4, 256)
+        handle.create_group("metadata").attrs["time_scale"] = "us"
+
+    class Remote(io.BytesIO):
+        received = 0
+
+        def readinto(self, buffer):
+            count = super().readinto(buffer)
+            self.received += count
+            return count
+
+        def read(self, size=-1):
+            data = super().read(size)
+            self.received += len(data)
+            return data
+
+    stream = Remote(path.read_bytes())
+    remote = "smb://test/data/capture.h5"
+    api = Mock(Path=Path)
+    api.request.args = {"file_path": remote}
+    api._current_session_id.return_value = "s"
+    api._ensure_within_allowed_root.return_value = remote
+    api._path_suffix.return_value = ".h5"
+    api.is_smb_path.return_value = True
+    api._mapped_smb_local_file.return_value = None
+    api.smb_isfile.return_value = True
+    api.open_smb_treatment_file.return_value = stream
+    api._cache_assignable_source.side_effect = AssertionError("copied whole H5")
+    api.treatment_service = TreatmentDataService()
+    api._json_response.side_effect = lambda payload, session: payload
+    treatment_api_file_routes.bind(api)
+    summary = api.get_file_summary()["file_summary"]
+    api._ensure_within_allowed_root.assert_called_once_with(remote)
+    assert summary["number_maps"] == 8
+    assert summary["wavelength_max"] == 780
+    assert summary["file_path"] == remote
+    assert stream.closed and 0 < stream.received < path.stat().st_size // 10
+    assert not frames

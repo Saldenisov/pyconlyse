@@ -238,6 +238,28 @@ def bind(api):
         return api._json_response({"file_info": file_info, "success": True}, session_id)
 
 
+    def _summary_info(source_path, suffix):
+        if not api.is_smb_path(source_path):
+            path = api._ensure_readable_treatment_file(source_path)
+            return api.treatment_service.get_file_info(api.Path(path))
+        if suffix == ".h5":
+            mapped = api._mapped_smb_local_file(source_path)
+            if mapped:
+                return api.treatment_service.get_file_info(api.Path(mapped))
+            if not api.smb_isfile(source_path):
+                raise ValueError("Selected file does not exist")
+            try:
+                with api.open_smb_treatment_file(source_path) as source:
+                    if source.seekable():
+                        return api.treatment_service.get_h5_file_info(
+                            api.Path(source_path), source
+                        )
+            except OSError as exc:
+                raise ValueError("Could not open remote H5 for inspection") from exc
+        # Non-seekable shares and the HIS/DAT parsers need a local file.
+        cached = api._cache_assignable_source(source_path)
+        return api.treatment_service.get_file_info(api.Path(cached["cached_path"]))
+
     def get_file_summary():
         session_id = api._current_session_id()
         file_path = api.request.args.get("file_path")
@@ -250,13 +272,7 @@ def bind(api):
             if suffix not in {".his", ".h5", ".dat"}:
                 return api._json_response({"file_summary": {}, "success": True}, session_id)
 
-            if api.is_smb_path(source_path):
-                cached = api._cache_assignable_source(source_path)
-                readable_path = str(cached["cached_path"])
-            else:
-                readable_path = api._ensure_readable_treatment_file(source_path)
-
-            file_info = api.treatment_service.get_file_info(api.Path(readable_path))
+            file_info = _summary_info(source_path, suffix)
             time_scale = str(file_info.get("time_scale") or "").strip()
             if not time_scale or time_scale == "??":
                 time_scale = api._infer_time_scale_from_path(source_path)
