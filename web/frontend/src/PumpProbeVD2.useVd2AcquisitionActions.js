@@ -2,6 +2,7 @@ import { confirmExperimentFolder } from './experimentFolders';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchWithCsrfToken } from './api/csrfRequest';
 import { DEFERRED_ACQUISITION_READ } from './components/VD2ReadDiagnostics';
+import { deadlineAfter, withinPlanDeadline } from './components/vd2PlanIO';
 import { API_BASE } from "./PumpProbeVD2.API_BASE";
 import { fetchVd2, guidedMeasurementActive, VD2_CAMERA_SETTINGS_AFTER_KYMERA_MOVE } from "./PumpProbeVD2.API_BASE";
 import { PHASE_PROTOCOLS } from "./PumpProbeVD2.API_BASE";
@@ -234,15 +235,31 @@ export function useVd2AcquisitionActions({
         ...(protocolSettings.sampleVoice && {sample_voice:protocolSettings.sampleVoice}),
         reuse_bruit:resolution?.bruit ?? protocolSettings.reuseBruit ?? 'latest',
       };
+      const planSignal = resolution?.signal;
+      const checkPlan = () => {
+        if (planSignal?.aborted) throw new Error('Plan stopped.');
+        resolution?.checkPlan?.();
+      };
+      checkPlan();
       let choice=resolution?.choice;
       if(!choice) {
         const abort=new AbortController();phasePlanAbort.current=abort;
-        const timer=window.setTimeout(()=>abort.abort(),10000);
-        let planned;
-        try {planned=await fetchWithCsrfToken(`${API_BASE}/protocol/plan`,{method:'POST',credentials:'include',signal:abort.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
-        finally {window.clearTimeout(timer);phasePlanAbort.current=null;}
-        if(planned.status===404)throw new Error('Measurement overwrite options need Web reload. No acquisition was started.');
-        const plan=await planned.json();
+        const cancel = () => abort.abort();
+        planSignal?.addEventListener('abort',cancel);
+        let planned, plan;
+        try {
+          [planned, plan] = await withinPlanDeadline(async signal => {
+            const response = await fetchWithCsrfToken(`${API_BASE}/protocol/plan`, {
+              method:'POST',credentials:'include',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+            });
+            if (response.status === 404) throw new Error('Measurement overwrite options need Web reload. No acquisition was started.');
+            return [response, await response.json()];
+          }, abort.signal, deadlineAfter(10000), 'Timed out reviewing the measurement folder.');
+          checkPlan();
+        } finally {
+          planSignal?.removeEventListener('abort',cancel);
+          phasePlanAbort.current=null;
+        }
         if(!protocolAlive.current)return;
         if(!planned.ok||!plan.success)throw new Error(plan.error||'Unable to review the measurement folder');
         if(plan.conflict && ['FLUORESCENCE_BRUIT','FLUORESCENCE'].includes(body.phase)) {
@@ -253,23 +270,31 @@ export function useVd2AcquisitionActions({
       }
       if(!choice?.token)throw new Error('A reviewed acquisition destination is required');
       const url = `${API_BASE}/protocol/start`;
+      const requestId = resolution?.beforeStart?.();
       const options = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({...body,destination_token:choice.token}),
+        body: JSON.stringify({...body,destination_token:choice.token, ...(requestId && {request_id:requestId})}),
+      };
+      const send = async signal => {
+        const response = await fetchVd2(url, signal ? {...options, signal} : options);
+        return [response, await response.json()];
       };
       let response, payload;
       for (let attempt = 0; attempt <= 3; attempt += 1) {
         if (!protocolAlive.current) return;
-        resolution?.checkPlan?.();
-        response = await fetchVd2(url, options);
-        payload = await response.json();
+        checkPlan();
+        [response, payload] = planSignal
+          ? await withinPlanDeadline(send, planSignal, deadlineAfter(60000)) : await send();
+        checkPlan();
         // The server emits this code before consuming the plan or calling Tango.
         if (response.status !== 409 || payload.code !== 'VD2_CONTROL_LOCKED' || attempt === 3) break;
         await new Promise(resolve => window.setTimeout(resolve, 250 * (attempt + 1)));
       }
       if (!protocolAlive.current) return;
+      if (response.status >= 400 && response.status < 500 && payload.success === false
+          && payload.code !== 'VD2_START_ALREADY_SEEN') resolution?.onRejected?.();
       if (response.status === 409 && payload.code === 'VD2_CONTROL_LOCKED') {
         reportError(payload.error, `Start ${phase}`);
         return;
@@ -285,8 +310,8 @@ export function useVd2AcquisitionActions({
       setPreviewError('');
     } catch (requestError) {
       if(!protocolAlive.current)return;
-      setRepeatConflict(null);setPreparedPhase(null);
       if (resolution?.checkPlan) throw requestError;
+      setRepeatConflict(null);setPreparedPhase(null);
       reportError(requestError.message, `Start ${phase}`);
     } finally {
       protocolStartActive.current=false;

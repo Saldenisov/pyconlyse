@@ -395,7 +395,7 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
     reference:projectBruit?.id, referenceForGain:(gain,sweep) =>
       fluorescenceBruit(project, null, {...controls.values, mcp_gain:gain,
         time_range:sweep ?? controls.values.time_range}, gain)?.id, onRecord:controls.onRecord});
-  const unavailable = locked || !ready || waiting || batch.running || settings.noteBusy || !settings.outputRoot.trim();
+  const unavailable = locked || !ready || waiting || batch.running || batch.unresolved || settings.noteBusy || !settings.outputRoot.trim();
   const invalid = !settings.runName.trim() ? 'Enter a sample name.'
     : !settings.outputRoot.trim() ? 'Select a project folder.'
     : !valid(settings.framesPerHis) ? 'Set integrations between 1 and 65535.'

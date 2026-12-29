@@ -5,6 +5,9 @@ import { coordinates, layoutKey, layoutStore, sampleType, validateLayout } from 
 import { bruitMinimum, executePlan, gainLimit, validGain, validBruitFrames } from './vd2PlanRunner';
 import { canFindPulse, flashSweeps } from './vd2PlanReference';
 import useVD2PlanTemplate from './useVD2PlanTemplate';
+import { withinPlanDeadline } from './vd2PlanIO';
+import { browserPlanGuard as guard, reconcileRecording, recoveryKey, recoveryWarning } from './vd2PlanRecovery';
+import { reconcilePlanStage } from './VD2TranslationStages';
 import './VD2MeasurementPlan.css';
 
 async function readSamples(map) {
@@ -185,24 +188,39 @@ function setup(config, automatic = false) {
   return {signature, title, runKey};
 }
 
+function readInterruption() {
+  try { return guard.read() ? recoveryWarning : ''; }
+  catch (error) { return error.message; }
+}
+
 export default function useMeasurementPlan(config) {
   const {plan, save, scope, error:storedError} = useVD2PlanTemplate(config.sampleMap, config.mode);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState(null);
+  const [interruption, setInterruption] = useState(readInterruption);
+  const [checking, setChecking] = useState(false);
   const session = useRef(null);
   const {signature,title,runKey} = setup(config,plan?.cherenkov);
   const current = useRef(runKey);
   current.current = runKey;
   const stale = Boolean(plan && (signature !== plan.signature ||
     (plan.cherenkov && !canFindPulse(config.values))));
-  const warning = storedError || (stale ? 'Settings changed. Review Plan Measurement.' : '');
+  const warning = interruption || storedError || (stale ? 'Settings changed. Review Plan Measurement.' : '');
   const running = Boolean(status && !status.done);
-  const blocked = config.disabled || config.sampleMap?.locked || running;
+  const blocked = config.disabled || config.sampleMap?.locked || running || checking;
+  useEffect(() => {
+    const refresh = event => {
+      if (event.key === recoveryKey || event.key === null) setInterruption(readInterruption());
+    };
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
   useEffect(() => () => {
     const task = session.current;
     session.current = null;
     task?.reject?.(new Error('Plan closed.'));
-    task?.stop?.().catch(() => {});
+    task?.controller.abort();
+    task?.stop?.(false).catch(() => {});
   }, []);
   useEffect(() => {
     if (!running) return;
@@ -213,7 +231,9 @@ export default function useMeasurementPlan(config) {
 
   const start = async paired => {
     if (!plan || stale || blocked || session.current) return;
-    const task = {};
+    const pending = readInterruption();
+    if (pending) { setInterruption(pending); return; }
+    const task = {controller:new AbortController()};
     session.current = task;
     const patch = fields => {
       if (session.current === task) setStatus(old => ({...old,...fields}));
@@ -230,10 +250,11 @@ export default function useMeasurementPlan(config) {
     });
     setStatus({index:0,message:'Checking project…', initialSweep:config.values?.time_range});
     try {
-      const folder = await confirmExperimentFolder('vd2', config.sampleMap.folder);
+      const folder = await withinPlanDeadline(
+        signal => confirmExperimentFolder('vd2', config.sampleMap.folder, signal), task.controller.signal);
       check();
       if (!folder) { setStatus(null); return; }
-      const {key,items} = await readSamples(config.sampleMap);
+      const {key,items} = await withinPlanDeadline(() => readSamples(config.sampleMap), task.controller.signal);
       check();
       if (plan.key !== key || plan.rows.some(r => !items.some(i =>
         i.index === r.index && i.name === r.name && i.mm === r.mm && i.path === r.path && i.kind === r.kind)))
@@ -244,16 +265,17 @@ export default function useMeasurementPlan(config) {
         automatic:plan.cherenkov && r.automatic,
         bruitFrames:r.bruitFrames ?? plan.sharedFrames}));
       await executePlan({...plan,rows,share:plan.source !== 'individual'}, {...config, measureBruit:plan.source !== 'reuse', paired, folder, check, ask,
-        setStop:fn => { task.stop = fn; },
+        guard, controller:task.controller, setStop:fn => { task.stop = fn; },
         row:index => patch({index}), progress:message => patch({message})});
       patch({done:true, message:'All ' + rows.length + ' measurements saved.', button:null});
     } catch (error) {
-      let message = error.message;
-      if (task.stop) {
-        try { await task.stop(); } catch (stopError) { message += ' · ' + stopError.message; }
+      patch({done:true,error:true,message:error.message + ' Close Faraday and check VD2 before continuing.', button:null});
+    } finally {
+      if (session.current === task) {
+        session.current = null;
+        setInterruption(readInterruption());
       }
-      patch({done:true,error:true,message:message + ' Close Faraday and check VD2 before continuing.', button:null});
-    } finally { if (session.current === task) session.current = null; }
+    }
   };
   const confirm = () => {
     const task = session.current;
@@ -268,17 +290,33 @@ export default function useMeasurementPlan(config) {
     task.cancelled = true;
     task.reject?.(new Error('Plan stopped.'));
     setStatus(s => ({...s,stopping:true,button:null,message:'Stopping plan… Close Faraday.'}));
-    if (task.stop) {
-      const result = task.stop().catch(e => e);
-      task.stop = async () => { const error = await result; if (error) throw error; };
-    }
+    task.controller.abort();
+    task.stop?.().catch(() => {}); // executePlan awaits the same cleanup and reports its outcome.
   };
+  const recheck = async () => {
+    if (session.current || checking) return;
+    setChecking(true);
+    try {
+      const item = guard.read();
+      const confirmIdle = message => window.confirm(message);
+      if (item?.kind === 'stage') await reconcilePlanStage(guard, item, confirmIdle);
+      else if (item) await reconcileRecording(guard, item, undefined, {confirmIdle});
+      setInterruption(readInterruption());
+      setStatus(null);
+    } catch (error) {
+      setInterruption(error.message);
+      setStatus(old => old && {...old, message:error.message});
+    } finally { setChecking(false); }
+  };
+  const recheckButton = interruption && !running && <button type="button" disabled={checking}
+    onClick={recheck}>{checking ? 'Checking VD2…' : 'Check interrupted plan'}</button>;
   const row = status && plan?.rows[status.index];
   const button = config.sampleMap && <>
     <button className="vd2-plan-trigger" type="button" aria-pressed={Boolean(plan)}
       disabled={blocked}
       title="Edit the saved plan. Right-click Do Measurement to run it."
       onClick={() => setEditing(true)}>Plan Measurement{plan ? ' (' + plan.rows.length + ')' : ''}</button>
+    {!status && recheckButton}
     {editing && <Editor key={scope} {...{plan,config,title,save,storedError}} cancel={() => setEditing(false)} />}
     {status && <Modal title={status.done ? status.error ? 'Plan interrupted' : 'Plan complete' : 'Measurement plan'}
       cancel={status.done ? () => setStatus(null) : undefined}>
@@ -286,7 +324,7 @@ export default function useMeasurementPlan(config) {
       {row && <h3>{status.index + 1} / {plan.rows.length} · {row.name} · {row.mm} mm · {plan.cherenkov && (row.sweep ?? status.initialSweep) + ' · '}
         II-Gain {plan.cherenkov && row.automatic ? 'Auto' : row.gain}</h3>}
       <p role={status.error ? 'alert' : 'status'}>{status.message}</p>
-      <footer>{status.done ? <button type="button" onClick={() => setStatus(null)}>Done</button> : <>
+      <footer>{status.done ? <>{recheckButton}<button type="button" onClick={() => setStatus(null)}>Done</button></> : <>
         <button type="button" className="stop" disabled={status.stopping} onClick={stop}>Stop plan</button>
         {status.button && <button type="button" className="primary" onClick={confirm}>{status.button}</button>}
       </>}</footer>
@@ -295,5 +333,5 @@ export default function useMeasurementPlan(config) {
   const menu = config.sampleMap && {
     count:plan?.rows.length || 0, title, warning, blocked, start, edit:() => setEditing(true),
   };
-  return {button, running, cherenkov:plan?.cherenkov, menu, warning};
+  return {button, running, unresolved:Boolean(interruption), cherenkov:plan?.cherenkov, menu, warning};
 }

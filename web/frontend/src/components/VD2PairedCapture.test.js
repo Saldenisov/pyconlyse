@@ -409,7 +409,7 @@ test('plan uses defined samples instead of a typed name and honors operator conf
     expect(verify).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('menuitem',{name:'Start measurement according to plan'}));
     await screen.findByText('Faraday is closed');
-    expect(verify).toHaveBeenCalledWith([36,0]);
+    expect(verify).toHaveBeenCalledWith([36,0], false, expect.any(AbortSignal));
     expect(move).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Stop plan'));
     await screen.findByText('Plan interrupted');

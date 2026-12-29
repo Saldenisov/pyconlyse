@@ -1,11 +1,10 @@
-import { fetchWithHardwareApproval } from '../api/csrfRequest';
+import { deadlineAfter, planPause, planRequest, withinPlanDeadline } from './vd2PlanIO';
+import { planGuard, reconcileRecording, recoveryWarning } from './vd2PlanRecovery';
 import { sampleFields } from './vd2SamplePositions';
 import { movePlanStage, verifyPlanStage } from './VD2TranslationStages';
 import { canFindPulse, flashSweeps, planReference } from './vd2PlanReference';
 
-const api = '/api/pump-probe-vd2/';
 const guided = 'paired/measurement/';
-const pause = () => new Promise(resolve => setTimeout(resolve, 600));
 
 export const bruitMinimum = mode => mode === 'fluorescence' ? 1 : mode === 'precision' ? 8 : 2;
 export const validBruitFrames = (count, mode) => /^[1-9]\d*$/.test(count)
@@ -33,17 +32,6 @@ async function checkSetup(ctx, gain, sweep, apply = false) {
     throw new Error('VD2 did not confirm II-Gain ' + gain + '.');
 }
 
-async function request(path, body) {
-  const options = { credentials: 'include', cache: 'no-store' };
-  if (body) Object.assign(options, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  const response = await fetchWithHardwareApproval(api + path, options);
-  const data = await response.json();
-  if (!response.ok || !data.success) throw new Error(data.error || 'VD2 request failed: ' + path);
-  return data;
-}
-
 function requireJob(state, id) {
   if (!id || id !== state?.job_id) throw new Error('VD2 job changed. Check the current measurement.');
   if (['failed', 'stopped', 'cancelled', 'bruit_required'].includes(state.status))
@@ -51,14 +39,14 @@ function requireJob(state, id) {
 }
 
 async function waitFor(ctx, seconds, inspect) {
-  const end = Date.now() + seconds * 1000;
-  while (Date.now() < end) {
+  const end = deadlineAfter(seconds * 1000);
+  while (performance.now() < end) {
     ctx.check();
-    const data = await ctx.request('protocol/state');
+    const data = await ctx.request('protocol/state', undefined, end);
     ctx.check();
     const result = inspect(data);
     if (result) return result;
-    await ctx.pause();
+    await withinPlanDeadline(ctx.pause, ctx.signal, end, 'Measurement timed out. Check VD2 before continuing.');
   }
   throw new Error('Measurement timed out. Check VD2 before continuing.');
 }
@@ -79,19 +67,33 @@ async function checkSharedBruit(ctx, job, reference) {
 
 async function pairedRow(ctx, body, count, frames, reference) {
   const record = frames !== null;
+  const item = ctx.guard.begin('paired');
+  const stop = command => ctx.setStop(() => reconcileRecording(ctx.guard, item, ctx.transport, {stop:true, command}));
   const action = async (name, payload) => {
-    const data = await ctx.request(guided + name, payload);
-    ctx.update?.(data.paired, data.measurement);
-    return data.measurement;
+    // A lost transition reply may have changed the active sub-job.
+    stop();
+    let data;
+    try { data = await ctx.request(guided + name, payload); }
+    catch (error) {
+      if (name === 'start' && error.rejected) ctx.guard.clear(item);
+      throw error;
+    }
+    const job = data.measurement;
+    if (job?.request_id && job.request_id !== item.request_id)
+      throw new Error('VD2 returned a different start request.');
+    if (name === 'start' && job?.job_id) ctx.guard.update(item, {job_id:job.job_id});
+    if (job?.job_id !== item.job_id) throw new Error('VD2 job changed. Check the current measurement.');
+    ctx.update?.(data.paired, job);
+    return job;
   };
   const initial = {...ctx.paired};
   delete initial.sample_voice;
-  let job = await action('start', { ...initial, ...body, pair_limit: count, measure_bruit: record,
+  let job = await action('start', { ...initial, ...body, request_id:item.request_id, pair_limit: count, measure_bruit: record,
     bruit_frames: frames, reuse_bruit: reference || 'latest' });
   const job_id = job?.job_id;
   requireJob(job, job_id);
-  const cancel = () => action('acknowledge', {job_id, action:'cancel'});
-  ctx.setStop(cancel);
+  const cancel = ['paired/measurement/acknowledge', {job_id, action:'cancel'}];
+  stop(cancel);
   if (job.status === 'awaiting_bruit_block') {
     await ctx.ask('Block light for Bruit', 'Light is blocked');
     ctx.check();
@@ -100,7 +102,8 @@ async function pairedRow(ctx, body, count, frames, reference) {
   }
   if (job.status === 'bruit') {
     const dark = job.bruit_job_id;
-    ctx.setStop(() => ctx.request('protocol/stop', {job_id:dark}));
+    if (!dark) throw new Error('Missing Bruit job.');
+    stop(['protocol/stop', {job_id:dark}]);
     job = await waitFor(ctx, 180 + frames / 2, state => {
       const current = state.paired_measurement;
       requireJob(current, job_id);
@@ -109,7 +112,7 @@ async function pairedRow(ctx, body, count, frames, reference) {
       ctx.progress('Bruit · ' + (state.frames_recorded || 0) + ' / ' + frames);
       return null;
     });
-    ctx.setStop(cancel);
+    stop(cancel);
   }
   if (job.status !== 'awaiting_faraday' || (record && !job.bruit_artifact_id))
     throw new Error('Bruit could not be verified.');
@@ -123,7 +126,7 @@ async function pairedRow(ctx, body, count, frames, reference) {
   requireJob(accepted, job_id);
   const id = accepted.paired_job_id;
   if (!id) throw new Error('Missing ABS/BASE job.');
-  ctx.setStop(() => ctx.request('paired/stop', {job_id:id}));
+  stop(['paired/stop', {job_id:id}]);
   const saved = await waitFor(ctx, 180 + count, state => {
     const current = state.paired_measurement;
     const run = state.paired;
@@ -137,11 +140,13 @@ async function pairedRow(ctx, body, count, frames, reference) {
       throw new Error('Check the saved ABS/BASE file, pair count and Bruit.');
     return run;
   });
-  ctx.setStop(null);
+  stop();
   await ctx.close();
   const closed = await action('acknowledge', {job_id, action:'closed'});
   requireJob(closed, job_id);
   if (closed.close_faraday) throw new Error('Faraday confirmation was not accepted.');
+  ctx.guard.clear(item);
+  ctx.setStop(null);
   return saved.bruit_artifact_id;
 }
 
@@ -149,15 +154,33 @@ async function fluorescenceRow(ctx, body, count, noiseFrames, reference) {
   let name = body.sample_name;
   const phaseRun = async (phase, frames, reuse) => {
     ctx.check();
-    let job;
-    await ctx.onRecord(phase, { body:{ output_root:body.output_root, sample_description:body.sample_description,
+    let job, item;
+    const beforeStart = () => {
+      ctx.check();
+      if (!item) {
+        item = ctx.guard.begin('protocol');
+        ctx.setStop(() => reconcileRecording(ctx.guard, item, ctx.transport, {stop:true}));
+      }
+      return item.request_id;
+    };
+    await withinPlanDeadline(signal => ctx.onRecord(phase, { signal, beforeStart,
+      onRejected:() => { if (item) ctx.guard.clear(item); }, body:{ output_root:body.output_root, sample_description:body.sample_description,
       ...(body.sample_voice && {sample_voice:body.sample_voice}), phase, run_name:name,
       ...(body.cherenkov_token && {cherenkov_token:body.cherenkov_token, reference_sample:body.sample_name}),
       expected_mcp_gain:body.expected_mcp_gain, frames_per_his:String(frames), reuse_bruit:reuse },
-      checkPlan:ctx.check, onAccepted:value => { job = value; } });
+      checkPlan:ctx.check, onAccepted:value => {
+        ctx.check();
+        job = value;
+        if (job?.job_id) {
+          if (!item) beforeStart();
+          ctx.guard.update(item, {job_id:job.job_id});
+          ctx.setStop(() => reconcileRecording(ctx.guard, item, ctx.transport,
+            {stop:true, command:['protocol/stop', {job_id:job.job_id}]}));
+        }
+      } }), ctx.signal, deadlineAfter(60000));
+    ctx.check();
     if (!job?.job_id) throw new Error('Recording was not accepted. Check the acquisition status.');
     const noise = phase === 'FLUORESCENCE_BRUIT';
-    ctx.setStop(() => ctx.request('protocol/stop', {job_id:job.job_id}));
     const saved = await waitFor(ctx, 180 + frames, state => {
       requireJob(state, job.job_id);
       if (state.phase !== (noise ? 'BRUIT' : 'FLUORESCENCE')) throw new Error('Recording phase changed.');
@@ -168,6 +191,7 @@ async function fluorescenceRow(ctx, body, count, noiseFrames, reference) {
         throw new Error('Check the saved file, frame count and Bruit.');
       return state;
     });
+    ctx.guard.clear(item);
     ctx.setStop(null);
     name = saved.sample_name;
     return saved;
@@ -180,9 +204,53 @@ async function fluorescenceRow(ctx, body, count, noiseFrames, reference) {
   return ref;
 }
 
-// Only the recipe persists. Each explicit start gets new jobs and a new Bruit cache.
+// The controller belongs to this invocation. Recovery gets its own deadlines
+// and is never coupled to an aborted poll or to the next invocation.
 export async function executePlan(plan, options) {
-  const ctx = { request, pause, verify:verifyPlanStage, move:movePlanStage, ...options };
+  const { controller = new AbortController(), request:transport = planRequest, guard = planGuard() } = options;
+  const { signal } = controller;
+  if (guard.read()) throw new Error(recoveryWarning);
+  const check = () => {
+    options.check();
+    if (signal.aborted) throw new Error('Plan stopped.');
+  };
+  let stop;
+  const setStop = handler => {
+    if (signal.aborted) return;
+    let result;
+    stop = handler && ((operator = true) => {
+      if (!result) {
+        controller.abort();
+        result = Promise.resolve().then(() => handler(operator));
+      }
+      return result;
+    });
+    options.setStop(stop);
+  };
+  const request = async (path, body, end) => {
+    check();
+    const value = await withinPlanDeadline(local => transport(path, body, local), signal,
+      end ?? deadlineAfter(body ? 60000 : 30000),
+      end ? 'Measurement timed out. Check VD2 before continuing.' : undefined);
+    check();
+    return value;
+  };
+  const cleanup = (path, body) => withinPlanDeadline(local => transport(path, body, local), null, deadlineAfter(10000));
+  const ctx = {pause:planPause, verify:verifyPlanStage, move:movePlanStage, ...options,
+    transport, request, cleanup, guard, signal, check, setStop};
+  try {
+    await runRows(plan, ctx);
+    check();
+  } catch (error) {
+    if (stop) {
+      try { await stop(false); }
+      catch (cause) { throw new Error(error.message + ' · ' + cause.message); }
+    }
+    throw error;
+  }
+}
+
+async function runRows(plan, ctx) {
   const { rows, share } = plan;
   const { sampleMap, check, ask } = ctx;
   const references = new Map();
@@ -206,7 +274,7 @@ export async function executePlan(plan, options) {
     if (!validBruitFrames(count, mode)) throw new Error('Invalid Bruit frame count for ' + row.name);
     return Number(count);
   });
-  await ctx.verify(rows.map(row => row.mm));
+  await ctx.verify(rows.map(row => row.mm), false, ctx.signal);
   check();
   await ask('Close Faraday before moving the sample holder', 'Faraday is closed');
   for (const [index, item] of rows.entries()) {
@@ -217,6 +285,7 @@ export async function executePlan(plan, options) {
     ctx.progress('Checking VD2');
     const status = await ctx.request('protocol/state');
     if (status.acquisition_active !== false || status.paired?.active || status.paired_measurement?.close_faraday ||
+        ['awaiting_bruit_block', 'bruit', 'awaiting_faraday', 'paired'].includes(status.paired_measurement?.status) ||
         status.queue_full) throw new Error('VD2 is busy. Check the acquisition and Faraday.');
     check();
     const sweep = plan.cherenkov ? item.sweep : ctx.values?.time_range;
@@ -224,7 +293,7 @@ export async function executePlan(plan, options) {
     ctx.progress('Moving to ' + item.mm + ' mm');
     sampleMap.setMoving?.(true);
     try {
-      await ctx.move(item.mm, check, ctx.setStop);
+      await ctx.move(item.mm, check, ctx.setStop, ctx.signal, ctx.guard);
     } finally { sampleMap.setMoving?.(false); }
     check();
     const fields = sampleFields(item);
@@ -248,7 +317,7 @@ export async function executePlan(plan, options) {
       ...(trace && {cherenkov_token:trace.token}),
       ...(trace && ctx.paired && {reference_calibration_key:trace.key, band:{...ctx.paired.band, ...trace.reference}}),
       ...(fields.sampleVoice && {sample_voice:fields.sampleVoice})};
-    const verify = async () => { check(); await ctx.verify([item.mm], true); await checkSetup(ctx, gain, sweep); };
+    const verify = async () => { check(); await ctx.verify([item.mm], true, ctx.signal); await checkSetup(ctx, gain, sweep); };
     ctx.open = async blocked => {
       await verify();
       await ask((blocked ? 'Restore light and open' : 'Open') + ' Faraday for ' + item.name,

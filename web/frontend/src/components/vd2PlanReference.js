@@ -19,7 +19,7 @@ export async function planReference(ctx, item, name) {
   };
   await ask(name + ' · ' + item.sweep + ' · Close Faraday. Confirm it is safe to open both shutters for 5 Hz Live. '
     + 'Flash will be blocked for Cherenkov.', 'Faraday closed · Allow Live');
-  setStop(() => request(path + '/cancel', {token}));
+  setStop(() => ctx.cleanup(path + '/cancel', {token}));
   let reply = await step('dark', 'Flash blocked · Recording dark frames at II-Gain 20–30');
   for (let pass = 0; pass < 2; pass++) {
     if (reply.stage !== 'beam') throw new Error('Missing dark frames for Cherenkov.');

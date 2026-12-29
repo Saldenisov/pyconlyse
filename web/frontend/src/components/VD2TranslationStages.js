@@ -4,6 +4,8 @@ import VD2ServerActions from './VD2ServerActions';
 import SampleLayoutDialog from './VD2SampleLayoutDialog';
 import { sampleFields, travelError } from './vd2SamplePositions';
 import useStageJog from './useStageJog';
+import { deadlineAfter, planPause, withinPlanDeadline } from './vd2PlanIO';
+import { browserPlanGuard, planGuard, recoveryWarning } from './vd2PlanRecovery';
 import './VD2TranslationStages.css';
 
 const API = '/api/pump-probe-vd2/stages/state';
@@ -74,14 +76,17 @@ function useStageReadings() {
   return { stages, error, refresh };
 }
 
-async function command(device, name, args) {
+let currentPlanMotion;
+
+async function command(device, name, args, signal, owner) {
+  if (device === OWIS) currentPlanMotion = owner;
   const response = await fetchWithHardwareApproval(
     `/api/device/${device}/command/${name}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ args }),
+      body: JSON.stringify({ args }), ...(signal && {signal}),
     }
   );
   return jsonResponse(response, `Could not run ${name}`);
@@ -221,29 +226,32 @@ function ZaberControl({ stage, refresh, workspace, locked, compact, sweepLamp })
 
 // Match the VD2 automatic-reference position tolerance. A command acknowledgement
 // does not prove that the sample has arrived.
-async function waitForSample(refresh, target, tolerance = 0.02) {
-  const end=Date.now()+30000;
-  while (Date.now()<end) {
-    const state=await refresh();
+const positionError = 'Sample position unconfirmed. Verify the stage before recording.';
+
+async function waitForSample(refresh, target, tolerance = 0.02, signal) {
+  const end = deadlineAfter(30000);
+  while (performance.now() < end) {
+    const state = await withinPlanDeadline(refresh, signal, end, positionError);
     const axis=state?.owis_sample;
     if (state?.error || axis?.error || ['OFF','FAULT'].includes(axis?.axis_state))
       throw new Error(state?.error || axis?.error || 'Check OWIS sample stage.');
     if (axis?.state==='ON' && axis.axis_state==='ON' && Number.isFinite(axis.position_mm)
         && Math.abs(axis.position_mm-target)<=tolerance) return;
-    await new Promise(resolve=>setTimeout(resolve,750));
+    await withinPlanDeadline(local => planPause(local, 750), signal, end, positionError);
   }
-  throw new Error('Sample position unconfirmed. Verify the stage before recording.');
+  throw new Error(positionError);
 }
 
-async function readPlanStage() {
-  const response = await fetch(API, { credentials: 'include', cache: 'no-store' });
+async function readPlanStage(signal) {
+  const response = await fetch(API, { credentials: 'include', cache: 'no-store', signal });
   return jsonResponse(response, 'Could not verify OWIS position');
 }
 
-export async function verifyPlanStage(targets, atTarget = false) {
-  const state = await readPlanStage();
+export async function verifyPlanStage(targets, atTarget = false, signal) {
+  const state = await withinPlanDeadline(readPlanStage, signal, deadlineAfter(12000), positionError);
   const axis = state?.owis_sample;
   if (state?.error || axis?.error || axis?.state !== 'ON' || axis.axis_state !== 'ON'
+      || (axis.device && axis.device !== OWIS) || (axis.axis != null && axis.axis !== SAMPLE_AXIS)
       || !Number.isFinite(axis.position_mm))
     throw new Error(state?.error || axis?.error || 'OWIS sample stage is not ready.');
   for (const mm of targets) {
@@ -255,18 +263,73 @@ export async function verifyPlanStage(targets, atTarget = false) {
   return axis.position_mm;
 }
 
-export async function movePlanStage(target, check, setStop) {
-  const position = await verifyPlanStage([target]);
+export async function reconcilePlanStage(guard, item, confirmIdle) {
+  const position = await verifyPlanStage([]);
+  // A stale idle reading at the old coordinate can precede physical motion.
+  if (!item.stopAcknowledged && !(Math.abs(position - item.target) <= item.tolerance)) {
+    if (!guard.owns(item) || !confirmIdle?.('Position differs from the target. Verify at the controller that OWIS '
+        + 'has stopped and no move is pending. Clear the interrupted plan warning?')) throw new Error(positionError);
+    const fresh = await verifyPlanStage([]);
+    if (Math.abs(fresh - position) > 0.0001) throw new Error(positionError);
+  }
+  guard.clear(item);
+}
+
+export async function movePlanStage(target, check, setStop, signal, guard = planGuard()) {
+  const position = await verifyPlanStage([target], false, signal);
   check();
   if (Math.abs(position - target) <= 0.0001) return;
-  setStop(() => command(OWIS, 'stop_axis', SAMPLE_AXIS));
+  const item = guard.begin('stage', target);
+  const tolerance = Math.min(0.02, Math.abs(position - target) / 2);
+  guard.update(item, {tolerance});
+  let lost = false;
+  let stopping;
+  const stop = async operator => {
+    if (!guard.owns(item)) return;
+    // stop_axis has no job ID. Never send it after a feedback gap, on an
+    // automatic error path, or after a different owner claimed this axis.
+    if (!operator || lost || !item.acknowledged || currentPlanMotion !== item)
+      throw new Error(positionError);
+    const state = await withinPlanDeadline(readPlanStage, null, deadlineAfter(6000), positionError);
+    const axis = state?.owis_sample;
+    if (axis?.axis_state === 'MOVING' && ['ON','MOVING'].includes(axis.state)
+        && !state.error && !axis.error && axis.device === OWIS && axis.axis === SAMPLE_AXIS
+        && Number.isFinite(axis.position_mm) && axis.position_mm >= Math.min(position, target) - tolerance
+        && axis.position_mm <= Math.max(position, target) + tolerance
+        && currentPlanMotion === item && guard.owns(item)) {
+      try {
+        const reply = await withinPlanDeadline(local => command(OWIS, 'stop_axis', SAMPLE_AXIS, local),
+          null, deadlineAfter(6000), positionError);
+        if (String(reply?.result) === '0') guard.update(item, {stopAcknowledged:true});
+      } catch { /* Only a separate, idle readback can release the stage. */ }
+    }
+    await reconcilePlanStage(guard, item);
+  };
+  setStop((operator = true) => { stopping = stopping || stop(operator); return stopping; });
   try {
-    const result = await command(OWIS, 'move_axis', [SAMPLE_AXIS, target]);
-    if (String(result.result) !== '0') throw new Error(String(result.result || 'OWIS move failed'));
-    await waitForSample(() => { check(); return readPlanStage(); }, target,
-      Math.min(0.02, Math.abs(position - target) / 2));
-  } finally {
+    const result = await withinPlanDeadline(local => command(OWIS, 'move_axis', [SAMPLE_AXIS, target], local, item),
+      signal, deadlineAfter(30000), positionError);
+    if (String(result?.result) !== '0') throw new Error(String(result?.result || 'OWIS move failed'));
+    guard.update(item, {acknowledged:true});
+    await waitForSample(local => {
+      check();
+      if (currentPlanMotion !== item || !guard.owns(item)) throw new Error(positionError);
+      return readPlanStage(local).then(state => {
+        const axis = state?.owis_sample;
+        if (!axis || (axis.device && axis.device !== OWIS) || (axis.axis != null && axis.axis !== SAMPLE_AXIS)
+            || !['ON','MOVING'].includes(axis.state) || !['ON','MOVING'].includes(axis.axis_state)
+            || !Number.isFinite(axis.position_mm)) throw new Error(axis?.error || positionError);
+        return state;
+      });
+    }, target, tolerance, signal);
+    check();
+    if (currentPlanMotion !== item || !guard.owns(item)) throw new Error(positionError);
+    guard.clear(item);
+    currentPlanMotion = null;
     setStop(null);
+  } catch (error) {
+    if (!signal?.aborted) lost = true;
+    throw error;
   }
 }
 
@@ -296,6 +359,7 @@ function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measure
     setNotice('');
     let sent=false;
     try {
+      if (mapped && browserPlanGuard.read()) throw new Error(recoveryWarning);
       const millimetres = validTarget(destination, stage);
       if (item && travelError(stage,millimetres)) throw new Error(travelError(stage,millimetres));
       pending.current=true;

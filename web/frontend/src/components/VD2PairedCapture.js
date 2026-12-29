@@ -226,7 +226,7 @@ export default function VD2PairedCapture({
   const validBruit = !directTango || !measureBruit
     || (Number.isInteger(bruitFrames) && bruitFrames >= (mode === 'precision' ? 8 : 2) && bruitFrames <= 65535);
   const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
-  const acquisitionBlocked = locked || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live))
+  const acquisitionBlocked = locked || plan.unresolved || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live))
     || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
     || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
   const cannotStart = acquisitionBlocked || !settings.runName?.trim() || !validLimit || !validBruit || !hasReference;

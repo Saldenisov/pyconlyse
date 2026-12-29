@@ -4,6 +4,7 @@ import { Vd2PhaseProtocol, fetchVd2 } from '../PumpProbeVD2.API_BASE';
 import { confirmExperimentFolder } from '../experimentFolders';
 import * as positions from './vd2SamplePositions';
 import * as runner from './vd2PlanRunner';
+import { recoveryKey } from './vd2PlanRecovery';
 
 jest.mock('../PumpProbeVD2.API_BASE', () => ({
   ...jest.requireActual('../PumpProbeVD2.API_BASE'), fetchVd2: jest.fn(),
@@ -193,4 +194,59 @@ test('unreadable saved data never starts a plan or prevents a standalone recordi
   expect(planItem()).toBeDisabled();
   expect(execute).not.toHaveBeenCalled();
   expect(localStorage.getItem(storageKey)).not.toBeNull();
+});
+
+test('an interrupted start preserves the saved recipe and offers only passive checks on remount', async () => {
+  const view = render(paired());
+  await apply();
+  const marker = {kind:'paired', request_id:'a'.repeat(32)};
+  execute.mockImplementationOnce(async () => {
+    localStorage.setItem(recoveryKey, JSON.stringify(marker));
+    throw new Error('Start unconfirmed');
+  });
+  fireEvent.contextMenu(command());
+  fireEvent.click(planItem());
+  await screen.findByText('Plan interrupted');
+  expect(screen.getByText('Check interrupted plan')).toBeEnabled();
+  view.unmount();
+  const original = global.fetch;
+  global.fetch = jest.fn().mockResolvedValueOnce({ok:true,json:async()=>({success:true,status:'pending'})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({success:true,status:'rejected'})});
+  try {
+    render(paired());
+    expect(screen.getByText('Plan Measurement (1)')).toBeInTheDocument();
+    expect(command()).toBeDisabled();
+    fireEvent.contextMenu(command());
+    expect(planItem()).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('menuitem',{name:'Edit plan'}), {key:'Escape'});
+    fireEvent.click(screen.getByText('Check interrupted plan'));
+    await screen.findByText(/Start unconfirmed. Check request/);
+    expect(localStorage.getItem(recoveryKey)).not.toBeNull();
+    fireEvent.click(screen.getByText('Check interrupted plan'));
+    await waitFor(() => expect(command()).toBeEnabled());
+    expect(localStorage.getItem(recoveryKey)).toBeNull();
+    expect(global.fetch.mock.calls.map(([url,options]) => [url,options.method || 'GET']))
+      .toEqual(Array(2).fill(['/api/pump-probe-vd2/paired/measurement/request/' + marker.request_id,'GET']));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Plan Measurement (1)')).toBeEnabled();
+  } finally { global.fetch = original; }
+});
+
+test('Stop interrupts a hanging project read and its late result cannot start another run', async () => {
+  const read = {};
+  confirmExperimentFolder.mockImplementationOnce((_, path, signal) =>
+    new Promise(resolve => { read.signal = signal; read.finish = () => resolve(path); }));
+  render(paired());
+  await apply();
+  fireEvent.contextMenu(command());
+  fireEvent.click(planItem());
+  fireEvent.click(await screen.findByText('Stop plan'));
+  await screen.findByText('Plan interrupted');
+  expect(read.signal.aborted).toBe(true);
+  fireEvent.click(screen.getByText('Done'));
+  await runPlan();
+  read.finish();
+  await Promise.resolve();
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Plan Measurement (1)')).toBeEnabled();
 });
