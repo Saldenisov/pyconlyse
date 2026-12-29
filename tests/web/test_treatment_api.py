@@ -3,7 +3,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Barrier, Lock
+from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 
 import numpy as np
@@ -1600,12 +1600,16 @@ def test_folder_set_start_reports_job_progress(client, monkeypatch):
     )
     assert config_response.status_code == 200
 
+    # Wait until the status endpoint actually observes the worker. Starting
+    # a progress manager on Windows can take longer than the old polling loop.
+    progress_seen = Event()
+
     def fake_convert(source_path, progress_callback=None):
         source = Path(source_path)
         output = source.with_suffix(".h5")
         if progress_callback:
             progress_callback("download", 1, 3, "Reading source file")
-        time.sleep(0.1)
+        assert progress_seen.wait(timeout=30), "Client never observed download progress"
         if progress_callback:
             progress_callback("convert", 1, 2, "Compressing map 1/2")
         output.write_bytes(f"h5 {source.stem}".encode("ascii"))
@@ -1635,26 +1639,22 @@ def test_folder_set_start_reports_job_progress(client, monkeypatch):
     job_id = payload["folder_set_job"]["job_id"]
     assert payload["folder_set_job"]["status"] == "running"
 
-    status_payload = None
-    observed_progress = False
-    observed_inner_phase = False
-    for _attempt in range(20):
-        status_response = test_client.get(f"/api/treatment/session/folder-set/status/{job_id}")
-        status_payload = status_response.get_json()
-        job = status_payload["folder_set_job"]
-        observed_progress = observed_progress or bool(job.get("files"))
-        observed_inner_phase = observed_inner_phase or any(
-            item.get("phase") in {"download", "convert", "upload"}
-            and item.get("total", 0) > 0
-            for item in job.get("files", {}).values()
-        )
-        if job["status"] == "complete":
-            break
-        time.sleep(0.05)
-
-    job = status_payload["folder_set_job"]
-    assert observed_progress is True
-    assert observed_inner_phase is True
+    deadline = time.monotonic() + 20
+    try:
+        while True:
+            status = test_client.get(f"/api/treatment/session/folder-set/status/{job_id}")
+            assert status.status_code == 200
+            job = status.get_json()["folder_set_job"]
+            if any(item.get("phase") == "download" and item.get("current") == 1
+                   and item.get("total") == 3 for item in job.get("files", {}).values()):
+                progress_seen.set()
+            if job["status"] != "running":
+                break
+            assert time.monotonic() < deadline, job
+            time.sleep(0.02)
+        assert progress_seen.is_set()
+    finally:
+        progress_seen.set()
     assert job["status"] == "complete"
     assert job["payload"]["folder_set"]["conversions"]["ABS"]["deleted_source"] is True
     assert job["payload"]["session"]["path_sources"]["ABS"] == str(folder / "ABS001.h5")
@@ -2785,3 +2785,66 @@ def test_preview_lock_resolves_physical_axes_and_does_not_change_session(client)
     assert locked["spectrum"]["y"] == data[:, 2:4].mean(axis=1).tolist()
     assert test_client.get("/api/treatment/selection").get_json()["selection"]["cursors"] == before["cursors"]
     assert test_client.get("/api/treatment/selection?locked_ranges=[]").status_code == 400
+
+
+@pytest.mark.parametrize("kind", ["folder-set", "compress-file"])
+@pytest.mark.parametrize("failure", ["construct", "start"])
+def test_failed_job_launch_does_not_leave_queued_work_or_a_session_lock(client, monkeypatch, kind, failure):
+    test_client, folder = client
+    source = folder / "source.his"
+    source.touch()
+    monkeypatch.setattr(treatment_api_module, "_compression_jobs", {})
+    monkeypatch.setattr(treatment_api_module, "_folder_set_jobs", {})
+    monkeypatch.setattr(treatment_api_module, "_folder_set_session_jobs", {})
+
+    class FailedThread:
+        def __init__(self, **kwargs):
+            if failure == "construct":
+                raise RuntimeError("thread unavailable")
+
+        def start(self):
+            raise RuntimeError("thread unavailable")
+
+    monkeypatch.setattr(treatment_api_module, "Thread", FailedThread)
+    for _ in range(2):
+        result = test_client.post(
+            f"/api/treatment/session/{kind}/start",
+            json={"folder_path": str(folder), "file_path": str(source)},
+        )
+        assert result.status_code == 503
+        assert not treatment_api_module._folder_set_session_jobs
+        assert not treatment_api_module._folder_set_jobs
+        assert not treatment_api_module._compression_jobs
+
+
+def test_compression_io_failure_terminates_polling_for_the_owning_session(client, monkeypatch):
+    test_client, folder = client
+    source = folder / "source.his"
+    source.touch()
+    monkeypatch.setattr(treatment_api_module, "_compression_jobs", {})
+
+    def convert(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(treatment_api_module, "_compression_progress_summary", convert)
+    monkeypatch.setattr(treatment_api_module, "Thread", lambda target, args, daemon:
+                        SimpleNamespace(start=lambda: target(*args)))
+    response = test_client.post("/api/treatment/session/compress-file/start", json={"file_path": str(source)})
+    assert response.status_code == 200
+    job_id = response.get_json()["compression_job"]["job_id"]
+    endpoint = f"/api/treatment/session/compress-file/status/{job_id}"
+    treatment_api_module._update_compression_job(job_id, phase="late progress")
+    job = test_client.get(endpoint).get_json()["compression_job"]
+    assert job["status"] == job["phase"] == "error"
+    assert job["error"] == "disk full"
+    assert "session_id" not in job
+    assert test_client.get(endpoint, headers={"X-Treatment-Session-Id": "other"}).status_code == 404
+
+
+def test_expired_progress_is_released_without_removing_running_or_new_jobs():
+    from treatment_api_compression_jobs import PROGRESS_RETENTION_SECONDS, prune_finished
+
+    jobs = {status: {"status": status, "updated_at": 1} for status in ("complete", "error", "running")}
+    jobs["recent"] = {"status": "complete", "updated_at": 2}
+    prune_finished(jobs, 1 + PROGRESS_RETENTION_SECONDS)
+    assert set(jobs) == {"recent", "running"}

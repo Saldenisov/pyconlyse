@@ -1,5 +1,7 @@
 """Treatment folder workflow and progress routes."""
 
+from treatment_api_compression_jobs import prune_finished
+
 
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
@@ -524,6 +526,7 @@ def bind(api):
             active_job_id = api._folder_set_session_jobs.get(session_id)
             if active_job_id:
                 return api._error("A folder operation is already running for this treatment session", session_id, 409)
+            prune_finished(api._folder_set_jobs, api.monotonic())
             api._folder_set_jobs[job_id] = {
                 "job_id": job_id,
                 "session_id": session_id,
@@ -541,12 +544,18 @@ def bind(api):
             }
             api._folder_set_session_jobs[session_id] = job_id
 
-        thread = api.Thread(
-            target=api._run_folder_set_job,
-            args=(job_id, session_id, payload),
-            daemon=True,
-        )
-        thread.start()
+        try:
+            api.Thread(
+                target=api._run_folder_set_job,
+                args=(job_id, session_id, payload),
+                daemon=True,
+            ).start()
+        except Exception as exc:
+            with api._folder_set_jobs_lock:
+                api._folder_set_jobs.pop(job_id, None)
+                if api._folder_set_session_jobs.get(session_id) == job_id:
+                    api._folder_set_session_jobs.pop(session_id)
+            return api._error(f"Could not start folder operation: {exc}", session_id, 503)
         return api._json_response({"folder_set_job": api._folder_set_job_snapshot(job_id), "success": True}, session_id)
 
 

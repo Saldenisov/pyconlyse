@@ -1,11 +1,28 @@
 """Treatment per-file compression and progress routes."""
 
 
+# As with SK-Ana, retain terminal progress for an hour. Only the in-memory
+# progress response expires. Files and persistent queue history are separate.
+PROGRESS_RETENTION_SECONDS = 3600
+
+
+def prune_finished(jobs, now):
+    """Call under the registry lock when starting a new operation."""
+    expired = [key for key, job in jobs.items()
+               if job["status"] in ("complete", "error")
+               and now - job["updated_at"] >= PROGRESS_RETENTION_SECONDS]
+    for key in expired:
+        del jobs[key]
+
+
 def bind(api):
     """Use the owning API module for shared state and dependencies."""
-    def _compression_job_snapshot(job_id: str) -> api.Dict[str, object]:
+    def _compression_job_snapshot(job_id: str, session_id: str) -> api.Dict[str, object]:
         with api._compression_jobs_lock:
-            return dict(api._compression_jobs.get(job_id) or {})
+            job = api._compression_jobs.get(job_id)
+            if not job or job["session_id"] != session_id:
+                return {}
+            return {key: value for key, value in job.items() if key != "session_id"}
 
 
     def _folder_set_job_snapshot(job_id: str) -> api.Dict[str, object]:
@@ -15,14 +32,18 @@ def bind(api):
 
     def _update_compression_job(job_id: str, **updates) -> None:
         with api._compression_jobs_lock:
-            job = api._compression_jobs.setdefault(job_id, {})
+            job = api._compression_jobs.get(job_id)
+            if not job or job["status"] != "running":
+                return
             job.update(updates)
             job["updated_at"] = api.monotonic()
 
 
     def _update_folder_set_job(job_id: str, **updates) -> None:
         with api._folder_set_jobs_lock:
-            job = api._folder_set_jobs.setdefault(job_id, {})
+            job = api._folder_set_jobs.get(job_id)
+            if not job or job["status"] != "running":
+                return
             job.update(updates)
             job["updated_at"] = api.monotonic()
 
@@ -50,7 +71,8 @@ def bind(api):
                 conversion=conversion,
                 payload={**api._session_payload(session_id), "conversion": conversion},
             )
-        except ValueError as exc:
+        except Exception as exc:
+            # A failed read, write or publish must also terminate polling.
             api._update_compression_job(
                 job_id,
                 status="error",
@@ -92,7 +114,9 @@ def bind(api):
 
         job_id = api.uuid4().hex
         with api._compression_jobs_lock:
+            prune_finished(api._compression_jobs, api.monotonic())
             api._compression_jobs[job_id] = {
+                "session_id": session_id,
                 "job_id": job_id,
                 "status": "running",
                 "phase": "queued",
@@ -104,18 +128,23 @@ def bind(api):
                 "updated_at": api.monotonic(),
             }
 
-        thread = api.Thread(
-            target=api._run_compression_job,
-            args=(job_id, session_id, source_path),
-            daemon=True,
-        )
-        thread.start()
-        return api._json_response({"compression_job": api._compression_job_snapshot(job_id), "success": True}, session_id)
+        try:
+            api.Thread(
+                target=api._run_compression_job,
+                args=(job_id, session_id, source_path),
+                daemon=True,
+            ).start()
+        except Exception as exc:
+            with api._compression_jobs_lock:
+                api._compression_jobs.pop(job_id, None)
+            return api._error(f"Could not start compression: {exc}", session_id, 503)
+        job = api._compression_job_snapshot(job_id, session_id)
+        return api._json_response({"compression_job": job, "success": True}, session_id)
 
 
     def get_compress_file_status(job_id: str):
         session_id = api._current_session_id()
-        job = api._compression_job_snapshot(str(job_id))
+        job = api._compression_job_snapshot(str(job_id), session_id)
         if not job:
             return api._error("compression job not found", session_id, 404)
         return api._json_response({"compression_job": job, "success": True}, session_id)
