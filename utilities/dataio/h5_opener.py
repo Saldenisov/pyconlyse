@@ -138,6 +138,19 @@ class H5Opener(Opener):
     def _time_first(shape, info):
         return shape == (len(info.timedelays), len(info.wavelengths))
 
+    def detector_data(self, handle, info):
+        """Check axes before a singleton dimension can broadcast into a full OD map."""
+        raw = handle[self._data_key(handle)]
+        if raw.ndim != 3:
+            raise ValueError("Expected 2D H5 detector maps")
+        shape = (len(info.wavelengths), len(info.timedelays))
+        if not all(shape) or raw.shape[1:] not in (shape, shape[::-1]):
+            raise ValueError(
+                f"H5 detector shape {raw.shape[1:]} does not match axes {shape} "
+                "in either orientation"
+            )
+        return raw
+
     def inspect_maps(self, handle, file_path: Path):
         """Report the reader's output layout without decoding a detector frame."""
         info = self.critical_info_from_handle(handle, file_path)
@@ -256,7 +269,7 @@ class H5Opener(Opener):
 
     def average_from_handle(self, handle, info, include_excluded=False):
         """Reduce maps using the same open H5 revision as the supplied axes."""
-        raw = handle[self._data_key(handle)]
+        raw = self.detector_data(handle, info)
         original = self._original_measurements(handle)
         if include_excluded and original is not None and original > len(raw):
             raise ValueError(
@@ -267,9 +280,6 @@ class H5Opener(Opener):
         first = next(indices, None)
         if first is None:
             raise ValueError("H5 map selection excludes every map")
-        if raw.ndim != 3:
-            raise ValueError("Expected 2D H5 detector maps")
-
         average = MapMean(raw[int(first)])
         for index in indices:
             average.add(raw[int(index)])

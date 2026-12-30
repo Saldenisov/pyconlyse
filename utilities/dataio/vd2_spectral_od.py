@@ -59,7 +59,7 @@ def recorded_paired_reference(metadata, height, width):
 
 def h5_maps(opener, handle, info, include_excluded=False):
     """Return the active frame IDs and a reader valid while handle is open."""
-    raw = handle["raw_data"]
+    raw = opener.detector_data(handle, info)
     indices = (np.arange(len(raw)) if include_excluded
                else np.flatnonzero(opener._selection_mask(handle, len(raw))))
     return indices, CameraFrames(opener, raw, info)

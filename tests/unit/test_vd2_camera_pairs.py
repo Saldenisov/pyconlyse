@@ -388,3 +388,21 @@ def test_his_bruit_external_pixels_not_pinned_by_parent_revision(
     np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(2))
     dark_file(raw, 3)
     np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(3))
+
+
+@pytest.mark.parametrize("shape", [(1, 37), (23, 1), (37, 1), (1, 23), (2, 37)])
+def test_bad_axes_cannot_broadcast_across_missing_detector_pixels(
+    service, tmp_path, monkeypatch, shape
+):
+    path = tmp_path / "short.h5"
+    recording(path)
+    with h5py.File(path, "r+") as h:
+        del h["raw_data"]
+        h["raw_data"] = np.ones((14, *shape), dtype="u2")
+    reads, _ = track(monkeypatch)
+    with pytest.raises(ValueError, match="does not match axes"):
+        od.read_paired_od(path, "averaged")
+    with pytest.raises(ValueError, match="does not match axes"):
+        service.average_noise("short", {"paths": {"NOISE": str(path)}})
+    assert not reads
+    assert not service.runtime_status("short")["noise_ready"]
