@@ -3,7 +3,6 @@ import logging
 import os
 import sys
 import tempfile
-from itertools import chain
 from pathlib import Path
 from threading import Lock
 from types import SimpleNamespace
@@ -51,6 +50,7 @@ from utilities.dataio import (
 )
 from utilities.dataio.detector_dat import DetectorTable
 from utilities.dataio.map_mean import MapMean
+from utilities.dataio.mean_pair_od import MeanPairOD
 from utilities.dataio.vd2_default_od import binned_info
 
 module_logger = logging.getLogger(__name__)
@@ -536,10 +536,13 @@ class TreatmentDataService(
             raise ValueError("Selected file type does not support paired HIS maps")
 
         abs_index, base_index = (0, 1) if first_map_with_electrons else (1, 0)
+        # OD of means historically accumulated HIS maps as float64. For the
+        # mean of individual ODs only the current strip needs that conversion.
+        dtype = None if calc_mode == "individual" else float
         pairs = (
             (
-                np.asarray(pair[abs_index].data, dtype=float),
-                np.asarray(pair[base_index].data, dtype=float),
+                np.asarray(pair[abs_index].data, dtype=dtype),
+                np.asarray(pair[base_index].data, dtype=dtype),
             )
             for pair in opener.give_pair_maps(data_path)
         )
@@ -554,17 +557,13 @@ class TreatmentDataService(
                 raise ValueError("Averaged NOISE shape does not match HIS map shape")
 
         if calc_mode == "individual":
-            # Accumulate in acquisition order without retaining every converted map.
-            result = np.zeros_like(first[0], dtype=float)
-            valid_maps = np.zeros_like(result, dtype=int)
-            for abs_data, base_data in chain((first,), pairs):
-                numerator = base_data if noise_data is None else base_data - noise_data
-                denominator = abs_data if noise_data is None else abs_data - noise_data
-                od = self._safe_log10_ratio(numerator, denominator)
-                valid = np.isfinite(od)
-                np.add(result, od, out=result, where=valid)
-                valid_maps += valid
-            return np.divide(result, valid_maps, out=np.full_like(result, np.nan), where=valid_maps > 0)
+            accumulator = MeanPairOD(first[0].shape)
+            accumulator.add(*first, noise_data)
+            del first
+            for abs_data, base_data in pairs:
+                accumulator.add(abs_data, base_data, noise_data)
+                del abs_data, base_data
+            return accumulator.finish()
 
         if calc_mode == "averaged":
             # Average both channels before subtracting noise and taking the log.
@@ -573,10 +572,13 @@ class TreatmentDataService(
             for abs_map, base_map in pairs:
                 absorption.add(abs_map)
                 base.add(base_map)
+                del abs_map, base_map
             abs_data, base_data = absorption.mean(), base.mean()
-            numerator = base_data if noise_data is None else base_data - noise_data
-            denominator = abs_data if noise_data is None else abs_data - noise_data
-            return self._safe_log10_ratio(numerator, denominator)
+            del absorption, base
+            if noise_data is not None:
+                base_data -= noise_data
+                abs_data -= noise_data
+            return self._safe_log10_ratio(base_data, abs_data)
 
         raise ValueError(f"Unsupported calculation mode '{calc_mode}'")
 

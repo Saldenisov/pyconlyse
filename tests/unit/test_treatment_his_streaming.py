@@ -124,3 +124,31 @@ def test_averaged_his_rejects_a_broadcastable_shape_change():
             "averaged",
             True,
         )
+
+
+def test_individual_rejects_broadcastable_abs_and_base(tmp_path):
+    full = SimpleNamespace(data=np.ones((5, 6), dtype=np.int16))
+    short = SimpleNamespace(data=np.ones((1, 6), dtype=np.int16))
+    service = TreatmentDataService()
+    with pytest.raises(ValueError, match="same shape"):
+        service._compute_his_pair_result(
+            _opener([(full, full), (short, full)]), tmp_path / "source.his",
+            "individual", True, np.ones((5, 6)),
+        )
+
+
+@pytest.mark.parametrize("with_noise", [False, True])
+def test_individual_his_never_mutates_input_and_preserves_extreme_counts(with_noise):
+    a = np.array([[1e-300, 1e300, 0.0], [1e-300, np.inf, np.nan]])
+    b = np.array([[1e300, 1e-300, 0.0], [1e-300, 12.0, 12.0]])
+    a.setflags(write=False)
+    b.setflags(write=False)
+    noise = np.zeros_like(a) if with_noise else None
+    if noise is not None:
+        noise.setflags(write=False)
+    with np.errstate(all="raise"):
+        result = TreatmentDataService()._compute_his_pair_result(
+            _opener([(SimpleNamespace(data=a), SimpleNamespace(data=b))]),
+            Path("source.his"), "individual", True, noise,
+        )
+    np.testing.assert_equal(result, [[600., -600., np.nan], [0., np.nan, np.nan]])
