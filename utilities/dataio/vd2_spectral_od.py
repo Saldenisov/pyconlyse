@@ -1,6 +1,5 @@
 """Estimate VD2 optical density using pre-signal spectral references."""
 
-from collections import OrderedDict
 from contextlib import contextmanager
 import json
 
@@ -9,6 +8,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from .h5_opener import H5Opener
+from .vd2_spectral_match import BaseMatches, ReferenceWindow
 
 
 SPECTRAL_SUM = "matched_spectral_sum"
@@ -83,27 +83,9 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
     b_ids, read_base = base_frames
     if not len(a_ids) or not len(b_ids):
         raise ValueError("Brightness matching requires active ABS and BASE frames")
-    start, stop = window
-    if noise.ndim != 2 or not 0 <= start < stop < noise.shape[1]:
-        raise ValueError("The reference window must end before the last time row")
-    rows = slice(start, stop)
-    columns = slice(*column_window) if column_window else slice(None)
-
-    def reference(image):
-        if image.shape != noise.shape:
-            raise ValueError("ABS, BASE and BRUIT frame shapes do not match")
-        spectrum = (image[columns, rows] - noise[columns, rows]).sum(axis=1)
-        return spectrum.sum(), gaussian_filter1d(spectrum, 5, mode="nearest")
-
-    base_references = {index: reference(read_base(index)) for index in b_ids}
-    b_ids = np.array([i for i in b_ids if np.isfinite(base_references[i][0])
-                      and base_references[i][0] > 0], dtype=int)
-    if not len(b_ids):
-        raise ValueError("BASE has no positive intensity in the selected reference window")
-    brightness = np.log([base_references[i][0] for i in b_ids])
-    if frame_stride is None:
-        order = np.argsort(brightness, kind="stable")
-        brightness, b_ids = brightness[order], b_ids[order]
+    reference = ReferenceWindow(noise, window, column_window)
+    radius = None if frame_stride is None else MATCH_WINDOW * frame_stride
+    matches = BaseMatches((b_ids, read_base), reference, radius)
     individual = mode == SPECTRAL_INDIVIDUAL
     summed_base = np.zeros_like(noise, dtype=float)
     if individual:
@@ -111,37 +93,28 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
     else:
         summed_abs = np.zeros_like(summed_base)
         matched = False
-    cache = OrderedDict()
     for index in a_ids:
         absorption = read_abs(index)
-        intensity, spectrum = reference(absorption)
+        raw_spectrum = reference.spectrum(absorption)
+        intensity = raw_spectrum.sum()
         if not np.isfinite(intensity) or intensity <= 0:
             continue
-        target = np.log(intensity)
-        if frame_stride is None:
-            insertion = np.searchsorted(brightness, target)
-            start, stop = max(0, insertion - 1), insertion + 1
-        else:
-            window = MATCH_WINDOW * frame_stride
-            start, stop = np.searchsorted(b_ids, (index - window, index + window + 1))
-        candidates = b_ids[start:stop]
-        if not len(candidates):
+        selected = matches.closest(index, intensity)
+        if selected is None:
             continue
-        order = np.lexsort((np.abs(candidates - index), np.abs(brightness[start:stop] - target)))
-        selected = candidates[order[0]]
-        if selected not in cache:
-            cache[selected] = read_base(selected)
-            if len(cache) > 8:
-                cache.popitem(last=False)
-        cache.move_to_end(selected)
-        base_spectrum = base_references[selected][1]
+        spectrum = gaussian_filter1d(raw_spectrum, 5, mode="nearest")
+        base, base_spectrum = matches.selected(selected)
         valid_ref = (spectrum > 0) & (base_spectrum > 0) & np.isfinite(spectrum) & np.isfinite(base_spectrum)
         scale = np.divide(spectrum, base_spectrum, out=np.full_like(spectrum, np.nan), where=valid_ref)
         if column_window:
             first, last = column_window
             scale = np.pad(scale, (first, noise.shape[0] - last), mode="edge")
         a = absorption - noise
-        b = (cache[selected] - noise) * scale[:, None]
+        b = base - noise
+        if b.dtype == scale.dtype:
+            np.multiply(b, scale[:, None], out=b)
+        else:
+            b = b * scale[:, None]
         if individual:
             od = log_ratio(b, a)
             valid = np.isfinite(od)
@@ -152,6 +125,7 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
             np.add(summed_abs, a, out=summed_abs, where=valid)
             np.add(summed_base, b, out=summed_base, where=valid)
             matched = matched or valid.any()
+        del a, b, base, absorption
     if individual:
         matched = counts.any()
     if not matched:
