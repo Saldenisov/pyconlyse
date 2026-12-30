@@ -9,6 +9,7 @@ from typing import Any
 import h5py
 import numpy as np
 
+from utilities.dataio.vd2_frame_sum import add_frame_groups
 from vd2_project_manifest import MANIFEST_NAME, artifact_file, load_manifest
 from vd2_instrument_metadata import write_instrument_metadata
 from vd2_sample_notes import note_metadata, write_sample_notes
@@ -80,10 +81,8 @@ def load_dark_reference(
             end = (block + 1) * block_width if block + 1 < block_count else count
             if precision:
                 block_sum.fill(0)
-            for offset in range(start, end, 4):
-                if stop.is_set():
-                    return None
-                block_sum += np.sum(raw[offset:min(end, offset + 4)], axis=0, dtype=np.float64)
+            if not add_frame_groups(raw, block_sum, start, end, 4, cancelled=stop.is_set):
+                return None
             if precision:
                 image_sum += block_sum
                 if retain_blocks:

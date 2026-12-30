@@ -5,6 +5,7 @@ from tempfile import NamedTemporaryFile
 import h5py
 import numpy as np
 
+from utilities.dataio.vd2_frame_sum import frame_mean
 from vd2_sample_notes import export_stem
 from vd2_publication import publish_new
 from vd2_project_manifest import MANIFEST_NAME, artifact_file, load_manifest
@@ -34,10 +35,7 @@ def mean_frames(handle):
     raw = handle["raw_data"]
     if raw.ndim != 3 or not len(raw):
         raise ValueError("Empty or invalid fluorescence sequence")
-    total = np.zeros(raw.shape[1:], dtype=np.float64)
-    for start in range(0, len(raw), 8):
-        total += raw[start:start + 8].sum(axis=0, dtype=np.float64)
-    return total / len(raw)
+    return frame_mean(raw, 8)
 
 
 def corrected_map(signal, root, mean=None):

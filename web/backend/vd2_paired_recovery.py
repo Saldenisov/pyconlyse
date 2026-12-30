@@ -7,6 +7,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
+from utilities.dataio.vd2_frame_sum import frame_mean
 from utilities.dataio.vd2_photodiode import TRACE_DATASETS, validate_waveform_timing
 from utilities.dataio.vd2_spectral_od import recorded_paired_reference
 from vd2_paired_analysis import DetectorROI, PairedAnalysis
@@ -64,10 +65,7 @@ def _check_dark(source, parent, shape):
         raw = dark["raw_data"]
         if not len(raw) or raw.shape[1:] != shape:
             raise ValueError("Bruit geometry differs from camera frames")
-        total = np.zeros(shape, dtype=np.float64)
-        for start in range(0, len(raw), 4):
-            total += raw[start:start + 4].sum(axis=0, dtype=np.float64)
-        background = total / len(raw)
+        background = frame_mean(raw, 4)
     if not np.isfinite(background).all() or not np.array_equal(background, source["background"][...]):
         raise ValueError("Bruit mean differs from the saved background")
     return background
