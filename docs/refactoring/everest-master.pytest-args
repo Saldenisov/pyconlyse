@@ -108,6 +108,7 @@ tests/unit/test_treatment_h5_publication.py
 tests/unit/test_treatment_detector_h5.py
 tests/unit/test_vd2_spectral_od_memory.py
 tests/unit/test_vd2_spectral_io.py
+tests/unit/test_vd2_camera_pairs.py
 tests/web/test_vd2_preview_scaling.py
 tests/web/test_vd2_frame_memory.py
 tests/unit/test_hamamatsu_dcam_tango.py

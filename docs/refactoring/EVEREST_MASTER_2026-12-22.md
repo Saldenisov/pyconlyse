@@ -706,6 +706,40 @@ Resetting 10,000 distinct job IDs previously retained 10,000 empty runtime entri
 
 The final offline run passed 2,865 main tests in 223.34 s and 459 additional Web tests in 51.11 s. The main suite now includes 46 additional cases. The existing assertion-rewrite warning appeared in both suites, with four further warnings about the legacy XP receivers' use of `datetime.utcnow()`. Tests used no instrument commands. No production service or site configuration changed.
 
+## VD2 detector pairs and HIS backgrounds · 30 December 2026
+
+Compared with `65d7f9df6`, Web OD reads each H5 input through one handle from axis inspection to the last frame. An H5 detector shape must match the calibrated axes in either orientation. Previously a single row could be broadcast across four wavelengths, yielding four identical OD rows despite a warning. A regression test rejects that file before reading any detector pixels.
+
+Averaging ABS and BASE separately now visits selected frames in acquisition order. It retains incomplete pairs and preserves the accumulation order within each phase. Per-pair OD still uses only complete pairs. Adjacent frames in one HDF5 chunk can share a read if their combined raw size is at most 2 MiB. The recorded beam labels determine which is ABS. Two reusable logarithm buffers hold at most 32,768 pixels each, or one row if wider. The H5 pixel counts use the smallest unsigned type that can hold the pair count. HIS streams retain 64-bit counts.
+
+### Read volume and memory
+
+The first 24 frames of `Air_G1_400nm_1000.h5` were copied to a temporary file with the original uncompressed layout, one 640 × 508 uint16 frame per chunk. Two runs used seven and nine timed calls per version. Each run alternated baseline and updated code after one warm-up per version. Separate calls measured peak allocations with `tracemalloc`. The table excludes the input fixture, untracked native allocations and process working set. Concurrent offline tests can affect timings.
+
+| Calculation | Baseline median, ms | Updated median, ms | Baseline peak, MiB | Updated peak, MiB |
+|---|---:|---:|---:|---:|
+| Average phases before OD, run 1 | 51.22 | 54.32 | 12.43 | 10.32 |
+| Average phases before OD, run 2 | 43.30 | 40.43 | 12.43 | 10.32 |
+| Average per-pair OD, run 1 | 193.52 | 135.53 | 18.72 | 7.16 |
+| Average per-pair OD, run 2 | 198.13 | 148.48 | 18.72 | 7.16 |
+
+The per-pair calculation took 25–30% less time and used 62% less traced peak memory. Timing for phase averages changed direction between runs. Read volume was nearly identical at 18,236,616 and 18,232,904 bytes. All four archived captures store each frame in its own uncompressed chunk.
+
+A separate synthetic fixture held 24 uint16 frames of the same dimensions, with shuffle and gzip level 4 in chunks of 2 × 128 × 128. Windows process reads fell from 26,754,378 to 14,697,721 bytes in both modes because two frames could share a decompression pass. The 45% reduction depends on this layout. Windows counts cached reads, so physical disk traffic remains unknown.
+
+For 12 simulated HIS pairs supplied as transposed int16 arrays from memory, traced peaks fell from 26.36 to 6.08 MiB for per-pair OD and from 22.70 to 9.93 MiB for phase averages. This isolates the reduction step from HIS file decoding.
+
+### Background identity and verification
+
+In a synthetic HIS session, replacing the H5 background with another file of identical size and modification time previously left OD at 0.301030 while a fresh session gave 0.477121. Both now give 0.477121. Reuse requires the same path, file revision and frame selection. Explicit refresh discards the cached map. Active files and external or virtual detector data bypass retention. The cache keeps up to four sessions and 32 MiB of accounted arrays. A reset during a read prevents publication.
+
+Eight simultaneous calculations in one session read the four background frames once in total. After 61 sessions the cache held four entries accounting for 10,440,576 bytes. Reset left no entries, runtimes or open H5 files.
+
+- The first eight pairs from each of the four air captures in `E:/DATA_VD2/20261222_Air_WS10_gratings` gave 16 byte-identical OD maps across the baseline and updated Web and standalone readers. This covers phase averages, per-pair averages and the two matched spectral modes. Source files were opened read-only and their revision stamps stayed unchanged.
+- Sixty generated recordings produced 480 matching Web results and 240 matching standalone results across three dtypes, two orientations, varying chunk depth, reversed phase labels, invalid pixels and exclusions. Another 216 comparisons with separate H5 backgrounds matched byte for byte. H5 opens across these 216 calculations fell from 1,260 to 540. Both comparisons ended with zero open H5 files.
+
+The offline suites passed 2,919 main tests in 238.57 s and 459 additional Web tests in 56.90 s. This adds 54 main cases. The same two assertion-rewrite warnings and four legacy XP timestamp warnings remain. No production service, instrument or site configuration changed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
