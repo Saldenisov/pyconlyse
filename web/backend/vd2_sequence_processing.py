@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from multiprocessing import get_context
 from pathlib import Path
 from shutil import copyfileobj
-from tempfile import TemporaryDirectory
 from time import monotonic
 
-from vd2_measurement_protocol import PhaseRequest, Vd2ProtocolError
 from vd2_instrument_metadata import write_sequence_metadata
+from vd2_measurement_protocol import PhaseRequest, Vd2ProtocolError
 from vd2_project_manifest import fingerprint
 from vd2_publication import new_artifact
 
@@ -36,7 +37,10 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
     import numpy as np
     from treatment_service import TreatmentDataService
     from utilities.dataio.hamamatsu_file_opener import HamamatsuFileOpener
-    from utilities.dataio.hamamatsu_his_calibration import embed_his_wavelengths, time_origin_metadata
+    from utilities.dataio.hamamatsu_his_calibration import (
+        embed_his_wavelengths,
+        time_origin_metadata,
+    )
     from vd2_his_timing import read_frame_timestamps_ms, verify_frame_rate
 
     source = Path(request.his_path)
@@ -134,67 +138,78 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
             raise Vd2ProtocolError(f"H5 already exists and does not match this HIS; both files retained: {output}: {exc}") from exc
 
     treatment = {}
-    if output.exists():
-        verified_identity = verify_existing()
-    else:
-        with TemporaryDirectory(prefix=".vd2-convert-", dir=source.parent) as temporary:
-            staged = Path(temporary) / output.name
-            TreatmentDataService().convert_file_to_h5(
-                source, staged, progress_callback=lambda current, total: report(50 * current // max(1, total)),
-            )
-            if request.spectral_axis_nm is not None:
-                with h5py.File(staged, "r+") as handle:
+
+    def write_verified(staged):
+        # The converter replaces its target with a completed temporary H5.
+        # Preserve the sibling's normal creation mode on POSIX.
+        mode = stat.S_IMODE(staged.stat().st_mode) if os.name != "nt" else None
+        TreatmentDataService().convert_file_to_h5(
+            source, staged, progress_callback=lambda current, total: report(50 * current // max(1, total)),
+        )
+        if mode is not None:
+            staged.chmod(mode)
+        if request.spectral_axis_nm is not None or origin is not None or clock_timestamps is not None:
+            with h5py.File(staged, "r+") as handle:
+                if request.spectral_axis_nm is not None:
                     handle["wavelengths"].attrs["unit"] = "nm"
                     handle["timedelays"].attrs["unit"] = info.scaling_yunit
                     handle["metadata"].attrs["spectral_calibration_id"] = request.spectral_calibration_id
                     if request.spectral_valid_columns is not None:
                         handle["wavelengths"].attrs["calibration_valid_columns"] = request.spectral_valid_columns
                         handle["wavelengths"].attrs["calibration_outside_span"] = "model_extrapolation"
-            if origin is not None:
-                with h5py.File(staged, "r+") as handle:
+                if origin is not None:
                     handle["timedelays"].attrs["unit"] = info.scaling_yunit
                     handle["timedelays"].attrs["original_first_value"] = origin
-            if clock_timestamps is not None:
-                with h5py.File(staged, "r+") as handle:
+                if clock_timestamps is not None:
                     timestamps = handle.create_dataset("camera_timestamp_ms", data=clock_timestamps)
                     timestamps.attrs["unit"] = "ms"
                     timestamps.attrs["source"] = "DCAM"
                     handle["metadata"].attrs["trigger_rate_hz"] = request.direct_rate_hz
-            mean = verify(staged, 50)
-            with h5py.File(staged, "r+") as handle:
-                metadata = handle["metadata"].attrs
-                phases = {"BRUIT": "NOISE", "ABSORPTION": "ABS", "BASE": "BASE", "FLUORESCENCE": "FLUORESCENCE"}
-                metadata["phase"] = phases[request.phase]
-                metadata["measurement_type"] = "fluorescence" if request.fluorescence else "absorption"
-                write_sequence_metadata(metadata, request)
-                if request.photodiode:
-                    from vd2_phase_waveforms import attach_phase_traces
-                    attach_phase_traces(handle, request)
-                from vd2_sample_notes import write_sample_notes
-                write_sample_notes(handle["metadata"], request.sample_description, getattr(request, "sample_voice", None))
-                if request.fluorescence:
-                    metadata["probe_flash"] = False
-                    metadata["burst"] = False
-                    if request.phase == "FLUORESCENCE":
-                        metadata["bruit_reference"] = request.reuse_bruit
-                        try:
-                            from vd2_fluorescence import embed_map
-                            embed_map(handle, Path(request.output_root), mean)
-                        except (OSError, KeyError, ValueError, TypeError) as exc:
-                            treatment.update(treatment_status="failed", treatment_warning=f"Fluorescence: {exc}")
-                    else:
-                        handle.create_dataset("bruit_mean", data=mean, compression="gzip", compression_opts=1)
-                metadata["frames_requested"] = request.frames_per_his
-                metadata["lossless_verified"] = True
-                metadata["source_his_name"] = source.name
-                metadata["source_his_sha256"] = source_identity["sha256"]
-                metadata["source_his_size_bytes"] = source_identity["size_bytes"]
-                metadata["source_his_retention_policy"] = "delete_after_verified_h5_and_manifest"
-            verified_identity = fingerprint(staged)
-            try:
-                _publish_verified_h5(staged, output)
-            except FileExistsError:
-                verified_identity = verify_existing()
+        mean = verify(staged, 50)
+        with h5py.File(staged, "r+") as handle:
+            metadata = handle["metadata"].attrs
+            phases = {"BRUIT": "NOISE", "ABSORPTION": "ABS", "BASE": "BASE", "FLUORESCENCE": "FLUORESCENCE"}
+            metadata["phase"] = phases[request.phase]
+            metadata["measurement_type"] = "fluorescence" if request.fluorescence else "absorption"
+            write_sequence_metadata(metadata, request)
+            if request.photodiode:
+                from vd2_phase_waveforms import attach_phase_traces
+                attach_phase_traces(handle, request)
+            from vd2_sample_notes import write_sample_notes
+            write_sample_notes(handle["metadata"], request.sample_description, getattr(request, "sample_voice", None))
+            if request.fluorescence:
+                metadata["probe_flash"] = False
+                metadata["burst"] = False
+                if request.phase == "FLUORESCENCE":
+                    metadata["bruit_reference"] = request.reuse_bruit
+                    try:
+                        from vd2_fluorescence import embed_map
+                        embed_map(handle, Path(request.output_root), mean)
+                    except (OSError, KeyError, ValueError, TypeError) as exc:
+                        treatment.update(treatment_status="failed", treatment_warning=f"Fluorescence: {exc}")
+                else:
+                    handle.create_dataset("bruit_mean", data=mean, compression="gzip", compression_opts=1)
+            metadata["frames_requested"] = request.frames_per_his
+            metadata["lossless_verified"] = True
+            metadata["source_his_name"] = source.name
+            metadata["source_his_sha256"] = source_identity["sha256"]
+            metadata["source_his_size_bytes"] = source_identity["size_bytes"]
+            metadata["source_his_retention_policy"] = "delete_after_verified_h5_and_manifest"
+        return fingerprint(staged)
+
+    if output.exists():
+        verified_identity = verify_existing()
+    else:
+        verified_identity = None
+        try:
+            # Convert in the output directory so publication only needs a
+            # no-replace rename/link after the verified bytes are flushed.
+            with new_artifact(output) as staged:
+                verified_identity = write_verified(staged)
+        except FileExistsError:
+            if verified_identity is None:
+                raise
+            verified_identity = verify_existing()
     if fingerprint(source) != source_identity or fingerprint(output) != verified_identity:
         raise Vd2ProtocolError("HIS or published H5 changed during verification; HIS retained")
     if request.trace_file:
