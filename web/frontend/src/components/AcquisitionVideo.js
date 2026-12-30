@@ -206,9 +206,11 @@ export default function AcquisitionVideo({ client = acqVideoClient, enabled = tr
     {typeof onSaveReference === 'function' && <div className="acquisition-video__reference-controls">
       <p>Repère de l’image affichée · pixels. Point cyan : centroïde courant.
         Croix jaune : centre enregistré. Cercle : tolérance.</p>
-      <label>Rayon de tolérance (pixels)<input type="number" min="1" max="512" step="1"
+      <label>Rayon de tolérance (pixels)<input data-help="Définir en pixels la tolérance autour du centre de référence."
+        type="number" min="1" max="512" step="1"
         value={radiusPx} onChange={(event) => onRadiusChange?.(event.target.value)} /></label>
-      <button type="button" disabled={!currentPoint || savingReference || !Number.isFinite(Number(radiusPx))
+      <button data-help="Enregistrer le point choisi comme référence de cette caméra."
+        type="button" disabled={!currentPoint || savingReference || !Number.isFinite(Number(radiusPx))
         || Number(radiusPx) < 1 || Number(radiusPx) > 512}
         onClick={() => onSaveReference(frameDiagnostics)}>Enregistrer le centre</button>
       <output aria-label="Position du centroïde">{currentPoint

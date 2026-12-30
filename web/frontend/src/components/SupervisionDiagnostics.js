@@ -42,14 +42,15 @@ function NativeState({ label, nativeId }) {
 }
 function NativePosition({ label, nativeId, options }) {
   return <label className="supervision-diagnostics__native-input" data-native-id={nativeId}>
-    {label}<select aria-label={label} disabled value="" readOnly>
+    {label}<select data-help="Ce réglage n’est pas publié par la source actuelle." aria-label={label} disabled value="" readOnly>
       <option value="">Non lu</option>{options.map((value) => <option key={value} value={value}>{value}</option>)}
     </select>
   </label>;
 }
 function NativeNumber({ label, nativeId, unit = '' }) {
   return <label className="supervision-diagnostics__native-input" data-native-id={nativeId}>
-    {label}<input aria-label={label} type="number" disabled value="" placeholder="Non lu" readOnly />
+    {label}<input data-help="Aucune lecture disponible pour ce paramètre."
+      aria-label={label} type="number" disabled value="" placeholder="Non lu" readOnly />
     {unit && <small>{unit}</small>}
   </label>;
 }
@@ -106,7 +107,7 @@ function NativeDiagGroup({ group }) {
   return <section className="supervision-diagnostics__actuator" aria-label={group.name}>
     <h3>{group.name}</h3>
     <div role="tablist" aria-label={`Panneaux ${group.name}`}>
-      {group.tabs.map((tab) => <button type="button" role="tab" key={tab}
+      {group.tabs.map((tab) => <button data-help="Afficher les données de ce diagnostic." type="button" role="tab" key={tab}
         aria-selected={selected === tab} aria-controls={`${key}-panel`}
         onClick={() => setSelected(tab)}>{tab}</button>)}
     </div>
@@ -262,7 +263,8 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
       <h2>Diagnostics SuperVision</h2>
       <p>Profils et centrage du faisceau</p>
     </div><div className="supervision-diagnostics__selectors">
-      <label>Canal analysé<select value={channel} onChange={(event) => setChannel(Number(event.target.value))}>
+      <label>Canal analysé<select data-help="Choisir le canal dont le signal sera analysé."
+        value={channel} onChange={(event) => setChannel(Number(event.target.value))}>
         {cameraSources.map((source) => <option key={source.channel} value={source.channel}>
           {source.label}</option>)}
       </select></label>
@@ -275,7 +277,7 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
     {mutationError && <p role="alert">{mutationError}</p>}
       <div className="supervision-diagnostics__panels">
         <div role="tablist" aria-label="Onglets diagnostics SuperVision" className="supervision-diagnostics__tabs">
-          {DIAGNOSTIC_TABS.map((item) => <button key={item} type="button" role="tab"
+          {DIAGNOSTIC_TABS.map((item) => <button data-help="Afficher cette vue de la caméra." key={item} type="button" role="tab"
             aria-selected={tab === item} aria-controls="supervision-diagnostic-panel"
             onClick={() => setTab(item)}>{item}</button>)}
         </div>
@@ -285,11 +287,11 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
             <p>Le centre est calculé dans les pixels bruts.</p>
             <fieldset className="supervision-diagnostics__reference">
               <legend>Centre de référence</legend>
-              <label>Rayon de tolérance (pixels)<input type="number" min="1" max="512" step="1"
+              <label>Rayon de tolérance (pixels)<input data-help="Rayon en pixels autour du centre de référence." type="number" min="1" max="512" step="1"
                 value={radius} onChange={(event) => setRadiusByCamera((old) => ({
                   ...old, [selectedId]: event.target.value,
                 }))} /></label>
-              <button type="button" disabled={!canSave}
+              <button data-help="Enregistrer le point choisi sur cette image comme centre de référence." type="button" disabled={!canSave}
                 onClick={() => mutate(selectedId, (signal) => client.saveReference({
                   camera_id: selectedId, frame_identity: selected.frame_identity,
                   expected_revision: reference?.revision || 0, radius_px: Number(radius),
@@ -302,7 +304,7 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
               </small>}
             </fieldset>
             <div className="supervision-diagnostics__mode" role="group" aria-label="Mode de centrage">
-              {['manual', 'auto'].map((mode) => <button type="button" key={mode}
+              {['manual', 'auto'].map((mode) => <button data-help="Demander le mode indiqué pour la caméra sélectionnée." type="button" key={mode}
                 aria-pressed={selected?.mode === mode} disabled={!enabled || !selected || saving !== null}
                 onClick={() => mutate(selected.camera_id, (signal) => client.setMode({
                   camera_id: selected.camera_id, mode, expected_revision: selected.mode_revision || 0,
@@ -312,10 +314,11 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
               {' · '}{selected?.planner?.reason || 'Aucune mesure actuelle.'}</p>
             <section aria-label="Commande manuelle picomoteurs"><h4>Picomoteurs</h4>
               <p>{selected?.manual?.reason || 'Route moteur et conversion pixels/pas non raccordées.'}</p>
-              <label>Déplacement relatif (pas)<input type="number" disabled value="" placeholder="Non lu" readOnly /></label>
+              <label>Déplacement relatif (pas)<input data-help="Ce paramètre vidéo n’est pas disponible."
+                type="number" disabled value="" placeholder="Non lu" readOnly /></label>
               <div className="supervision-diagnostics__motor-pad">
                 {['X avant', 'X arrière', 'Y avant', 'Y arrière', 'Arrêt moteur'].map((label) =>
-                  <button key={label} type="button" disabled>{label}</button>)}
+                  <button data-help="Cette commande caméra n’est pas disponible." key={label} type="button" disabled>{label}</button>)}
               </div>
             </section>
             <p>La préférence Auto peut être enregistrée. Aucun mouvement n’est exécuté tant que la route et la calibration ne sont pas validées.</p>
@@ -327,9 +330,9 @@ export default function SupervisionDiagnostics({ client = supervisionDiagnostics
             <Profile values={selected?.profiles?.x} axis="X" current={profilesCurrent} />
             <Profile values={selected?.profiles?.y} axis="Y" current={profilesCurrent} />
             <fieldset disabled><legend>Réglages vidéo matériels non publiés</legend>
-              <label>Seuil NOIR (V)<input value="" placeholder="Non lu" readOnly /></label>
-              <label>Seuil BLANC (V)<input value="" placeholder="Non lu" readOnly /></label>
-              <button type="button">RESET paramètres caméra</button>
+              <label>Seuil NOIR (V)<input data-help="Le seuil de noir n’est pas publié par la caméra." value="" placeholder="Non lu" readOnly /></label>
+              <label>Seuil BLANC (V)<input data-help="Le seuil de blanc n’est pas publié par la caméra." value="" placeholder="Non lu" readOnly /></label>
+              <button data-help="La réinitialisation matérielle est indisponible dans cette vue." type="button">RESET paramètres caméra</button>
             </fieldset>
           </div>}
           {tab === 'Diag' && DIAG_GROUPS.map((group) => <NativeDiagGroup key={group.name} group={group} />)}

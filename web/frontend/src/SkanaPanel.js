@@ -269,17 +269,21 @@ export default function SkanaPanel({ client = API, sessionId: suppliedId, refres
     <TreatmentError message={failure} />
     {message && <p role="status">{message}</p>}
     <fieldset disabled={busy || reading} className="skana-source"><legend>Analysis matrix</legend>
-      <label>Source<select value={source} onChange={(event) => setSource(event.target.value)}>
+      <label>Source<select data-help="Choose the matrix to analyze or import a table." value={source} onChange={(event) => setSource(event.target.value)}>
         <option value="od">Current calculated OD</option><option value="import">Imported matrix</option>
       </select></label>
-      <button type="button" onClick={() => setReload((value) => value + 1)}>Refresh matrix</button>
-      <label>Matrix text file<input type="file" accept=".dat,.csv,.txt" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
-      <label>Table orientation<select value={orientation} onChange={(event) => setOrientation(event.target.value)}>
+      <button data-help="Reload the matrix from the current source." type="button" onClick={() => setReload((value) => value + 1)}>Refresh matrix</button>
+      <label>Matrix text file<input data-help="Choose the text file containing the measured matrix."
+        type="file" accept=".dat,.csv,.txt" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+      <label>Table orientation<select data-help="Specify which table axis represents time and which represents wavelength."
+        value={orientation} onChange={(event) => setOrientation(event.target.value)}>
         <option value="time_rows">Time rows · wavelength header (Pyconlyse OD)</option>
         <option value="wavelength_rows">Wavelength rows · delay header (SK-Ana)</option>
       </select></label>
-      <label>Imported time unit<input value={importUnit} onChange={(event) => setImportUnit(event.target.value)} /></label>
-      <button type="button" onClick={upload} disabled={!file}>Import matrix</button>
+      <label>Imported time unit<input data-help="Unit used by the time values in the imported file."
+        value={importUnit} onChange={(event) => setImportUnit(event.target.value)} /></label>
+      <button data-help="Read the chosen table using the selected orientation and time unit."
+        type="button" onClick={upload} disabled={!file}>Import matrix</button>
     </fieldset>
     {reading && <p role="status">Loading full-resolution matrix…</p>}
     {dataset?.ready ? <p>{dataset.label || dataset.source} · {dataset.shape?.[0]} delays × {dataset.shape?.[1]} wavelengths
@@ -290,37 +294,53 @@ export default function SkanaPanel({ client = API, sessionId: suppliedId, refres
       yLabel={`Delay (${dataset.time_unit || 'unknown unit'})`} traces={[{ type: 'heatmap', z: dataset.preview.z,
         x: dataset.preview.wavelengths, y: dataset.preview.times, colorscale: 'Viridis' }]} />}
     <fieldset disabled={busy || !dataset?.ready || reading} className="skana-options"><legend>Analysis</legend>
-      <label>Method<select value={method} onChange={(event) => { setMethod(event.target.value); setResult(null); }}>
+      <label>Method<select data-help="Choose an analysis method. Changing it clears the displayed fit."
+        value={method} onChange={(event) => { setMethod(event.target.value); setResult(null); }}>
         <option value="svd">SVD</option><option value="mcr_als">MCR-ALS</option><option value="target">Kinetic model · Bayesian MAP</option>
       </select></label>
-      {method !== 'target' && <label>Components<input type="number" min="1" max={Math.min(10, ...(dataset?.shape || [10]))}
+      {method !== 'target' && <label>Components<input data-help="Number of components to resolve in the matrix."
+        type="number" min="1" max={Math.min(10, ...(dataset?.shape || [10]))}
         value={rank} onChange={(event) => setRank(event.target.value)} /></label>}
       {method === 'mcr_als' && <>
-        <label>Maximum iterations<input type="number" min="1" max="5000" value={maxIterations} onChange={(e) => setMaxIterations(e.target.value)} /></label>
-        <label>Convergence threshold<input type="number" min="0" step="any" value={tolerance} onChange={(e) => setTolerance(e.target.value)} /></label>
-        <label>Initialization<select value={initialization} onChange={(e) => setInitialization(e.target.value)}>
+        <label>Maximum iterations<input data-help="Stop the iterative fit after this many iterations."
+          type="number" min="1" max="5000" value={maxIterations} onChange={(e) => setMaxIterations(e.target.value)} /></label>
+        <label>Convergence threshold<input data-help="Tolerance used to decide when the iterative fit has converged."
+          type="number" min="0" step="any" value={tolerance} onChange={(e) => setTolerance(e.target.value)} /></label>
+        <label>Initialization<select data-help="Choose how the starting estimates are constructed."
+          value={initialization} onChange={(e) => setInitialization(e.target.value)}>
           <option value="svd">|SVD|</option><option value="pca">PCA</option><option value="nmf">NMF</option><option value="seq">Sequential</option>
         </select></label>
-        <label><input type="checkbox" checked={nonnegativeC} onChange={(e) => setNonnegativeC(e.target.checked)} />Nonnegative time profiles</label>
-        <label><input type="checkbox" checked={individualSigns} onChange={(e) => setIndividualSigns(e.target.checked)} />Per-component spectral constraints</label>
+        <label><input data-help="Constrain time profiles to nonnegative values."
+          type="checkbox" checked={nonnegativeC} onChange={(e) => setNonnegativeC(e.target.checked)} />Nonnegative time profiles</label>
+        <label><input data-help="Set the sign constraint separately for each spectrum."
+          type="checkbox" checked={individualSigns} onChange={(e) => setIndividualSigns(e.target.checked)} />Per-component spectral constraints</label>
         {individualSigns ? Array.from({ length: Math.min(10, Math.max(0, Number(rank) || 0)) }, (_, i) =>
-          <label key={i}><input type="checkbox" checked={signs[i] !== false} onChange={(e) => setSigns({ ...signs, [i]: e.target.checked })} />Spectrum {i + 1} nonnegative</label>)
-          : <label><input type="checkbox" checked={nonnegativeS} onChange={(e) => setNonnegativeS(e.target.checked)} />Nonnegative spectra</label>}
-        <label>Spectral normalization<select value={normalization} onChange={(e) => setNormalization(e.target.value)}>
+          <label key={i}><input data-help="Constrain just this component spectrum to nonnegative values."
+            type="checkbox" checked={signs[i] !== false} onChange={(e) => setSigns({ ...signs, [i]: e.target.checked })} />Spectrum {i + 1} nonnegative</label>)
+          : <label><input data-help="Apply the nonnegative constraint to all spectra."
+            type="checkbox" checked={nonnegativeS} onChange={(e) => setNonnegativeS(e.target.checked)} />Nonnegative spectra</label>}
+        <label>Spectral normalization<select data-help="Choose how component spectra are scaled."
+          value={normalization} onChange={(e) => setNormalization(e.target.value)}>
           <option value="intensity">Maximum absolute intensity</option><option value="l1">L1</option><option value="none">None</option>
         </select></label>
       </>}
       {method === 'target' && <>
-        <label className="skana-wide">Reaction scheme<textarea rows="6" value={scheme} onChange={(e) => setScheme(e.target.value)} /></label>
+        <label className="skana-wide">Reaction scheme<textarea data-help="Enter the reaction scheme to fit to the measured matrix."
+          rows="6" value={scheme} onChange={(e) => setScheme(e.target.value)} /></label>
         <p className="skana-wide">Rates use the input time and concentration units. A factor of 1 fixes a parameter; larger factors specify SK-Ana log-parameter priors.</p>
-        {unknownUnit(dataset?.time_unit) && <label>Explicit kinetic time unit<input value={kineticTimeUnit} onChange={(e) => setKineticTimeUnit(e.target.value)} placeholder="e.g. ps" /></label>}
-        <label><input type="checkbox" checked={kineticNonnegative} onChange={(e) => setKineticNonnegative(e.target.checked)} />Nonnegative kinetic-model spectra</label>
-        <label>Global generations (0 = local only)<input type="number" min="0" max="100" value={globalGenerations} onChange={(e) => setGlobalGenerations(e.target.value)} /></label>
+        {unknownUnit(dataset?.time_unit) && <label>Explicit kinetic time unit<input data-help="Unit used for the time axis of the kinetic model."
+          value={kineticTimeUnit} onChange={(e) => setKineticTimeUnit(e.target.value)} placeholder="e.g. ps" /></label>}
+        <label><input data-help="Restrict the fitted kinetic spectra to nonnegative values."
+          type="checkbox" checked={kineticNonnegative} onChange={(e) => setKineticNonnegative(e.target.checked)} />Nonnegative kinetic-model spectra</label>
+        <label>Global generations (0 = local only)<input data-help="Number of global search generations. Zero skips the global search."
+          type="number" min="0" max="100" value={globalGenerations} onChange={(e) => setGlobalGenerations(e.target.value)} /></label>
       </>}
-      <button type="button" onClick={run} disabled={method === 'target' && unknownUnit(dataset?.time_unit) && !kineticTimeUnit.trim()}>Run analysis</button>
+      <button data-help="Fit the chosen model to the current matrix."
+        type="button" onClick={run} disabled={method === 'target' && unknownUnit(dataset?.time_unit) && !kineticTimeUnit.trim()}>Run analysis</button>
     </fieldset>
     {busy && <div className="skana-job"><p role="status">Analysis {job?.status || 'starting'}…</p>
-      <button type="button" onClick={cancel} disabled={!job?.id || job.cancel_requested}>Request cancellation</button></div>}
+      <button data-help="Ask the analysis worker to stop. Wait for the job status to change."
+        type="button" onClick={cancel} disabled={!job?.id || job.cancel_requested}>Request cancellation</button></div>}
     {result && <section aria-label="SK-Ana results">
       <h3>{result.method} result</h3>
       {result.converged === false && <p className="skana-warning" role="alert">Convergence was not reached. Inspect diagnostics before interpreting this fit.</p>}
@@ -329,9 +349,9 @@ export default function SkanaPanel({ client = API, sessionId: suppliedId, refres
         {' · iterations: '}{result.iterations ?? 'not reported by engine'}</p>
       <p>Plot heatmaps may be sampled for display; fitting and downloads retain full resolution. Residuals = data − model.</p>
       <ResultPlots result={result} />
-      <button type="button" onClick={() => download('json')}>Download result JSON</button>{' '}
-      <button type="button" onClick={() => download('csv')}>Download CSV archive</button>
-      <details><summary>Fit parameters and diagnostics</summary><pre>{JSON.stringify({ parameters: result.parameters,
+      <button data-help="Download the fitted result as structured JSON." type="button" onClick={() => download('json')}>Download result JSON</button>{' '}
+      <button data-help="Download the result tables in a compressed archive." type="button" onClick={() => download('csv')}>Download CSV archive</button>
+      <details><summary data-help="Inspect fitted values, convergence and diagnostic information.">Fit parameters and diagnostics</summary><pre>{JSON.stringify({ parameters: result.parameters,
         scheme: result.scheme, diagnostics: result.diagnostics, engine: result.engine }, null, 2)}</pre></details>
     </section>}
   </section>;

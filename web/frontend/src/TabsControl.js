@@ -131,7 +131,7 @@ const TabsControl = ({ preview = null }) => {
     return (
       <div className="tabs-control">
         {error ? <TreatmentError message={error} /> : <p>Loading treatment session...</p>}
-        <button onClick={refreshSession}>Retry</button>
+        <button data-help="Reload the current treatment session from the server." onClick={refreshSession}>Retry</button>
       </div>
     );
   }

@@ -88,7 +88,8 @@ function ModelControls({ config, context, pageKey }) {
     <p className="elyse-replay-note">Brouillons de rejeu, pas mesures. Boutons = prévisualisation Python ; aucune transmission.</p>
     <div className="elyse-draft-grid">{groups.map((name) => <div className="elyse-stepper" key={name}>
       <label className="elyse-stepper__label" htmlFor={`${pageKey}-${name}`}>{name}</label>
-      <input id={`${pageKey}-${name}`} type="number" step="any" value={drafts[`${pageKey}:${name}`] ?? ''}
+      <input data-help="Saisir une valeur de scénario, indépendante de la mesure."
+        id={`${pageKey}-${name}`} type="number" step="any" value={drafts[`${pageKey}:${name}`] ?? ''}
         placeholder="Brouillon" disabled={pending}
         onChange={(e) => setDrafts((prev) => ({ ...prev, [`${pageKey}:${name}`]: e.target.value }))} />
       <div className="elyse-stepper__buttons">{config.arrows.filter((r) => r.numeric_field === name).map((rule) =>
@@ -97,7 +98,8 @@ function ModelControls({ config, context, pageKey }) {
           onClick={() => context.attempt(() => submit(rule))}>{rule.arrow}</button>)}</div>
     </div>)}</div>
     <div className="elyse-button-row wrap">{config.procedures.map((procedure) =>
-      <button type="button" className="elyse-hardware-button" key={procedure} disabled={pending}
+      <button data-help="Prévisualiser cette procédure avec les valeurs du brouillon, sans transmission."
+        type="button" className="elyse-hardware-button" key={procedure} disabled={pending}
         onClick={() => context.attempt(() => submit(null, procedure))}>{procedure}</button>)}</div>
   </div>;
 }
@@ -112,9 +114,10 @@ function FrequencyEditor({ context }) {
       }
       await context.run('machine_frequency', { new_value: Number(draft) });
     });
-  }}><label>Fréquence machine · sélecteur historique<input type="number" step="1" value={draft}
+  }}><label>Fréquence machine · sélecteur historique<input data-help="Saisir une fréquence entière pour le scénario." type="number" step="1" value={draft}
       placeholder="Brouillon entier" onChange={(e) => setDraft(e.target.value)} disabled={context.pending} /></label>
-    <button type="submit" className="elyse-hardware-button" disabled={context.pending || !context.snapshot}>Prévisualiser fréquence</button>
+    <button data-help="Examiner le changement de fréquence simulé."
+      type="submit" className="elyse-hardware-button" disabled={context.pending || !context.snapshot}>Prévisualiser fréquence</button>
     <small>Unité et limites non qualifiées. Le modèle remplace aussi le numéro de sélection par 4.</small>
   </form>;
 }
@@ -138,11 +141,13 @@ function PowerSuppliesPanel({ context }) {
       <div className="elyse-magnet-table__head" role="row"><span>Élément</span><span>Lecture</span><span>Brouillon A</span><span>Propriétaire</span></div>
       {(registry?.entries || []).map((entry) => <div className="elyse-magnet-table__row" role="row" key={entry.equipment_id}>
         <strong title={entry.crosswalk_status}>{entry.label}</strong><span>—</span>
-        <input type="number" step="any" aria-label={`Brouillon ${entry.label}`} value={values[entry.equipment_id] ?? ''}
+        <input data-help="Saisir une consigne en ampères pour le scénario simulé."
+          type="number" step="any" aria-label={`Brouillon ${entry.label}`} value={values[entry.equipment_id] ?? ''}
           placeholder="—" disabled={context.pending} onChange={(e) => setValues({ ...values, [entry.equipment_id]: e.target.value })} />
         <span title={JSON.stringify(entry.route)}>{entry.owner === 'DEVICE_SERVER' ? 'Device Server' : entry.owner === 'LEGACY_ACQ' ? 'Acquisition' : 'À qualifier'}</span>
       </div>)}
-    </div><button type="button" className="elyse-hardware-button" disabled={context.pending || !registry}
+    </div><button data-help="Vérifier le plan de consignes sans le transmettre aux alimentations."
+      type="button" className="elyse-hardware-button" disabled={context.pending || !registry}
       onClick={() => context.attempt(async () => {
         const requests = Object.entries(values).filter(([, value]) => value.trim()).map(([equipment_id, value]) =>
           ({ equipment_id, current_a: finiteDraft(value) }));
@@ -159,9 +164,11 @@ function Replayer({ operation, context, help }) {
   return <form className="elyse-replayer" onSubmit={(e) => {
     e.preventDefault(); context.attempt(() => context.run(operation, JSON.parse(text)));
   }}><p className="elyse-replay-note">{help} Données fournies uniquement ; jamais télémétrie en direct.</p>
-    <label>Entrées JSON · {operation}<textarea value={text} spellCheck="false" disabled={context.pending}
+    <label>Entrées JSON · {operation}<textarea data-help="Fournir les entrées JSON du scénario à rejouer."
+      value={text} spellCheck="false" disabled={context.pending}
       onChange={(e) => setText(e.target.value)} /></label>
-    <button type="submit" className="elyse-hardware-button" disabled={context.pending || !context.snapshot}>Rejouer {operation}</button>
+    <button data-help="Rejouer les données saisies sans envoyer de commande aux appareils."
+      type="submit" className="elyse-hardware-button" disabled={context.pending || !context.snapshot}>Rejouer {operation}</button>
   </form>;
 }
 
@@ -197,40 +204,52 @@ function VideoPanel({ context }) {
       <div className="elyse-video-plan-note" key={index}>{patch.control} · {patch.property} = {JSON.stringify(patch.value?.global_rectangle || patch.value)}</div>)}
   </Panel><Panel title="Réglages vidéo · prévisualisation Python">
     <div className="elyse-subtabs" role="tablist" aria-label="Rejeu vidéo">{VIDEO_TABS.map((name) =>
-      <button type="button" role="tab" aria-selected={section === name} className={section === name ? 'is-active' : ''}
+      <button data-help="Choisir la partie du scénario vidéo à examiner."
+        type="button" role="tab" aria-selected={section === name} className={section === name ? 'is-active' : ''}
         onClick={() => setSection(name)} key={name}>{name}</button>)}</div>
     {section !== 'TIFF' ? <><fieldset className="elyse-video-scenario" disabled={disabled}>
       <legend>Erreur externe · scénario fourni, pas état caméra</legend>
-      <label>Statut erreur<select aria-label="Scénario erreur caméra" value={status} onChange={(e) => setStatus(e.target.value)}>
+      <label>Statut erreur<select data-help="Simuler un retour d’erreur pour cette caméra."
+        aria-label="Scénario erreur caméra" value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">Choisir un scénario</option><option value="false">false · sans erreur (hypothèse)</option><option value="true">true · erreur (hypothèse)</option>
-      </select></label><label>Code I32<input aria-label="Code erreur caméra" type="number" step="1" value={code} placeholder="Code explicite"
+      </select></label><label>Code I32<input data-help="Code d’erreur à injecter dans le scénario."
+        aria-label="Code erreur caméra" type="number" step="1" value={code} placeholder="Code explicite"
         onChange={(e) => setCode(e.target.value)} /></label>
-      <label className="elyse-video-wide">Source externe<input aria-label="Source erreur caméra" value={source} onChange={(e) => setSource(e.target.value)} /></label>
-      {section === 'NI1409' && <label className="elyse-video-wide">Texte formaté externe (facultatif)<input aria-label="Texte formaté caméra" value={formatted}
+      <label className="elyse-video-wide">Source externe<input data-help="Nom de la source à associer à l’erreur simulée."
+        aria-label="Source erreur caméra" value={source} onChange={(e) => setSource(e.target.value)} /></label>
+      {section === 'NI1409' && <label className="elyse-video-wide">Texte formaté externe (facultatif)<input data-help="Texte externe facultatif pour le rejeu de la caméra."
+        aria-label="Texte formaté caméra" value={formatted}
         onChange={(e) => setFormatted(e.target.value)} /></label>}
     </fieldset>
       {section === 'Outils' ? <div className="elyse-video-tools">{toolFields.map((name, index) =>
-        <button type="button" className="elyse-hardware-button" key={name} disabled={disabled} onClick={() => context.attempt(async () => {
+        <button data-help="Prévisualiser le traitement de cet outil sans modifier la caméra."
+          type="button" className="elyse-hardware-button" key={name} disabled={disabled} onClick={() => context.attempt(async () => {
           setToolPlan(null);
           const result = await context.run('video_tools', { values: toolFields.map((_, i) => i === index), final_property_error: errorScenario() });
           if (result) setToolPlan(result);
         })}>{name}</button>)}</div>
         : <><p className="elyse-replay-note">Seuils et voie : lectures locales LabVIEW non résolues, pas NewVal du navigateur. Pas de réinitialisation IMAQ réelle.</p>
           <div className="elyse-button-row wrap">{[['camera_thresholds', 'Prévisualiser séquence seuils'], ['camera_channel', 'Prévisualiser séquence voie']].map(([operation, label]) =>
-            <button type="button" className="elyse-hardware-button" disabled={disabled} key={operation} onClick={() => context.attempt(() => context.run(operation,
+            <button data-help="Examiner la séquence de commandes simulée pour le canal ou les seuils."
+              type="button" className="elyse-hardware-button" disabled={disabled} key={operation} onClick={() => context.attempt(() => context.run(operation,
               { final_error: errorScenario(), formatted_text: formatted || null }))}>{label}</button>)}</div></>}
     </> : <><p className="elyse-replay-note">SAVE IMG : plan de dialogue et TIFF ; aucun dialogue système ni fichier écrit.</p>
       <fieldset className="elyse-video-scenario" disabled={disabled}><legend>Résultats externes · scénario TIFF</legend>
-        <label>Année décodée<input aria-label="Année décodée TIFF" type="number" step="1" value={year} placeholder="Année explicite" onChange={(e) => setYear(e.target.value)} /></label>
-        <label>Résultat dialogue<select aria-label="Scénario dialogue TIFF" value={dialog} onChange={(e) => setDialog(e.target.value)}>
+        <label>Année décodée<input data-help="Année utilisée pour construire le chemin TIFF simulé."
+          aria-label="Année décodée TIFF" type="number" step="1" value={year} placeholder="Année explicite" onChange={(e) => setYear(e.target.value)} /></label>
+        <label>Résultat dialogue<select data-help="Simuler la réponse de la boîte de dialogue d’enregistrement."
+          aria-label="Scénario dialogue TIFF" value={dialog} onChange={(e) => setDialog(e.target.value)}>
           <option value="pending">En attente</option><option value="cancelled">Annulé</option><option value="selected">Chemin fourni</option></select></label>
-        <label className="elyse-video-wide">Chemin opaque<input aria-label="Chemin TIFF fourni" value={path} disabled={disabled || dialog !== 'selected'}
+        <label className="elyse-video-wide">Chemin opaque<input data-help="Chemin fourni au scénario. Aucun fichier ne sera créé."
+          aria-label="Chemin TIFF fourni" value={path} disabled={disabled || dialog !== 'selected'}
           placeholder="Pas une destination réelle" onChange={(e) => setPath(e.target.value)} /></label></fieldset>
-      <button type="button" className="elyse-hardware-button" disabled={disabled} onClick={() => context.attempt(() => context.run('save_image', {
+      <button data-help="Construire un exemple de sauvegarde sans écrire de fichier TIFF."
+        type="button" className="elyse-hardware-button" disabled={disabled} onClick={() => context.attempt(() => context.run('save_image', {
         new_value: true, resolved_year: i32Draft(year), dialog_cancelled: dialog === 'pending' ? null : dialog === 'cancelled',
         selected_path: dialog === 'selected' ? path : null,
       }))}>Prévisualiser TIFF</button></>}
-    <div className="elyse-button-row wrap elyse-video-footer"><button type="button" className="elyse-hardware-button" disabled={disabled}
+    <div className="elyse-button-row wrap elyse-video-footer"><button data-help="Examiner le calcul de densité prévu par le scénario."
+      type="button" className="elyse-hardware-button" disabled={disabled}
       onClick={() => context.attempt(() => context.run('video_density', {}))}>Vérifier branche densité</button>
       <HardwareButton>RESET</HardwareButton><HardwareButton>SAVE IMG</HardwareButton></div>
   </Panel></div>;
@@ -274,7 +293,8 @@ function effectLabel(effect) {
 function LegacyDiagnosticControls({ context }) {
   const [diag, setDiag] = useElyseUiState('elyse.supervision.diagnostics.tab', 'Profils XY', DIAGNOSTIC_TABS, context.persistUi === true);
   const tabs = (names, selected, choose, label) => <div className="elyse-subtabs" role="tablist" aria-label={label}>
-    {names.map((name) => <button type="button" role="tab" aria-selected={selected === name} className={selected === name ? 'is-active' : ''}
+    {names.map((name) => <button data-help="Afficher les réglages de cette section."
+      type="button" role="tab" aria-selected={selected === name} className={selected === name ? 'is-active' : ''}
       onClick={() => choose(name)} key={name}>{name}</button>)}</div>;
   return <Panel title="Diagnostics faisceau" className="elyse-diagnostic-panel">
     {tabs(DIAGNOSTIC_TABS, diag, setDiag, 'Diagnostics faisceau')}
@@ -288,7 +308,8 @@ function LegacyDiagnosticControls({ context }) {
         : diag.startsWith('Faraday ') ? <ElyseBeamline key={diag} navigationScope={diag} context={context} initialSection="Faraday" initialFaradayStation={diag.slice(-1)} />
         : diag === 'FISO' ? <div className="elyse-empty-view">FISO · non connecté</div>
           : diag === 'Centroïde' ? <div className="elyse-centroid-replay"><Readout label="Centroïde X" /><Readout label="Centroïde Y" />
-            <button type="button" className="elyse-hardware-button" disabled={context.pending || !context.snapshot?.beamline_controls}
+            <button data-help="Simuler la réinitialisation sans modifier le système réel."
+              type="button" className="elyse-hardware-button" disabled={context.pending || !context.snapshot?.beamline_controls}
               onClick={() => context.attempt(() => context.run('centroid_reset', {}))}>Prévisualiser RESET moy CxCy</button>
 </div>
           : <Trend label={`${diag} · aperçu en attente de télémétrie`} />}</div>
@@ -298,7 +319,7 @@ function LegacyDiagnosticControls({ context }) {
 function DiagnosticControls({ context }) {
   if (!context.liveDiagnostics) return <LegacyDiagnosticControls context={context} />;
   return <><SupervisionDiagnostics client={context.diagnosticsClient} />
-    <details className="elyse-diagnostic-models"><summary>Prévisualisations historiques</summary>
+    <details className="elyse-diagnostic-models"><summary data-help="Consulter les simulations précédentes.">Prévisualisations historiques</summary>
       <LegacyDiagnosticControls context={context} />
     </details></>;
 }
@@ -395,14 +416,16 @@ export default function Elyse({ client = elyseSupervisionClient, persistUi = cli
     </section></main>
     {!telemetryView && !liveAvailable && <aside className="elyse-corrector-rail" aria-label="Réglages rapides ELYSE"><div className="elyse-rail-heading">RÉGLAGES ELYSE</div>
       <div className="elyse-quick-links">
-        <button type="button" onClick={() => setActiveTab('machine')}>Phase HF / Laser <span>—</span></button>
+        <button data-help="Ouvrir la consigne de phase du scénario machine."
+          type="button" onClick={() => setActiveTab('machine')}>Phase HF / Laser <span>—</span></button>
         {['H1', 'V1', 'H2', 'V2'].map((name) => <button type="button" key={name}
           onClick={() => setActiveTab('machine')} title="Ouvrir la consigne de rejeu ; aucune transmission">
           Correcteur {name} <span>— A</span></button>)}
       </div>
-      <details className="elyse-dps-editor"><summary>DPS · scénario fourni</summary>
+      <details className="elyse-dps-editor"><summary data-help="Afficher les états DPS utilisés pour le rejeu.">DPS · scénario fourni</summary>
         <p>Banque hypothétique, pas état du serveur. Initialisation explicite : 29 false.</p>
-        {Object.entries(dps).map(([name, value]) => <label key={name}><input type="checkbox" checked={value} disabled={pending}
+        {Object.entries(dps).map(([name, value]) => <label key={name}><input data-help="Modifier cette entrée du scénario, sans changer l’état réel."
+          type="checkbox" checked={value} disabled={pending}
           onChange={(e) => setDps((prev) => ({ ...prev, [name]: e.target.checked }))} />{name}</label>)}
       </details><div className="elyse-replay-result" aria-label="Résultat du calcul Python">
         {preview ? <><strong>NOT_EXECUTED</strong><span>{preview.result.branch || preview.result.state || preview.operation}</span>
@@ -459,7 +482,7 @@ export default function Elyse({ client = elyseSupervisionClient, persistUi = cli
           {preview.result.dialog_pending != null && <div>TIFF : {preview.result.dialog_pending ? 'dialogue en attente' : preview.result.dialog_cancelled ? 'annulé' : 'plan seulement'} · aucun fichier écrit</div>}
           {preview.result.active_guard_fields?.length > 0 && <div>DPS occupé : {preview.result.active_guard_fields.join(', ')}</div>}
           {preview.result.plans?.map((plan) => <div key={plan.equipment_id}>{plan.equipment_id} : {plan.blocked_reasons.join(', ')}</div>)}
-          <details><summary>Plan Python complet</summary><pre>{JSON.stringify(preview, null, 2)}</pre></details></>
+          <details><summary data-help="Examiner le plan de commandes produit par la simulation.">Plan Python complet</summary><pre>{JSON.stringify(preview, null, 2)}</pre></details></>
           : <span>Aucun calcul de rejeu. Aucune commande matérielle.</span>}
       </div>
     </aside>}

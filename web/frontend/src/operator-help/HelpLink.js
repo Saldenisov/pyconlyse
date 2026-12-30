@@ -50,8 +50,10 @@ export function errorTopic(area, message, fallback) {
   return match?.[0] || fallback || defaults[area] || 'help-start';
 }
 
-export default function HelpLink({ area, message, fallback, topic, label = 'Help' }) {
+export default function HelpLink({ area, message, fallback, topic, label = 'Help', inGuide = false }) {
   const id = topic || errorTopic(area, message, fallback);
+  if (inGuide) return <a className="operator-help-link" href={`#${id}`}
+    data-help="Jump to the troubleshooting instructions for this example.">{label}</a>;
   return <a className="operator-help-link" href={`/help#${id}`} target="_blank" rel="noopener noreferrer"
     data-help="Open the related instructions in a new tab. Your current work stays open.">
     {label}<span aria-hidden="true"> ↗</span>

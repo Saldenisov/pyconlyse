@@ -106,7 +106,7 @@ const PDUClients = () => {
         <div style={{ marginTop: '12px' }}>
           <p>No `DS_Netio_pdu` devices found in `/api/devices`.</p>
           <p>
-            You can still use the generic browser: <Link to="/device-clients">Device Clients</Link>
+            You can still use the generic browser: <Link data-help="Look up a Tango device by name or family." to="/device-clients">Device Clients</Link>
           </p>
         </div>
       )}
@@ -123,13 +123,13 @@ const PDUClients = () => {
           >
             <h3 style={{ marginTop: 0 }}>Choose PDU Devices</h3>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-              <button type="button" onClick={selectAll}>
+              <button data-help="Mark all devices in the list for loading." type="button" onClick={selectAll}>
                 Select All
               </button>
-              <button type="button" onClick={clearSelection}>
+              <button data-help="Clear the selection. Loaded panels stay separate." type="button" onClick={clearSelection}>
                 Clear
               </button>
-              <button
+              <button data-help="Open a control panel for each selected device."
                 type="button"
                 onClick={loadSelectedDevices}
                 disabled={selectedDeviceNames.length === 0}
@@ -140,7 +140,7 @@ const PDUClients = () => {
             <div style={{ display: 'grid', gap: '6px' }}>
               {availableDevices.map((deviceName) => (
                 <label key={deviceName} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <input
+                  <input data-help="Include this device when you load the selection."
                     type="checkbox"
                     checked={selectedDeviceNames.includes(deviceName)}
                     onChange={() => toggleDevice(deviceName)}

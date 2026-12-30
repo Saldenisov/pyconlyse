@@ -34,10 +34,15 @@ export default function QualityFilterControls({ settings, onChange, disabled = f
       </label>
     </div>;
   }
-  return <div className="pp-reference-quality pp-quality-filter" title={available ? undefined : unavailable}>
-    <label className="pp-quality-toggle"><input type="checkbox" checked={settings.enabled} disabled={disabled}
+  return <div className="pp-reference-quality pp-quality-filter">
+    <label className="pp-quality-toggle" data-help={available
+      ? 'Use XGBoost to reject pulses whose predicted standard deviation exceeds the selected limit.' : unavailable}>
+      <input type="checkbox" checked={settings.enabled} disabled={disabled}
       onChange={event => onChange({ ...settings, enabled: event.target.checked })} />Filter pulses (XGBoost)</label>
-    <label>Max predicted SD (mOD)<input type="number" min="0.01" max="1000" step="0.1"
+    <label data-help={!available ? unavailable : settings.enabled
+      ? 'Maximum predicted standard deviation in mOD. Lower limits reject more pulses.'
+      : 'Enable Filter pulses to change the predicted standard deviation limit.'}>
+      Max predicted SD (mOD)<input type="number" min="0.01" max="1000" step="0.1"
       value={settings.maxMod} disabled={disabled || !settings.enabled}
       onChange={event => onChange({ ...settings, maxMod: event.target.value })} /></label>
     {!available && <small>Waiting for Web update</small>}

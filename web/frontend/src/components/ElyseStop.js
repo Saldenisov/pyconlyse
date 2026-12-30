@@ -81,7 +81,8 @@ export default function ElyseStop({ onClose }) {
   return createPortal(<dialog className="elyse-stop-dialog" ref={dialog} aria-labelledby="elyse-stop-title"
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <header><h2 id="elyse-stop-title">STOP ELYSE</h2>
-      <button type="button" disabled={busy} onClick={onClose}>{running ? 'Hide progress' : 'Close'}</button>
+      <button data-help="Hide the window. An active shutdown continues on the server."
+        type="button" disabled={busy} onClick={onClose}>{running ? 'Hide progress' : 'Close'}</button>
     </header>
     <p>Accelerator shutdown affects both beamlines. This is separate from Unprepare V0 and VD2.</p>
     {job && <>
@@ -97,14 +98,17 @@ export default function ElyseStop({ onClose }) {
       {running ? <>
         <p>Hiding this window leaves the sequence running. Cancelling stops further commands and keeps current settings.</p>
         <div className="elyse-stop-buttons">
-          <button type="button" disabled={busy} onClick={() => send('cancel')}>Cancel sequence</button>
-          {job.prompt && <button type="button" disabled={busy} className="experiment-shutdown-button"
+          <button data-help="Ask the server to cancel the sequence. Completed steps stay in effect."
+            type="button" disabled={busy} onClick={() => send('cancel')}>Cancel sequence</button>
+          {job.prompt && <button data-help="Confirm the displayed condition and request the next shutdown step."
+            type="button" disabled={busy} className="experiment-shutdown-button"
             onClick={() => send(job.prompt)}>
             {job.prompt === 'pulses' ? 'Pulses stopped · stop HT' : 'Cooling complete · stop FLUIDES and GENERAL'}
           </button>}
         </div>
       </> : <>
-        <label><input type="checkbox" checked={confirmed} disabled={busy}
+        <label><input data-help="Record the operator checks listed here. This does not read the equipment."
+          type="checkbox" checked={confirmed} disabled={busy}
           onChange={event => setConfirmed(event.target.checked)} />
           Both beamlines are released, the beam is inhibited and I confirm the sequence above.
           If HT still reads 8.1 kV at 8.0 kV, one step to 7.9 kV is allowed.
@@ -112,15 +116,18 @@ export default function ElyseStop({ onClose }) {
           GENERAL stops last.
         </label>
         <div className="elyse-stop-buttons">
-          <input ref={password} type="password" autoComplete="off" maxLength="128" disabled={busy}
+          <input data-help="Enter the separate shutdown password. It is required to start the sequence."
+            ref={password} type="password" autoComplete="off" maxLength="128" disabled={busy}
             aria-label="Shutdown password" placeholder="Shutdown password" />
-          <button type="button" disabled={busy || !confirmed} className="experiment-shutdown-button"
+          <button data-help="Request the full ELYSE shutdown sequence shown above."
+            type="button" disabled={busy || !confirmed} className="experiment-shutdown-button"
             onClick={() => send('start')}>Start STOP ELYSE</button>
         </div>
       </>}
     </>}
     {!job && !error && <p>Reading shutdown status…</p>}
-    {error && <p role="alert">{error}<HelpLink area="elyse" message={error} /> <button type="button" disabled={busy}
+    {error && <p role="alert">{error}<HelpLink area="elyse" message={error} /> <button data-help="Read the current shutdown status before considering another request."
+      type="button" disabled={busy}
       onClick={() => { setError(''); setJob(null); generation.current += 1; setRefresh(n => n + 1); }}>Check status</button></p>}
   </dialog>, document.body);
 }

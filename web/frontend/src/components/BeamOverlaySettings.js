@@ -103,31 +103,34 @@ export const BeamOverlaySettings = ({ settings = DEFAULT_BEAM_OVERLAY_SETTINGS, 
   const change = (patch) => update?.(patch);
   return (
     <details className="laser-camera-controls laser-beam-overlay-settings">
-      <summary>Beam overlay</summary>
+      <summary data-help="Adjust graphics drawn over the camera preview.">Beam overlay</summary>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', padding: '8px 0' }}>
         <label>
-          <input type="checkbox" checked={current.enabled} onChange={(event) => change({ enabled: event.target.checked })} />
+          <input data-help="Show or hide the beam markings without changing camera data."
+            type="checkbox" checked={current.enabled} onChange={(event) => change({ enabled: event.target.checked })} />
           {' '}Show overlays
         </label>
         <label>
-          <input type="checkbox" checked={current.axes} disabled={!current.enabled}
+          <input data-help="Show the fitted principal axes of the beam." type="checkbox" checked={current.axes} disabled={!current.enabled}
             onChange={(event) => change({ axes: event.target.checked })} />
           {' '}Gaussian axes
         </label>
         <label>
-          <input type="checkbox" checked={current.ellipses} disabled={!current.enabled}
+          <input data-help="Draw contours from the Gaussian fit." type="checkbox" checked={current.ellipses} disabled={!current.enabled}
             onChange={(event) => change({ ellipses: event.target.checked })} />
           {' '}Gaussian ellipses
         </label>
         <label>
           Ellipse count{' '}
-          <input aria-label="Ellipse count" type="number" min="1" max="9" step="1" value={current.count}
+          <input data-help="Number of fitted contours drawn over the image."
+            aria-label="Ellipse count" type="number" min="1" max="9" step="1" value={current.count}
             disabled={!current.enabled || !current.ellipses} style={{ width: '4em' }}
             onChange={(event) => change({ count: boundedNumber(Number(event.target.value), 3, 1, 9, true) })} />
         </label>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
           Ellipse opacity
-          <input aria-label="Ellipse opacity" type="range" min="0" max="1" step="0.01" value={current.opacity}
+          <input data-help="Adjust contour visibility without changing the fit."
+            aria-label="Ellipse opacity" type="range" min="0" max="1" step="0.01" value={current.opacity}
             disabled={!current.enabled || !current.ellipses} style={{ width: '90px' }}
             onChange={(event) => change({ opacity: boundedNumber(Number(event.target.value), 0.12, 0, 1) })} />
           <output aria-label="Ellipse opacity value">{Math.round(current.opacity * 100)}%</output>

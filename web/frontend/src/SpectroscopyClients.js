@@ -77,7 +77,8 @@ const SpectroscopyClients = () => {
       <div className="spectroscopy-toolbar">
         <label>
           Newton CCD
-          <select value={selectedCamera} onChange={(event) => setSelectedCamera(event.target.value)}>
+          <select data-help="Choose the Newton CCD to display in this panel."
+            value={selectedCamera} onChange={(event) => setSelectedCamera(event.target.value)}>
             {cameraNames.map((cameraName) => (
               <option key={cameraName} value={cameraName}>
                 {cameraName}

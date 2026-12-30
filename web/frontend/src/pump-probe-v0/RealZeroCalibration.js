@@ -175,17 +175,19 @@ export default function RealZeroCalibration({
   };
 
   return <>
-    <button type="button" disabled={disabled || running || runningStatus === 'stopping' || !ready}
+    <button data-help="Review the calibration scan and estimated time zero before starting."
+      type="button" disabled={disabled || running || runningStatus === 'stopping' || !ready}
       onClick={open}>Find Real Zero</button>
     <dialog ref={dialog} className="pp-real-zero" aria-labelledby="pp-real-zero-title" onCancel={close}>
       <h2 id="pp-real-zero-title">Find Real Zero on water</h2>
       <p>The scan records water kinetics at 640–660 nm. Faraday opens for each pass and returns to its initial position.</p>
       <label className="pp-real-zero-confirm">
-        <input type="checkbox" checked={confirmed} disabled={working}
+        <input data-help="Confirm the physical water cell and beam conditions specified above." type="checkbox" checked={confirmed} disabled={working}
           onChange={event => setConfirmed(event.target.checked)} />Water in the cell and ready for electrons
       </label>
       <div className="pp-real-zero-settings">
-        <label>Estimated Real Zero (ps)<input type="number" step="any" value={center}
+        <label>Estimated Real Zero (ps)<input data-help="Approximate coincidence time in ps used to center the search."
+          type="number" step="any" value={center}
           disabled={working} onChange={event => setCenter(event.target.value)} /></label>
       </div>
       {progress && <p role="status">{progress.phase} · {LABELS[progress.stage]}
@@ -198,12 +200,13 @@ export default function RealZeroCalibration({
       {saved && <p role="status">Saved to Scan settings and <code>{saved}</code></p>}
       {error && <p role="alert">{error}</p>}
       <div className="pp-real-zero-actions">
-        {!outcome?.real_zero && <button type="button"
+        {!outcome?.real_zero && <button data-help="Begin the water scan. The sequence moves the delay line and operates Faraday." type="button"
           disabled={working || !confirmed || center.trim() === '' || !Number.isFinite(Number(center))}
           onClick={begin}>Start calibration</button>}
-        {outcome?.real_zero && !outcome.cancelled && !saved && <button type="button"
+        {outcome?.real_zero && !outcome.cancelled && !saved && <button data-help="Use the fitted time zero as the scan reference." type="button"
           disabled={working || running || disabled} onClick={save}>Save Real Zero</button>}
-        <button type="button" onClick={close} disabled={working && !control.current}>{working ? 'Cancel calibration' : 'Close'}</button>
+        <button data-help={working ? "Request cancellation and verify the final equipment state." : "Close calibration without saving a new reference."}
+          type="button" onClick={close} disabled={working && !control.current}>{working ? 'Cancel calibration' : 'Close'}</button>
       </div>
     </dialog>
   </>;

@@ -99,14 +99,18 @@ export default function AlignmentSettings({ enabled, scanning, onBusyChange, onS
 
   if (!enabled) return renderToolbar?.(null) ?? null;
   const actions = <div className="pp-alignment-settings-actions">
-      <button type="button" disabled={busy || scanning || unavailable || !settings?.latest}
+      <button data-help="Open the review of the proposed alignment search before starting."
+        type="button" disabled={busy || scanning || unavailable || !settings?.latest}
         onClick={() => setConfirm('search')}>Automatic Search</button>
-      <button type="button" disabled={busy || scanning || unavailable} onClick={() => submit('save')}>Save today's settings</button>
-      <button type="button" disabled={busy || scanning || unavailable || !settings?.latest}
+      <button data-help="Save the current channel settings as a dated snapshot."
+        type="button" disabled={busy || scanning || unavailable} onClick={() => submit('save')}>Save today's settings</button>
+      <button data-help="Review previously saved settings before restoring them."
+        type="button" disabled={busy || scanning || unavailable || !settings?.latest}
         onClick={() => { setHistory(null); setHistoryError(''); setRestoreId(''); setConfirm('restore'); }}>
         Restore previous
       </button>
-      {job?.status === 'running' && <button type="button" disabled={action === 'stop'}
+      {job?.status === 'running' && <button data-help="Request a stop to the alignment search. Check final readbacks."
+        type="button" disabled={action === 'stop'}
         onClick={() => submit('stop')}>Stop search</button>}
     </div>;
   return <>
@@ -121,7 +125,8 @@ export default function AlignmentSettings({ enabled, scanning, onBusyChange, onS
           start Real time and open Faraday. Confirm the sample and electron delivery.</p>
         : <label className="pp-alignment-include-vi">
           Saved point
-          <select value={restoreId} onChange={(event) => setRestoreId(event.target.value)} disabled={!history?.length}>
+          <select data-help="Choose which dated settings to review."
+            value={restoreId} onChange={(event) => setRestoreId(event.target.value)} disabled={!history?.length}>
             {!history?.length && <option value="">{historyError ? 'Archive unavailable' : history ? 'No saved points' : 'Loading…'}</option>}
             {history?.map((preset, index) => <option value={preset.id} key={preset.id}>
               {preset.day}{preset.saved_at ? ` · ${savedTime.format(new Date(preset.saved_at))}` : ''}
@@ -131,18 +136,20 @@ export default function AlignmentSettings({ enabled, scanning, onBusyChange, onS
         </label>}
       {confirm === 'restore' && historyError && <p role="alert">{historyError}</p>}
       <label className="pp-alignment-include-vi">
-        <input type="checkbox" checked={includeVI} onChange={(event) => setIncludeVI(event.target.checked)} />
+        <input data-help="Include the listed SuperVision channels in this operation."
+          type="checkbox" checked={includeVI} onChange={(event) => setIncludeVI(event.target.checked)} />
         Include SuperVision phase, focus, H2 and V2
       </label>
-      <button type="button" disabled={busy || scanning || unavailable || (confirm === 'restore' && !selectedPreset)}
+      <button
+        data-help={confirm === "restore" ? "Apply the reviewed setpoints to the selected channels." : "Start automatic alignment. The controller will adjust the selected channels."} type="button" disabled={busy || scanning || unavailable || (confirm === 'restore' && !selectedPreset)}
         onClick={() => submit(confirm)}>Confirm {confirm}</button>
-      <button type="button" onClick={() => setConfirm('')}>Cancel</button>
+      <button data-help="Return without applying the pending operation." type="button" onClick={() => setConfirm('')}>Cancel</button>
     </div>}
     {(message || job?.phase) && <p role="status">{message || job.phase}</p>}
     {(error || serviceError || job?.error) && <p role="alert">{error || serviceError || job.error}</p>}
     {job?.result && <p>{job.result.baseline_mod.toFixed(2)} → {job.result.final_mod.toFixed(2)} mOD</p>}
     {!!job?.comparisons?.length && <details>
-      <summary>Search comparisons ({job.comparisons.length})</summary>
+      <summary data-help="Compare the starting settings, individual trials and the best result.">Search comparisons ({job.comparisons.length})</summary>
       <table>
         <thead><tr><th>Control</th><th>Setpoint</th><th>OD (mOD)</th><th>Best (mOD)</th></tr></thead>
         <tbody>{job.comparisons.map((trial, index) => <tr key={index}>

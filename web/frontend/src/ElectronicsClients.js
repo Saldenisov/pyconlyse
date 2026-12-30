@@ -62,11 +62,12 @@ const ElectronicsClients = ({ deviceOverride = null }) => {
           <h1>Electronics Controllers</h1>
           <p>Load only the Tango device servers you need. Startup remains passive.</p>
         </div>
-        <Link className="electronics-back-link" to="/equipment">Back to Equipment</Link>
+        <Link data-help="Return to the instrument categories." className="electronics-back-link" to="/equipment">Back to Equipment</Link>
       </header>
 
       <section className="electronics-selector">
-        <Link className="electronics-back-link" to="/topas">TOPAS · Wavelength, shutter, and motors</Link>
+        <Link data-help="Open the TOPAS wavelength, shutter and motor controls."
+          className="electronics-back-link" to="/topas">TOPAS · Wavelength, shutter, and motors</Link>
       </section>
 
       {loading && <p>Discovering electronics device servers…</p>}
@@ -81,9 +82,11 @@ const ElectronicsClients = ({ deviceOverride = null }) => {
               <p>Selection does not connect, initialize, or power hardware.</p>
             </div>
             <div className="electronics-selector-actions">
-              <button type="button" onClick={() => setSelected(devices.map((item) => item.name))}>Select all</button>
-              <button type="button" onClick={() => setSelected([])}>Clear</button>
-              <button type="button" className="primary" disabled={!selected.length} onClick={() => setLoaded(selected)}>
+              <button data-help="Mark all devices in the list for loading."
+                type="button" onClick={() => setSelected(devices.map((item) => item.name))}>Select all</button>
+              <button data-help="Clear the selection. Loaded panels stay separate." type="button" onClick={() => setSelected([])}>Clear</button>
+              <button data-help="Open a control panel for each selected device."
+                type="button" className="primary" disabled={!selected.length} onClick={() => setLoaded(selected)}>
                 Load selected ({selected.length})
               </button>
             </div>
@@ -91,7 +94,8 @@ const ElectronicsClients = ({ deviceOverride = null }) => {
           <div className="electronics-device-options">
             {devices.map((item) => (
               <label key={item.name} className="electronics-device-option">
-                <input type="checkbox" checked={selected.includes(item.name)} onChange={() => toggle(item.name)} />
+                <input data-help="Include this device when you load the selection."
+                  type="checkbox" checked={selected.includes(item.name)} onChange={() => toggle(item.name)} />
                 <span>
                   <strong>{item.class === 'DS_DG645' ? 'SRS DG645' : 'Keysight 33509B'}</strong>
                   <small>{item.name}</small>

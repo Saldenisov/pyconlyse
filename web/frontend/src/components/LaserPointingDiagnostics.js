@@ -10,7 +10,7 @@ export const ApertureCaptureTrace = ({ capture = {}, progress = {} }) => {
     <strong>{capture.stage || 'Coarse'} · aperture capture</strong>
     {progress.message && <div role="status">{progress.message}</div>}
     {points.map((point) => <details key={point.point} open={point.phase === 'scanning'}>
-      <summary>{point.role.replace('CrimpingDiaphragm', 'D')} · {point.point} · {' '}
+      <summary data-help="Show the diagnostics recorded for this alignment point.">{point.role.replace('CrimpingDiaphragm', 'D')} · {point.point} · {' '}
         {Number.isFinite(point.closed) ? `${point.closed.toFixed(2)}%`
           : (point.phase === 'interrupted' ? 'stopped at open-beam check' : 'scanning from 100%')}
         {' '}→ target {point.nominal}% · {point.target_reached ? 'target reached' : 'target not reached'}</summary>

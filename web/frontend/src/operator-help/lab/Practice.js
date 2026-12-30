@@ -6,7 +6,7 @@ export function Practice({ id, title, labels, index, reset, children }) {
     <div className="oh-lab-top">
       <strong>{title}</strong>
       <span>Practice only · No devices or files</span>
-      <button type="button" onClick={reset}>Reset demo</button>
+      <button data-help="Reset this exercise without touching any devices or files." type="button" onClick={reset}>Reset demo</button>
     </div>
     <ol className="oh-lab-flow" aria-label="Workflow">
       {labels.map((label, step) => <li key={label} aria-current={index === step ? 'step' : undefined}
@@ -25,7 +25,8 @@ export function Instruction({ title, children, action, onAction, disabled, alter
       <p>{children}</p>
     </div>
     <div className="oh-lab-actions">
-      <button type="button" className="oh-lab-primary" disabled={disabled} onClick={onAction}>{action}</button>
+      <button data-help="Try this step using the example data only."
+        type="button" className="oh-lab-primary" disabled={disabled} onClick={onAction}>{action}</button>
       {alternative}
     </div>
   </>;

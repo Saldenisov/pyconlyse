@@ -51,22 +51,28 @@ function RecordingExercise() {
   const phase = first ? ['ABS', 'BASE', 'ABS', 'BASE'] : ['BASE', 'ABS', 'BASE', 'ABS'];
   return <Practice title="VD2 recording" id="vd2-recording-demo" labels={plan} index={index} reset={reset}>
     {stage === 'setup' && <div className="oh-lab-fields">
-      <label>Sample name<input value={sample} maxLength={70} onChange={event => setSample(event.target.value)} /></label>
-      <label>Measurement rate<select value={paired ? '10' : '5'} onChange={event => setPaired(event.target.value === '10')}>
+      <label>Sample name<input data-help="Set a name for the simulated measurement."
+        value={sample} maxLength={70} onChange={event => setSample(event.target.value)} /></label>
+      <label>Measurement rate<select data-help="Switch between recording examples without changing the camera."
+        value={paired ? '10' : '5'} onChange={event => setPaired(event.target.value === '10')}>
         <option value="5">5 Hz · separate ABS and BASE</option>
         <option value="10">10 Hz · paired ABS/BASE</option>
       </select></label>
-      {paired && <label>Stop condition<select value={precision ? 'target' : 'fixed'} onChange={event => setPrecision(event.target.value === 'target')}>
+      {paired && <label>Stop condition<select data-help="Choose a fixed pair count or a precision target for this example."
+        value={precision ? 'target' : 'fixed'} onChange={event => setPrecision(event.target.value === 'target')}>
         <option value="fixed">Fixed pair count</option>
         <option value="target">Target error</option>
       </select></label>}
       <label>{paired ? (target ? 'Pair limit' : 'Pairs') : 'Frames / HIS'}
-        <input type="number" min="1" max={limit} value={count} onChange={event => setCount(event.target.value)} /></label>
-      {target && <label>Maximum error (mOD)<input type="number" min="0.001" max="1000" step="any"
+        <input data-help="Set how many frames or pairs the exercise should simulate."
+          type="number" min="1" max={limit} value={count} onChange={event => setCount(event.target.value)} /></label>
+      {target && <label>Maximum error (mOD)<input data-help="Simulated stopping threshold in mOD." type="number" min="0.001" max="1000" step="any"
         value={error} onChange={event => setError(event.target.value)} /></label>}
       {paired && <>
-        <label className="oh-lab-check"><input type="checkbox" checked={first} onChange={event => setFirst(event.target.checked)} />First frame with electrons</label>
-        <label className="oh-lab-check"><input type="checkbox" checked={fresh} onChange={event => setFresh(event.target.checked)} />Measure Bruit</label>
+        <label className="oh-lab-check"><input data-help="Set which member of the simulated pair is ABS."
+          type="checkbox" checked={first} onChange={event => setFirst(event.target.checked)} />First frame with electrons</label>
+        <label className="oh-lab-check"><input data-help="Include a simulated dark background before the example recording."
+          type="checkbox" checked={fresh} onChange={event => setFresh(event.target.checked)} />Measure Bruit</label>
       </>}
     </div>}
     <div className="oh-lab-pulse" aria-label="Example recording order" role="group">
@@ -80,7 +86,8 @@ function RecordingExercise() {
       Do not treat this sample as valid pairs. Recheck the trigger and phase before a new run.
     </Instruction> : <Instruction title={title} action={action} onAction={() => setStage(next)}
       disabled={stage === 'setup' && !valid}
-      alternative={stage === 'record' && <button type="button" onClick={() => setFault(true)}>Simulate missing Burst</button>}>
+      alternative={stage === 'record' && <button data-help="Practice diagnosing missing Burst without changing a generator."
+        type="button" onClick={() => setFault(true)}>Simulate missing Burst</button>}>
       {copy}
     </Instruction>}
   </Practice>;

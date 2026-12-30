@@ -13,15 +13,21 @@ export function PreparationGuide() {
           <strong> START ELYSE</strong> and <strong>STOP ELYSE</strong> are separate accelerator operations for
           SuperVision operators.</p>
         <div className="experiment-help-links">
-          <a href="#vd2-start">VD2 startup with screenshots</a><a href="#v0-start">V0 startup with screenshots</a>
-          <a href="#vd2-stop">Stop VD2</a><a href="#v0-stop">Stop V0</a>
+          <a data-help="View illustrated VD2 preparation checks."
+            href="#vd2-start">VD2 startup with screenshots</a><a data-help="View illustrated V0 preparation checks."
+            href="#v0-start">V0 startup with screenshots</a>
+          <a data-help="Review VD2 shutdown and retained supplies."
+            href="#vd2-stop">Stop VD2</a><a data-help="Review the V0 shutdown sequence and checks."
+            href="#v0-stop">Stop V0</a>
         </div>
       </GuideEntry>
       <GuideEntry id="prepare-failed" title="A previous operation failed or the progress bar appears stuck">
         <p>Check the experiment, operation and timestamp first. Expand the failed stage and note the first
           device error. A previous failure can remain visible after a page reload. If the current operation
           is still running or its status is unknown, check its progress before submitting another request.</p>
-        <p><a href="#vd2-faults">VD2 troubleshooting</a> · <a href="#v0-faults">V0 troubleshooting</a></p>
+        <p><a data-help="Find recovery instructions for VD2 preparation faults."
+          href="#vd2-faults">VD2 troubleshooting</a> · <a data-help="Find recovery instructions for V0 preparation faults."
+          href="#v0-faults">V0 troubleshooting</a></p>
       </GuideEntry>
     </div>
   </section>;

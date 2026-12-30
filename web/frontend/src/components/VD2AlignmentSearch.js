@@ -21,6 +21,13 @@ const parisTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit',
 });
 
+const searchHints = {
+  probe: 'Current change used to test the response of one channel.',
+  radius: 'Maximum excursion from each starting current in amperes.',
+  seconds: 'Time to collect the signal at each test point.',
+  iterations: 'Maximum number of optimization passes.',
+};
+
 function RestorePicker({ device, disabled, onReview, onCancel }) {
   const [page, setPage] = useState(null);
   const [selection, setSelection] = useState('');
@@ -58,7 +65,8 @@ function RestorePicker({ device, disabled, onReview, onCancel }) {
   const selected = presets.find(preset => preset.id === selection) ?? presets[0];
   return <div className="vd2-restore-review" role="group" aria-label="Restore by date">
     <label>Saved point
-      <select value={selected?.id ?? ''} disabled={disabled || !selected} onChange={event => setSelection(event.target.value)}>
+      <select data-help="Choose a dated snapshot to review before restoring it."
+        value={selected?.id ?? ''} disabled={disabled || !selected} onChange={event => setSelection(event.target.value)}>
         {!selected && <option value="">{error ? 'Archive unavailable' : page ? 'No saved points' : 'Loading…'}</option>}
         {[...days].map(([day, items]) => <optgroup key={day} label={day}>
           {items.map(preset => <option key={preset.id} value={preset.id}>
@@ -68,9 +76,11 @@ function RestorePicker({ device, disabled, onReview, onCancel }) {
       </select>
     </label>
     <div className="vd2-search-actions">
-      {page?.nextBefore && <button type="button" onClick={loadOlder} disabled={disabled || loadingOlder}>Load older dates</button>}
-      <button type="button" disabled={disabled || !selected} onClick={() => onReview(selected)}>Review saved currents</button>
-      <button type="button" onClick={onCancel} disabled={disabled}>Cancel</button>
+      {page?.nextBefore && <button data-help="Fetch earlier snapshots without applying them."
+        type="button" onClick={loadOlder} disabled={disabled || loadingOlder}>Load older dates</button>}
+      <button data-help="Compare saved setpoints with current readings before restoring."
+        type="button" disabled={disabled || !selected} onClick={() => onReview(selected)}>Review saved currents</button>
+      <button data-help="Close the list without applying a snapshot." type="button" onClick={onCancel} disabled={disabled}>Cancel</button>
     </div>
     {page && !page.completeArchive && <small>Recent settings only. Restart Web to load the full archive.</small>}
     {error && <p role="alert">{error}</p>}
@@ -88,14 +98,15 @@ function RestoreTable({plan,onMode,disabled}) {
       <thead><tr><th>Shared</th><th>Now</th><th>Saved</th><th>VI range</th></tr></thead>
       <tbody>{plan.shared.map(({row,start,target,digits,needsRange,mode})=><tr key={row.uid}>
         <td>{row.label}</td><td>{start.toFixed(digits)} {row.unit}</td><td>{target.toFixed(digits)} {row.unit}</td>
-        <td>{needsRange ? <select aria-label={row.label+' current VI range'} disabled={disabled}
+        <td>{needsRange ? <select data-help="Match the current multiplier displayed in SuperVision for this channel."
+          aria-label={row.label+' current VI range'} disabled={disabled}
           value={mode || ''} onChange={event=>onMode(row.uid,Number(event.target.value))}>
           <option value="">Check VI…</option><option value="1">X1</option><option value="10">X10</option>
         </select> : '—'}</td>
       </tr>)}</tbody>
     </table> : <small>Focale and Phase HF / Laser are outside this saved restore. Both will stay unchanged.</small>}
     {needsMode(plan.shared) && <p>For a fine adjustment, confirm the current X1/X10 setting shown in SuperVision.</p>}
-    {plan.snapshot.elyse_channels && <details><summary>Recorded ELYSE readings · both lines</summary>
+    {plan.snapshot.elyse_channels && <details><summary data-help="Inspect the ELYSE readings stored with this snapshot.">Recorded ELYSE readings · both lines</summary>
       <table><thead><tr><th>Line</th><th>Channel</th><th>Setpoint</th><th>Measured</th></tr></thead>
         <tbody>{plan.snapshot.elyse_channels.map(item=><tr key={item.uid}>
           <td>{item.line}</td><td>{item.name}</td>
@@ -327,57 +338,71 @@ export default function VD2AlignmentSearch({device,measurements,live,readOnly=fa
   const best=result?.best||progress?.best;
   const recommended=saved?.recommended;
   const actions = <div className="vd2-search-actions">
-      <button type="button" onClick={review} disabled={targetBusy||running||!measurements}>Automatic Search</button>
-      <button type="button" onClick={saveBest} disabled={targetBusy||running||!saved||saved.available===false}>Save today's settings</button>
-      <button type="button" onClick={()=>{
+      <button data-help="Review starting currents and search limits before moving any magnet."
+        type="button" onClick={review} disabled={targetBusy||running||!measurements}>Automatic Search</button>
+      <button data-help="Save current alignment settings as a dated restore point."
+        type="button" onClick={saveBest} disabled={targetBusy||running||!saved||saved.available===false}>Save today's settings</button>
+      <button data-help="Choose a saved date and review its currents before applying them." type="button" onClick={()=>{
         setRestoreReview(null);setSearchChoice(null);setOpen(false);setRestorePicker(true);
       }} disabled={targetBusy||running||!saved||saved.available===false}>Restore previous</button>
     </div>;
   return <>{renderToolbar ? renderToolbar(actions) : actions}
   <section className="vd2-alignment-search" aria-label="Alignment search">
     {(running||result)&&<div className="vd2-search-actions">
-      {running&&<button type="button" className="vd2-stop" onClick={()=>{setStopping(true);controller.current?.abort();}} disabled={stopping}>{stopping?'Stopping…':'Stop'}</button>}
+      {running&&<button data-help="Request an end to the search and check the final reported currents."
+        type="button" className="vd2-stop" onClick={()=>{setStopping(true);controller.current?.abort();}} disabled={stopping}>{stopping?'Stopping…':'Stop'}</button>}
       {(running||result)&&<output>{running?progress?.phase||action:result?.status||'Ready'}{(result?.measurements??progress?.measurements)!==undefined?` · ${result?.measurements??progress?.measurements} points`:''}</output>}
     </div>}
     <small>{saved?(saved.available===false?'Saved-current presets need Web reload.':recommended?`${sourceName(recommended)} · ${stamp(recommended)}`:'No saved settings yet. The first search records its starting state.'):'Loading saved settings…'}</small>
     {restorePicker&&<RestorePicker device={device} disabled={running} onReview={reviewRestore}
       onCancel={()=>setRestorePicker(false)} />}
-    {(saved?.previous||saved?.before_restore||saved?.before_zero)&&<details className="vd2-saved-return-points"><summary>Return points</summary>
-      {saved.previous&&<button type="button" disabled={running} onClick={()=>reviewRestore(saved.previous)}>Before last search</button>}
-      {saved.before_restore&&<button type="button" disabled={running} onClick={()=>reviewRestore(saved.before_restore)}>Before last restore</button>}
-      {saved.before_zero&&<button type="button" disabled={running} onClick={()=>reviewRestore(saved.before_zero)}>Before last zero</button>}
+    {(saved?.previous||saved?.before_restore||saved?.before_zero)&&<details className="vd2-saved-return-points"><summary data-help="Inspect snapshots captured before recent operations.">Return points</summary>
+      {saved.previous&&<button data-help="Review the currents from before the last search."
+        type="button" disabled={running} onClick={()=>reviewRestore(saved.previous)}>Before last search</button>}
+      {saved.before_restore&&<button data-help="Review the currents from before the last restore."
+        type="button" disabled={running} onClick={()=>reviewRestore(saved.before_restore)}>Before last restore</button>}
+      {saved.before_zero&&<button data-help="Review the currents from before the last zero operation."
+        type="button" disabled={running} onClick={()=>reviewRestore(saved.before_zero)}>Before last zero</button>}
     </details>}
     {restoreReview&&<div className="vd2-restore-review" aria-label="Review saved settings">
       <strong>{sourceName(restoreReview.snapshot)}</strong><small>{stamp(restoreReview.snapshot)}</small><RestoreTable plan={restoreReview} disabled={running} onMode={(uid,mode)=>setRestoreReview(selectMode(restoreReview,uid,mode))}/>
-      <div className="vd2-search-actions"><button type="button" disabled={targetBusy||running||readOnly||needsMode(restoreReview.shared)||Boolean(result?.uncertain)} onClick={confirmRestore}>
+      <div className="vd2-search-actions"><button data-help="Send the reviewed setpoints to the listed channels. Check their readbacks."
+        type="button" disabled={targetBusy||running||readOnly||needsMode(restoreReview.shared)||Boolean(result?.uncertain)} onClick={confirmRestore}>
         {restoreReview.elyse ? 'Restore iTest and Elyse setpoints' : 'Restore these 8 currents'}</button>
-        <button type="button" disabled={running} onClick={()=>setRestoreReview(null)}>Cancel</button></div>
+        <button data-help="Close this review without restoring currents."
+          type="button" disabled={running} onClick={()=>setRestoreReview(null)}>Cancel</button></div>
     </div>}
     {open&&<form onSubmit={event=>{event.preventDefault();if(plan&&!searchChoice)start();}} aria-label="Alignment search settings">
       <strong>Damped Newton · BFGS · 8 currents</strong>
       <div className="vd2-search-settings">{[['probe','Probe, A','0.005','0.05','0.005'],['radius','Max offset ± A','0.005','0.5','0.005'],
         ['seconds','Seconds / point','2','10','1'],['iterations','Iterations','1','5','1']].map(([key,label,min,max,step])=>
-        <label key={key}>{label}<input type="number" min={min} max={max} step={step} value={options[key]} disabled={running}
+        <label key={key}>{label}<input
+          data-help={searchHints[key]} type="number" min={min} max={max} step={step} value={options[key]} disabled={running}
           onChange={event=>{setOptions(current=>({...current,[key]:Number(event.target.value)}));setPlan(null);setSearchChoice(null);}} /></label>)}</div>
       <p>Mean ± SD; wait for current readback, then measure. Improvements are remeasured before acceptance.</p>
-      {plan&&<details><summary>Current values are zero offsets · bounds</summary><table><thead><tr><th>Channel</th><th>Start, A</th><th>Bounds, A</th></tr></thead><tbody>
+      {plan&&<details><summary data-help="Check the starting value and allowed excursion for each channel.">Current values are zero offsets · bounds</summary><table><thead><tr><th>Channel</th><th>Start, A</th><th>Bounds, A</th></tr></thead><tbody>
         {plan.channels.map((channel,index)=><tr key={channel.id}><td>{channel.name}</td><td>{channel.value.toFixed(3)}</td><td>{plan.bounds[index].map(value=>value.toFixed(3)).join(' … ')}</td></tr>)}
       </tbody></table></details>}
       {searchChoice?<div className="vd2-restore-review" role="group" aria-label="Restore before search">
         <strong>Restore to the previous state?</strong><small>{sourceName(searchChoice.restore?.snapshot||searchChoice.snapshot)} · {stamp(searchChoice.restore?.snapshot||searchChoice.snapshot)}</small>
         {searchChoice.restore?<RestoreTable plan={searchChoice.restore} disabled={running}
           onMode={(uid,mode)=>setSearchChoice({...searchChoice,restore:selectMode(searchChoice.restore,uid,mode)})} />:<p role="alert">Saved settings cannot be restored: {searchChoice.error}</p>}
-        <div className="vd2-search-actions"><button type="button" disabled={running||readOnly||!searchChoice.restore||needsMode(searchChoice.restore?.shared)} onClick={()=>start('restore')}>Restore then search</button>
-          <button type="button" disabled={running||readOnly} onClick={()=>start('current')}>Search from current settings</button>
-          <button type="button" disabled={running} onClick={()=>setSearchChoice(null)}>Cancel</button></div>
-      </div>:<div className="vd2-search-actions"><button type="button" disabled={running} onClick={review}>Review currents</button>
-        <button type="submit" disabled={targetBusy||running||readOnly||!plan||!live||saved?.available===false||Boolean(result?.uncertain)}>Start search &amp; apply best</button></div>}
+        <div className="vd2-search-actions"><button data-help="Apply the saved starting currents, then begin the search."
+          type="button" disabled={running||readOnly||!searchChoice.restore||needsMode(searchChoice.restore?.shared)} onClick={()=>start('restore')}>Restore then search</button>
+          <button data-help="Begin the search around the present currents."
+            type="button" disabled={running||readOnly} onClick={()=>start('current')}>Search from current settings</button>
+          <button data-help="Close this choice without starting a search."
+            type="button" disabled={running} onClick={()=>setSearchChoice(null)}>Cancel</button></div>
+      </div>:<div className="vd2-search-actions"><button data-help="Recheck currents and regenerate the search limits."
+        type="button" disabled={running} onClick={review}>Review currents</button>
+        <button data-help="Begin the reviewed search. Magnet setpoints will change."
+          type="submit" disabled={targetBusy||running||readOnly||!plan||!live||saved?.available===false||Boolean(result?.uncertain)}>Start search &amp; apply best</button></div>}
       <small>Starting currents are saved in the database before every search. Stop keeps the current tested settings.</small>
     </form>}
     {best&&<p>Best ΔI/I₀: {best.mean.toFixed(2)}% ± {best.sd.toFixed(2)}% · n={best.n}</p>}
     {result?.reason&&<p>{result.reason}</p>}
     {notice&&<p role="status">{notice}</p>}
     {error&&<p role="alert">{error}</p>}
-    {result&&<button type="button" onClick={save}>Save search JSON</button>}
+    {result&&<button data-help="Download the search results and tested settings." type="button" onClick={save}>Save search JSON</button>}
   </section>{renderManualControls?.({ zeroAll, canZero, readOnly: readOnly || running })}</>;
 }

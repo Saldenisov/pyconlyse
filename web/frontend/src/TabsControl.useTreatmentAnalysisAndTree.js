@@ -484,10 +484,11 @@ export function useTreatmentAnalysisAndTree({
             selectDat();
             handleFileContextMenu(event, file);
           } : undefined}
-          title={treeFirst ? file.name : file.path}
         >
           <button
             className="explorer-tree-file-name"
+            data-help={isV0Profile && !canPreview ? 'Preview is unavailable for this file type.'
+              : `Double-click to open. Right-click for file actions. ${treeFirst ? file.name : file.path}`}
             onClick={selectDat}
             onDoubleClick={openFile}
             onKeyDown={treeFirst ? event => {
@@ -529,7 +530,7 @@ export function useTreatmentAnalysisAndTree({
             style={{ paddingLeft: `${level * (treeFirst ? 10 : 14)}px` }}
             onContextMenu={isV0Profile ? undefined : (event) => handleFolderContextMenu(event, folder)}
           >
-            <button
+            <button data-help="Show or hide this folder and its measurement files."
               className="explorer-tree-toggle"
               onClick={() => {
                 if (datLinks.autoOpen(folder.path)) {
@@ -542,7 +543,8 @@ export function useTreatmentAnalysisAndTree({
             >
               {isExpanded ? 'v' : '>'}
             </button>
-            {treeFirst && !isV0Profile && <input type="checkbox" className="explorer-folder-checkbox"
+            {treeFirst && !isV0Profile && <input data-help="Include this folder in the next batch operation."
+              type="checkbox" className="explorer-folder-checkbox"
               aria-label={`Select ${folderName} for batch`} checked={isSelected}
               disabled={isBusy || isQueueLoading || treatmentQueue?.running}
               onChange={() => toggleBatchFolder(folder.path)} />}
@@ -550,7 +552,8 @@ export function useTreatmentAnalysisAndTree({
               className="explorer-tree-name"
               onClick={(event) => handleTreeFolderClick(event, folder.path, folders.map(item => item.path))}
               aria-pressed={treeFirst ? isSelected : undefined}
-              title={folder.path}
+              data-help={isV0Profile ? `Select the data folder. ${folder.path}`
+                : `Right-click for processing options. ${treeFirst ? 'Use Ctrl to toggle folders or Shift to select a range. ' : ''}${folder.path}`}
             >
               {folderName}
             </button>

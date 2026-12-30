@@ -42,7 +42,7 @@ function ReferenceMap({ rows, onRows }) {
     <div className="oh-lab-fields">
       <small>Example ABS · Time runs down the image. Drag a band above the dashed line or use the controls.</small>
       {rows && rows.map((row, i) => <label key={i}>{i === 0 ? 'First row' : 'Last row'}
-        <input type="number" step="1" min="1" max="60" value={row}
+        <input data-help="Set one edge of the example reference band before the simulated signal." type="number" step="1" min="1" max="60" value={row}
           onChange={event => {
             const value = event.target.value;
             onRows(rows.map((other, ix) => ix === i ? value === '' ? '' : Number(value) : other));
@@ -93,7 +93,7 @@ export default function TreatmentPractice() {
   return <Practice id="treatment-lab" title="Data Treatment" labels={['Source', 'Cleaning', 'Calculate', 'Save']}
     index={step} reset={reset}>
     {stage === 'load' && <div className="oh-lab-fields">
-      <label>Example source<select value={manifest ? 'manifest' : 'folder'}
+      <label>Example source<select data-help="Choose which example data set to process." value={manifest ? 'manifest' : 'folder'}
         onChange={event => setManifest(event.target.value === 'manifest')}>
         <option value="folder">Folder · Water</option>
         <option value="manifest">Project manifest · Water</option>
@@ -105,21 +105,24 @@ export default function TreatmentPractice() {
         data-rejected={stage === 'preview' && [3, 10].includes(i)}>{i + 1}</span>)}
     </div>}
     {stage === 'reference' && <div className="oh-lab-fields">
-      <label>Calculation mode<select value={method} onChange={e => setMethod(e.target.value)}>
+      <label>Calculation mode<select data-help="Select an OD method for this example." value={method} onChange={e => setMethod(e.target.value)}>
         {[spectralSum, spectralIndividual, 'averaged'].map(key => <option key={key} value={key}>{vd2OdLabels[key]}</option>)}
       </select></label>
-      {manifest && <label className="oh-lab-check"><input type="checkbox" checked={clean}
+      {manifest && <label className="oh-lab-check"><input data-help="Practice map rejection before calculating the example OD."
+        type="checkbox" checked={clean}
         onChange={e => setClean(e.target.checked)} />SAM cleaning for separate ABS/BASE</label>}
     </div>}
     {showMap && <ReferenceMap rows={rows} onRows={selection => { setRows(selection); setStage('calculate'); }} />}
     {stage === 'save' && <div className="oh-lab-fields">
-      <label>Save Folder<input readOnly value="Water" /></label>
-      <label>Save File Name<input value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>Save Folder<input data-help="Example destination only. No actual directory is created." readOnly value="Water" /></label>
+      <label>Save File Name<input data-help="Name the simulated output. No file is written."
+        value={name} onChange={e => setName(e.target.value)} /></label>
     </div>}
     {stage === 'done' && <small>{vd2OdLabels[method]} · {manifest ? clean ? 'SAM requested' : 'SAM skipped' : 'ABS mask applied'}</small>}
     <Instruction title={title} action={action} disabled={(stage === 'calculate' && !validWindow) || (stage === 'save' && !validName)}
       onAction={() => { if (next === 'load') reset(); else { if (next === 'calculate') setRows([3, 16]); setStage(next); } }}
-      alternative={stage === 'preview' && <button type="button" onClick={() => setStage('clean')}>Reset preview</button>}>
+      alternative={stage === 'preview' && <button data-help="Restore the initial example preview and repeat this step."
+        type="button" onClick={() => setStage('clean')}>Reset preview</button>}>
       {copy}
     </Instruction>
   </Practice>;

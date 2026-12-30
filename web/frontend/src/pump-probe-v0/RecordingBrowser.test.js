@@ -64,10 +64,12 @@ test('right click shows the qualified maximum without opening or selecting a rec
     const props = { project: 'E:/DATA_VD', sound: { enabled: true }, onOpen };
     const { rerender } = render(<RecordingBrowser {...props} run={{ status: 'running' }} />);
     const entry = await screen.findByRole('button', { name: /Water/ });
+    expect(entry).toHaveAttribute('data-help', expect.stringContaining('when idle'));
     fireEvent.contextMenu(entry);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     rerender(<RecordingBrowser {...props} run={{ status: 'completed' }} />);
+    expect(entry).toHaveAttribute('data-help', expect.stringContaining('Shift+F10'));
     fireEvent.contextMenu(entry);
     expect(await screen.findByText('50.00 mOD at 610.00 nm, 0.00 ps')).toBeInTheDocument();
     expect(pumpProbeRequest).toHaveBeenCalledWith(

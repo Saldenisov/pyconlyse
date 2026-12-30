@@ -35,10 +35,11 @@ export default function AlignmentSampleStage({
   return <SampleStageControl {...props} key={offset} alignment offset={offset} positionMm={positionMm}
     available={available} moving={moving}>
     <details>
-      <summary>Local origin</summary>
+      <summary data-help="Review how the local coordinate is defined for the sample stage.">Local origin</summary>
       <form className="motion-row" onSubmit={event => { event.preventDefault(); assignCoordinate(); }}>
         <label>Current point (mm)
-          <input type="number" step="any" value={coordinateDraft} onChange={event => setCoordinateDraft(event.target.value)} />
+          <input data-help="Enter the coordinate to assign to the current physical position."
+            type="number" step="any" value={coordinateDraft} onChange={event => setCoordinateDraft(event.target.value)} />
         </label>
         <button type="submit" disabled={!available || moving || !Number.isFinite(newOffset)}
           title="Assign a coordinate without moving the stage. Stored in this browser for Alignment.">Assign</button>

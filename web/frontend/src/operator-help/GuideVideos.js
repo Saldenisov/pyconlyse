@@ -33,28 +33,29 @@ export default function GuideVideos() {
       {videos.map((video, i) => <div key={video.target}>
         <strong>{video.title}</strong>
         <div>
-          <button type="button" ref={el => { buttons.current[i] = el; }}
+          <button data-help="Watch or hide the demonstration for this task." type="button" ref={el => { buttons.current[i] = el; }}
             aria-label={'Watch ' + video.title} aria-expanded={selected === video}
             onClick={() => choose(selected === video ? null : video)}>
             <span aria-hidden="true">▶ </span>{selected === video ? 'Hide video' : 'Watch'}</button>
-          <a href={'#' + video.target} aria-label={'Go to ' + video.title}>
+          <a data-help="Jump to the illustrated instructions for this demonstration." href={'#' + video.target} aria-label={'Go to ' + video.title}>
             {video.src === fullDemo ? 'Read steps' : 'Practice'} →</a>
         </div>
       </div>)}
     </div>
     {selected && <div className="guide-player" key={selected.target}>
       <header><h3>{selected.title}</h3>
-        <button type="button" onClick={() => {
+        <button data-help="Close the player and return to the video list." type="button" onClick={() => {
           buttons.current[videos.indexOf(selected)].focus();
           choose(null);
         }}>Close video</button>
       </header>
-      {failed ? <p role="alert">Video unavailable. <a href={'#' + selected.target}>Follow the illustrated steps instead.</a></p> : <>
+      {failed ? <p role="alert">Video unavailable. <a data-help="Read the step-by-step instructions alongside the demonstration."
+        href={'#' + selected.target}>Follow the illustrated steps instead.</a></p> : <>
         <video ref={player} src={selected.src} controls playsInline preload="metadata"
           aria-label={selected.title + ' video'} onError={() => setFailed(true)} />
         <nav aria-label="Jump to a video step">
           {selected.chapters.map(([time, title]) =>
-            <button type="button" key={time} onClick={() => { player.current.currentTime = time; }}>
+            <button data-help="Jump to the selected step in the video." type="button" key={time} onClick={() => { player.current.currentTime = time; }}>
               <time>{Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')}</time> {title}
             </button>)}
         </nav>

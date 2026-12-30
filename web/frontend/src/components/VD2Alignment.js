@@ -128,11 +128,13 @@ export function AlignmentOptics({ blocked = false }) {
       {readback && !fresh && !readError && <p role="status">Waiting for fresh optical-path readback.</p>}
       {actionError && <p role="alert">{actionError}</p>}
       <div className="vd2-optics-actions">
-        <button type="button" onClick={() => runAction('flash-lamp')} aria-pressed={Boolean(flashLamp)}
+        <button data-help="Move the mirror to the flash-lamp position at 0 mm."
+          type="button" onClick={() => runAction('flash-lamp')} aria-pressed={Boolean(flashLamp)}
           disabled={blocked || Boolean(pending) || !fresh || mirror?.state !== 'ON' || Boolean(mirror?.error) || Boolean(flashLamp)}>
           {pending === 'flash-lamp' ? 'Selecting Flash lamp…' : 'Flash lamp · Out · 0 mm'}
         </button>
-        <button type="button" disabled={blocked || Boolean(pending)} onClick={() => runAction('open-shutters')}>
+        <button data-help="Request opening of both shutters. Check both readbacks."
+          type="button" disabled={blocked || Boolean(pending)} onClick={() => runAction('open-shutters')}>
           {pending === 'open-shutters' ? 'Opening shutters…' : 'Open both shutters'}
         </button>
       </div>
@@ -289,12 +291,13 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
       <div className="vd2-drop-controls">
         <PanelTools name="kinetics" />
         <span className="vd2-window-baseline">I₀ · Before</span><span className="vd2-window-signal">I · After</span>
-        <button type="button" onClick={() => setWindows(null)}>Auto zones</button>
-        {windows && <details className="vd2-window-values"><summary>Zones · {timeUnit}</summary>
+        <button data-help="Restore automatically calculated analysis windows." type="button" onClick={() => setWindows(null)}>Auto zones</button>
+        {windows && <details className="vd2-window-values"><summary data-help="Inspect or edit the intervals used to calculate the alignment signal.">Zones · {timeUnit}</summary>
           {['baseline', 'signal'].map(name => <div key={name}>
             <strong>{name === 'baseline' ? 'I₀' : 'I'}</strong>
             {['start', 'end'].map((edge, index) => <label key={edge}>{edge === 'start' ? 'From' : 'To'}
-              <input type="number" step="any" aria-label={`${name === 'baseline' ? 'Baseline' : 'Signal'} ${edge} time`}
+              <input data-help="Change this edge of the analysis interval in the displayed time unit."
+                type="number" step="any" aria-label={`${name === 'baseline' ? 'Baseline' : 'Signal'} ${edge} time`}
                 value={Number(windows[name][index].toPrecision(7))} onChange={event => {
                   if (event.target.value === '') return;
                   const interval = [...windows[name]]; interval[index] = Number(event.target.value);
@@ -321,7 +324,7 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
             title={`Mouse wheel: ${direction.toUpperCase()} ${direction === 'xy' ? 'axes' : 'axis'}`}
             onClick={() => setZoomAxis(direction)}>{direction.toUpperCase()}</button>)}
         </div>
-        {zoom && <button type="button" onClick={() => setZoom({ xmin: dataXmin, xmax: dataXmax,
+        {zoom && <button data-help="Show the full trace and reset both axes." type="button" onClick={() => setZoom({ xmin: dataXmin, xmax: dataXmax,
           ymin: baseYmin, ymax: baseYmax, yFractionMin: 0, yFractionMax: 1 })}>Reset zoom</button>}
       </div>
       <svg ref={graph} viewBox="0 0 560 450" role="img" aria-label={`Kinetics versus time (${timeUnit})`}
@@ -353,14 +356,16 @@ export function AlignmentKinetics({ geometry, region, frameId, context, fresh = 
           const label = name === 'baseline' ? 'Baseline' : 'Signal';
           const color = name === 'baseline' ? '#ffd54f' : '#8be9b6';
           return <g key={name} className="vd2-drop-window">
-            <rect role="slider" tabIndex="0" aria-label={`${label} window`} aria-valuemin={domain[0]}
+            <rect data-help="Drag the interval or use the arrow keys to move both edges together."
+              role="slider" tabIndex="0" aria-label={`${label} window`} aria-valuemin={domain[0]}
               aria-valuemax={domain[1]} aria-valuenow={(interval[0] + interval[1]) / 2}
               aria-valuetext={`${interval[0]} to ${interval[1]} ${timeUnit}`}
               x={px(interval[0])} y="12" width={Math.max(1, px(interval[1]) - px(interval[0]))} height="402"
               fill={color} fillOpacity="0.13" stroke={color} strokeWidth="1"
               onPointerDown={event => startWindowDrag(event, name, 'move')}
               onKeyDown={event => windowKeyboard(event, name, 'move')} />
-            {['start', 'end'].map((mode, index) => <rect key={mode} role="slider" tabIndex="0"
+            {['start', 'end'].map((mode, index) => <rect data-help="Drag or use the arrow keys to change just this edge of the analysis interval."
+              key={mode} role="slider" tabIndex="0"
               aria-label={`${label} ${mode}`} aria-valuemin={domain[0]} aria-valuemax={domain[1]} aria-valuenow={interval[index]}
               className="vd2-window-handle" x={px(interval[index]) - 4} y="12" width="8" height="402"
               fill={color} fillOpacity="0.45" onPointerDown={event => startWindowDrag(event, name, mode)}
@@ -460,7 +465,8 @@ export function AlignmentRegion({ region, onChange, calibrationUpdating = false,
         {[
           ['wavelengthMin', 'From, nm'], ['wavelengthMax', 'To, nm'],
           ['topPercent', 'Top, %'], ['bottomPercent', 'Bottom, %'],
-          ].map(([key, label]) => <label key={key}>{label}<input type="number" step="any"
+          ].map(([key, label]) => <label key={key}>{label}<input data-help="Adjust this boundary of the region used for the alignment trace."
+            type="number" step="any"
             value={Number.isFinite(region[key]) ? Number(region[key].toFixed(4)) : ''} onChange={e => onChange(key, Number(e.target.value))} /></label>)}
       </div>
       <p className="vd2-alignment-message">Drag the ROI on the image to move it. Drag its handles to resize.</p>

@@ -197,18 +197,21 @@ export function PanelTools({ name }) {
 export function LayoutOptions({ desk }) {
   if (!desk?.editing) return null;
   return <div role="group" aria-label="VD2 panel layout" className="vd2-layout-options">
-    <button type="button" onClick={desk.swap}>Swap sides</button>
+    <button data-help="Exchange the positions of the image and control panels." type="button" onClick={desk.swap}>Swap sides</button>
     {!desk.alignment && <>
       {Object.entries(chartNames).map(([key, title]) =>
         <label key={key}>{title}
-          <select value={desk.layout[key]} onChange={event => desk.update({ [key]: Number(event.target.value) })}>
+          <select data-help="Choose where this plot appears in the workspace."
+            value={desk.layout[key]} onChange={event => desk.update({ [key]: Number(event.target.value) })}>
             {positions.map((label, index) => <option key={label} value={index}>{label}</option>)}
           </select>
         </label>)}
-      <button type="button" onClick={() => desk.update({ spectrumFirst: !desk.layout.spectrumFirst })}>Swap plots</button>
+      <button data-help="Exchange the positions of kinetics and spectrum."
+        type="button" onClick={() => desk.update({ spectrumFirst: !desk.layout.spectrumFirst })}>Swap plots</button>
     </>}
-    <button type="button" onClick={() => desk.update(initial)}>Default layout</button>
-    <button type="button" onClick={() => desk.setEditing(false)}>Done</button>
+    <button data-help="Restore the standard panel layout without changing the experiment."
+      type="button" onClick={() => desk.update(initial)}>Default layout</button>
+    <button data-help="Finish arranging the workspace." type="button" onClick={() => desk.setEditing(false)}>Done</button>
   </div>;
 }
 
@@ -216,7 +219,7 @@ export function InstrumentPicker({ desk, values }) {
   const links = useVD2Links();
   return <nav className="vd2-instrument-picker" aria-label="Choose instrument">
     {[['camera', 'Streak camera'], ['spectrograph', 'Kymera'], ['timing', 'DG645'], ['arduino', 'Arduino']].map(([key, label]) =>
-      <button type="button" key={key} aria-pressed={desk.instrument === key}
+      <button data-help="Show the settings for this instrument." type="button" key={key} aria-pressed={desk.instrument === key}
         aria-label={label} {...links?.bind(key)} onClick={() => desk.setInstrument(key)}>
         <DeskIcon name={key} size={22} />
         <span>{label}<small>{links?.status(key) || deviceSummary(key, values)}</small></span>

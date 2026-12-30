@@ -125,20 +125,25 @@ export default function ReferenceQuality({ open, wavelengths, spectra }) {
 
   return <div hidden={!open}>
     <div className="pp-reference-quality">
-      <label>Method <select value={mode} onChange={(event) => setMode(event.target.value)}>
+      <label>Method <select data-help="Choose the criterion for rejecting noisy pulses." value={mode} onChange={(event) => setMode(event.target.value)}>
         <option value="cosine">Cosine distance</option><option value="logistic">Logistic</option>
         <option value="xgboost">XGBoost</option>
       </select></label>
       {isLogistic ? <label>Min probability (%)
-        <input type="number" min="0" max="100" step="1" value={probabilityLimit}
+        <input data-help="Minimum accepted probability in percent for the logistic model."
+          type="number" min="0" max="100" step="1" value={probabilityLimit}
           placeholder={Number.isFinite(prediction?.cutoff) ? (100 * prediction.cutoff).toFixed(0) : 'Auto'}
           onChange={(event) => setProbabilityLimit(event.target.value)} />
       </label> : isModel ? <label>Max predicted SD (mOD)
-        <input type="number" min="0" step="0.1" value={modelLimit} onChange={(event) => setModelLimit(event.target.value)} />
+        <input data-help="Reject pulses with a predicted standard deviation above this value in mOD."
+          type="number" min="0" step="0.1" value={modelLimit} onChange={(event) => setModelLimit(event.target.value)} />
       </label> : <>
-        <label>From (nm)<input type="number" value={low} onChange={(event) => setLow(event.target.value)} /></label>
-        <label>To (nm)<input type="number" value={high} onChange={(event) => setHigh(event.target.value)} /></label>
-        <label>Max distance<input type="number" min="0" step="0.000001" value={cosineLimit}
+        <label>From (nm)<input data-help="Lower wavelength of the band used to compare reference spectra."
+          type="number" value={low} onChange={(event) => setLow(event.target.value)} /></label>
+        <label>To (nm)<input data-help="Upper wavelength of the band used to compare reference spectra."
+          type="number" value={high} onChange={(event) => setHigh(event.target.value)} /></label>
+        <label>Max distance<input data-help="Maximum allowed cosine distance between reference spectra."
+          type="number" min="0" step="0.000001" value={cosineLimit}
           onChange={(event) => setCosineLimit(event.target.value)} /></label>
       </>}
       <output role="status" className={pair && stable !== null && (isModel ? enoughModelLight : validBand)

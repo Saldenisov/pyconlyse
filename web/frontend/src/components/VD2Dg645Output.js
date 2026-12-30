@@ -95,7 +95,8 @@ export default function VD2Dg645Output({ compact = false, disabled, enableBlocke
     : enabled === false ? 'Off · Standby' : 'Other trigger mode';
 
   const triggerSource = onTriggerSource && (
-    <select id="vd2-dg645-trigger-source" value={selectedSource ?? (activeSource ? output.trigger_source : '')}
+    <select data-help="Choose the DG645 trigger source. Internal triggering is unavailable while Burst is active."
+      id="vd2-dg645-trigger-source" value={selectedSource ?? (activeSource ? output.trigger_source : '')}
       disabled={locked || enableBlocked || !selectedSource} onChange={event => selectTriggerSource(event.target.value)}>
       <option value="" disabled>Unavailable</option>
       {SOURCES.map(([value, name]) => <option key={value} value={value}

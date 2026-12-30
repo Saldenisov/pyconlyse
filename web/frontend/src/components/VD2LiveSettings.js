@@ -66,7 +66,7 @@ export default function VD2LiveSettings({ values, onApply, disabled, live, direc
         {keys.map(key => {
           const field = fields.get(key);
           const gainLocked = key === 'mcp_gain' && field?.readOnly;
-          return field && <label key={key} title={gainLocked ? field.reason : undefined} htmlFor={`vd2-${key}`}>
+          return field && <label key={key} htmlFor={`vd2-${key}`}>
             <span>{field.label}</span>
             <EditableField field={gainLocked ? { ...field, keepInput: true } : field}
               value={liveValues[field.valueKey ?? key]} onApply={apply}
@@ -83,7 +83,7 @@ export default function VD2LiveSettings({ values, onApply, disabled, live, direc
     if (desk || fluorescence) return groups.map((fields, index) => {
       const tone = index === 0 ? 'camera' : 'timing';
       return <details key={tone} className="vd2-quick-instruments" open={tone === 'camera'}>
-        <summary><DeskIcon name={tone} />{index === 0 ? 'Streak camera' : 'DG645'}<span>{deviceSummary(tone, values)}</span></summary>
+        <summary data-help="Inspect the live controls and their current settings."><DeskIcon name={tone} />{index === 0 ? 'Streak camera' : 'DG645'}<span>{deviceSummary(tone, values)}</span></summary>
         {tone === 'timing' && timingSlot && <div className="vd2-acquisition-output" ref={timingSlot} />}
         {tone === 'timing' && manualOutput && <VD2Dg645Output compact {...manualOutput} />}
         <div className="vd2-paired-instruments vd2-protocol-settings" {...(fluorescence && tone === 'timing'
@@ -97,7 +97,8 @@ export default function VD2LiveSettings({ values, onApply, disabled, live, direc
   return (
     <aside className="vd2-live-settings" aria-label="Live instrument settings" {...desk?.pane('settings')}>
       {desk && <div className="vd2-dock-title"><PanelTools name="settings" /><strong>Live controls</strong>
-        <button type="button" aria-expanded={allFields} onClick={() => setAllFields(show => !show)}>
+        <button data-help="Toggle between the compact controls and the complete parameter list."
+          type="button" aria-expanded={allFields} onClick={() => setAllFields(show => !show)}>
           {allFields ? 'Show fewer' : 'All settings'}
         </button>
       </div>}

@@ -57,7 +57,8 @@ export default function VD2OdDisplayToggle({ od, method, disabled, onToggle, onM
       </button>
       {menuOpen && <div ref={popup} className="vd2-od-method-menu" role="menu" aria-label="OD calculation method"
         onKeyDown={navigateMenu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-        {methods.map(([value, label]) => <button key={value} type="button" role="menuitemradio" aria-checked={method === value}
+        {methods.map(([value, label]) => <button data-help={value === "mean" ? "Calculate OD from the mean ABS and BASE signals." : "Use the pre-pulse region to correct ABS and BASE before computing OD."}
+          key={value} type="button" role="menuitemradio" aria-checked={method === value}
           onClick={() => { closeMenu(); onMethod(value); }}>{label}</button>)}
       </div>}
     </div>

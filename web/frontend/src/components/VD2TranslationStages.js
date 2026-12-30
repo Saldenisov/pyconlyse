@@ -176,7 +176,8 @@ function ZaberControl({ stage, refresh, workspace, locked, compact, sweepLamp })
       {workspace ? <>
         <header>Lamp mirror · {stage?.state || 'Unknown'} <Position value={stage?.position_mm} /></header>
         <div className="vd2-zaber-presets" role="group" aria-label="Light source positions">
-          {presets.map(([label, mm, atPosition]) => <button key={label} type="button" aria-pressed={atPosition}
+          {presets.map(([label, mm, atPosition]) => <button data-help="Move the stage directly to the displayed position."
+            key={label} type="button" aria-pressed={atPosition}
             disabled={!ready || busy || (Number.isFinite(stage?.minimum_mm) && mm < stage.minimum_mm)
               || (Number.isFinite(stage?.maximum_mm) && mm > stage.maximum_mm)}
             onClick={() => send('MoveAbsoluteMm', validTarget(mm, stage))}>
@@ -198,26 +199,30 @@ function ZaberControl({ stage, refresh, workspace, locked, compact, sweepLamp })
       {stage?.error && <p className="vd2-stage-error" role="alert">{stage.error}</p>}
       {error && <p className="vd2-stage-error" role="alert">{error}</p>}
       {!workspace && <div className="vd2-zaber-presets" role="group" aria-label="Light source positions">
-        <button type="button" className={atOut ? 'is-selected' : ''} aria-pressed={atOut}
+        <button data-help="Select the flash path by moving the mirror to 0 mm." type="button" className={atOut ? 'is-selected' : ''} aria-pressed={atOut}
           disabled={!ready || busy} onClick={() => send('MoveAbsoluteMm', ZABER_OUT_MM)}>
           <strong>Flash lamp</strong><span>Out · 0 mm</span>
         </button>
-        <button type="button" className={atIn ? 'is-selected' : ''} aria-pressed={atIn}
+        <button data-help="Select the continuous lamp by moving the mirror to 50 mm."
+          type="button" className={atIn ? 'is-selected' : ''} aria-pressed={atIn}
           disabled={!ready || busy} onClick={() => send('MoveAbsoluteMm', ZABER_IN_MM)}>
           <strong>Continuous lamp</strong><span>In · 50 mm</span>
         </button>
       </div>}
       <form onSubmit={move} className="motion-row" onContextMenu={jog.open}>
-        <input aria-label="Absolute target (mm)" placeholder="Target" type="number" step="any"
+        <input data-help="Absolute mirror position in mm. Check the travel limits before submitting."
+          aria-label="Absolute target (mm)" placeholder="Target" type="number" step="any"
           value={target} onChange={event=>setTarget(event.target.value)}
           min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined}/>
         {jog.controls}
-        <button type="submit" disabled={!ready || busy}>Move</button>
-        <button type="button" className="motion-stop" disabled={!moving && !busy} onClick={() => send('Stop', null)}>Stop</button>
+        <button data-help="Move the mirror to the entered position." type="submit" disabled={!ready || busy}>Move</button>
+        <button data-help="Request a stop on the mirror axis."
+          type="button" className="motion-stop" disabled={!moving && !busy} onClick={() => send('Stop', null)}>Stop</button>
       </form>
-      <details><summary>Controller</summary>
+      <details><summary data-help="Inspect the configured controller and its readback.">Controller</summary>
       <div className="vd2-zaber-utility-actions">
-        <button type="button" disabled={moving || busy || locked} onClick={() => send('Reconnect', null)}>Reconnect</button>
+        <button data-help="Reopen the connection to the mirror controller."
+          type="button" disabled={moving || busy || locked} onClick={() => send('Reconnect', null)}>Reconnect</button>
       </div>
       <small>After a controller power cycle, use Home before relying on absolute positions.</small></details>
     </VD2ServerActions>
@@ -430,7 +435,8 @@ function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measure
         value={target} onChange={event => setTarget(event.target.value)}
         min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined} />
       {jog.controls}
-      {!measurement && <button type="submit" disabled={!ready || busy} aria-label="Move to Position">Move</button>}
+      {!measurement && <button data-help="Move the sample stage to the entered target."
+        type="submit" disabled={!ready || busy} aria-label="Move to Position">Move</button>}
       <button type="button" className="motion-stop" data-help="Request a stop for the sample stage. Verify the final position in the readback." disabled={!moving && !busy} onClick={stop}>Stop</button>
       </div>
       {!measurement && <output aria-label="OWIS current position" title={stage?.axis_state || 'UNKNOWN'}>
@@ -452,13 +458,16 @@ function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measure
       {stage?.error && <p className="vd2-stage-error" role="alert">{stage.error}</p>}
       {error && <p className="vd2-stage-error" role="alert">{error}</p>}
       <form onSubmit={move} className="motion-row" onContextMenu={jog.open}>
-        <input aria-label="Absolute target (mm)" placeholder="Target" type="number" step="any" value={target}
+        <input data-help="Enter an absolute sample position in mm."
+          aria-label="Absolute target (mm)" placeholder="Target" type="number" step="any" value={target}
           onChange={event=>setTarget(event.target.value)} min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined}/>
         {jog.controls}
-        <button type="submit" disabled={!ready || busy} aria-label="Move sample">Move</button>
-        <button type="button" className="motion-stop" disabled={!moving && !busy} onClick={stop} aria-label="Stop sample">Stop</button>
+        <button data-help="Send the requested sample position to the stage."
+          type="submit" disabled={!ready || busy} aria-label="Move sample">Move</button>
+        <button data-help="Request a stop and verify the actual sample position."
+          type="button" className="motion-stop" disabled={!moving && !busy} onClick={stop} aria-label="Stop sample">Stop</button>
       </form>
-      <details><summary>Travel and device</summary>
+      <details><summary data-help="Inspect the permitted travel and configured stage.">Travel and device</summary>
         <small>VD2 sample axis {SAMPLE_AXIS} of {OWIS}. Travel: {Number.isFinite(stage?.minimum_mm) && Number.isFinite(stage?.maximum_mm)
           ? stage.minimum_mm.toFixed(3)+'–'+stage.maximum_mm.toFixed(3)+' mm' : 'Unavailable'}</small>
       </details>

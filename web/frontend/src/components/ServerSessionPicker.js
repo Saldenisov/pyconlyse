@@ -30,14 +30,17 @@ export default function ServerSessionPicker({load,onRestore,disabled=false}) {
     }
   };
   return <>
-    <button type="button" ref={button} onClick={show} disabled={disabled}>Restore session</button>
+    <button data-help="Review sessions saved on the server for this browser."
+      type="button" ref={button} onClick={show} disabled={disabled}>Restore session</button>
     {open&&<div className="server-session-backdrop" onClick={close}>
       <section ref={dialog} tabIndex="-1" role="dialog" aria-modal="true" aria-label="Restore session from server" onKeyDown={keys} onClick={event=>event.stopPropagation()}>
-        <header><strong>Restore session from server</strong><button type="button" onClick={close} disabled={busy}>Cancel</button></header>
+        <header><strong>Restore session from server</strong><button data-help="Keep the current session without restoring a copy."
+          type="button" onClick={close} disabled={busy}>Cancel</button></header>
         <p>Saved work from this browser. Restore a copy; other windows keep their own state.</p>
         {busy&&<p role="status">Loading…</p>}{error&&<p role="alert">{error}</p>}
         {!busy&&!error&&!items.length&&<p>No saved sessions in this browser yet.</p>}
-        <div className="server-session-list">{items.map(item=><button type="button" key={item.id} disabled={busy||disabled} onClick={()=>restore(item)}>
+        <div className="server-session-list">{items.map(item=><button
+                                                                data-help="Restore a copy of this session in this window. Other windows keep their own state." type="button" key={item.id} disabled={busy||disabled} onClick={()=>restore(item)}>
           <strong>{item.name}</strong><span>{item.folder}</span><small>{item.updated_at?new Date(item.updated_at).toLocaleString():'Saved session'}</small>
         </button>)}</div>
       </section>

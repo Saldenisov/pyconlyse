@@ -48,7 +48,7 @@ export function renderTreatmentWorkspace({
   const missingReference = [spectralSum, spectralIndividual].includes(session.calc_mode) && !session.spectral_reference;
   const odModePicker = !isV0Profile && odModes.length > 1 && (
     <label className="treatment-experiment-type">Calculation mode
-      <select value={session.calc_mode} disabled={isBusy || treatmentQueue?.running}
+      <select data-help="Choose the calculation used for the assigned maps." value={session.calc_mode} disabled={isBusy || treatmentQueue?.running}
         onChange={event => handleConfigChange({ calc_mode: event.target.value })}>
         {odModes.map(mode => <option key={mode} value={mode}>{vd2OdLabels[mode]}</option>)}
       </select>
@@ -57,7 +57,8 @@ export function renderTreatmentWorkspace({
   const phaseOption = !nativePaired && ['HIS', 'HIS+NOISE'].includes(session.exp_type) && (
     <div className="parameter-checkbox">
       <label>
-        <input type="checkbox" checked={session.first_map_with_electrons}
+        <input data-help="Mark the first map in each pair as ABS. Clear if BASE was recorded first."
+          type="checkbox" checked={session.first_map_with_electrons}
           disabled={isBusy || treatmentQueue?.running}
           onChange={event => handleConfigChange({ first_map_with_electrons: event.target.checked })} />
         First frame with electrons
@@ -87,7 +88,8 @@ export function renderTreatmentWorkspace({
           disabled={isBusy || !/\.h(?:5|df5)$/i.test(session.v0_preview?.source || '')}>
           Calculate OD
         </button>
-        <button type="button" className={activeTab === 'skana' ? 'is-active' : ''}
+        <button data-help="Switch between the file workspace and spectral or kinetic analysis."
+          type="button" className={activeTab === 'skana' ? 'is-active' : ''}
           onClick={() => setActiveTab(activeTab === 'skana' ? 'files' : 'skana')}
           aria-pressed={activeTab === 'skana'} disabled={isBusy}>
           SK-Ana
@@ -96,13 +98,14 @@ export function renderTreatmentWorkspace({
       {!isV0Profile && (
         <div className="tabs">
           {treeFirst ? <label className="treatment-experiment-type">Experiment type
-            <select aria-label="Experiment type" disabled={isBusy || treatmentQueue?.running}
+            <select data-help="Select the experiment format for the current data."
+              aria-label="Experiment type" disabled={isBusy || treatmentQueue?.running}
               value={session.exp_type} onChange={event => handleConfigChange({ exp_type: event.target.value })}>
               {(treatment.exp_types || []).map(type => <option key={type} value={type}>
                 {type === 'HIS+NOISE' && nativePaired ? '10 Hz paired ABS/BASE' : type}
               </option>)}
             </select>
-          </label> : <button
+          </label> : <button data-help="Return to the file and treatment workspace."
             className={activeTab === 'files' ? 'is-active' : ''}
             onClick={() => setActiveTab('files')}
             aria-pressed={activeTab === 'files'}
@@ -126,16 +129,16 @@ export function renderTreatmentWorkspace({
           >
             {treeFirst && activeTab === 'cleaning' ? 'Close Cleaning' : 'Cleaning'}
           </button>
-          {treeFirst && <button type="button" className={activeTab === 'skana' ? 'is-active' : ''}
+          {treeFirst && <button data-help="Switch between file treatment and SK-Ana." type="button" className={activeTab === 'skana' ? 'is-active' : ''}
             onClick={() => setActiveTab(activeTab === 'skana' ? 'files' : 'skana')}
             aria-pressed={activeTab === 'skana'} disabled={isBusy}>
             SK-Ana
           </button>}
           <details className="treatment-more-tools"
             open={(treeFirst ? activeTab === 'stitch' : ['stitch', 'info', 'skana'].includes(activeTab)) || undefined}>
-          <summary>{treeFirst ? 'Tools' : 'More tools'}</summary>
+          <summary data-help="Show additional analysis and file tools.">{treeFirst ? 'Tools' : 'More tools'}</summary>
           <div>
-          <button
+          <button data-help="Combine two OD maps using selected overlap regions."
             className={`secondary-tab ${activeTab === 'stitch' ? 'is-active' : ''}`}
             onClick={() => setActiveTab(treeFirst && activeTab === 'stitch' ? 'files' : 'stitch')}
             aria-pressed={activeTab === 'stitch'}
@@ -143,14 +146,14 @@ export function renderTreatmentWorkspace({
           >
             Stitch
           </button>
-          {!treeFirst && <><button
+          {!treeFirst && <><button data-help="Inspect information about the current treatment session."
             className={activeTab === 'info' ? 'is-active' : ''}
             onClick={() => setActiveTab(treeFirst && activeTab === 'info' ? 'files' : 'info')}
             aria-pressed={activeTab === 'info'}
           >
             Info
           </button>
-          <button type="button" className={activeTab === 'skana' ? 'is-active' : ''}
+          <button data-help="Open spectral and kinetic analysis for a data matrix." type="button" className={activeTab === 'skana' ? 'is-active' : ''}
             onClick={() => setActiveTab('skana')} aria-pressed={activeTab === 'skana'} disabled={isBusy}>
             SK-Ana
           </button></>}
@@ -159,7 +162,7 @@ export function renderTreatmentWorkspace({
         </div>
       )}
       {treeFirst && !isV0Profile && <details className="treatment-manual-inputs">
-        <summary>Manual inputs · {assignedCleaningTypes.length}/{assignableDataTypes.length}</summary>
+        <summary data-help="Inspect or change how files are assigned to input roles.">Manual inputs · {assignedCleaningTypes.length}/{assignableDataTypes.length}</summary>
         <p>For older projects, right-click each input file and choose its role
           {assignableDataTypes.length > 0 && ` (${assignableDataTypes.map(type => `Set ${type}`).join(', ')})`}.
           Then click Calculate OD.
@@ -207,12 +210,13 @@ export function renderTreatmentWorkspace({
                 {(!treeFirst || queueJobs.length > 0) && <div className="zone raw-data-kinetics">
                   {!treeFirst && <>
                   <details className="treatment-assigned-inputs">
-                    <summary>Input files · {Object.keys(session.paths || {}).length} assigned</summary>
+                    <summary data-help="Review the files currently assigned to the calculation.">Input files · {Object.keys(session.paths || {}).length} assigned</summary>
                     <AssignedPaths session={session} />
                   </details>
                   <section className="treatment-step">
                     <h3>2 Cleaning</h3>
-                    <button type="button" onClick={() => setActiveTab('cleaning')} disabled={isBusy || !assignedCleaningTypes.length}>Review cleaning</button>
+                    <button data-help="Check accepted and rejected maps before calculating."
+                      type="button" onClick={() => setActiveTab('cleaning')} disabled={isBusy || !assignedCleaningTypes.length}>Review cleaning</button>
                     <span>{pendingCleaningPreview ? 'Preview needs review' : 'Inspect and apply map selection'}</span>
                   </section>
                   <section className="treatment-step">
@@ -238,7 +242,7 @@ export function renderTreatmentWorkspace({
                     <div className="treatment-save-receipt" role="status">
                       <strong>Result saved</strong>
                       <code title={savedResultPath}>{savedResultPath}</code>
-                      <button type="button" onClick={handleCopySavedResultPath}>
+                      <button data-help="Copy the server path of the saved result." type="button" onClick={handleCopySavedResultPath}>
                         Copy path
                       </button>
                     </div>
@@ -246,15 +250,16 @@ export function renderTreatmentWorkspace({
                   </>}
                   {isStudioLayout && (
                     <QueuePanel className="treatment-queue" aria-labelledby="treatment-queue-heading">
-                      {treeFirst ? <summary id="treatment-queue-heading">Queue · {queueJobs.length} jobs</summary> : <div className="treatment-queue-heading">
+                      {treeFirst ? <summary data-help="Review pending, active and completed treatment jobs."
+                        id="treatment-queue-heading">Queue · {queueJobs.length} jobs</summary> : <div className="treatment-queue-heading">
                         <h4 id="treatment-queue-heading">Queue</h4>
                         <span className={`treatment-queue-status ${treatmentQueue?.running ? 'is-running' : ''}`}>
                           {treatmentQueue?.running ? 'Running' : 'Idle'}
                         </span>
                       </div>}
                       {!treeFirst && <details className="treatment-batch-options">
-                        <summary>Batch options</summary>
-                      <input
+                        <summary data-help="Set the label and processing options for queued work.">Batch options</summary>
+                      <input data-help="Name this group of processing jobs so you can identify it later."
                         className="treatment-queue-label-input"
                         type="text"
                         aria-label="Queue label"
@@ -280,7 +285,7 @@ export function renderTreatmentWorkspace({
                         SAM cleaning
                       </label>
                       <div className="treatment-queue-actions">
-                        <button
+                        <button data-help="Add the current inputs and processing settings to the queue."
                           type="button"
                           onClick={handleQueueEnqueue}
                           disabled={
@@ -296,7 +301,8 @@ export function renderTreatmentWorkspace({
                       </div>
                       </details>}
                       {!treatmentQueue?.running && Number(treatmentQueue?.pending_count || 0) > 0 && (
-                        <button type="button" onClick={handleQueueRun} disabled={isQueueLoading || isBusy}>Resume queue</button>
+                        <button data-help="Continue processing pending jobs in this queue."
+                          type="button" onClick={handleQueueRun} disabled={isQueueLoading || isBusy}>Resume queue</button>
                       )}
                       {queueJobs.length > 0 ? (
                         <ol className="treatment-queue-jobs" aria-live="polite">
@@ -307,7 +313,7 @@ export function renderTreatmentWorkspace({
                                 <span>{job.status || 'queued'} · {job.phase || 'queued'}</span>
                               </div>
                               {job.status === 'queued' && job.job_id && (
-                                <button
+                                <button data-help="Remove this entry from the queue."
                                   type="button"
                                   className="treatment-queue-remove"
                                   onClick={() => handleQueueRemove(job.job_id)}
@@ -318,7 +324,7 @@ export function renderTreatmentWorkspace({
                               )}
                               {job.error && <p role="alert">{job.error}</p>}
                               {(job.message || job.preparation) && <details className="treatment-job-details">
-                              <summary>Processing details</summary>
+                              <summary data-help="Inspect job results and processing messages.">Processing details</summary>
                               {job.message && <p>{job.message}</p>}
                               {Object.entries(
                                 job.preparation?.folder_set?.cleaned || job.preparation?.cleaned || {}
@@ -415,11 +421,11 @@ export function renderTreatmentWorkspace({
                   })}
                 </div>
                 <details className="treatment-advanced-settings">
-                <summary>Cleaning settings</summary>
+                <summary data-help="Select the input and rejection thresholds for cleaning.">Cleaning settings</summary>
                 <div className="treatment-settings-fields">
                 <label>
                   Clean File
-                  <select
+                  <select data-help="Choose the input whose maps will be screened."
                     value={cleaningActiveDataType}
                     onChange={(event) => handleCleaningTargetChange(event.target.value)}
                     disabled={isBusy || assignedCleaningTypes.length === 0}
@@ -439,7 +445,7 @@ export function renderTreatmentWorkspace({
                 </label>
                 <label>
                   SAM angle (°)
-                  <input
+                  <input data-help="Maximum allowed spectral angle in degrees."
                     type="number"
                     min="0.01"
                     step="0.1"
@@ -449,7 +455,7 @@ export function renderTreatmentWorkspace({
                 </label>
                 <label>
                   Surface deviation (%)
-                  <input
+                  <input data-help="Allowed deviation in map surface area, as a percentage."
                     type="number"
                     min="0.01"
                     step="0.1"
@@ -457,13 +463,13 @@ export function renderTreatmentWorkspace({
                     onChange={(event) => handleCleaningThresholdChange('surface', event.target.value)}
                   />
                 </label>
-                <button type="button" disabled={isBusy} onClick={() => {
+                <button data-help="Restore the default angle and surface thresholds." type="button" disabled={isBusy} onClick={() => {
                   handleCleaningThresholdChange('angle', '1');
                   handleCleaningThresholdChange('surface', '1');
                 }}>Reset SAM defaults</button>
                 <label>
                   Output H5 Name
-                  <input
+                  <input data-help="Output name determined from the input file."
                     type="text"
                     value={cleaningOutputName}
                     readOnly
@@ -477,7 +483,7 @@ export function renderTreatmentWorkspace({
                 )}
                 <div className="cleaning-actions">
                   {treeFirst && assignedCleaningTypes.length === 0 && (
-                    <button type="button"
+                    <button data-help="Queue conversion and cleaning for the session folders." type="button"
                       disabled={isBusy || isQueueLoading || treatmentQueue?.running || !cleaningFolders.length}
                       onClick={() => handleQueueStandardFolder(cleaningFolders, {
                         label: 'Clean', convert: true, clean: true, calculate: false, returnToFiles: false,
@@ -485,15 +491,18 @@ export function renderTreatmentWorkspace({
                       Clean session
                     </button>
                   )}
-                  <button data-help="Preview which maps pass the current thresholds. The saved H5 selection stays unchanged." onClick={() => handleCleaningAction('analyze')} disabled={isBusy || !cleaningActiveDataType}>
+                  <button data-help="Preview which maps pass the current thresholds. The saved H5 selection stays unchanged."
+                    onClick={() => handleCleaningAction('analyze')} disabled={isBusy || !cleaningActiveDataType}>
                     Preview cleaning
                   </button>
-                  <button data-help="Discard the pending preview and return to the saved selection." onClick={() => handleCleaningAction('reset')} disabled={isBusy}>
+                  <button data-help="Discard the pending preview and return to the saved selection."
+                    onClick={() => handleCleaningAction('reset')} disabled={isBusy}>
                     Reset preview
                   </button>
                   <details className="treatment-advanced-settings">
-                    <summary>Recovery options</summary>
-                    <button onClick={() => handleCleaningAction('restore')} disabled={isBusy || !String(cleaningSourcePath || '').toLowerCase().endsWith('.h5')}>
+                    <summary data-help="Review options for reversing map selection changes.">Recovery options</summary>
+                    <button data-help="Restore the raw-map selection for the current input."
+                      onClick={() => handleCleaningAction('restore')} disabled={isBusy || !String(cleaningSourcePath || '').toLowerCase().endsWith('.h5')}>
                       Restore raw-map selection
                     </button>
                   </details>
@@ -558,7 +567,7 @@ export function renderTreatmentWorkspace({
               <div className="stitch-control-grid stitch-control-grid-wide">
                 <label>
                   OD Map A
-                  <input
+                  <input data-help="Path to the left-hand input matrix."
                     list="stitch-dat-files"
                     type="text"
                     value={stitchFileA}
@@ -568,7 +577,7 @@ export function renderTreatmentWorkspace({
                 </label>
                 <label>
                   OD Map B
-                  <input
+                  <input data-help="Path to the right-hand input matrix."
                     list="stitch-dat-files"
                     type="text"
                     value={stitchFileB}
@@ -587,68 +596,82 @@ export function renderTreatmentWorkspace({
               <div className="stitch-control-grid">
                 <label>
                   Left Scale
-                  <input type="number" step="0.0001" value={stitchLeftScale} onChange={(event) => setStitchLeftScale(event.target.value)} />
+                  <input data-help="Multiply the left map by this factor."
+                    type="number" step="0.0001" value={stitchLeftScale} onChange={(event) => setStitchLeftScale(event.target.value)} />
                 </label>
                 <label>
                   Left Offset
-                  <input type="number" step="0.0001" value={stitchLeftOffset} onChange={(event) => setStitchLeftOffset(event.target.value)} />
+                  <input data-help="Add an offset to the left map."
+                    type="number" step="0.0001" value={stitchLeftOffset} onChange={(event) => setStitchLeftOffset(event.target.value)} />
                 </label>
                 <label>
                   Right Scale
-                  <input type="number" step="0.0001" value={stitchRightScale} onChange={(event) => setStitchRightScale(event.target.value)} />
+                  <input data-help="Multiply the right map by this factor."
+                    type="number" step="0.0001" value={stitchRightScale} onChange={(event) => setStitchRightScale(event.target.value)} />
                 </label>
                 <label>
                   Right Offset
-                  <input type="number" step="0.0001" value={stitchRightOffset} onChange={(event) => setStitchRightOffset(event.target.value)} />
+                  <input data-help="Add an offset to the right map."
+                    type="number" step="0.0001" value={stitchRightOffset} onChange={(event) => setStitchRightOffset(event.target.value)} />
                 </label>
                 <label>
                   Right Y Shift px
-                  <input type="number" step="1" value={stitchRightDelayShift} onChange={(event) => setStitchRightDelayShift(event.target.value)} />
+                  <input data-help="Shift the right map along the delay axis in pixels."
+                    type="number" step="1" value={stitchRightDelayShift} onChange={(event) => setStitchRightDelayShift(event.target.value)} />
                 </label>
               </div>
               <div className="stitch-control-grid">
                 <label>
                   Left W Start
-                  <input type="number" step="any" value={stitchLeftWavelengthStart} onChange={(event) => setStitchLeftWavelengthStart(event.target.value)} />
+                  <input data-help="Lower wavelength bound on the left map."
+                    type="number" step="any" value={stitchLeftWavelengthStart} onChange={(event) => setStitchLeftWavelengthStart(event.target.value)} />
                 </label>
                 <label>
                   Left W End
-                  <input type="number" step="any" value={stitchLeftWavelengthEnd} onChange={(event) => setStitchLeftWavelengthEnd(event.target.value)} />
+                  <input data-help="Upper wavelength bound on the left map."
+                    type="number" step="any" value={stitchLeftWavelengthEnd} onChange={(event) => setStitchLeftWavelengthEnd(event.target.value)} />
                 </label>
                 <label>
                   Right W Start
-                  <input type="number" step="any" value={stitchRightWavelengthStart} onChange={(event) => setStitchRightWavelengthStart(event.target.value)} />
+                  <input data-help="Lower wavelength bound on the right map."
+                    type="number" step="any" value={stitchRightWavelengthStart} onChange={(event) => setStitchRightWavelengthStart(event.target.value)} />
                 </label>
                 <label>
                   Right W End
-                  <input type="number" step="any" value={stitchRightWavelengthEnd} onChange={(event) => setStitchRightWavelengthEnd(event.target.value)} />
+                  <input data-help="Upper wavelength bound on the right map."
+                    type="number" step="any" value={stitchRightWavelengthEnd} onChange={(event) => setStitchRightWavelengthEnd(event.target.value)} />
                 </label>
               </div>
               <div className="stitch-control-grid">
                 <label>
                   T Start
-                  <input type="number" step="any" value={stitchRegionStart} onChange={(event) => setStitchRegionStart(event.target.value)} />
+                  <input data-help="Start of the time interval used in this overlap."
+                    type="number" step="any" value={stitchRegionStart} onChange={(event) => setStitchRegionStart(event.target.value)} />
                 </label>
                 <label>
                   T End
-                  <input type="number" step="any" value={stitchRegionEnd} onChange={(event) => setStitchRegionEnd(event.target.value)} />
+                  <input data-help="End of the time interval used in this overlap."
+                    type="number" step="any" value={stitchRegionEnd} onChange={(event) => setStitchRegionEnd(event.target.value)} />
                 </label>
               </div>
               <div className="stitch-control-grid">
-                <button onClick={handleAddStitchRegion} disabled={isBusy}>
+                <button data-help="Include this pair of overlap windows in the fit." onClick={handleAddStitchRegion} disabled={isBusy}>
                   Add Region
                 </button>
-                <button onClick={() => refreshStitchPreview(true)} disabled={isBusy || !stitchFileA || !stitchFileB}>
+                <button data-help="Fit the right map to the left using the selected overlaps."
+                  onClick={() => refreshStitchPreview(true)} disabled={isBusy || !stitchFileA || !stitchFileB}>
                   Fit Right
                 </button>
-                <button onClick={handleRevertStitchFit} disabled={isBusy || !stitchPreview || !stitchFileA || !stitchFileB}>
+                <button data-help="Undo the last fitted adjustment."
+                  onClick={handleRevertStitchFit} disabled={isBusy || !stitchPreview || !stitchFileA || !stitchFileB}>
                   Revert
                 </button>
               </div>
               {stitchRegions.length > 0 && (
                 <div className="stitch-region-list">
                   {stitchRegions.map((region, index) => (
-                    <button key={`${region.left_wavelength_start}-${region.right_wavelength_start}-${region.delay_start}-${index}`} onClick={() => handleRemoveStitchRegion(index)}>
+                    <button data-help="Remove this overlap region from the fit."
+                      key={`${region.left_wavelength_start}-${region.right_wavelength_start}-${region.delay_start}-${index}`} onClick={() => handleRemoveStitchRegion(index)}>
                       {region.label}: L {Number(region.left_wavelength_start).toFixed(1)}-{Number(region.left_wavelength_end).toFixed(1)}, R {Number(region.right_wavelength_start).toFixed(1)}-{Number(region.right_wavelength_end).toFixed(1)}, T {Number(region.delay_start).toFixed(3)}-{Number(region.delay_end).toFixed(3)} x
                     </button>
                   ))}
@@ -656,7 +679,7 @@ export function renderTreatmentWorkspace({
               )}
               <label>
                 Output DAT Name
-                <input
+                <input data-help="File name for the combined OD map."
                   type="text"
                   value={stitchOutputName}
                   onChange={(event) => setStitchOutputName(event.target.value)}
@@ -664,10 +687,12 @@ export function renderTreatmentWorkspace({
                 />
               </label>
               <div className="stitch-actions">
-                <button onClick={() => refreshStitchPreview(false)} disabled={isBusy || !stitchFileA || !stitchFileB}>
+                <button data-help="Read both maps and preview their overlap."
+                  onClick={() => refreshStitchPreview(false)} disabled={isBusy || !stitchFileA || !stitchFileB}>
                   Load Pair
                 </button>
-                <button onClick={handleStitchOd} disabled={isBusy || !stitchPreview || !stitchFileA || !stitchFileB}>
+                <button data-help="Calculate and save the combined map with the current adjustments."
+                  onClick={handleStitchOd} disabled={isBusy || !stitchPreview || !stitchFileA || !stitchFileB}>
                   OK and Save
                 </button>
               </div>
@@ -816,7 +841,7 @@ export function renderTreatmentWorkspace({
             </p>
             {treatmentProfile === 'V0' && (
               <div style={{ marginBottom: '12px' }}>
-                <button onClick={handleV0QuickExport} disabled={isBusy}>
+                <button data-help="Export both kinetics and spectra for the V0 selection." onClick={handleV0QuickExport} disabled={isBusy}>
                   Quick Export Both (V0)
                 </button>
               </div>
@@ -824,7 +849,7 @@ export function renderTreatmentWorkspace({
             <div style={{ display: 'grid', gap: '12px', maxWidth: '720px' }}>
               <label>
                 Kinetics Ranges
-                <input
+                <input data-help="Enter wavelength centers and half-widths in nm. Separate multiple bands with a semicolon."
                   type="text"
                   value={draftKineticsRanges}
                   onChange={(event) => setDraftKineticsRanges(event.target.value)}
@@ -832,7 +857,7 @@ export function renderTreatmentWorkspace({
                   style={{ width: '100%' }}
                 />
               </label>
-              <button
+              <button data-help="Extract kinetics over the specified wavelength bands."
                 onClick={() => handleSelectionExport('kinetics')}
                 disabled={isBusy}
               >
@@ -840,7 +865,7 @@ export function renderTreatmentWorkspace({
               </button>
               <label>
                 Spectra Ranges
-                <input
+                <input data-help="Enter time centers and half-widths in the map time unit. Separate windows with a semicolon."
                   type="text"
                   value={draftSpectraRanges}
                   onChange={(event) => setDraftSpectraRanges(event.target.value)}
@@ -848,7 +873,7 @@ export function renderTreatmentWorkspace({
                   style={{ width: '100%' }}
                 />
               </label>
-              <button
+              <button data-help="Extract spectra over the specified time windows."
                 onClick={() => handleSelectionExport('spectra')}
                 disabled={isBusy}
               >

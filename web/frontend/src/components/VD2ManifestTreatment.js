@@ -139,16 +139,19 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
           const label = sample.label || sample.name;
           const fluorescence = sampleFluorescenceUrl(sample);
           if (fluorescence && !sample.ready) return <div key={id}><strong>{label}</strong>
-            <a href={fluorescence} target="_blank" rel="noopener noreferrer">Open fluorescence DAT ↗</a></div>;
+            <a data-help="Open the fluorescence result in a new tab."
+              href={fluorescence} target="_blank" rel="noopener noreferrer">Open fluorescence DAT ↗</a></div>;
           const reference = references[id] || sample.recorded_reference;
           return <div key={id}><label>
-            <input type="checkbox" disabled={busy || !sample.ready} checked={selected.includes(id)}
+            <input data-help="Include this sample in the calculation. Unavailable inputs must be resolved first."
+              type="checkbox" disabled={busy || !sample.ready} checked={selected.includes(id)}
               onChange={event => setSelected(current => event.target.checked ? [...current, id] : current.filter(name => name !== id))} />
             <strong>{label}</strong>{!sample.ready && ` · ${sample.error}`}
             {sample.description && <small>{sample.description}</small>}
           </label>
             {!sample.ready && <HelpLink area="treatment" message={sample.error} fallback="treatment-input" />}
-            {usesReference && sample.ready && selected.includes(id) && <button type="button"
+            {usesReference && sample.ready && selected.includes(id) && <button data-help="Preview the ABS map and mark the reference window for this sample."
+              type="button"
               disabled={busy || queue?.running} onClick={() => previewAbs(sample)}>
               {reference ? 'Edit ABS window' : 'Draw ABS window'} · {label}
             </button>}
@@ -168,7 +171,8 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
       </section>}
       <div className="vd2-manifest-actions">
         <label>Calculation mode
-          <select value={calcMode} disabled={busy || queue?.running} onChange={event => setCalcMode(event.target.value)}>
+          <select data-help="Choose the OD calculation for the selected samples."
+            value={calcMode} disabled={busy || queue?.running} onChange={event => setCalcMode(event.target.value)}>
             {[spectralSum, spectralIndividual, 'averaged', 'paired_spectral', 'photodiode_2d'].map(mode => (
               <option key={mode} value={mode}>{vd2OdLabels[mode]}</option>
             ))}
@@ -176,13 +180,17 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
         </label>
         <button type="button" data-help="Queue selected measurements that still need a result." disabled={busy || !selected.length || queue?.running || needsReference('new')} onClick={() => calculate('new')}>Calculate new only</button>
         <button type="button" data-help="Queue all selected measurements, including those with existing results." disabled={busy || !selected.length || queue?.running || needsReference('all')} onClick={() => calculate('all')}>Recalculate all</button>
-        <label><input type="checkbox" checked={clean} onChange={event => setClean(event.target.checked)} disabled={busy || queue?.running || !plan.samples.some(sample => !sample.paired && selected.includes(sampleKey(sample)))} /> SAM cleaning for separate ABS/BASE</label>
+        <label><input data-help="Apply spectral angle cleaning to the separate input maps."
+          type="checkbox" checked={clean} onChange={event => setClean(event.target.checked)} disabled={busy || queue?.running || !plan.samples.some(sample => !sample.paired && selected.includes(sampleKey(sample)))} /> SAM cleaning for separate ABS/BASE</label>
         <details className="treatment-advanced-settings">
-        <summary>Cleaning settings</summary>
+        <summary data-help="Inspect the thresholds used to reject outlying maps.">Cleaning settings</summary>
         <div className="treatment-settings-fields">
-        <label>SAM angle (°)<input aria-label="SAM angle" type="number" min="0.001" step="any" value={thresholds.angle} onChange={event => setThresholds(current => ({ ...current, angle: event.target.value }))} /></label>
-        <label>SAM surface (%)<input aria-label="SAM surface" type="number" min="0.001" step="any" value={thresholds.surface} onChange={event => setThresholds(current => ({ ...current, surface: event.target.value }))} /></label>
-        <button type="button" onClick={() => setThresholds({ angle: '1', surface: '1' })}>Reset SAM defaults</button>
+        <label>SAM angle (°)<input data-help="Maximum spectral angle in degrees for the cleaning step."
+          aria-label="SAM angle" type="number" min="0.001" step="any" value={thresholds.angle} onChange={event => setThresholds(current => ({ ...current, angle: event.target.value }))} /></label>
+        <label>SAM surface (%)<input data-help="Allowed surface deviation in percent."
+          aria-label="SAM surface" type="number" min="0.001" step="any" value={thresholds.surface} onChange={event => setThresholds(current => ({ ...current, surface: event.target.value }))} /></label>
+        <button data-help="Restore the default angle and surface thresholds."
+          type="button" onClick={() => setThresholds({ angle: '1', surface: '1' })}>Reset SAM defaults</button>
         </div>
         </details>
       </div>
@@ -199,7 +207,8 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
   </>;
   return dialog ? <div className="treatment-dialog-backdrop"><section ref={dialogNode} tabIndex="-1" onKeyDown={dialogKeys} role="dialog" aria-modal="true"
     aria-label="Calculate according to manifest" className="treatment-manifest-dialog">
-    <header><h2>Project manifest</h2><button type="button" onClick={onClose} disabled={busy} aria-label="Close manifest">×</button></header>
+    <header><h2>Project manifest</h2><button data-help="Return to Data Treatment without deleting the manifest."
+      type="button" onClick={onClose} disabled={busy} aria-label="Close manifest">×</button></header>
     {content}</section></div> : <details className="vd2-manifest-treatment" open={Boolean(initialManifest)||Boolean(plan) || undefined}>
-    <summary>VD2 project manifest</summary>{content}</details>;
+    <summary data-help="Select a project manifest and inspect the samples available for processing.">VD2 project manifest</summary>{content}</details>;
 }

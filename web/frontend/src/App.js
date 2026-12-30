@@ -54,7 +54,8 @@ function deferredPage(label, load) {
   const Page = React.lazy(() => load().catch(() => ({
     default: () => (
       <div role="alert">
-        Could not load {label}. <button type="button" onClick={() => window.location.reload()}>Reload page</button>
+        Could not load {label}. <button data-help="Reload Web to fetch the current version. Unsaved changes on this page may be lost."
+          type="button" onClick={() => window.location.reload()}>Reload page</button>
       </div>
     ),
   })));

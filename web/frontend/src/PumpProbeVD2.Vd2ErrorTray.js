@@ -18,7 +18,8 @@ function Vd2ErrorTray({ errors, activeErrorId, onPrevious, onNext, onCopy, onDis
         <button type="button" onClick={onNext} disabled={errors.length < 2} title="Next error" aria-label="Next error">&gt;</button>
         <button type="button" onClick={() => onCopy(entry.message)} title="Copy error" aria-label="Copy error">Copy</button>
         <button type="button" onClick={() => onDismiss(entry.id)} title="Close this error" aria-label="Close this error">x</button>
-        <button type="button" onClick={onClear}>Clear all</button>
+        <button data-help="Remove all entries from the error tray. This does not resolve device faults."
+          type="button" onClick={onClear}>Clear all</button>
       </div>
     </section>
   );

@@ -47,7 +47,7 @@ function DeviceConfigModal({
       <section className="pp-device-modal" onClick={(event) => event.stopPropagation()}>
         <div className="pp-device-modal-title">
           <span>{device.label}</span>
-          <button type="button" onClick={onClose}>Close</button>
+          <button data-help="Close device settings." type="button" onClick={onClose}>Close</button>
         </div>
         <div className="pp-device-status">
           <div><span>Tango server</span>{device.enabled ? 'EMULATOR ONLINE' : 'DISABLED'}</div>
@@ -58,7 +58,7 @@ function DeviceConfigModal({
         </div>
         <label>
           {deviceKey === 'delayLine' || deviceKey === 'sampleStage' ? 'OWIS aggregator' : 'Tango device'}
-          <input
+          <input data-help="Tango address used to connect to this instrument."
             type="text"
             value={device.tangoDevice || ''}
             onChange={(event) => setDeviceField('tangoDevice', event.target.value)}
@@ -68,7 +68,7 @@ function DeviceConfigModal({
           <>
             <label>
               axis
-              <input
+              <input data-help="Axis number on the configured controller."
                 type="number"
                 min="1"
                 max="4"
@@ -78,7 +78,7 @@ function DeviceConfigModal({
             </label>
             <label>
               axis device
-              <input
+              <input data-help="Backend device name for this axis."
                 type="text"
                 value={device.backendDeviceName || ''}
                 onChange={(event) => setDeviceField('backendDeviceName', event.target.value)}
@@ -86,7 +86,7 @@ function DeviceConfigModal({
             </label>
             <label>
               hardware label
-              <input
+              <input data-help="Label displayed for this instrument."
                 type="text"
                 value={device.hardwareLabel || ''}
                 onChange={(event) => setDeviceField('hardwareLabel', event.target.value)}
@@ -97,7 +97,7 @@ function DeviceConfigModal({
         {deviceKey === 'spectrometer' && (
           <label>
             NETIO power device
-            <input
+            <input data-help="Tango name of the power strip supplying this device."
               type="text"
               value={device.netioDevice || ''}
               onChange={(event) => setDeviceField('netioDevice', event.target.value)}
@@ -107,7 +107,7 @@ function DeviceConfigModal({
         {deviceKey === 'sampleStage' && (
           <label>
             positions, mm
-            <textarea
+            <textarea data-help="Define sample position shortcuts in millimetres."
               value={samplePositions.join('\n')}
               onChange={(event) => {
                 const nextPositions = parseSamplePositionsText(event.target.value)
@@ -120,16 +120,18 @@ function DeviceConfigModal({
           </label>
         )}
         <div className="pp-device-modal-actions">
-          <button type="button" onClick={() => setDeviceField('enabled', !device.enabled)}>
+          <button data-help="Include or exclude this device in the configuration."
+            type="button" onClick={() => setDeviceField('enabled', !device.enabled)}>
             {device.enabled ? 'Disable' : 'Enable'}
           </button>
           {deviceKey === 'spectrometer' && (
-            <button type="button" onClick={() => setDeviceField('powerOn', !device.powerOn)}>
+            <button data-help="Change the configured power setting for the spectrometer."
+              type="button" onClick={() => setDeviceField('powerOn', !device.powerOn)}>
               Power {device.powerOn ? 'off' : 'on'}
             </button>
           )}
-          <button type="button">Reload config</button>
-          <button type="button">Restart Tango</button>
+          <button data-help="Configuration reload is unavailable in this dialog." type="button">Reload config</button>
+          <button data-help="Server restart is unavailable here. Use the server dashboard to review its status." type="button">Restart Tango</button>
         </div>
       </section>
     </div>
@@ -168,7 +170,7 @@ function DataBrowserWindow({
       aria-labelledby={embedded ? 'pp-tab-files' : undefined}>
       <div className="pp-device-modal-title">
         <span>Data</span>
-        <button type="button" onClick={onClose}>Close</button>
+        <button data-help="Close the folder browser." type="button" onClick={onClose}>Close</button>
       </div>
       <div className="pp-data-paths">
         <div><span>root</span>{root || 'DATA_VD'}</div>
@@ -177,24 +179,25 @@ function DataBrowserWindow({
         {selectedPath ? <div><span>selected</span>{selectedPath}</div> : null}
       </div>
       <div className="pp-data-actions">
-        <button type="button" onClick={() => onOpenPath(root)} disabled={!root || loading}>Root</button>
-        <button type="button" onClick={() => onOpenPath(parent)} disabled={!parent || loading}>Up</button>
-        <button type="button" onClick={onRefresh} disabled={loading}>Refresh</button>
-        <button
+        <button data-help="Return to the data root." type="button" onClick={() => onOpenPath(root)} disabled={!root || loading}>Root</button>
+        <button data-help="Browse the parent folder." type="button" onClick={() => onOpenPath(parent)} disabled={!parent || loading}>Up</button>
+        <button data-help="Read the folder contents again." type="button" onClick={onRefresh} disabled={loading}>Refresh</button>
+        <button data-help="Use the displayed directory as the top of the file tree."
           type="button"
           onClick={() => onSetTopFolder(path || root)}
           disabled={!(path || root) || loading}
         >
           Set top folder
         </button>
-        <button
+        <button data-help="Create a directory for the entered sample name."
           type="button"
           onClick={() => onCreateFolder(sampleName)}
           disabled={!sampleName.trim() || loading}
         >
           New sample
         </button>
-        {onContinueFile && <button type="button" onClick={() => onContinueFile(selectedPath)}
+        {onContinueFile && <button data-help="Continue the selected interrupted H5 after checking the original scan settings."
+          type="button" onClick={() => onContinueFile(selectedPath)}
           disabled={loading || continueDisabled || !entries.some(entry => entry.is_file
             && entry.path === selectedPath && /\.h(?:5|df5)(?:\.partial)?$/i.test(entry.name))}>
           Continue from H5
@@ -205,7 +208,7 @@ function DataBrowserWindow({
         {loading ? <div className="pp-data-empty">Loading...</div> : null}
         {!loading && entries.length === 0 ? <div className="pp-data-empty">Empty</div> : null}
         {!loading && entries.map((entry) => (
-          <button
+          <button data-help="Open the folder or select the file for inspection."
             type="button"
             key={entry.path}
             className={`pp-data-row ${entry.is_dir ? 'pp-data-row-dir' : ''}`}
@@ -274,17 +277,19 @@ function HardwareModal({
       <section className="pp-hardware-modal" onClick={(event) => event.stopPropagation()}>
         <div className="pp-device-modal-title">
           <span>Hardware</span>
-          <button type="button" onClick={onClose}>Close</button>
+          <button data-help="Close the hardware panel without switching outlets." type="button" onClick={onClose}>Close</button>
         </div>
         <div className="pp-hardware-content">
           <div className="pp-hardware-toolbar">
-            <button type="button" onClick={() => onBulkPower(true)} disabled={loading}>
+            <button data-help="Request power for the outputs required by the experiment."
+              type="button" onClick={() => onBulkPower(true)} disabled={loading}>
               Turn all necessary ON
             </button>
-            <button type="button" onClick={() => onBulkPower(false)} disabled={loading}>
+            <button data-help="Request shutdown of the listed outputs. Check for other equipment using these supplies."
+              type="button" onClick={() => onBulkPower(false)} disabled={loading}>
               Turn all OFF
             </button>
-            <button type="button" onClick={onRefresh} disabled={loading}>
+            <button data-help="Read the power and server states again." type="button" onClick={onRefresh} disabled={loading}>
               Refresh
             </button>
           </div>
@@ -297,7 +302,7 @@ function HardwareModal({
               {channels.map((channel) => {
                 const isOn = channelState(channel);
                 return (
-                  <button
+                  <button data-help="Toggle power to this physical outlet. Check which device is attached."
                     key={channel.key}
                     type="button"
                     className={`pp-hardware-toggle ${isOn ? 'pp-hardware-toggle-on' : ''}`}
@@ -325,14 +330,14 @@ function HardwareModal({
                       {status?.error ? <em>{status.error}</em> : null}
                     </div>
                     <strong>{tangoLoading ? '...' : (status?.state || 'UNKNOWN')}</strong>
-                    <button
+                    <button data-help="Request startup of this Tango server."
                       type="button"
                       onClick={() => onStartTango(server)}
                       disabled={!server.device || tangoLoading}
                     >
                       Start
                     </button>
-                    <button
+                    <button data-help="Restart this Tango server, interrupting its devices."
                       type="button"
                       onClick={() => onRestartTango(server)}
                       disabled={!server.device || tangoLoading}

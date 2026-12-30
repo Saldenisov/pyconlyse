@@ -8,7 +8,7 @@
     {% if csrf_token %}
       <form method="post" action="{{ url_for('.sign_out') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button>Sign out</button>
+        <button title="End the current Web session.">Sign out</button>
       </form>
     {% endif %}
   </footer>

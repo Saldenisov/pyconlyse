@@ -12,7 +12,8 @@ export default function VD2AcquisitionSection({ title, label = title, className 
   }, [reveal]);
 
   return <section className={`vd2-phase-protocol vd2-acquisition-section ${className}`} aria-label={label}>
-    <header><h2><button type="button" className="vd2-project-toggle" aria-expanded={open} aria-controls={contentId}
+    <header><h2><button data-help="Expand or collapse this section. Its settings are retained."
+      type="button" className="vd2-project-toggle" aria-expanded={open} aria-controls={contentId}
       onClick={() => setExpanded(!open)}>{desk ? <DeskIcon name="roi" /> :
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>} {title}</button></h2>
       {badge != null && <small className="vd2-section-count">{badge}</small>}

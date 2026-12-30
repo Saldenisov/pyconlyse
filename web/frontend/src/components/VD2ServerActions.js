@@ -68,11 +68,13 @@ export default function VD2ServerActions({
       {children}
       {!disabled && <small className="vd2-restart-hint">Right-click to restart the Device Server.</small>}
       {busy && <p className="vd2-restart-message" role="status">Restarting Device Server…</p>}
-      {message && <p className="vd2-restart-message" role="status">{message} <button type="button" onClick={() => setMessage('')} aria-label="Dismiss server message">×</button></p>}
+      {message && <p className="vd2-restart-message" role="status">{message} <button data-help="Dismiss this message without restarting anything."
+        type="button" onClick={() => setMessage('')} aria-label="Dismiss server message">×</button></p>}
       {menu && !disabled && (
         <div className="vd2-server-menu" role="menu" style={{ left: menu.left, top: menu.top }}>
           {servers.map((server) => (
-            <button key={server.name} type="button" role="menuitem" disabled={busy}
+            <button data-help="Request a restart of this Tango server. All devices it hosts will be interrupted."
+              key={server.name} type="button" role="menuitem" disabled={busy}
               onClick={() => restart(server)}>
               Restart {server.label || server.name}
             </button>

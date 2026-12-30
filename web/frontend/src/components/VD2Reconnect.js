@@ -101,7 +101,8 @@ function Menu({target, reason, dismiss, connect}) {
   return createPortal(<div className="vd2-link-menu" role="menu" aria-label={name} ref={popup}
     tabIndex={-1} onContextMenu={e => e.preventDefault()}>
     <small>{name}</small>
-    <button type="button" role="menuitem" disabled={Boolean(reason)} onClick={() => connect(target.key)}>
+    <button data-help="Request a new connection to this instrument. Wait for a fresh readback."
+      type="button" role="menuitem" disabled={Boolean(reason)} onClick={() => connect(target.key)}>
       <span aria-hidden="true">↻</span> Reconnect
     </button>
     {reason && <small>{reason}</small>}
@@ -188,7 +189,8 @@ export default function VD2Reconnect({onReconnect, disabled, live, lima, coordin
     {onReconnect && (pending || notice) && <div className="vd2-link-feedback" role={notice?.warning ? 'alert' : 'status'}>
       {pending ? busyText[pending] : notice.text}
       {!pending && notice?.warning && <HelpLink area="vd2" message={notice.text} fallback="vd2-connection" />}
-      {!pending && <button type="button" aria-label="Dismiss connection message" onClick={() => setNotice(null)}>×</button>}
+      {!pending && <button data-help="Hide the connection notice without retrying."
+        type="button" aria-label="Dismiss connection message" onClick={() => setNotice(null)}>×</button>}
     </div>}
     {children}
     {onReconnect && menu && <Menu target={menu} reason={blocked(menu.key)} dismiss={setMenu} connect={connect} />}

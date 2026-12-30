@@ -1,8 +1,20 @@
 """Render only the sign-in templates. No application, accounts or devices required."""
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 from flask import Blueprint, Flask, render_template
+
+
+class FormHints(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hints = []
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag in {"input", "button"} and fields.get("type") != "hidden":
+            self.hints.append(fields.get("title", ""))
 
 
 @pytest.mark.parametrize(
@@ -27,3 +39,8 @@ def test_help_is_available_before_access_without_new_credential_forms(template, 
     assert summary in help_text
     assert instruction in help_text
     assert all(tag not in help_text for tag in ("<form", "<input", "<script", "<a "))
+    form = FormHints()
+    form.feed(html)
+    assert form.hints and all(form.hints)
+    if template == "account_password.html":
+        assert ("temporary" if temporary else "current") in form.hints[0]

@@ -7,10 +7,12 @@
   <form method="post" action="{{ url_for('login_page') }}">
     <input type="hidden" name="next" value="{{ next_path }}">
     <label for="username">Username</label>
-    <input id="username" name="username" value="{{ username | default('') }}" autocomplete="username" required autofocus>
+    <input id="username" name="username" value="{{ username | default('') }}" autocomplete="username" required autofocus
+           title="Use the Pyconlyse username assigned by your administrator.">
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
-    <button type="submit">Sign in</button>
+    <input id="password" name="password" type="password" autocomplete="current-password" required
+           title="Use your temporary password on first sign-in and your current password after that.">
+    <button type="submit" title="Sign in and continue to the requested page.">Sign in</button>
   </form>
   <details class="account-help">
     <summary>Need help signing in?</summary>
@@ -20,6 +22,6 @@
     <p>Once signed in, choose <strong>Help → Getting started</strong> for a practice session.</p>
   </details>
   {% if show_admin %}
-    <footer><a href="{{ url_for('login_page', next=url_for('web_accounts.manage')) }}">Account administration</a></footer>
+    <footer><a href="{{ url_for('login_page', next=url_for('web_accounts.manage')) }}" title="Sign in as an administrator to manage accounts.">Account administration</a></footer>
   {% endif %}
 {% endblock %}

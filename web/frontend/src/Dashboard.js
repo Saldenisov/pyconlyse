@@ -429,7 +429,7 @@ const Dashboard = () => {
         )}
         <h3 style={{ marginTop: '18px', marginBottom: '10px' }}>Detected Tango Servers</h3>
         <div style={{ marginBottom: '10px' }}>
-          <input
+          <input data-help="Filter the server list by name or family."
             type="text"
             value={serverFilter}
             onChange={(event) => setServerFilter(event.target.value)}
@@ -470,7 +470,7 @@ const Dashboard = () => {
                   Families: {server.families.join(', ')}
                 </div>
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                  <button
+                  <button data-help="Request startup of this Tango server."
                     type="button"
                     onClick={() =>
                       runServerAction({ name: server.name, server: server.name }, 'start')
@@ -480,7 +480,7 @@ const Dashboard = () => {
                   >
                     {serverActionInProgress === server.name ? 'Working...' : 'Start'}
                   </button>
-                  <button
+                  <button data-help="Restart this Tango server. All devices it hosts will be interrupted."
                     type="button"
                     onClick={() =>
                       runServerAction({ name: server.name, server: server.name }, 'restart')
@@ -561,6 +561,7 @@ const Dashboard = () => {
             {devices.map((device) => (
               <div
                 key={device.name}
+                data-help="Right-click to inspect server logs and available actions for the server hosting this device."
                 onContextMenu={(event) => {
                   event.preventDefault();
                   setContextMenu({
@@ -643,7 +644,7 @@ const Dashboard = () => {
           >
             {contextMenu.device.name}
           </div>
-          <button
+          <button data-help="Inspect server status and recent messages before taking action."
             type="button"
             onClick={() => openDiagnostics(contextMenu.device)}
             style={{
@@ -657,7 +658,7 @@ const Dashboard = () => {
           >
             View Status and Logs
           </button>
-          <button
+          <button data-help="Start the server that hosts this device."
             type="button"
             onClick={() => runServerAction(contextMenu.device, 'start')}
             style={{
@@ -671,7 +672,7 @@ const Dashboard = () => {
           >
             Start Server
           </button>
-          <button
+          <button data-help="Restart the host server, interrupting all its devices."
             type="button"
             onClick={() => runServerAction(contextMenu.device, 'restart')}
             style={{
@@ -685,7 +686,7 @@ const Dashboard = () => {
           >
             Restart Server
           </button>
-          <button
+          <button data-help="Force the host process to exit without a normal shutdown. Active operations may be interrupted."
             type="button"
             onClick={() => runServerAction(contextMenu.device, 'hard_kill')}
             style={{

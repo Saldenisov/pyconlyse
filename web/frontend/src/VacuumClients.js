@@ -308,10 +308,10 @@ const VacuumClients = () => {
       )}
 
       <div className="vacuum-toolbar">
-        <button type="button" onClick={loadDevices} disabled={loadingDevices}>
+        <button data-help="Discover vacuum devices on the Tango network." type="button" onClick={loadDevices} disabled={loadingDevices}>
           Refresh Devices
         </button>
-        <select
+        <select data-help="Choose the instrument to load."
           value={selectedDeviceName}
           onChange={(event) => setSelectedDeviceName(event.target.value)}
           disabled={loadingDevices || devices.length === 0}
@@ -322,10 +322,12 @@ const VacuumClients = () => {
             </option>
           ))}
         </select>
-        <button type="button" onClick={loadSelectedDevice} disabled={!selectedDeviceName || loadingDevices}>
+        <button data-help="Open pressure history for the selected device."
+          type="button" onClick={loadSelectedDevice} disabled={!selectedDeviceName || loadingDevices}>
           Load Vacuum
         </button>
-        <button type="button" onClick={() => loadVacuumHistory(loadedDeviceName)} disabled={!loadedDeviceName || loadingData}>
+        <button data-help="Read the latest pressure history once."
+          type="button" onClick={() => loadVacuumHistory(loadedDeviceName)} disabled={!loadedDeviceName || loadingData}>
           Refresh Data
         </button>
       </div>
@@ -341,7 +343,7 @@ const VacuumClients = () => {
             <span><strong>Samples:</strong> {sampleCount}</span>
             <span><strong>Channels:</strong> {channelNames.length}</span>
             <label className="inline-checkbox">
-              <input
+              <input data-help="Periodically update the pressure history."
                 type="checkbox"
                 checked={autoRefresh}
                 onChange={(event) => setAutoRefresh(event.target.checked)}
@@ -350,7 +352,7 @@ const VacuumClients = () => {
             </label>
             <label>
               every
-              <input
+              <input data-help="Seconds between requests for updated readings."
                 type="number"
                 min="0.5"
                 step="0.5"
@@ -361,7 +363,7 @@ const VacuumClients = () => {
             </label>
             <label>
               window
-              <input
+              <input data-help="Number of minutes of history shown on the chart."
                 type="number"
                 min="5"
                 max="120"
@@ -380,7 +382,7 @@ const VacuumClients = () => {
                 <div className="vacuum-channels">
                   {channelNames.map((channel) => (
                     <label key={channel} className="vacuum-checkbox">
-                      <input
+                      <input data-help="Show or hide this trace without changing the gauge."
                         type="checkbox"
                         checked={visibleChannels[channel] !== false}
                         onChange={() => toggleChannel(channel)}

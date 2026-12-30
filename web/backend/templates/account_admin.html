@@ -13,8 +13,9 @@
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="new-username">New username</label>
-    <input id="new-username" name="username" maxlength="64" autocomplete="off" required>
-    <button name="action" value="create">Create account</button>
+    <input id="new-username" name="username" maxlength="64" autocomplete="off" required
+           title="Enter the new operator’s sign-in name, up to 64 characters.">
+    <button name="action" value="create" title="Create the account and display its temporary password once.">Create account</button>
   </form>
   <h2>Existing accounts</h2>
   <table>
@@ -30,13 +31,15 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="username" value="{{ name }}">
                 <details>
-                  <summary>Set your own temporary password</summary>
+                  <summary title="Supply a temporary password instead of generating one.">Set your own temporary password</summary>
                   <label for="temporary-password-{{ loop.index }}">Temporary password for {{ name }}</label>
                   <input id="temporary-password-{{ loop.index }}" name="password" type="password"
+                         title="Leave blank to generate a temporary password. The operator must replace it at first sign-in."
                          minlength="12" maxlength="128" autocomplete="new-password"
                          placeholder="Leave blank to generate">
                 </details>
-                <button name="action" value="reset" aria-label="Reset password for {{ name }}">Reset password</button>
+                <button name="action" value="reset" aria-label="Reset password for {{ name }}"
+                        title="Replace this account’s password with a temporary one.">Reset password</button>
               </form>
             {% endif %}
           </td>
@@ -46,11 +49,11 @@
   </table>
   <footer>
     <a href="/">Home</a>
-    <a href="{{ url_for('.activity') }}">Activity log</a>
-    <a href="{{ url_for('.change_password') }}">Change my password</a>
+    <a href="{{ url_for('.activity') }}" title="Review recorded activity by user and UTC date.">Activity log</a>
+    <a href="{{ url_for('.change_password') }}" title="Change the password of your own account.">Change my password</a>
     <form method="post" action="{{ url_for('.sign_out') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button>Sign out</button>
+      <button title="End the administrator session.">Sign out</button>
     </form>
   </footer>
 {% endblock %}

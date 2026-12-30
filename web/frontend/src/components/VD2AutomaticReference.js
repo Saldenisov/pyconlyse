@@ -88,7 +88,8 @@ export default function VD2AutomaticReference({
     });
   };
 
-  const waterOption = <label className="vd2-paired-check"><input type="checkbox" checked={waterAtZero}
+  const waterOption = <label className="vd2-paired-check"><input data-help="Use 0 mm for water. Clear this to specify a different stage position."
+    type="checkbox" checked={waterAtZero}
     disabled={Boolean(run?.pending)} onChange={event => {
       const atZero = event.target.checked;
       onWaterAtZero(atZero);
@@ -97,7 +98,8 @@ export default function VD2AutomaticReference({
 
   if (!run) return <div className="vd2-auto-reference">
     {waterOption}
-    <button type="button" disabled={!referenceContext || blocked} onClick={onBegin}>Find reference automatically</button>
+    <button data-help="Begin the water-reference workflow. Review the water position before moving."
+      type="button" disabled={!referenceContext || blocked} onClick={onBegin}>Find reference automatically</button>
   </div>;
 
   const pendingPreparation = run.fromDisplay && stage === 'position' && run.context == null;
@@ -127,12 +129,14 @@ export default function VD2AutomaticReference({
     const controls = <>
       {preparationNotice}
       {waterOption}
-      {!waterAtZero && <label>Water position (mm)<input type="number" step="any" value={run.waterPosition}
+      {!waterAtZero && <label>Water position (mm)<input data-help="Absolute stage position of the water cell in mm."
+        type="number" step="any" value={run.waterPosition}
         disabled={Boolean(run.pending)} onChange={event => setRun({ ...run, waterPosition: event.target.value })} /></label>}
       {run.error && <p role="alert">{run.error}</p>}
       <footer>
-        <button type="button" disabled={Boolean(run.pending)} onClick={cancel}>Cancel</button>
-        <button type="button" disabled={Boolean(run.pending) || blocked || !current
+        <button data-help="Leave the water-position step without starting a move."
+          type="button" disabled={Boolean(run.pending)} onClick={cancel}>Cancel</button>
+        <button data-help="Move the sample stage to the specified water position." type="button" disabled={Boolean(run.pending) || blocked || !current
           || !run.waterPosition.trim() || !Number.isFinite(Number(run.waterPosition))} onClick={moveToWater}>
           {run.pending ? 'Moving to water…' : 'Faraday closed · Move to water'}
         </button>
@@ -146,7 +150,8 @@ export default function VD2AutomaticReference({
   if (stage === 'recover') return <div className="vd2-auto-reference">
     <p>Reference search was interrupted. Return to the original sample at {run.origin} mm.</p>
     {run.error && <small role="alert">{run.error}</small>}
-    <button type="button" disabled={blocked || Boolean(run.pending)} onClick={cancel}>
+    <button data-help="Request a return to the sample position saved before the search."
+      type="button" disabled={blocked || Boolean(run.pending)} onClick={cancel}>
       {run.pending ? 'Returning to sample…' : 'Return to sample'}
     </button>
   </div>;
@@ -157,11 +162,14 @@ export default function VD2AutomaticReference({
     {!current && <small role="alert">Camera calibration changed. Restart reference setup.</small>}
     {run.error && <small role="alert">{run.error}</small>}
     <div>
-      {stage === 'dark' && !live && !run.fromDisplay && <button type="button" disabled={!current || blocked || liveStarting || Boolean(run.pending)}
+      {stage === 'dark' && !live && !run.fromDisplay && <button data-help="Start the camera preview at the water position."
+        type="button" disabled={!current || blocked || liveStarting || Boolean(run.pending)}
         onClick={onLive}>{liveStarting ? 'Starting Live…' : 'Start Live on water'}</button>}
-      <button type="button" disabled={!current || !canMeasure || blocked || Boolean(run.pending)} onClick={continueStep}>
+      <button data-help="Continue the indicated reference step using the current image and settings."
+        type="button" disabled={!current || !canMeasure || blocked || Boolean(run.pending)} onClick={continueStep}>
         {run.pending ? `${PENDING_LABELS[run.pending]}…` : labels[stage]}</button>
-      <button type="button" disabled={Boolean(run.pending)} onClick={cancel}>Cancel</button>
+      <button data-help="Cancel the reference workflow and follow the return-to-sample prompt."
+        type="button" disabled={Boolean(run.pending)} onClick={cancel}>Cancel</button>
     </div>
   </div>;
 }

@@ -46,12 +46,12 @@ export default function ErrorJournal({ client, children }) {
     <h2>Journal des erreurs et alarmes</h2>
     {children}
     <div className="error-journal__tools">
-      <button type="button" onClick={latest}>Derniers événements</button>
-      <label>Jour · Europe/Paris<input type="date" value={day} list="error-journal-days"
+      <button data-help="Revenir aux événements les plus récents." type="button" onClick={latest}>Derniers événements</button>
+      <label>Jour · Europe/Paris<input data-help="Choisir la journée du journal en heure de Paris." type="date" value={day} list="error-journal-days"
         onChange={(event) => { setDay(event.target.value); setCursor(''); }} /></label>
       <datalist id="error-journal-days">{data?.days.map((item) =>
         <option key={item.day} value={item.day}>{item.count} événements</option>)}</datalist>
-      <button type="button" onClick={() => setRevision((value) => value + 1)}>Actualiser</button>
+      <button data-help="Relire la page actuelle du journal." type="button" onClick={() => setRevision((value) => value + 1)}>Actualiser</button>
     </div>
     <p>{day || 'Toutes dates · derniers événements'} · du plus récent au plus ancien · heures de Paris.</p>
     {loading && <p role="status">Chargement du journal…</p>}
@@ -70,7 +70,7 @@ export default function ErrorJournal({ client, children }) {
         </p>;
       })}</div>
       <nav className="error-journal__days" aria-label="Jours avec événements">{data.days.map((item) =>
-        <button type="button" key={item.day} aria-pressed={day === item.day}
+        <button data-help="Afficher les événements de cette journée." type="button" key={item.day} aria-pressed={day === item.day}
           onClick={() => { setDay(item.day); setCursor(''); }}>{item.day} · {item.count}</button>)}</nav>
       {data.events.length === 0 && <p>Aucun événement enregistré pour cette sélection. Cela ne confirme pas l’absence de défaut matériel.</p>}
       {data.events.length > 0 && <div className="error-journal__scroll"><table>
@@ -78,13 +78,15 @@ export default function ErrorJournal({ client, children }) {
         <tbody>{data.events.map((event) => <tr key={event.id}>
           <td><time dateTime={event.observed_utc}>{journalTimestamp(event.observed_utc)}</time></td>
           <td>{event.source}</td><td>{event.circuit || event.details?.bank || 'SYSTÈME'}</td><td>{event.kind}</td>
-          <td><details><summary>Données originales</summary><pre>{JSON.stringify(event.details, null, 2)}</pre>
+          <td><details><summary data-help="Consulter le détail brut de l’événement.">Données originales</summary><pre>{JSON.stringify(event.details, null, 2)}</pre>
             <p>Reçu le {journalTimestamp(event.recorded_utc)} · {event.category}</p></details></td>
         </tr>)}</tbody>
       </table></div>}
       <div className="error-journal__tools">
-        {cursor && <button type="button" onClick={() => setCursor('')}>Première page</button>}
-        {data.next_cursor && <button type="button" onClick={() => setCursor(data.next_cursor)}>Événements plus anciens</button>}
+        {cursor && <button data-help="Revenir à la page la plus récente pour la sélection."
+          type="button" onClick={() => setCursor('')}>Première page</button>}
+        {data.next_cursor && <button data-help="Charger les entrées qui précèdent cette page."
+          type="button" onClick={() => setCursor(data.next_cursor)}>Événements plus anciens</button>}
       </div>
       <p>{data.note}</p>
     </>}

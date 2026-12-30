@@ -305,25 +305,27 @@ function StageControl({positionMm, setPositionMm, stepPs, zeroMm, available, mov
       <strong>{available || moving ? formatStageMm(positionMm)+' mm' : '—'}</strong>
     </header>
     <form className="motion-row" onSubmit={event=>{event.preventDefault();move(target);}}>
-      <input type="number" step="any" min={STAGE_MIN_MM} max={STAGE_MAX_MM} disabled={!ready}
+      <input data-help="Absolute stage target in mm. Press Enter or Move to request motion."
+        type="number" step="any" min={STAGE_MIN_MM} max={STAGE_MAX_MM} disabled={!ready}
         aria-label="Delay line target (mm)" value={draft ?? setPositionMm} onChange={event=>setDraft(event.target.value)} />
       {jog.controls}
-      <button type="submit" disabled={!valid(target)}>Move</button>
-      <button type="button" className="motion-stop" disabled={!moving && !available}
+      <button data-help="Move the delay line to the indicated physical position." type="submit" disabled={!valid(target)}>Move</button>
+      <button data-help="Request a stop and discard the pending position edit." type="button" className="motion-stop" disabled={!moving && !available}
         onClick={()=>{setDraft(null);onStop();}}>Stop</button>
     </form>
     {moving && <small role="status">Moving</small>}
     <details>
-      <summary>Delay (ps) · zero</summary>
+      <summary data-help="Show the delay increment and the zero used for relative moves.">Delay (ps) · zero</summary>
       <div className="motion-row">
-        <label>Step (ps)<input type="number" value={stepPs} min="0" step="0.1"
+        <label>Step (ps)<input data-help="Optical delay change in ps for each relative move." type="number" value={stepPs} min="0" step="0.1"
           onChange={event=>onStepChange(Number(event.target.value))}/></label>
         {[-1,1].map(sign=>{
           const mm=Number((positionMm-sign*stepPs*MM_PER_PS).toFixed(5));
-          return <button type="button" key={sign} disabled={!(stepPs>0) || !valid(mm)}
+          return <button data-help="Move the delay line by one optical delay step in the indicated direction."
+            type="button" key={sign} disabled={!(stepPs>0) || !valid(mm)}
             onClick={()=>move(mm)}>{sign>0?'+':'−'} ps</button>;
         })}
-        <label>Zero (mm)<input type="number" value={zeroMm} step="0.1"
+        <label>Zero (mm)<input data-help="Physical position used as the local delay reference, in mm." type="number" value={zeroMm} step="0.1"
           onChange={event=>onZeroChange(Number(event.target.value))}/></label>
       </div>
     </details>
@@ -366,7 +368,7 @@ function SettingsPanel({
       <div className="pp-settings-grid">
         <label>
           OZ, ps
-          <input
+          <input data-help="Starting optical delay of the generated scan in ps."
             type="number"
             value={settings.scanStartPs}
             onChange={(event) => onSettingChange('scanStartPs', Number(event.target.value) || 0)}
@@ -374,7 +376,7 @@ function SettingsPanel({
         </label>
         <label>
           step, ps
-          <input
+          <input data-help="Delay between successive generated points in ps."
             type="number"
             step="0.001"
             value={settings.delayStepPs}
@@ -384,7 +386,7 @@ function SettingsPanel({
         </label>
         <label>
           # points
-          <input
+          <input data-help="Number of delay positions in the generated scan."
             type="number"
             min="2"
             max="400"
@@ -403,7 +405,7 @@ function SettingsPanel({
         </label>
         <label>
           Real zero, ps
-          <input
+          <input data-help="Time offset in ps used to convert optical delays to stage positions."
             type="number"
             value={settings.realZeroPs}
             onChange={(event) => onSettingChange('realZeroPs', Number(event.target.value) || 0)}
@@ -411,7 +413,7 @@ function SettingsPanel({
         </label>
         <label>
           Pulses / point
-          <input
+          <input data-help="Number of pulse measurements requested at each delay."
             type="number"
             min="1"
             value={settings.pulsesPerPoint}
@@ -428,30 +430,32 @@ function SettingsPanel({
         </label>
       </div>
       <div className="pp-settings-actions">
-        <button type="button" onClick={() => delayFileInputRef.current?.click()}>
+        <button data-help="Import an explicit list of delays instead of calculating evenly spaced points."
+          type="button" onClick={() => delayFileInputRef.current?.click()}>
           Load delays TXT
         </button>
-        <button
+        <button data-help="Discard the custom delay list and use start, step and point count."
           type="button"
           onClick={() => onSettingChange('delayPointsPs', null)}
           disabled={settings.delayMode !== 'custom'}
         >
           Generated
         </button>
-        <button type="button" onClick={() => configFileInputRef.current?.click()}>
+        <button data-help="Read saved scan settings into the form. Review them before starting."
+          type="button" onClick={() => configFileInputRef.current?.click()}>
           Load config
         </button>
-        <button type="button" onClick={onConfigSave}>
+        <button data-help="Download the scan settings for reuse." type="button" onClick={onConfigSave}>
           Save config
         </button>
-        <input
+        <input data-help="Choose the delay list to import."
           ref={delayFileInputRef}
           type="file"
           accept=".txt,.dat,.csv"
           className="pp-hidden-file"
           onChange={(event) => readTextFile(event, onDelayPointsLoad)}
         />
-        <input
+        <input data-help="Choose the saved scan configuration to load."
           ref={configFileInputRef}
           type="file"
           accept=".json,.txt"
@@ -460,7 +464,7 @@ function SettingsPanel({
         />
       </div>
       <details className="pp-delay-preview-details" onToggle={(event) => setPreviewOpen(event.currentTarget.open)}>
-        <summary>Delay preview</summary>
+        <summary data-help="Inspect the complete delay sequence before moving the stage.">Delay preview</summary>
         <div className="pp-delay-preview">
           {previewOpen && <PlotlyChart
           className="pp-plot pp-plot-delay-preview"

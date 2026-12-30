@@ -31,7 +31,8 @@ export default function RecordingSummary({ entry, onClose }) {
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header>
       <h2 id="pp-recording-summary-title">Recording information</h2>
-      <button type="button" className="pp-icon-button" onClick={onClose}>Close</button>
+      <button data-help="Return to the recordings list without changing the displayed scan."
+        type="button" className="pp-icon-button" onClick={onClose}>Close</button>
     </header>
     <p>{entry.sample_name}</p>
     {error && <p role="alert">{error}</p>}

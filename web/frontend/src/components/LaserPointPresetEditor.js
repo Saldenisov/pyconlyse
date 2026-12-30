@@ -72,7 +72,7 @@ const LaserPointPresetEditor = ({ point, optics = [], disabled, applyDisabled, e
                   <th scope="row" title={role}>{opticLabel(role)}</th>
                   <td>{role in draft ? (
                     <label>
-                      <input
+                      <input data-help="Target opening in percent for this diaphragm at the selected point."
                         type="number" min="0" max="100" step="0.1"
                         aria-label={`${role} target (%)`}
                         value={draft[role]}
@@ -93,11 +93,13 @@ const LaserPointPresetEditor = ({ point, optics = [], disabled, applyDisabled, e
         {!valid && <p role="alert">Enter targets between 0 and 100%.</p>}
         {error && <div className="laser-inline-error" role="alert">{error}</div>}
         <div className="laser-point-editor-actions">
-          <button type="button" disabled={disabled || !valid} onClick={() => save(false)}>Save preset</button>
-          <button type="button" disabled={disabled || applyDisabled || !valid} onClick={() => save(true)}>
+          <button data-help="Save these targets without moving the optics."
+            type="button" disabled={disabled || !valid} onClick={() => save(false)}>Save preset</button>
+          <button data-help="Save the preset and request a move to its targets."
+            type="button" disabled={disabled || applyDisabled || !valid} onClick={() => save(true)}>
             {point.role ? 'Save & move' : 'Save & apply'}
           </button>
-          <button type="button" onClick={onClose}>Cancel</button>
+          <button data-help="Discard unsaved preset edits." type="button" onClick={onClose}>Cancel</button>
         </div>
       </section>
     </div>

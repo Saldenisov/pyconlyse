@@ -85,7 +85,7 @@ function Steps({telemetry, onClose, sending, setSending}) {
 
   return <>
     <header><h2 id="elyse-start-title">START ELYSE</h2>
-      <button type="button" disabled={sending} onClick={onClose}>Close</button></header>
+      <button data-help="Close the status window." type="button" disabled={sending} onClick={onClose}>Close</button></header>
     <p>Operator-guided startup. Each confirmation sends one command. Check the equipment at the console.</p>
     <ol>{startupStages.map(([name], index) => <li key={name}>
       {index === 5 && <div className="elyse-start-check"><span>Temporisation · Fin Tempo</span>
@@ -106,10 +106,12 @@ function Steps({telemetry, onClose, sending, setSending}) {
         state.reason || (!allowed ? 'Waiting for SuperVision operator access and control availability.' :
         reviewing ? 'Confirm this step on the accelerator.' : 'Next step · ' + stage[0])}</div>}
     {stage && checked && !error && !sent && !sending && <footer>
-      {reviewing && <button type="button" onClick={()=>setReview(null)}>Cancel</button>}
-      {reviewing ? <button type="button" key="confirm" disabled={!allowed || state.sequence <= review.sequence}
+      {reviewing && <button data-help="Return to the stage list without sending this request."
+        type="button" onClick={()=>setReview(null)}>Cancel</button>}
+      {reviewing ? <button data-help="Send the reviewed startup stage to ELYSE."
+        type="button" key="confirm" disabled={!allowed || state.sequence <= review.sequence}
         onClick={send}>Confirm {stage[0]}</button> :
-        <button type="button" key="review" disabled={!allowed}
+        <button data-help="Review this stage and its current status before confirming." type="button" key="review" disabled={!allowed}
           onClick={()=>setReview({...state, control:session})}>Review {stage[0]}</button>}
     </footer>}
   </>;

@@ -142,7 +142,8 @@ export function renderVd2Acquisition({
   }
   const maximum = previewFresh && Number.isFinite(preview?.peak_counts) ? preview.peak_counts : null;
   const maximumToggle = (
-    <button type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
+    <button data-help="Show or hide the maximum value measured in the displayed region."
+      type="button" className="vd2-maximum-toggle" aria-pressed={showMaximum}
       onClick={() => setShowMaximum(current => !current)}>Show maximum value</button>
   );
   const setCaptureRate = async rate => (
@@ -187,7 +188,8 @@ export function renderVd2Acquisition({
     || liveDisplay.background.pending;
   const referencePreparationNeeded = directTango && !referenceContext;
   const referencePreparation = referencePreparationNeeded
-    ? <p><a href="/experiment-preparation?experiment=VD2" target="_blank" rel="noreferrer">Prepare VD2</a> to use an illuminated water reference.</p>
+    ? <p><a data-help="Open the VD2 preparation page in a new tab."
+      href="/experiment-preparation?experiment=VD2" target="_blank" rel="noreferrer">Prepare VD2</a> to use an illuminated water reference.</p>
     : null;
   const beginReference = (fromDisplay = false) => setReferenceRun({
     stage: 'position', fromDisplay, waterPosition: waterAtZero ? '0' : '', context: referenceContext,
@@ -297,10 +299,12 @@ export function renderVd2Acquisition({
     else runCommand('StartAlignment');
   };
   const alignmentLiveControls = <>
-    <button type="button" onClick={startAlignment} disabled={alignmentControlsBlocked || !acquisitionIdle}>
+    <button data-help="Start the live alignment preview with the current settings."
+      type="button" onClick={startAlignment} disabled={alignmentControlsBlocked || !acquisitionIdle}>
       {liveStarting ? 'Starting Live…' : 'Live'}
     </button>
-    <button type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')} disabled={alignmentControlsBlocked || acquisitionIdle}>Stop</button>
+    <button data-help="Request a stop on the current camera acquisition."
+      type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')} disabled={alignmentControlsBlocked || acquisitionIdle}>Stop</button>
     {manualOutput && <VD2Dg645Output {...timingControls} />}
   </>;
   const acquisitionValues = directTango && state?.coordinator ? { ...values,
@@ -331,7 +335,8 @@ export function renderVd2Acquisition({
     disabled={!liveDisplay.odToggleAvailable || Boolean(referenceRun?.fromDisplay)}
     onToggle={toggleOdView} onMethod={method => chooseOdMethod(method, true)} />;
   const framesPerHisControl = (
-    <label><span>Frames / HIS</span><input aria-label="Frames / HIS" type="number" min="1" max="100000" step="1"
+    <label><span>Frames / HIS</span><input data-help="Number of frames in one HIS recording. Check it before starting each phase."
+      aria-label="Frames / HIS" type="number" min="1" max="100000" step="1"
       value={protocolSettings.framesPerHis}
       disabled={!serverWorkspace.ready || busy || protocolStarting || Boolean(repeatConflict) || protocolHardwareActive}
       onChange={event => updateProtocolSetting('framesPerHis', event.target.value)} /></label>
@@ -354,13 +359,15 @@ export function renderVd2Acquisition({
           </>}
         </div>
         <div className="vd2-header-actions">
-          {desk && hasVd2Preview(activeTab) && <button type="button" aria-expanded={desk.editing}
+          {desk && hasVd2Preview(activeTab) && <button data-help="Arrange the image, controls and analysis plots for this workspace."
+            type="button" aria-expanded={desk.editing}
             onClick={() => desk.setEditing(!desk.editing)}><DeskIcon name="layout" />Layout</button>}
           {directTango && state.coordinator?.camera_backend && <VD2CameraServer
             backend={state.coordinator.camera_backend} switchable={state.coordinator.camera_switchable}
             disabled={busy || protocolHardwareActive || protocolStarting || Boolean(preparedPhase) || !state.connected}
             onChange={value => writeParameter('camera_backend', value)} />}
-          <button type="button" onClick={refreshAll} disabled={busy || protocolHardwareActive}>Refresh</button>
+          <button data-help="Read the latest VD2 status and settings."
+            type="button" onClick={refreshAll} disabled={busy || protocolHardwareActive}>Refresh</button>
         </div>
       </header>
 
@@ -403,7 +410,7 @@ export function renderVd2Acquisition({
           data-help="Inspect the hardware power outlets." onClick={() => setActiveTab('pdu')}>PDU</button>
         <button type="button" role="tab" aria-selected={activeTab === 'alignment'} className={activeTab === 'alignment' ? 'is-active' : ''}
           data-help="Inspect signal and alignment with or without the shutters open." onClick={() => setActiveTab('alignment')}>Alignment</button>
-        {!desk && !lima && <a href="/pump-probe-vd2?readout=dcam">DCAM dark readout</a>}
+        {!desk && !lima && <a data-help="Open the separate DCAM dark readout test." href="/pump-probe-vd2?readout=dcam">DCAM dark readout</a>}
       </div>
       {hasVd2Preview(activeTab) && <LayoutOptions desk={desk} />}
 
@@ -462,7 +469,7 @@ export function renderVd2Acquisition({
             </label>)}
             {!pairedMode && !fluorescence && <section className="vd2-control-strip" aria-label="Acquisition controls">
               <div className="vd2-acquisition-actions">
-                {!desk && <button
+                {!desk && <button data-help="Start a live preview with the current camera settings."
                   type="button"
                   onClick={startLive}
                   disabled={busy || protocolHardwareActive || !state?.application_running || state?.remoteex_status === 'starting'}
@@ -470,11 +477,15 @@ export function renderVd2Acquisition({
                   {liveStarting ? 'Starting Live…' : 'Live'}
                 </button>}
                 {!lima && <>
-                  <button type="button" onClick={() => runCommand('AcquireSingle')} disabled={busy || protocolHardwareActive}>Single</button>
-                  <button type="button" onClick={() => runCommand('Acquire')} disabled={busy || protocolHardwareActive}>Acquire</button>
-                  <button type="button" onClick={() => runCommand('StartSequence')} disabled={busy || protocolHardwareActive}>Sequence</button>
+                  <button data-help="Request a single acquisition from the camera."
+                    type="button" onClick={() => runCommand('AcquireSingle')} disabled={busy || protocolHardwareActive}>Single</button>
+                  <button data-help="Send the Acquire command using the current camera settings."
+                    type="button" onClick={() => runCommand('Acquire')} disabled={busy || protocolHardwareActive}>Acquire</button>
+                  <button data-help="Start a sequence of camera acquisitions."
+                    type="button" onClick={() => runCommand('StartSequence')} disabled={busy || protocolHardwareActive}>Sequence</button>
                 </>}
-                <button type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')}
+                <button data-help="Ask the camera to stop the active acquisition."
+                  type="button" className="vd2-stop" onClick={() => runCommand('StopAcquisition')}
                   disabled={busy || (protocolHardwareActive && (protocol?.stop_requested || protocol?.status === 'saving'))}>
                   {protocolHardwareActive ? protocol?.stop_requested ? 'Stopping…' : 'Stop measurement' : 'Stop'}</button>
               </div>
@@ -552,13 +563,15 @@ export function renderVd2Acquisition({
             <VD2AcquisitionSection title="Regions" label="ROI analysis" className="vd2-roi-selector" badge={rois.length}
               reveal={Boolean(desk && rois.length)}>
               <aside className="vd2-roi-list">
-                <label className="vd2-roi-link"><input type="checkbox" checked={linkRois} onChange={event => setLinkRois(event.target.checked)} />Move together</label>
+                <label className="vd2-roi-link"><input data-help="Move the analysis regions together when repositioning them."
+                  type="checkbox" checked={linkRois} onChange={event => setLinkRois(event.target.checked)} />Move together</label>
                 {rois.length === 0 && <p>No regions</p>}
                 {rois.map((roi, index) => {
                   const definition = ROI_TOOLS[roi.type];
                   return (
                     <div className={`vd2-roi-row ${roi.id === displayedRoiId ? 'is-selected' : ''}`} key={roi.id}>
-                      <button type="button" className="vd2-roi-select" aria-pressed={roi.id === displayedRoiId}
+                      <button data-help="Select this region to review or edit its boundaries."
+                        type="button" className="vd2-roi-select" aria-pressed={roi.id === displayedRoiId}
                         onClick={() => setSelectedRoiId(roi.id)}>
                         <i style={{ background: roiColor(index) }} />
                         <span>{index + 1}. {definition.label}</span>
@@ -583,18 +596,21 @@ export function renderVd2Acquisition({
             {displayToggle || <strong>Photons</strong>}
             {acquisitionTab && pairedMode && <span className="vd2-live-slot" ref={desk.setLiveSlot} />}
             {roiView && !(acquisitionTab && pairedMode) &&
-              <button type="button" className="vd2-desk-live" aria-pressed={live}
+              <button data-help={live ? "Stop the camera preview." : "Start the live camera preview."}
+                type="button" className="vd2-desk-live" aria-pressed={live}
                 disabled={liveTab ? alignmentControlsBlocked || (!live && !acquisitionIdle)
                   : busy || protocolHardwareActive || (!live && (!state?.application_running || state?.remoteex_status === 'starting'))}
                 onClick={() => live ? runCommand('StopAcquisition') : startLive()}>
                 <DeskIcon name={live ? 'stop' : 'play'} />{liveStarting ? 'Starting…' : live ? 'Stop Live' : 'Live'}
               </button>}
-            <button type="button" className="vd2-desk-scale" aria-label="Display scale"
+            <button data-help="Adjust display range and palette without changing recorded values."
+              type="button" className="vd2-desk-scale" aria-label="Display scale"
               aria-expanded={desk.mapTool === 'scale'} onClick={() => desk.toggleTool('scale')}>
               <i className={liveDisplay.odView ? 'od' : lutPalette} />
               {liveDisplay.odView ? '±' + liveDisplay.odSpan + ' mOD' : 'LUT'}
             </button>
-            {roiView && <button type="button" aria-label="ROI and averaging" aria-expanded={desk.mapTool === 'roi'}
+            {roiView && <button data-help="Edit the analysis region and frame averaging."
+              type="button" aria-label="ROI and averaging" aria-expanded={desk.mapTool === 'roi'}
               onClick={() => desk.toggleTool('roi')}><DeskIcon name="roi" />ROI{liveDisplay.averaging && ' · ×' + liveDisplay.averageInput}</button>}
           </div>}
           {desk && <div className="vd2-desk-caption">
@@ -616,7 +632,8 @@ export function renderVd2Acquisition({
             {!roiView && rollingAverage}
             {liveDisplay.useBackground && <>
               <label>Method
-                <select aria-label="OD calculation method" value={liveDisplay.odMethod}
+                <select data-help="Choose how the live ABS and BASE signals are converted to OD."
+                  aria-label="OD calculation method" value={liveDisplay.odMethod}
                   onChange={event => chooseOdMethod(event.target.value)}>
                   <option value="mean">Average ABS/BASE</option>
                   <option value="spectral">Spectral correction</option>
@@ -624,10 +641,12 @@ export function renderVd2Acquisition({
               </label>
             </>}
             {liveDisplay.odView && <>
-              <label><input type="checkbox" checked={liveDisplay.firstAbs} disabled={liveDisplay.phaseLocked}
+              <label><input data-help="Treat the first frame in each pair as ABS. Clear to start with BASE."
+                type="checkbox" checked={liveDisplay.firstAbs} disabled={liveDisplay.phaseLocked}
                 onChange={event => liveDisplay.setFirstAbs(event.target.checked)} /> First frame with electrons</label>
               <label>Scale
-                <select aria-label="OD color range" value={liveDisplay.odSpan}
+                <select data-help="Adjust the OD display range without changing the calculated values."
+                  aria-label="OD color range" value={liveDisplay.odSpan}
                   onChange={event => liveDisplay.setOdSpan(Number(event.target.value))}>
                   {[10, 25, 50, 100, 250, 500].map(span => <option key={span} value={span}>±{span} mOD</option>)}
                 </select>
@@ -640,12 +659,15 @@ export function renderVd2Acquisition({
             {liveDisplay.background.pending ? <span role="status">Measuring background · 10 dark frames…</span> : <>
               {liveDisplay.background.stage === 'block_light' && <>
                 <span>Block the continuous light, then confirm.</span>
-                <button type="button" onClick={liveDisplay.background.confirmDark}>Light is blocked</button>
+                <button data-help="Confirm that light is physically blocked for the background recording."
+                  type="button" onClick={liveDisplay.background.confirmDark}>Light is blocked</button>
               </>}
               {liveDisplay.background.stage === 'restore_light' &&
-                <button type="button" onClick={liveDisplay.background.confirmLight}>Light is restored</button>}
+                <button data-help="Confirm the light path is restored before continuing."
+                  type="button" onClick={liveDisplay.background.confirmLight}>Light is restored</button>}
               {(liveDisplay.background.stage === 'pause_flash' || (liveDisplay.background.stage === 'measure_flash' && liveDisplay.background.error)) &&
-                <button type="button" onClick={liveDisplay.background.retry}>Pause flash for 10 dark frames</button>}
+                <button data-help="Pause the flash and collect ten dark frames for the OD display."
+                  type="button" onClick={liveDisplay.background.retry}>Pause flash for 10 dark frames</button>}
               {liveDisplay.background.stage === 'ready' && liveDisplay.background.canMeasure &&
                 <button type="button" title="Measure 10 dark frames. Flash pulses will pause if active."
                   onClick={liveDisplay.background.remeasure}>Remeasure background</button>}
@@ -665,7 +687,8 @@ export function renderVd2Acquisition({
               {preview && !liveDisplay.odView && (directTango && Number.isInteger(preview.peak_counts)
                 ? <span>Peak {preview.peak_counts} counts</span>
                 : <span>{preview.minimum} - {preview.maximum}</span>)}
-              {!acquisitionTab && <button type="button" onClick={() => { previewPaused.current = false; setPreviewEnabled(true); loadPreview(); }}
+              {!acquisitionTab && <button data-help="Request a fresh preview of the current camera frame."
+                type="button" onClick={() => { previewPaused.current = false; setPreviewEnabled(true); loadPreview(); }}
                 disabled={busy}>Refresh frame</button>}
               <button type="button" onClick={() => setImageRight(current => !current)}
                 aria-label="Swap image and controls" title="Move image to the other side">↔</button>
@@ -706,10 +729,10 @@ export function renderVd2Acquisition({
               onClick={() => { setRois([]); setSelectedRoiId(null); }} disabled={!rois.length}>Clear</button>
             {(acquisitionTab || desk) && !liveDisplay.odView && maximumToggle}
             {liveTab && !desk && <div className="vd2-live-actions" role="group" aria-label="Live controls">
-              <button type="button" className={live ? 'is-live' : ''} aria-pressed={live}
+              <button data-help="Begin live image acquisition." type="button" className={live ? 'is-live' : ''} aria-pressed={live}
                 disabled={alignmentControlsBlocked || !acquisitionIdle}
                 onClick={startLive}>{liveStarting ? 'Starting Live…' : 'Live On'}</button>
-              <button type="button" className="vd2-stop" disabled={alignmentControlsBlocked || !live}
+              <button data-help="Stop the camera preview." type="button" className="vd2-stop" disabled={alignmentControlsBlocked || !live}
                 onClick={() => runCommand('StopAcquisition')}>Live Off</button>
               {!liveDisplay.odView && maximumToggle}
             </div>}
@@ -803,7 +826,7 @@ export function renderVd2Acquisition({
       {activeTab === 'hardware' && (
         <>
           <div className="vd2-hardware-actions">
-            <button
+            <button data-help="Read the latest hardware settings and connection state."
               type="button"
               onClick={directTango ? refreshAll : () => runCommand('RefreshStatus')}
               disabled={busy || !state?.application_running || state?.remoteex_status === 'busy'}
@@ -829,7 +852,8 @@ export function renderVd2Acquisition({
                   {card.tone === 'timing' && <>
                     {manualOutput && <VD2Dg645Output {...dg645Controls} />}
                     {directTango && <div className="vd2-control-strip">
-                      <button type="button" disabled={alignmentControlsBlocked || !timingReady}
+                      <button data-help="Save the current timing profile for this streak camera time range."
+                        type="button" disabled={alignmentControlsBlocked || !timingReady}
                         onClick={() => writeParameter('save_timing_profile', values.time_range)}>
                         Save sweep timing · {values.time_range}
                       </button>
@@ -880,9 +904,11 @@ export function renderVd2Acquisition({
           <p>There is no fixed reference for these settings.</p>
           {referenceBlocked && <p>Reference setup is available after the acquisition finishes.</p>}
           <footer>
-            <button type="button" onClick={cancelOdReferenceSetup}>Cancel</button>
-            <button type="button" autoFocus onClick={showSpectralOd}>Use default (first 30 rows)</button>
-            <button type="button" disabled={referenceBlocked || !supportsAutomaticReference}
+            <button data-help="Return to photon counts without choosing a reference." type="button" onClick={cancelOdReferenceSetup}>Cancel</button>
+            <button data-help="Use the first 30 image rows for the spectral reference. Verify that they precede the signal."
+              type="button" autoFocus onClick={showSpectralOd}>Use default (first 30 rows)</button>
+            <button data-help="Open the guided water-reference search. Check the stage position before continuing."
+              type="button" disabled={referenceBlocked || !supportsAutomaticReference}
               onClick={beginDisplayReference}>Find automatically on water</button>
           </footer>
         </section>
@@ -893,8 +919,10 @@ export function renderVd2Acquisition({
           <h2>Open shutters for Live?</h2>
           <p>Confirm it is safe to expose the streak camera before opening both shutters.</p>
           <footer>
-            <button type="button" autoFocus onClick={() => setConfirmShutters(false)}>Cancel</button>
-            <button type="button" disabled={alignmentControlsBlocked || !acquisitionIdle || values.streak_mode !== 'Operate'}
+            <button data-help="Leave the shutters unchanged and cancel the Live request."
+              type="button" autoFocus onClick={() => setConfirmShutters(false)}>Cancel</button>
+            <button data-help="Request shutter opening and start Live. Check the optical path before confirming."
+              type="button" disabled={alignmentControlsBlocked || !acquisitionIdle || values.streak_mode !== 'Operate'}
               onClick={() => {
                 setConfirmShutters(false);
                 runCommand(confirmShutters === 'alignment' ? 'StartAlignmentWithShutters' : 'StartLiveWithShutters');
@@ -913,10 +941,12 @@ export function renderVd2Acquisition({
             : <p>The flash gate is blocked. Move the Zaber mirror to the continuous-lamp position at 50 mm.</p>}
           {lampSwitch.error && <p role="alert">{lampSwitch.error}</p>}
           <footer>
-            <button type="button" autoFocus disabled={busy} onClick={cancelLampSwitch}>
+            <button
+              data-help={lampSwitch.step === 'deactivate' ? "Cancel the pending time-range change." : "Leave the mirror in its current position for now."} type="button" autoFocus disabled={busy} onClick={cancelLampSwitch}>
               {lampSwitch.step === 'deactivate' ? 'Cancel' : 'Later'}
             </button>
-            <button type="button" disabled={busy || protocolHardwareActive} onClick={confirmLampSwitch}>
+            <button
+              data-help={lampSwitch.step === 'deactivate' ? "Block flash pulses and change the time range. This can stop Live." : "Move the mirror to the continuous-lamp position at 50 mm."} type="button" disabled={busy || protocolHardwareActive} onClick={confirmLampSwitch}>
               {lampSwitch.step === 'deactivate' ? 'Deactivate and change range' : 'Move mirror'}
             </button>
           </footer>

@@ -190,7 +190,8 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
       <div className="spectroscopy-card-header">
         <h2>{panelTitle}</h2>
         <span>{settingsOnly ? cameraInfo?.state : cameraName || 'No camera selected'}</span>
-        {settingsOnly && <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</button>}
+        {settingsOnly && <button data-help="Request current detector status and settings."
+          type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh</button>}
       </div>
 
       {error && <div className="error-alert"><strong>Error:</strong> {error}</div>}
@@ -212,15 +213,18 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
           </div>}
 
           <div className="spectroscopy-controls">
-            {settingsOnly && !ready ? <button type="button" disabled={disabled || loading}
+            {settingsOnly && !ready ? <button data-help="Initialize the CCD through Tango." type="button" disabled={disabled || loading}
               onClick={() => runGrabbingAction('initialize')}>Initialize</button>
-              : <button type="button" disabled={settingsDisabled || (settingsOnly && cameraInfo.isgrabbing)}
+              : <button data-help="Begin acquiring frames with the current trigger and exposure."
+                type="button" disabled={settingsDisabled || (settingsOnly && cameraInfo.isgrabbing)}
                 onClick={() => runGrabbingAction('start')}>Start</button>}
-            <button type="button" disabled={settingsDisabled || (settingsOnly && !cameraInfo.isgrabbing)}
+            <button data-help="Request an end to the current CCD acquisition."
+              type="button" disabled={settingsDisabled || (settingsOnly && !cameraInfo.isgrabbing)}
               onClick={() => runGrabbingAction('stop')}>
               Stop
             </button>
-            {settingsOnly && <button type="button" aria-pressed={cameraInfo.cooler_on === true}
+            {settingsOnly && <button data-help="Switch the CCD cooler on or off. Check the temperature readback afterward."
+              type="button" aria-pressed={cameraInfo.cooler_on === true}
               disabled={settingsDisabled || typeof cameraInfo.cooler_on !== 'boolean'}
               onClick={() => writeSetting('cooler_on', !cameraInfo.cooler_on)}>
               Cooler {cameraInfo.cooler_on ? 'on' : 'off'}
@@ -230,7 +234,8 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
           <div className="spectroscopy-form-grid">
             {settingsOnly && <>
               <label>Setpoint (°C)
-                <input type="number" step="1" value={form.temperature_target} disabled={settingsDisabled}
+                <input data-help="Target temperature in °C. Leaving this field sends the new setpoint."
+                  type="number" step="1" value={form.temperature_target} disabled={settingsDisabled}
                   onChange={event => setForm(prev => ({ ...prev, temperature_target: event.target.value }))}
                   onBlur={() => {
                     if (form.temperature_target !== '' && Number.isInteger(Number(form.temperature_target))) {
@@ -252,7 +257,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
             </>}
             <label>
               Exposure (s)
-              <input
+              <input data-help="Exposure time in seconds. Leaving the field writes the value to the CCD."
                 type="number"
                 disabled={settingsDisabled}
                 step="0.000001"
@@ -263,7 +268,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
             </label>
             <label>
               Gain
-              <input
+              <input data-help="Detector gain. Leaving this field sends the integer value."
                 type="number"
                 disabled={settingsDisabled}
                 value={form.gain}
@@ -273,7 +278,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
             </label>
             <label>
               Kinetics
-              <input
+              <input data-help="Frames in a kinetic series. Leaving the field writes the count."
                 type="number"
                 disabled={settingsDisabled}
                 min="1"
@@ -284,7 +289,7 @@ const AndorNewtonClient = ({ cameraName, panelTitle = 'Andor Newton CCD', settin
             </label>
             <label>
               Trigger
-              <select
+              <select data-help="Choose the trigger mode. Selection immediately sends the new mode."
                 disabled={settingsDisabled}
                 value={form.trigger_mode}
                 onChange={(event) => {

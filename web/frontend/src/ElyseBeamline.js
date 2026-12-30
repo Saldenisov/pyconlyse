@@ -16,7 +16,8 @@ function suppliedBoolean(value) {
   return value === 'true';
 }
 function Choice({ label, value, change, options, disabled }) {
-  return <label>{label}<select aria-label={label} value={value} onChange={(e) => change(e.target.value)} disabled={disabled}>
+  return <label>{label}<select data-help="Choisir la valeur utilisée pour le rejeu."
+    aria-label={label} value={value} onChange={(e) => change(e.target.value)} disabled={disabled}>
     <option value="">Choisir…</option>{options.map((item) => {
       const [key, text] = Array.isArray(item) ? item : [item, String(item)];
       return <option key={key} value={String(key)}>{text}</option>;
@@ -46,18 +47,22 @@ export default function ElyseBeamline({ context, synchronization, initialSection
   const disabled = context.pending || !meta;
   const frameSnapshots = () => snapshotText.trim() ? JSON.parse(snapshotText) : null;
   const preview = (operation, inputs) => context.attempt(() => context.run(operation, inputs()));
-  const button = (label, operation, inputs) => <button type="button" className="elyse-hardware-button" disabled={disabled || (section === 'Translateurs' && !translator)}
+  const button = (label, operation, inputs) => <button data-help="Prévisualiser cette opération sans commander la ligne."
+    type="button" className="elyse-hardware-button" disabled={disabled || (section === 'Translateurs' && !translator)}
     onClick={() => preview(operation, inputs)}>{label}</button>;
   const booleanOptions = [['false', 'false · scénario'], ['true', 'true · scénario']];
   return <div className="elyse-beamline">
     <div className="elyse-subtabs" role="tablist" aria-label="Rejeu ligne faisceau">{SECTIONS.map((name) =>
-      <button type="button" role="tab" aria-selected={section === name} className={section === name ? 'is-active' : ''} key={name}
+      <button data-help="Changer de section de la ligne."
+        type="button" role="tab" aria-selected={section === name} className={section === name ? 'is-active' : ''} key={name}
         onClick={() => setSection(name)}>{name}</button>)}</div>
     {section === 'Synchronisation' ? synchronization : <>
       <span className="elyse-model-badge">Simulation</span>
       {section === 'Fentes' && <div className="elyse-beamline-grid">
-        <label>AXE H · brouillon<input aria-label="AXE H · brouillon" type="number" step="any" value={axe} onChange={(e) => setAxe(e.target.value)} disabled={disabled} /></label>
-        <label>GAP H · brouillon<input aria-label="GAP H · brouillon" type="number" step="any" value={gap} onChange={(e) => setGap(e.target.value)} disabled={disabled} /></label>
+        <label>AXE H · brouillon<input data-help="Définir la position horizontale du scénario."
+          aria-label="AXE H · brouillon" type="number" step="any" value={axe} onChange={(e) => setAxe(e.target.value)} disabled={disabled} /></label>
+        <label>GAP H · brouillon<input data-help="Définir l’ouverture horizontale du scénario."
+          aria-label="GAP H · brouillon" type="number" step="any" value={gap} onChange={(e) => setGap(e.target.value)} disabled={disabled} /></label>
         {button('Prévisualiser positions fentes', 'slit_position', () => ({ axe_h: explicitNumber(axe), gap_h: explicitNumber(gap) }))}
         <Choice label="Sélecteur alimentation fentes" value={supply} change={setSupply} options={meta?.digital_selectors || []} disabled={disabled} />
         {button('Prévisualiser alimentation fentes', 'slit_supply', () => ({ new_value: selector(supply), frame_snapshots: frameSnapshots() }))}
@@ -89,9 +94,11 @@ export default function ElyseBeamline({ context, synchronization, initialSection
         </>}
         {translatorMode === 'expression' && <>
           <div className="elyse-beamline-grid">
-            <label>Itération boucle · scénario<input aria-label="Itération boucle · scénario" type="number" step="1" value={iteration} disabled={disabled || !translator} onChange={(e) => setIteration(e.target.value)} /></label>
+            <label>Itération boucle · scénario<input data-help="Choisir l’itération à simuler."
+              aria-label="Itération boucle · scénario" type="number" step="1" value={iteration} disabled={disabled || !translator} onChange={(e) => setIteration(e.target.value)} /></label>
             {(translator?.polling_expression.measurement_names || []).map((name, index) => <label key={name}>{name} · scénario
-              <input aria-label={`${name} · scénario`} type="number" step="any" value={pollValues[index]} disabled={disabled || !translator}
+              <input data-help="Fournir la valeur de cette lecture simulée."
+                aria-label={`${name} · scénario`} type="number" step="any" value={pollValues[index]} disabled={disabled || !translator}
                 onChange={(e) => setPollValues((prev) => prev.map((v, i) => i === index ? e.target.value : v))} /></label>)}
             {button('Évaluer expression Translateurs', 'translator_loop_selector', () => {
               const loopIndex = selector(iteration);
@@ -116,8 +123,9 @@ export default function ElyseBeamline({ context, synchronization, initialSection
           </>}
         </div>
       </>}
-      {['Fentes', 'Faraday', 'Miroir'].includes(section) && <details className="elyse-beamline-snapshots"><summary>Snapshots C5 par frame (facultatif)</summary>
-        <label>Snapshots C5 JSON<textarea aria-label="Snapshots C5 JSON" value={snapshotText} disabled={disabled} spellCheck="false"
+      {['Fentes', 'Faraday', 'Miroir'].includes(section) && <details className="elyse-beamline-snapshots"><summary data-help="Examiner les entrées C5 du scénario image par image.">Snapshots C5 par frame (facultatif)</summary>
+        <label>Snapshots C5 JSON<textarea data-help="Saisir les données C5 du scénario au format JSON."
+          aria-label="Snapshots C5 JSON" value={snapshotText} disabled={disabled} spellCheck="false"
           placeholder='[{"frame_index":0,"cluster":{...}}, ...]' onChange={(e) => setSnapshotText(e.target.value)} /></label>
       </details>}
     </>}

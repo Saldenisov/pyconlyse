@@ -56,7 +56,7 @@ const Navbar = () => {
   return (
     <nav className="navbar-container" aria-label="Main navigation">
       <ul className="navbar-list">
-        <li><Link to="/">Home</Link></li>
+        <li><Link data-help="Return to the Pyconlyse home page." to="/">Home</Link></li>
         <li><Link to="/equipment" data-help="Find individual device controls and inspect their connection status.">Equipment</Link></li>
         <li><Link to="/elyse" data-help="View accelerator telemetry and the journal. Check the displayed source and data age.">Elyse</Link></li>
         <li><Link to="/datatreatment" data-help="Open saved recordings, review cleaning and calculate or export results.">Data Treatment</Link></li>

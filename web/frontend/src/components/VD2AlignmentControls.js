@@ -90,7 +90,8 @@ function VD2MagnetPanels({ measurements, live, readOnly, telemetry, onRunning })
     <section className="vd2-elyse-magnets" aria-label="Elyse magnet controls">
       <header className="vd2-magnet-header"><h2><DeskIcon name="magnet" />ELYSE magnets</h2>
         {zeroRunning
-          ? <button type="button" className="vd2-stop" onClick={() => manualZero.current?.abort()}>Stop</button>
+          ? <button data-help="Request cancellation of the zeroing sequence. Check which channels have already changed."
+            type="button" className="vd2-stop" onClick={() => manualZero.current?.abort()}>Stop</button>
           : <button type="button" className="vd2-elyse-zero" title="Zero ELYSE magnets on both lines" onClick={zeroElyseOnly}
               disabled={alignmentRunning || !canZero}>0 V</button>}
       </header>

@@ -304,14 +304,15 @@ function SlotCurrentControl({ name, setpoint, measured, limits, canStep, storage
             );
           })}
         </div>
-        {!minimal && <button type="button" className="btn-set-current" disabled={busy || readOnly} onClick={() => apply(inputValue)}>
+        {!minimal && <button data-help="Send the draft current to this channel."
+          type="button" className="btn-set-current" disabled={busy || readOnly} onClick={() => apply(inputValue)}>
           {beamline ? 'Régler' : 'Set'}
         </button>}
       </div>
       <div className={minimal ? 'itest-menu-anchor' : 'slot-limits'}>
         {!minimal && <>
           <small>{beamline ? 'Limites' : 'Limits'}: {limits.verified || !beamline ? `${limits.min}…${limits.max} A` : '—'}</small>
-          <button ref={stepButton} type="button" className="itest-step-trigger"
+          <button data-help="Choose the increment for wheel and arrow changes." ref={stepButton} type="button" className="itest-step-trigger"
             aria-label={beamline ? `${name} · pas : ${currentStep} A` : `${name} current step: ${currentStep} A`}
             aria-expanded={stepMenuOpen} onClick={() => setStepMenuOpen(!stepMenuOpen)}>
             {beamline ? 'Pas' : 'Step'} {currentStep} A
@@ -320,7 +321,8 @@ function SlotCurrentControl({ name, setpoint, measured, limits, canStep, storage
         {stepMenuOpen && (
           <div className="itest-step-menu" role="group" aria-label={`${name} current step options`}>
             {CURRENT_STEPS.map((step) => (
-              <button type="button" key={step} aria-pressed={step === currentStep} onClick={() => chooseStep(step)}>
+              <button data-help="Use this current increment for subsequent adjustments."
+                type="button" key={step} aria-pressed={step === currentStep} onClick={() => chooseStep(step)}>
                 {step} A
               </button>
             ))}
@@ -726,7 +728,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
       {/* Tab navigation */}
       {!fixedTab && <div className="tab-navigation">
         {Object.keys(tabConfigs).map(tabName => (
-          <button
+          <button data-help="Display the supply channels for this group."
             key={tabName}
             className={`tab-btn ${activeTab === tabName ? 'active' : ''}`}
             onClick={() => setActiveTab(tabName)}
@@ -738,14 +740,14 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
 
       {/* Tab controls */}
       {!compact && <div className="tab-controls">
-        <button 
+        <button data-help="Send the saved default currents to the channels in this group."
           className="btn-load-defaults" disabled={commandsLocked}
           onClick={() => loadTabDefaults(activeTab)}
         >
           Load Defaults
         </button>
         <label className="toggle-all">
-          <input 
+          <input data-help="Switch all outputs in this group together."
             type="checkbox"
             checked={allCurrentSlotsEnabled} disabled={commandsLocked}
             onChange={(e) => toggleTabOutputs(activeTab, e.target.checked)}
@@ -757,7 +759,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
       {error && (
         <div className="error-alert">
           <strong>Error:</strong> {error}
-          {!beamline && <button onClick={fetchSlotData}>Retry</button>}
+          {!beamline && <button data-help="Read the current supply channel states again." onClick={fetchSlotData}>Retry</button>}
         </div>
       )}
       {reconnectError && <div className="error-alert" role="alert">{reconnectError}</div>}
@@ -801,7 +803,8 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
                 endDrag();
               }}>
               <div className="sup-line__toolbar">
-                <button type="button" aria-label={`${name} · marche / arrêt`} aria-pressed={outputKnown ? state === 1 : undefined}
+                <button data-help="Switch this magnet output on or off. Check its measured current."
+                  type="button" aria-label={`${name} · marche / arrêt`} aria-pressed={outputKnown ? state === 1 : undefined}
                   disabled={commandsLocked || !outputKnown} onClick={() => setSlotOutputState(slotId, state === 1 ? 0 : 1)}>M/A</button>
                 <div className="sup-line__states">
                   <span className={state === 1 ? 'itest-beamline__output-on' : ''} role="img"
@@ -843,7 +846,7 @@ const ITestPSUClient = ({ deviceName, fixedTab = null, compact = false, readOnly
                 <h4 title={minimal ? `Slot ${slotId}` : undefined}>{name}</h4>
                 {showAllSlots && !minimal && <span className="itest-slot-id">Slot {slotId}</span>}
                 <label className="toggle-switch">
-                  <input
+                  <input data-help="Enable or disable the output for this channel."
                     type="checkbox"
                     checked={state === 1} disabled={commandsLocked} aria-label={`${name} output`}
                     onChange={(e) => setSlotOutputState(slotId, e.target.checked ? 1 : 0)}

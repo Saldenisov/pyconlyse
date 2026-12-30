@@ -32,7 +32,7 @@ export default function VD2ReadDiagnostics({ issues }) {
   return (
     <details className="vd2-read-history" aria-label="Recent read warnings"
       onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary>Read history ({history.length}) · {new Date(latest.observedAt).toLocaleTimeString()} · {activeCount ? `${activeCount} active` : 'resolved'}</summary>
+      <summary data-help="Review recent read failures, including the time of each recovery.">Read history ({history.length}) · {new Date(latest.observedAt).toLocaleTimeString()} · {activeCount ? `${activeCount} active` : 'resolved'}</summary>
       {expanded && <><ol reversed>
         {[...history].reverse().map(entry => (
           <li key={entry.id}>
@@ -45,7 +45,8 @@ export default function VD2ReadDiagnostics({ issues }) {
           </li>
         ))}
       </ol>
-      <button type="button" disabled={!history.some(entry => entry.resolvedAt)}
+      <button data-help="Remove resolved warnings from this view. Active faults remain visible."
+        type="button" disabled={!history.some(entry => entry.resolvedAt)}
         onClick={() => setHistory(current => current.filter(entry => !entry.resolvedAt))}>Clear resolved history</button>
       </>}
     </details>

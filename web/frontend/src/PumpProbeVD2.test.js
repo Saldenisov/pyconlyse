@@ -7,6 +7,18 @@ import VD2LiveSettings from './components/VD2LiveSettings';
 import VD2Dg645Output from './components/VD2Dg645Output';
 import VD2FlashLamp from './components/VD2FlashLamp';
 
+test('delay hints use displayed units and preserve the operator edit instructions', () => {
+  const field = CARDS.flatMap(card => card.fields).find(entry => entry.key === 'delay_a');
+  const apply = jest.fn();
+  const view = render(<EditableField field={field} value="0.000002" onApply={apply} />);
+  const input = screen.getByRole('spinbutton', {name: 'Delay A'});
+  expect(input).toHaveAttribute('data-help', expect.stringContaining('Delay A in s '));
+  view.rerender(<EditableField field={{ ...field, unit: 'µs' }} value="2" onApply={apply} />);
+  expect(input).toHaveAttribute('data-help', expect.stringContaining('Delay A in µs '));
+  expect(input).toHaveAttribute('data-help', expect.stringContaining('Esc cancels'));
+  expect(apply).not.toHaveBeenCalled();
+});
+
 test.each([{}, {cameraOnly:true}, {paired:true}])('Live and Operate map to Tango head modes, with preview locking only Mode %j', props => {
   const onApply = jest.fn();
   const panel = live => <VD2LiveSettings {...props} values={{time_range:'1 us', gate_mode:'Normal', streak_mode:'Focus'}}

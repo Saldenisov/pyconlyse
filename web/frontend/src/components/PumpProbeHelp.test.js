@@ -1,8 +1,26 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import PumpProbeHelp from './PumpProbeHelp';
+import QualityFilterControls from '../pump-probe-v0/QualityFilterControls';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
+
+test('a disabled V0 field explains the lock and updates without a click or a second hover', async () => {
+  const change = jest.fn();
+  const view = available => <PumpProbeHelp>
+    <QualityFilterControls available={available} disabled={!available}
+      settings={{enabled: true, maxMod: '5'}} onChange={change} />
+  </PumpProbeHelp>;
+  const { rerender } = render(view(false));
+  const field = screen.getByRole('spinbutton', { name: 'Max predicted SD (mOD)' });
+  expect(field).toBeDisabled();
+  fireEvent.pointerOver(field);
+  act(() => jest.advanceTimersByTime(900));
+  expect(screen.getByRole('tooltip')).toHaveTextContent('updated Web backend');
+  await act(async () => rerender(view(true)));
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Lower limits reject more pulses');
+  expect(change).not.toHaveBeenCalled();
+});
 
 test('one site hint covers a disabled button inside a nested instrument page', () => {
   const action = jest.fn();

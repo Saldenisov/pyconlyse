@@ -143,7 +143,7 @@ export default function TreatmentCurveExport({ kind, title, position, traces, xT
         }
       }}>
       <label>Curves
-        <select ref={choice} value={selectedScope} disabled={copying} onChange={event => {
+        <select data-help="Choose which curves to include in this export." ref={choice} value={selectedScope} disabled={copying} onChange={event => {
           setScope(event.target.value);
           setFeedback('');
           setManualText('');
@@ -156,12 +156,15 @@ export default function TreatmentCurveExport({ kind, title, position, traces, xT
           </>}
         </select>
       </label>
-      <button type="button" disabled={copying} onClick={download}>Export to file (.tsv)</button>
-      <button type="button" aria-disabled={copying} onClick={() => { if (!copying) copy(); }}>
+      <button data-help="Download the selected curves as tab-separated columns."
+        type="button" disabled={copying} onClick={download}>Export to file (.tsv)</button>
+      <button data-help="Copy tab-separated curve data for a spreadsheet."
+        type="button" aria-disabled={copying} onClick={() => { if (!copying) copy(); }}>
         Copy to clipboard
       </button>
       {feedback && <span role="status">{feedback}</span>}
-      {manualText && <textarea ref={manual} aria-label="Exported tab-separated data" readOnly value={manualText} />}
+      {manualText && <textarea data-help="Select and copy the exported text manually if clipboard access is unavailable."
+        ref={manual} aria-label="Exported tab-separated data" readOnly value={manualText} />}
     </div>,
     document.body,
   );

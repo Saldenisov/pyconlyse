@@ -146,11 +146,13 @@ export default function RecordingBrowser({
       {listing.scope === scope && listing.path && <div className="pp-recordings-folder" title={listing.path}>
         {displayPathTail(listing.path)}
       </div>}
-      <button type="button" className="pp-recording pp-recording-live" aria-pressed={liveSelected} onClick={onLive}>
+      <button data-help="Return the OD map to the active recording without stopping the scan."
+        type="button" className="pp-recording pp-recording-live" aria-pressed={liveSelected} onClick={onLive}>
         <strong>{active ? sampleName || 'Current sample' : 'Current run'}</strong>
         {active && <small role="status">{status === 'running' ? 'Recording' : status === 'preparing' ? 'Preparing' : 'Stopping'}</small>}
       </button>
-      <input type="search" aria-label="Filter recordings" placeholder="Find sample" value={search}
+      <input data-help="Find a saved measurement in the current folder."
+        type="search" aria-label="Filter recordings" placeholder="Find sample" value={search}
         onChange={event => setSearch(event.target.value)} />
       {error || openError ? <small role="alert">{error || openError}
         <HelpLink area="v0" message={error || openError} fallback="v0-resume" />
@@ -159,7 +161,10 @@ export default function RecordingBrowser({
       <ul className="pp-recording-list">
         {entries.map(entry => <li key={entry.path}>
           <button type="button" className="pp-recording" aria-pressed={selectedPath === entry.path}
-            title={entry.path} onClick={() => onOpen(entry.path)}
+            data-help={canShowSummary
+              ? `Right-click or press Shift+F10 for the scan range and peak OD. Click to open ${entry.path}`
+              : `Open this recording without stopping the scan. Summary is available when idle. ${entry.path}`}
+            onClick={() => onOpen(entry.path)}
             onContextMenu={(event) => showSummary(event, entry)}
             onKeyDown={(event) => {
               if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) showSummary(event, entry);
@@ -172,7 +177,8 @@ export default function RecordingBrowser({
         </li>)}
       </ul>
       {!entries.length && listing.scope === scope && !error && <small>{query ? 'No matching recordings' : 'No saved recordings'}</small>}
-      {canContinue && <button type="button" className="pp-icon-button" disabled={continueDisabled || opening}
+      {canContinue && <button data-help="Resume the selected H5 from its recorded progress. Check the sample and original scan settings first."
+        type="button" className="pp-icon-button" disabled={continueDisabled || opening}
         onClick={() => onContinue(selectedPath)}>Continue selected run</button>}
       {canShowSummary && summaryEntry && <RecordingSummary entry={summaryEntry} onClose={() => setSummaryEntry(null)} />}
     </aside>

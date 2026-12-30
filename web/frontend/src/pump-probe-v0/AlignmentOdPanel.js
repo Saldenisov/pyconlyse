@@ -29,7 +29,8 @@ function AxisControls({ name, units, settings, onToggle, onRange, onPreset }) {
 
   return <div className="pp-alignment-od-axis">
     <label className="pp-alignment-od-axis-auto">
-      <input type="checkbox" checked={settings.auto} onChange={event => onToggle(event.currentTarget.checked)} />
+      <input data-help="Fit this axis to incoming data. Clear to keep fixed limits."
+        type="checkbox" checked={settings.auto} onChange={event => onToggle(event.currentTarget.checked)} />
       Auto {name}
     </label>
     <form key={settings.fieldRevision} className="pp-alignment-od-axis-limits"
@@ -40,14 +41,17 @@ function AxisControls({ name, units, settings, onToggle, onRange, onPreset }) {
         if (!settings.auto && !form.contains(event.relatedTarget)) apply(form);
       }}>
       <label>{name} min ({units})
-        <input type="number" step="any" name="min" defaultValue={settings.range?.[0]} disabled={settings.auto} />
+        <input data-help="Lower visible bound for this axis."
+          type="number" step="any" name="min" defaultValue={settings.range?.[0]} disabled={settings.auto} />
       </label>
       <label>{name} max ({units})
-        <input type="number" step="any" name="max" defaultValue={settings.range?.[1]} disabled={settings.auto} />
+        <input data-help="Upper visible bound for this axis."
+          type="number" step="any" name="max" defaultValue={settings.range?.[1]} disabled={settings.auto} />
       </label>
-      <button type="submit" disabled={settings.auto}>Set {name}</button>
+      <button data-help="Apply the entered limits to this axis only." type="submit" disabled={settings.auto}>Set {name}</button>
     </form>
-    {onPreset && Y_PRESETS.map(value => <button key={value} type="button" onClick={() => onPreset(value)}
+    {onPreset && Y_PRESETS.map(value => <button data-help="Center the OD range on zero with this limit on either side."
+      key={value} type="button" onClick={() => onPreset(value)}
       aria-pressed={!settings.auto && settings.range?.[0] === -value && settings.range?.[1] === value}>
       ±{value === 0.10 ? '0.10' : value}
     </button>)}

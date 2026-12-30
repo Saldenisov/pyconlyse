@@ -175,8 +175,10 @@ function V0ShutdownConfirmation({ onCancel, onConfirm }) {
         <p>Only Andor / UV-vis (SD1 output 1), DG645 (SD2 output 2), Power_current (SD2 output 4) and Power_control (SD2 output 3) will switch off. Acquisition and triggers stop first; V0 TranslationStage1 (OWIS axis 3) then returns to 0 mm with position verification, without homing or redefining coordinates. Andor power is retained until CCD warm-up and SDK release are verified. An unavailable camera server blocks camera power-off and is reported as a failure, not a completed shutdown. Shutdown is blocked while another experiment uses the shared supplies. STANDA / Elysium2, other OWIS axes and shared OWIS power remain unchanged; Tango servers remain running.</p>
         <p className="experiment-confirmation-hint">Click OK or press Enter to begin. Cancel or Escape leaves equipment unchanged.</p>
         <div className="experiment-confirmation-actions">
-          <button ref={cancelButton} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
-          <button ref={okButton} type="button" className="experiment-shutdown-button" onClick={onConfirm}>OK</button>
+          <button data-help="Leave V0 prepared. No shutdown request will be sent."
+            ref={cancelButton} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
+          <button data-help="Start the V0 shutdown sequence described above, including the stage return."
+            ref={okButton} type="button" className="experiment-shutdown-button" onClick={onConfirm}>OK</button>
         </div>
       </section>
     </div>, document.body
@@ -218,13 +220,16 @@ function VD2ShutdownConfirmation({ onCancel, onConfirm }) {
         <h2 id="vd2-zero-voltage-title">Set the VD2 flash lamp supply to 0 V</h2>
         <p id="vd2-zero-voltage-instruction">Reduce the voltage on the flash lamp power supply manually. Verify that its display reads <strong>0 V</strong> before continuing.</p>
         <label className="vd2-zero-voltage-check">
-          <input ref={checkbox} type="checkbox" checked={zeroVoltageConfirmed}
+          <input data-help="Confirm an independent voltage check. This checkbox does not measure voltage."
+            ref={checkbox} type="checkbox" checked={zeroVoltageConfirmed}
             onChange={event => setZeroVoltageConfirmed(event.target.checked)} />
           I verified 0 V on the power supply.
         </label>
         <div className="experiment-confirmation-actions">
-          <button ref={cancelButton} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
-          <button ref={confirmButton} type="button" className="experiment-shutdown-button" disabled={!zeroVoltageConfirmed}
+          <button data-help="Close without sending an Unprepare request."
+            ref={cancelButton} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
+          <button data-help="Start the VD2 shutdown sequence after the operator check."
+            ref={confirmButton} type="button" className="experiment-shutdown-button" disabled={!zeroVoltageConfirmed}
             onClick={() => zeroVoltageConfirmed && onConfirm(zeroVoltageConfirmed)}>Confirm and Unprepare VD2</button>
         </div>
       </section>
@@ -428,7 +433,7 @@ const ExperimentPreparation = () => {
         {stopOpen && <ElyseStop onClose={() => setStopOpen(false)} />}
         {previousFailure ? (
           <details className="experiment-current-action is-warning" key={job.job_id}>
-            <summary>
+            <summary data-help="Review the previous operation and its failed checks before retrying.">
               <span role="alert">Previous {experiment} {operation === 'shutdown' ? 'Unprepare' : 'Prepare'} {job.status}
                 {completedAt && <> · <time dateTime={completedAt.toISOString()}>
                   {completedAt.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}

@@ -17,11 +17,11 @@ export function renderTreatmentSources({
 }) {
   const dataLocation = (
       <details className="treatment-source-settings">
-        <summary>Data location</summary>
+        <summary data-help="Inspect the data directory and browse input files.">Data location</summary>
       <div className="data-root-control">
         <label>
           Data Root
-          <input
+          <input data-help="Enter a permitted server path. Enter or leaving the field applies the location."
             type="text"
             value={draftAllowedRoot}
             onChange={(event) => setDraftAllowedRoot(event.target.value)}
@@ -63,11 +63,13 @@ export function renderTreatmentSources({
             Run ({selectedFolders.length})
           </button>
         )}
-        {!treeFirst && !isV0Profile && <button type="button" disabled={!explorerRoot || isSelectingFolderRoot || isBusy || isQueueLoading || treatmentQueue?.running}
+        {!treeFirst && !isV0Profile && <button data-help="Load the input files found in the selected folder."
+          type="button" disabled={!explorerRoot || isSelectingFolderRoot || isBusy || isQueueLoading || treatmentQueue?.running}
           onClick={handleLoadFolderInputs}>
           Load folder inputs
         </button>}
-        {!treeFirst && !isV0Profile && <button type="button" onClick={() => treatmentContext?.onOpenManifest?.('')}
+        {!treeFirst && !isV0Profile && <button data-help="Browse for a VD2 manifest and review the samples it describes."
+          type="button" onClick={() => treatmentContext?.onOpenManifest?.('')}
           disabled={isBusy || !treatmentContext?.onOpenManifest}>Open manifest…</button>}
       </div>
       {treeFirst && isSelectingFolderRoot && <div role="status">
@@ -96,7 +98,7 @@ export function renderTreatmentSources({
                     })
             }
           >
-            <button
+            <button data-help="Show or hide the top level of the server folder tree."
               className="explorer-tree-toggle"
               onClick={() => handleFolderTreeToggle(explorerRoot)}
               aria-label="Expand root"
@@ -106,7 +108,8 @@ export function renderTreatmentSources({
             <button
               className="explorer-tree-name"
               onClick={event => handleTreeFolderClick(event, explorerRoot, [explorerRoot])}
-              title={explorerRoot}
+              data-help={isV0Profile ? `Select the data root. ${explorerRoot}`
+                : `Right-click for processing options in this directory. ${explorerRoot}`}
             >
               {pathName(explorerRoot) || explorerRoot}
             </button>
@@ -123,7 +126,8 @@ export function renderTreatmentSources({
       )}
       {isV0Profile && fileContextMenu && <div className="file-context-menu"
         style={{ left: fileContextMenu.x, top: fileContextMenu.y }}>
-        <button type="button" onClick={() => handlePreviewFile(fileContextMenu.file.path)}>Open in Preview</button>
+        <button data-help="Inspect the file in Preview without assigning an input role."
+          type="button" onClick={() => handlePreviewFile(fileContextMenu.file.path)}>Open in Preview</button>
       </div>}
       {!isV0Profile && fileContextMenu && (
         <div
@@ -131,21 +135,23 @@ export function renderTreatmentSources({
           style={{ left: fileContextMenu.x, top: fileContextMenu.y }}
           onClick={(event) => event.stopPropagation()}
         >
-          {(treeFirst || /\.h(?:5|df5)$/i.test(fileContextMenu.file.path)) && <button type="button" onClick={() => {
+          {(treeFirst || /\.h(?:5|df5)$/i.test(fileContextMenu.file.path)) && <button data-help="Review file metadata, sample notes and any recorded audio."
+            type="button" onClick={() => {
             const file = fileContextMenu.file;
             setDetailFile(file);
             setFileContextMenu(null);
             loadFileSummary(file);
           }}>Details</button>}
-          {fluorescenceDatPath(fileContextMenu.file.path) ? <button type="button"
+          {fluorescenceDatPath(fileContextMenu.file.path) ? <button data-help="Preview the DAT generated from the fluorescence measurement." type="button"
             onClick={() => handlePreviewFile(fluorescenceDatPath(fileContextMenu.file.path))}>Open fluorescence DAT</button>
-          : isProjectManifest(fileContextMenu.file) ? <button type="button" onClick={() => {
+          : isProjectManifest(fileContextMenu.file) ? <button data-help="Review the manifest inputs before starting a calculation."
+            type="button" onClick={() => {
             treatmentContext?.onOpenManifest?.(fileContextMenu.file.path); setFileContextMenu(null);
           }}>Calculate according to manifest…</button> : fileContextMenu.file.supported && <>
-          {String(fileContextMenu.file.suffix).toLowerCase() === '.dat' && <button type="button"
+          {String(fileContextMenu.file.suffix).toLowerCase() === '.dat' && <button data-help="Inspect this file in the preview panel." type="button"
             onClick={() => handlePreviewFile(fileContextMenu.file.path)}>Open in Preview</button>}
           {(treeFirst ? assignableDataTypes : ['ABS', 'BASE', 'NOISE']).map((dataType) => (
-            <button
+            <button data-help="Assign this file to the indicated input role."
               key={dataType}
               onClick={() => handleAssignFile(fileContextMenu.file.path, dataType)}
                 disabled={isBusy || (treeFirst && treatmentQueue?.running)}
@@ -154,7 +160,7 @@ export function renderTreatmentSources({
             </button>
           ))}
           <div className="file-context-menu-separator" />
-          <button
+          <button data-help="Convert or compress this input using the treatment service."
             onClick={() => handleCompressFile(fileContextMenu.file.path)}
               disabled={isBusy || (treeFirst && treatmentQueue?.running)}
           >
@@ -164,17 +170,17 @@ export function renderTreatmentSources({
             <>
               <div className="file-context-menu-separator" />
               <div className="file-context-submenu">
-                <button type="button" disabled={isBusy}>
+                <button data-help="Choose which side of a stitched map will use this file." type="button" disabled={isBusy}>
                   Stitch
                 </button>
                 <div className="file-context-submenu-panel">
-                  <button
+                  <button data-help="Assign this file as the left input for stitching."
                     onClick={() => handleSetStitchFile(fileContextMenu.file.path, 'A')}
                     disabled={isBusy}
                   >
                     Stitch A
                   </button>
-                  <button
+                  <button data-help="Assign this file as the right input for stitching."
                     onClick={() => handleSetStitchFile(fileContextMenu.file.path, 'B')}
                     disabled={isBusy}
                   >
@@ -194,7 +200,8 @@ export function renderTreatmentSources({
           onClick={(event) => event.stopPropagation()}
         >
           {folderContextMenu.paths.length > 1 && <p className="treatment-menu-count">{folderContextMenu.paths.length} folders</p>}
-          <button type="button" disabled={isBusy || folderContextMenu.paths.length !== 1} onClick={() => handleManifestFolder(folderContextMenu.folder.path)}>
+          <button data-help="Open the manifest from this project folder."
+            type="button" disabled={isBusy || folderContextMenu.paths.length !== 1} onClick={() => handleManifestFolder(folderContextMenu.folder.path)}>
             Calculate according to manifest…
           </button>
           {treeFirst ? [
@@ -204,12 +211,13 @@ export function renderTreatmentSources({
             ['Calculate & save', false, false, true],
             ['Clean, calculate & save', true, true, true],
           ].map(([label, convert, clean, calculate]) => (
-            <button key={label} type="button" disabled={isBusy || isQueueLoading || treatmentQueue?.running}
+            <button data-help="Add the indicated processing steps for the selected folders to the queue."
+              key={label} type="button" disabled={isBusy || isQueueLoading || treatmentQueue?.running}
               onClick={() => handleQueueStandardFolder(folderContextMenu.paths, { label, convert, clean, calculate })}>
               {label}
             </button>
           )) : <>
-          <button
+          <button data-help="Queue input assignment and conversion for this folder."
             onClick={() => handleQueueStandardFolder(folderContextMenu.folder.path, {
               label: 'Set/Convert',
               convert: true,
@@ -220,7 +228,7 @@ export function renderTreatmentSources({
           >
             Set/Convert
           </button>
-          <button
+          <button data-help="Queue conversion and cleaning without calculating the final OD."
             onClick={() => handleQueueStandardFolder(folderContextMenu.folder.path, {
               label: 'Set/Convert/Clean',
               convert: true,
@@ -231,7 +239,7 @@ export function renderTreatmentSources({
           >
             Set/Convert/Clean
           </button>
-          <button
+          <button data-help="Queue conversion and calculation with all maps included."
             onClick={() => handleQueueStandardFolder(folderContextMenu.folder.path, {
               label: 'Set/Convert/Calc (all maps)',
               convert: true,
@@ -242,7 +250,7 @@ export function renderTreatmentSources({
           >
             Set/Convert/Calc (all maps)
           </button>
-          <button
+          <button data-help="Queue conversion, map cleaning and calculation for this folder."
             onClick={() => handleQueueStandardFolder(folderContextMenu.folder.path, {
               label: 'Set/Convert/Clean/Calc',
               convert: true,
@@ -253,7 +261,7 @@ export function renderTreatmentSources({
           >
             Set/Convert/Clean/Calc
           </button>
-          <button
+          <button data-help="Queue input assignment only for this folder."
             onClick={() => handleQueueStandardFolder(folderContextMenu.folder.path, {
               label: 'Set',
               convert: false,

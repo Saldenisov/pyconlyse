@@ -225,23 +225,23 @@ const CamerasClients = () => {
           <div className="camera-selection-panel">
             <h3>Choose Cameras</h3>
             <div className="camera-selection-actions">
-              <button type="button" onClick={refreshList}>
+              <button data-help="Read the list of cameras from Tango." type="button" onClick={refreshList}>
                 Refresh
               </button>
-              <button type="button" onClick={selectAll}>
+              <button data-help="Mark all devices in the list for loading." type="button" onClick={selectAll}>
                 Select All
               </button>
-              <button type="button" onClick={clearSelection}>
+              <button data-help="Clear the selection. Loaded panels stay separate." type="button" onClick={clearSelection}>
                 Clear
               </button>
-              <button type="button" onClick={loadSelected} disabled={selectedCount === 0}>
+              <button data-help="Open a control panel for each selected device." type="button" onClick={loadSelected} disabled={selectedCount === 0}>
                 Load Selected ({selectedCount})
               </button>
             </div>
             <div className="camera-list">
               {sortedAvailableCameras.map((cameraName) => (
                 <label key={cameraName} className="camera-row">
-                  <input
+                  <input data-help="Include this device when you load the selection."
                     type="checkbox"
                     checked={selectedCameraNames.includes(cameraName)}
                     onChange={() => toggleCamera(cameraName)}
@@ -268,7 +268,7 @@ const CamerasClients = () => {
           {loadedCameraNames.length > 0 ? (
             <>
               <div className="camera-bulk-controls">
-                <button
+                <button data-help="Request image acquisition on every loaded camera."
                   type="button"
                   className="bulk-start"
                   disabled={bulkLoading}
@@ -276,7 +276,7 @@ const CamerasClients = () => {
                 >
                   Start All Loaded
                 </button>
-                <button
+                <button data-help="Request a stop on every loaded camera. This affects other users of those cameras."
                   type="button"
                   className="bulk-stop"
                   disabled={bulkLoading}

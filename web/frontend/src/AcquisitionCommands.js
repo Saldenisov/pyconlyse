@@ -370,8 +370,9 @@ export default function AcquisitionCommands({ client, children, onVICommand }) {
       <p>{confirmation.operation === CIRCULATION_CONFIRMATION
         ? 'Cette confirmation est une déclaration de l’opérateur, pas un retour capteur indépendant. Aucun renvoi automatique.'
         : 'Une commande acceptée n’est pas une confirmation physique. Aucun renvoi automatique.'}</p>
-      <button type="button" autoFocus onClick={dismiss}>Annuler</button>
-      <button type="button" disabled={confirmation.invalidated} onClick={() => execute(selected.current)}>{confirmation.operation === CIRCULATION_CONFIRMATION
+      <button data-help="Fermer la confirmation sans envoyer la commande." type="button" autoFocus onClick={dismiss}>Annuler</button>
+      <button data-help="Envoyer la commande affichée une seule fois. Vérifier ensuite son résultat dans le journal."
+        type="button" disabled={confirmation.invalidated} onClick={() => execute(selected.current)}>{confirmation.operation === CIRCULATION_CONFIRMATION
         ? 'Oui, l’eau circule physiquement maintenant' : 'Confirmer'}</button>
     </section></div>}
   </Context.Provider>;

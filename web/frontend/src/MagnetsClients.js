@@ -106,19 +106,20 @@ const MagnetsClients = () => {
         <div style={{ marginTop: '12px' }}>
           <p>No magnet/iTest devices found in `/api/devices`.</p>
           <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', marginTop: '8px' }}>
-            <input
+            <input data-help="Enter the full Tango device name to open a supply directly."
               type="text"
               placeholder="Manual device name, e.g. ELYSE/pdu/iTest"
               value={manualDeviceName}
               onChange={(event) => setManualDeviceName(event.target.value)}
               style={{ minWidth: '320px' }}
             />
-            <button type="button" onClick={loadManualDevice} disabled={!manualDeviceName.trim()}>
+            <button data-help="Open the power supply named in the input." type="button" onClick={loadManualDevice} disabled={!manualDeviceName.trim()}>
               Open Manually
             </button>
           </div>
           <p>
-            You can still use the generic browser: <Link to="/device-clients">Device Clients</Link>
+            You can still use the generic browser: <Link data-help="Browse all Tango devices and their attributes."
+              to="/device-clients">Device Clients</Link>
           </p>
         </div>
       )}
@@ -137,7 +138,7 @@ const MagnetsClients = () => {
             <div style={{ display: 'grid', gap: '6px', marginBottom: '10px' }}>
               {availableDevices.map((deviceName) => (
                 <label key={deviceName} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <input
+                  <input data-help="Choose one magnet power supply to inspect."
                     type="radio"
                     name="magnets-device"
                     checked={selectedDeviceName === deviceName}
@@ -147,7 +148,7 @@ const MagnetsClients = () => {
                 </label>
               ))}
             </div>
-            <button
+            <button data-help="Open current readbacks and controls for the selected supply."
               type="button"
               onClick={loadSelectedDevice}
               disabled={!selectedDeviceName}

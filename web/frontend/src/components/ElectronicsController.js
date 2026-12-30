@@ -173,10 +173,11 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
   const field = ({ attribute, label, type = 'number', step = 'any', children }) => (
     <div className="electronics-field">
       <label htmlFor={`${name}-${attribute}`}>{label}</label>
-      {children || <input id={`${name}-${attribute}`} type={type} step={step} value={draft[attribute] ?? ''}
+      {children || <input data-help="Edit the pending value. Set sends it to the generator."
+        id={`${name}-${attribute}`} type={type} step={step} value={draft[attribute] ?? ''}
         disabled={controlsDisabled} onChange={(event) => setDraft((current) => ({ ...current, [attribute]: event.target.value }))} />}
       <span className="electronics-readback">Readback: {values[attribute] ?? '—'}</span>
-      <button type="button" aria-label={`Set ${label}`} disabled={controlsDisabled
+      <button data-help="Write the displayed value to this instrument." type="button" aria-label={`Set ${label}`} disabled={controlsDisabled
         || draft[attribute] == null || String(draft[attribute]).trim() === ''
         || (type === 'number' && !Number.isFinite(Number(draft[attribute])))}
         onClick={() => write(attribute,
@@ -190,13 +191,15 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
       {controlsOnly && isDg645 ? <div className="electronics-controller-header">
         <h2>DG645</h2>
         <div className="electronics-compact-actions">
-          <button type="button" className={`electronics-output ${outputEnabled ? 'is-on' : 'is-off'}`}
+          <button
+            data-help={outputEnabled ? "Put DG645 in standby and stop output triggers." : "Restore the selected trigger source and enable DG645 outputs."} type="button" className={`electronics-output ${outputEnabled ? 'is-on' : 'is-off'}`}
             aria-label="DG645 Output" aria-pressed={triggerAvailable ? outputEnabled : undefined}
             disabled={controlsDisabled || !triggerAvailable}
             onClick={() => write('trigger_source', outputEnabled ? 5 : resumeSource, 'DG645 Output')}>
             {triggerAvailable ? `Output ${outputEnabled ? 'on' : 'off'}` : 'Output'}
           </button>
-          <button type="button" className={`electronics-burst${burstEnabled ? ' is-on' : ''}`}
+          <button data-help="Switch burst generation on or off using the configured timing."
+            type="button" className={`electronics-burst${burstEnabled ? ' is-on' : ''}`}
             aria-label="Burst" aria-pressed={burstAvailable ? burstEnabled : undefined}
             disabled={controlsDisabled || !burstAvailable}
             onClick={() => write('burst_enabled', burstEnabled ? 0 : 1, 'Burst')}>
@@ -207,13 +210,14 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
             onClick={() => execute('scpi_write', `*RCL ${recallSlot}`, `Recall M${recallSlot}`, true)}>
             Recall M{recallSlot}
           </button>}
-          {allDelays && recallSlot != null && <button type="button" disabled={controlsDisabled}
+          {allDelays && recallSlot != null && <button data-help={`Review the overwrite prompt for memory M${recallSlot}. Saving replaces the stored settings.`}
+            type="button" disabled={controlsDisabled}
             onClick={() => {
               if (window.confirm(`Overwrite DG645 memory M${recallSlot} with the current settings?`)) {
                 execute('scpi_write', `*SAV ${recallSlot}`, `Save M${recallSlot}`);
               }
             }}>Save M{recallSlot}</button>}
-          <button type="button" disabled={Boolean(busy)} onClick={() => {
+          <button data-help="Discard pending delay edits and read the generator settings again." type="button" disabled={Boolean(busy)} onClick={() => {
             setDelayEdits({});
             refresh({ resetDraft: true });
           }}>Refresh</button>
@@ -221,9 +225,9 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
       </div> : controlsOnly ? <div className="electronics-controller-header">
         <h2>{title}</h2>
         <div className="electronics-compact-actions">
-          {!initialized && <button type="button" disabled={disabled || Boolean(busy)}
+          {!initialized && <button data-help="Initialize the generator through Tango." type="button" disabled={disabled || Boolean(busy)}
             onClick={() => execute('turn_on', undefined, 'Initialize device')}>Initialize</button>}
-          <button type="button" disabled={Boolean(busy)} onClick={() => refresh()}>Refresh</button>
+          <button data-help="Read the current generator configuration." type="button" disabled={Boolean(busy)} onClick={() => refresh()}>Refresh</button>
         </div>
       </div> : <>
       <div className="electronics-controller-header">
@@ -245,13 +249,15 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
 
       {power.configured && power.on === false && <div className="electronics-alert warning">
         DG645 power is OFF on {power.label}, output {power.outputId}. Power is never enabled automatically.{' '}
-        <Link to="/pdu-clients">Open PDU controls</Link>.
+        <Link data-help="Open power distribution controls for this instrument." to="/pdu-clients">Open PDU controls</Link>.
       </div>}
 
       <div className="electronics-toolbar">
-        <button type="button" className="primary" disabled={Boolean(busy) || (isDg645 && power.on !== true)} onClick={() => execute('turn_on', undefined, 'Initialize device')}>Initialize device</button>
-        <button type="button" disabled={Boolean(busy) || !initialized} onClick={() => execute('turn_off', undefined, 'Release device')}>Release device</button>
-        <button type="button" disabled={Boolean(busy)} onClick={() => refresh()}>Refresh</button>
+        <button data-help="Open the device connection through Tango."
+          type="button" className="primary" disabled={Boolean(busy) || (isDg645 && power.on !== true)} onClick={() => execute('turn_on', undefined, 'Initialize device')}>Initialize device</button>
+        <button data-help="Release the instrument connection through Tango."
+          type="button" disabled={Boolean(busy) || !initialized} onClick={() => execute('turn_off', undefined, 'Release device')}>Release device</button>
+        <button data-help="Request a fresh set of instrument readings." type="button" disabled={Boolean(busy)} onClick={() => refresh()}>Refresh</button>
         {busy && <span className="electronics-busy">{busy}…</span>}
       </div>
       </>}
@@ -264,13 +270,16 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
         <div className="electronics-panel">
           <h3>Output</h3>
           <div className="electronics-toggle-row"><span>Channel output</span><strong>{Number(values.output_enabled) ? 'ON' : 'OFF'}</strong>
-            <button type="button" disabled={controlsDisabled} onClick={() => write('output_enabled', Number(values.output_enabled) ? 0 : 1, 'Output')}>{Number(values.output_enabled) ? 'Turn off' : 'Turn on'}</button></div>
+            <button data-help="Switch the physical signal output on or off."
+              type="button" disabled={controlsDisabled} onClick={() => write('output_enabled', Number(values.output_enabled) ? 0 : 1, 'Output')}>{Number(values.output_enabled) ? 'Turn off' : 'Turn on'}</button></div>
           <div className="electronics-toggle-row"><span>Burst mode</span><strong>{Number(values.burst_enabled) ? 'ON' : 'OFF'}</strong>
-            <button type="button" disabled={controlsDisabled} onClick={() => write('burst_enabled', Number(values.burst_enabled) ? 0 : 1, 'Burst mode')}>{Number(values.burst_enabled) ? 'Disable' : 'Enable'}</button></div>
+            <button data-help="Toggle burst generation using the current parameters."
+              type="button" disabled={controlsDisabled} onClick={() => write('burst_enabled', Number(values.burst_enabled) ? 0 : 1, 'Burst mode')}>{Number(values.burst_enabled) ? 'Disable' : 'Enable'}</button></div>
         </div>
         <div className="electronics-panel electronics-settings-panel">
           <h3>Waveform</h3>
-          {field({ attribute: 'waveform', label: 'Function', type: 'text', children: <select id={`${name}-waveform`} disabled={controlsDisabled} value={draft.waveform ?? 'SIN'} onChange={(event) => setDraft((current) => ({ ...current, waveform: event.target.value }))}>{['SIN', 'SQU', 'RAMP', 'NOIS', 'DC', 'USER'].map((item) => <option key={item}>{item}</option>)}</select> })}
+          {field({ attribute: 'waveform', label: 'Function', type: 'text', children: <select data-help="Choose a waveform for the pending configuration."
+            id={`${name}-waveform`} disabled={controlsDisabled} value={draft.waveform ?? 'SIN'} onChange={(event) => setDraft((current) => ({ ...current, waveform: event.target.value }))}>{['SIN', 'SQU', 'RAMP', 'NOIS', 'DC', 'USER'].map((item) => <option key={item}>{item}</option>)}</select> })}
           {field({ attribute: 'frequency_hz', label: 'Frequency (Hz)' })}
           {field({ attribute: 'amplitude_vpp', label: 'Amplitude (Vpp)' })}
           {field({ attribute: 'offset_v', label: 'Offset (V)' })}
@@ -280,12 +289,14 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
       {isDg645 && <div className="electronics-control-grid">
         <div className="electronics-panel electronics-settings-panel">
           <h3>Trigger and burst</h3>
-          {field({ attribute: 'trigger_source', label: 'Trigger source', children: <select id={`${name}-trigger_source`} disabled={controlsDisabled} value={draft.trigger_source ?? ''} onChange={(event) => setDraft((current) => ({ ...current, trigger_source: Number(event.target.value) }))}>
+          {field({ attribute: 'trigger_source', label: 'Trigger source', children: <select data-help="Choose the trigger source for the pending configuration."
+            id={`${name}-trigger_source`} disabled={controlsDisabled} value={draft.trigger_source ?? ''} onChange={(event) => setDraft((current) => ({ ...current, trigger_source: Number(event.target.value) }))}>
             <option value="" disabled>Unavailable</option>
             {TRIGGER_SOURCES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select> })}
           {field({ attribute: 'trigger_rate_hz', label: 'Internal rate (Hz)' })}
-          {!controlsOnly && <div className="electronics-toggle-row"><span>Burst mode</span><strong>{burstEnabled ? 'ON' : 'OFF'}</strong><button type="button" disabled={controlsDisabled || !burstAvailable} onClick={() => write('burst_enabled', burstEnabled ? 0 : 1, 'Burst mode')}>{burstEnabled ? 'Disable' : 'Enable'}</button></div>}
+          {!controlsOnly && <div className="electronics-toggle-row"><span>Burst mode</span><strong>{burstEnabled ? 'ON' : 'OFF'}</strong><button data-help="Switch the generator between burst and normal operation."
+            type="button" disabled={controlsDisabled || !burstAvailable} onClick={() => write('burst_enabled', burstEnabled ? 0 : 1, 'Burst mode')}>{burstEnabled ? 'Disable' : 'Enable'}</button></div>}
           {field({ attribute: 'burst_count', label: 'Burst count', step: '1' })}
           {field({ attribute: 'burst_period_s', label: 'Burst period (s)' })}
         </div>
@@ -301,14 +312,16 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
               }));
               return <div key={channel} className="electronics-delay-row">
                 <strong>{channel}</strong>
-                <select aria-label={`Reference ${channel}`} value={edited.reference} disabled={controlsDisabled}
+                <select data-help="Select the event from which this channel delay is measured."
+                  aria-label={`Reference ${channel}`} value={edited.reference} disabled={controlsDisabled}
                   onChange={event => edit({ reference: event.target.value })}>
                   {DELAY_REFERENCES.filter(ref => ref !== channel).map(ref => <option key={ref}>{ref}</option>)}
                 </select>
-                <input aria-label={`Delay ${channel} (s)`} type="number" step="any"
+                <input data-help="Enter an offset in seconds relative to the selected event." aria-label={`Delay ${channel} (s)`} type="number" step="any"
                   value={edited.seconds} disabled={controlsDisabled}
                   onChange={event => edit({ seconds: event.target.value })} />
-                <button type="button" disabled={controlsDisabled || !delayEdits[channel] || !edited.seconds.trim()
+                <button data-help="Send this channel’s reference and delay together."
+                  type="button" disabled={controlsDisabled || !delayEdits[channel] || !edited.seconds.trim()
                   || !Number.isFinite(Number(edited.seconds)) || edited.reference === channel}
                   onClick={async () => {
                     if (await execute('set_delay', `${channel},${edited.reference},${edited.seconds}`, `Set delay ${channel}`)) {
@@ -322,10 +335,14 @@ const ElectronicsController = ({ device, controlsOnly = false, disabled = false,
               </div>;
             })}
           </div> : <div className="electronics-delay-form">
-            <label>Channel<select disabled={controlsDisabled} value={delay.channel} onChange={(event) => setDelay(delayFromReadback(event.target.value, delays))}>{DELAY_CHANNELS.map((item) => <option key={item}>{item}</option>)}</select></label>
-            <label>Reference<select disabled={controlsDisabled} value={delay.reference} onChange={(event) => setDelay((current) => ({ ...current, reference: event.target.value }))}>{DELAY_REFERENCES.map((item) => <option key={item}>{item}</option>)}</select></label>
-            <label>Delay (s)<input disabled={controlsDisabled} type="number" step="any" value={delay.seconds} onChange={(event) => setDelay((current) => ({ ...current, seconds: event.target.value }))} /></label>
-            <button type="button" className="primary" disabled={controlsDisabled || !delay.seconds.trim()
+            <label>Channel<select data-help="Choose a delay channel and load its current parameters."
+              disabled={controlsDisabled} value={delay.channel} onChange={(event) => setDelay(delayFromReadback(event.target.value, delays))}>{DELAY_CHANNELS.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Reference<select data-help="Select the reference event for this channel."
+              disabled={controlsDisabled} value={delay.reference} onChange={(event) => setDelay((current) => ({ ...current, reference: event.target.value }))}>{DELAY_REFERENCES.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Delay (s)<input data-help="Time offset in seconds from the reference event."
+              disabled={controlsDisabled} type="number" step="any" value={delay.seconds} onChange={(event) => setDelay((current) => ({ ...current, seconds: event.target.value }))} /></label>
+            <button data-help="Write the selected reference and time offset to the delay channel."
+              type="button" className="primary" disabled={controlsDisabled || !delay.seconds.trim()
               || !Number.isFinite(Number(delay.seconds)) || delay.channel === delay.reference}
               onClick={() => execute('set_delay', `${delay.channel},${delay.reference},${delay.seconds}`, `Set delay ${delay.channel}`)}>Set delay</button>
           </div>}

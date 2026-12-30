@@ -29,7 +29,8 @@ function Modal({title, cancel, children}) {
   }, []);
   return createPortal(<dialog className="vd2-plan" ref={ref} aria-label={title}
     onCancel={e => { e.preventDefault(); cancel?.(); }}>
-    <header><strong>{title}</strong>{cancel && <button type="button" aria-label="Close plan" onClick={cancel}>×</button>}</header>
+    <header><strong>{title}</strong>{cancel && <button data-help="Close this plan window without applying further changes."
+      type="button" aria-label="Close plan" onClick={cancel}>×</button>}</header>
     {children}
   </dialog>, document.body);
 }
@@ -109,20 +110,22 @@ function Editor({config, plan, save, cancel, title, storedError}) {
     {!key && !error && <p>Loading samples…</p>}
     {key && <>
       {(available || cherenkov) && <div className="vd2-plan-bruit">
-        <label><input type="checkbox" checked={cherenkov} onChange={e => setCherenkov(e.target.checked)} />
+        <label><input data-help="Include a Cherenkov step for each measurement. Review the required sync, sweep and gain limits."
+          type="checkbox" checked={cherenkov} onChange={e => setCherenkov(e.target.checked)} />
           Cherenkov for each measurement</label>
         {cherenkov && <small>Flash blocked · Gain 20–30 · ≥40 rows before pulse
           {mode !== 'fluorescence' && ' · 30 correction rows · Auto targets P99 >10,000 counts'}</small>}
       </div>}
       {!timingOk && <small role="alert">Check 5 Hz external sync, flash sweep ≤5 µs and II-Gain limit ≥20.<HelpLink topic="vd2-plan-check" /></small>}
       <div className="vd2-plan-bruit">
-        <label>Bruit <select value={source} onChange={e => setSource(e.target.value)}>
+        <label>Bruit <select data-help="Choose a shared background, an individual one for each row or a compatible saved background."
+          value={source} onChange={e => setSource(e.target.value)}>
           <option value="shared">{cherenkov ? 'Shared per sweep and gain' : 'Shared per gain'}</option>
           <option value="individual">One per measurement</option>
           <option value="reuse">Reuse project Bruit</option>
         </select></label>
         {source === 'shared' && <label>Shared Bruit frames
-          <input type="number" min={minimum} max="65535" step="1" value={sharedFrames}
+          <input data-help="Dark frames to average for each shared background." type="number" min={minimum} max="65535" step="1" value={sharedFrames}
             aria-invalid={!validNoise(sharedFrames)} onChange={e => setSharedFrames(e.target.value)} />
         </label>}
       </div>
@@ -130,35 +133,41 @@ function Editor({config, plan, save, cancel, title, storedError}) {
       {!noiseOk && <small role="alert">{source === 'reuse' ? 'Missing project Bruit for a selected gain. Choose Shared per gain.'
         : 'Enter a whole number of Bruit frames from ' + minimum + ' to 65535.'}<HelpLink topic={mode === 'fluorescence' ? 'vd2-fluo-bruit' : 'vd2-background'} /></small>}
       <div className="vd2-plan-table"><table>
-        <thead><tr><th><input type="checkbox" aria-label="Select all samples" checked={selected.length === rows.length}
+        <thead><tr><th><input data-help="Include or exclude all sample rows in this plan."
+          type="checkbox" aria-label="Select all samples" checked={selected.length === rows.length}
           onChange={e => setRows(rows.map(r => ({...r, selected:e.target.checked})))} /></th>
           <th>Sample</th><th>mm</th>{cherenkov && <th>Sweep</th>}<th>II-Gain</th><th>{unit}</th>{perSample && <th>Bruit frames</th>}<th>Measurements</th></tr></thead>
         <tbody>{rows.map((r,i) => <tr key={r.id} data-selected={r.selected}>
-          <td><input aria-label={'Include ' + r.name} type="checkbox" checked={r.selected}
+          <td><input data-help="Include this measurement when the saved plan runs." aria-label={'Include ' + r.name} type="checkbox" checked={r.selected}
             onChange={e => change(i,{selected:e.target.checked})} /></td>
           <td>{r.name}</td><td>{r.mm}</td>
-          {cherenkov && <td><select value={sweep(r)} aria-label={'Sweep for ' + r.name}
+          {cherenkov && <td><select data-help="Set the streak sweep for this row of the plan." value={sweep(r)} aria-label={'Sweep for ' + r.name}
             onChange={e=>change(i,{sweep:e.target.value === currentSweep ? null : e.target.value,selected:true})}>
             {flashSweeps.map(t=><option key={t} value={t}>{t.replace('us','µs')}{t === currentSweep ? ' · current' : ''}</option>)}
           </select></td>}
           <td>{cherenkov && mode !== 'fluorescence' && <label title="Start at 0, up to 30 or the camera limit. Target >10,000 counts.">
             <input type="checkbox" aria-label={'Auto gain for ' + r.name} checked={r.automatic}
               onChange={e=>change(i,{automatic:e.target.checked,selected:true})}/>Auto</label>}
-          {!(cherenkov && r.automatic) && <input type="number" min="0" max={maxGain} step="1" value={r.gain}
+          {!(cherenkov && r.automatic) && <input data-help="Set the intensifier gain for this measurement only."
+            type="number" min="0" max={maxGain} step="1" value={r.gain}
             aria-label={'II-Gain for ' + r.name} aria-invalid={r.selected && !validGain(r.gain, maxGain)}
             onChange={e => change(i,{gain:e.target.value,selected:true})} />}</td>
-          <td><input type="number" min="1" max={max} step="1" value={r.count} aria-label={unit + ' for ' + r.name}
+          <td><input data-help="Enter the number of pairs or signal integrations for this row."
+            type="number" min="1" max={max} step="1" value={r.count} aria-label={unit + ' for ' + r.name}
             aria-invalid={r.selected && !valid(r)} onChange={e => change(i,{count:e.target.value,selected:true})} /></td>
-          {perSample && <td><input type="number" min={minimum} max="65535" step="1"
+          {perSample && <td><input data-help="Number of dark frames to collect for this measurement." type="number" min={minimum} max="65535" step="1"
             value={r.bruitFrames ?? sharedFrames} aria-label={'Bruit frames for ' + r.name}
             aria-invalid={r.selected && !validNoise(r.bruitFrames ?? sharedFrames)}
             onChange={e => change(i,{bruitFrames:e.target.value,selected:true})} /></td>}
-          <td><button type="button" disabled={!i} aria-label={'Move ' + r.name + ' up'} onClick={() => shift(i,-1)}>↑</button>
-            <button type="button" disabled={i === rows.length-1} aria-label={'Move ' + r.name + ' down'} onClick={() => shift(i,1)}>↓</button>
+          <td><button data-help="Move this measurement earlier in the sequence. The stage stays in place."
+            type="button" disabled={!i} aria-label={'Move ' + r.name + ' up'} onClick={() => shift(i,-1)}>↑</button>
+            <button data-help="Move this measurement later in the sequence. The stage stays in place."
+              type="button" disabled={i === rows.length-1} aria-label={'Move ' + r.name + ' down'} onClick={() => shift(i,1)}>↓</button>
             <button type="button" aria-label={'Duplicate ' + r.name} title="Repeat this sample with independent settings"
               onClick={() => duplicate(i)}>+ Repeat</button>
             {rows.some(other => other.index === r.index && other.id !== r.id) &&
-              <button type="button" aria-label={'Remove ' + r.name} onClick={() => setRows(rows.filter(row => row.id !== r.id))}>×</button>}</td>
+              <button data-help="Remove this measurement from the plan without deleting recorded files."
+                type="button" aria-label={'Remove ' + r.name} onClick={() => setRows(rows.filter(row => row.id !== r.id))}>×</button>}</td>
         </tr>)}</tbody>
       </table></div>
       {noiseOk && gainsOk && <small>{source === 'reuse' ? 'Reuse a matching project Bruit for each gain.'
@@ -185,7 +194,7 @@ function Editor({config, plan, save, cancel, title, storedError}) {
     </>}
     <small>Saved in this browser for this project. Right-click Do Measurement to start the plan.</small>
     <footer>{(plan || storedError) && <button type="button" data-help="Delete this saved plan from this browser. Recorded files stay in the project." onClick={() => apply(null)}>Clear plan</button>}
-      <button type="button" onClick={cancel}>Cancel</button>
+      <button data-help="Discard the pending edits and retain the saved plan." type="button" onClick={cancel}>Cancel</button>
       <button type="button" className="primary" disabled={!enabled}
         data-help="Save the selected rows without starting a recording. Right-click Do Measurement to start the plan."
         onClick={() => apply({rows:selected, source, sharedFrames, key, cherenkov,
@@ -326,7 +335,8 @@ export default function useMeasurementPlan(config) {
       setStatus(old => old && {...old, message:error.message});
     } finally { setChecking(false); }
   };
-  const recheckButton = interruption && !running && <button type="button" disabled={checking}
+  const recheckButton = interruption && !running && <button data-help="Check the unresolved operation against the current VD2 status before retrying."
+    type="button" disabled={checking}
     onClick={recheck}>{checking ? 'Checking VD2…' : 'Check interrupted plan'}</button>;
   const row = status && plan?.rows[status.index];
   const button = config.sampleMap && <>
@@ -342,9 +352,12 @@ export default function useMeasurementPlan(config) {
       {row && <h3>{status.index + 1} / {plan.rows.length} · {row.name} · {row.mm} mm · {plan.cherenkov && (row.sweep ?? status.initialSweep) + ' · '}
         II-Gain {plan.cherenkov && row.automatic ? 'Auto' : row.gain}</h3>}
       <p role={status.error ? 'alert' : 'status'}>{status.message}{status.error && <HelpLink area="vd2" message={status.message} fallback="vd2-plan-check" />}</p>
-      <footer>{status.done ? <>{recheckButton}<button type="button" onClick={() => setStatus(null)}>Done</button></> : <>
-        <button type="button" className="stop" disabled={status.stopping} onClick={stop}>Stop plan</button>
-        {status.button && <button type="button" className="primary" onClick={confirm}>{status.button}</button>}
+      <footer>{status.done ? <>{recheckButton}<button data-help="Close this report. The saved plan remains available for another run."
+        type="button" onClick={() => setStatus(null)}>Done</button></> : <>
+        <button data-help="Request a stop to the current plan. Check the last completed row before starting again."
+          type="button" className="stop" disabled={status.stopping} onClick={stop}>Stop plan</button>
+        {status.button && <button data-help="Confirm the displayed step only after verifying the requested physical condition."
+          type="button" className="primary" onClick={confirm}>{status.button}</button>}
       </>}</footer>
     </Modal>}
   </>;

@@ -107,11 +107,12 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>DAQmx Control</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/daqmx-clients")}>
+              <button data-help="Inspect counters, input readings and digital outputs on the TRANCON card."
+                type="button" className="modal-link" onClick={() => openRoute("/daqmx-clients")}>
                 Open TRANCON DAQ Controls
               </button>
             </div>
-            <button onClick={() => setShowDAQmxModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowDAQmxModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -122,11 +123,12 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>Vacuum Monitoring</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/vacuum-clients")}>
+              <button data-help="Inspect vacuum readings and channel history."
+                type="button" className="modal-link" onClick={() => openRoute("/vacuum-clients")}>
                 Open Vacuum Clients
               </button>
             </div>
-            <button onClick={() => setShowVacuumModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowVacuumModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -137,11 +139,12 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>PDU - NETIO Clients</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/pdu-clients")}>
+              <button data-help="Monitor power consumption and control individual outlets."
+                type="button" className="modal-link" onClick={() => openRoute("/pdu-clients")}>
                 Open PDU Clients
               </button>
             </div>
-            <button onClick={() => setShowPDUModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowPDUModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -152,20 +155,23 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>Motorized Devices</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/standa-motors")}>
+              <button data-help="Open motor position and movement controls."
+                type="button" className="modal-link" onClick={() => openRoute("/standa-motors")}>
                 Standa Motors Control
               </button>
-              <button type="button" className="modal-link" onClick={() => openBackendPage("/owis_ps90.html")}>
+              <button data-help="Inspect OWIS axes and command stage motion."
+                type="button" className="modal-link" onClick={() => openBackendPage("/owis_ps90.html")}>
                 OWIS PS90 Control
               </button>
-              <button type="button" className="modal-link" onClick={() => openRoute("/zaber-stage")}>
+              <button data-help="Inspect and position the mirror stage." type="button" className="modal-link" onClick={() => openRoute("/zaber-stage")}>
                 Zaber mirror stage
               </button>
-              <button type="button" className="modal-link" onClick={() => openRoute("/neutral-density-filter")}>
+              <button data-help="Open the neutral density filter position control."
+                type="button" className="modal-link" onClick={() => openRoute("/neutral-density-filter")}>
                 Kinesis · Thorlabs ND filter
               </button>
             </div>
-            <button onClick={() => setShowMotorizedModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowMotorizedModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -176,14 +182,16 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>Cameras - Camera Controllers</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/cameras-clients")}>
+              <button data-help="Select Basler cameras and control image acquisition."
+                type="button" className="modal-link" onClick={() => openRoute("/cameras-clients")}>
                 Open Basler Cameras
               </button>
-              <button type="button" className="modal-link" onClick={() => openRoute("/spectroscopy-clients")}>
+              <button data-help="Open Newton CCD and spectrograph controls."
+                type="button" className="modal-link" onClick={() => openRoute("/spectroscopy-clients")}>
                 Open Spectroscopy
               </button>
             </div>
-            <button onClick={() => setShowCamerasModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowCamerasModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -194,11 +202,12 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>Magnets - Itest</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/magnets-clients")}>
+              <button data-help="Inspect measured currents and set magnet targets."
+                type="button" className="modal-link" onClick={() => openRoute("/magnets-clients")}>
                 Open Magnets Clients
               </button>
             </div>
-            <button onClick={() => setShowMagnetsModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowMagnetsModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -209,11 +218,12 @@ const Equipment = () => {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <h2>Laser Pointing</h2>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/laser-pointing-clients")}>
+              <button data-help="Open pointing cameras, mirror controls and automatic alignment."
+                type="button" className="modal-link" onClick={() => openRoute("/laser-pointing-clients")}>
                 Open Laser Pointing Controllers
               </button>
             </div>
-            <button onClick={() => setShowLaserPointingModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowLaserPointingModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -227,14 +237,15 @@ const Equipment = () => {
               Keysight waveform generators, SRS DG645 digital delay generators, and TOPAS.
             </p>
             <div className="modal-links">
-              <button type="button" className="modal-link" onClick={() => openRoute("/electronics-clients")}>
+              <button data-help="Open signal generator and timing controls."
+                type="button" className="modal-link" onClick={() => openRoute("/electronics-clients")}>
                 Open Electronics Controllers
               </button>
-              <button type="button" className="modal-link" onClick={() => openRoute("/topas")}>
+              <button data-help="Open wavelength, shutter and motor controls." type="button" className="modal-link" onClick={() => openRoute("/topas")}>
                 TOPAS
               </button>
             </div>
-            <button onClick={() => setShowElectronicsModal(false)} className="modal-close">Close</button>
+            <button data-help="Close the equipment chooser." onClick={() => setShowElectronicsModal(false)} className="modal-close">Close</button>
           </div>
         </div>
       )}
@@ -243,6 +254,8 @@ const Equipment = () => {
         {equipmentItems.map(item => (
           <div 
             className={`equipment-card ${selectedEquipment === item.id ? 'selected' : ''}`}
+            data-help={item.id === 7 ? 'The pump controls are not yet connected to this page.'
+              : `Choose a ${item.label} control panel. Selecting this card does not start equipment.`}
             key={item.id}
             onClick={() => updateWidget(item.id)}
           >

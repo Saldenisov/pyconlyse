@@ -163,24 +163,26 @@ const ParametersZone = ({
       </div>
       <div className="parameter-field parameter-field-wide">
         <label htmlFor="treatment-save-folder">Save Folder</label>
-        <input id="treatment-save-folder" type="text" value={draftSaveFolder} disabled={busy}
+        <input data-help="Select the server directory for the calculated result."
+          id="treatment-save-folder" type="text" value={draftSaveFolder} disabled={busy}
           onChange={event => onDraftSaveFolderChange(event.target.value)} onBlur={onCommitSaveFolder}
           placeholder="Select a folder inside the treatment root" />
       </div>
       <div className="parameter-field parameter-field-wide">
         <label htmlFor="treatment-save-name">Save File Name</label>
-        <input id="treatment-save-name" type="text" value={draftSaveFileName} disabled={busy}
+        <input data-help="Enter a file name for the exported DAT." id="treatment-save-name" type="text" value={draftSaveFileName} disabled={busy}
           onChange={event => onDraftSaveFileNameChange(event.target.value)} onBlur={onCommitSaveFileName}
           placeholder="result.dat" />
       </div>
-      {onSave && <button type="button" onPointerDown={event => event.preventDefault()} onClick={onSave} disabled={busy || !session.result_ready}>Save Result</button>}
+      {onSave && <button data-help="Write the calculated result to the selected destination."
+        type="button" onPointerDown={event => event.preventDefault()} onClick={onSave} disabled={busy || !session.result_ready}>Save Result</button>}
       </>}
       {!compact && <details className="treatment-advanced-settings">
-        <summary>Advanced settings</summary>
+        <summary data-help="Review input assignment, calculation method and session controls.">Advanced settings</summary>
         <div className="treatment-settings-fields">
       <div className="parameter-field">
         <label>Experiment Type:</label>
-        <select
+        <select data-help="Choose the experiment format used to interpret the input files."
           aria-label="Experiment type" disabled={busy}
           value={session.exp_type}
           onChange={(event) => onConfigChange({ exp_type: event.target.value })}
@@ -194,7 +196,7 @@ const ParametersZone = ({
       </div>
       <div className="parameter-field">
         <label>Assign As:</label>
-        <select
+        <select data-help="Choose the role for the next input file."
           aria-label="Assign as" disabled={busy}
           value={session.selected_data_type}
           onChange={(event) =>
@@ -210,7 +212,7 @@ const ParametersZone = ({
       </div>
       <div className="parameter-field">
         <label>Calculation Mode:</label>
-        <select
+        <select data-help="Select how the inputs are combined to calculate OD."
           aria-label="Calculation mode"
           value={session.calc_mode}
           disabled={busy || (profileName !== 'VD2' && isAbsBaseNoiseMode)}
@@ -225,8 +227,9 @@ const ParametersZone = ({
         </select>
       </div>
       <div className="parameter-actions">
-        {onAverageNoise && <button type="button" onClick={onAverageNoise} disabled={busy || !canAverageNoise}>Average Noise</button>}
-        <button onClick={onReset} disabled={busy}>Reset Session</button>
+        {onAverageNoise && <button data-help="Average the assigned background maps for this session."
+          type="button" onClick={onAverageNoise} disabled={busy || !canAverageNoise}>Average Noise</button>}
+        <button data-help="Reset the current treatment session. Save any needed results first." onClick={onReset} disabled={busy}>Reset Session</button>
       </div>
         </div>
       </details>}

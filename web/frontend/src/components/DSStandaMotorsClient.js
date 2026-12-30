@@ -209,8 +209,10 @@ function CompactMotor({motor, label, target, setTarget, ready, busy, move, stop,
         title={limitsVerified ? limitMin + '–' + limitMax + ' ' + unit + ' · Right-click for step and refresh' : 'Limits unavailable'}
         value={target} onChange={event => setTarget(event.target.value)} onKeyDown={jog.targetKeyDown}/>
       {jog.controls}
-      <button type="submit" disabled={!valid} aria-label={'Move ' + label + ' to target'}>Move</button>
-      <button type="button" className="motion-stop" disabled={!busy && state !== 'MOVING'} onClick={stop}>Stop</button>
+      <button data-help="Move this axis to the entered absolute position."
+        type="submit" disabled={!valid} aria-label={'Move ' + label + ' to target'}>Move</button>
+      <button data-help="Request a stop on this axis and check the position readback."
+        type="button" className="motion-stop" disabled={!busy && state !== 'MOVING'} onClick={stop}>Stop</button>
     </form>
     {(!limitsVerified || motor.error) && <small role="alert">{motor.error || 'Limits unavailable'}</small>}
   </div>;
@@ -535,7 +537,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
             ◄◄
           </button>
           
-          <input
+          <input data-help="Enter an absolute target. Press Enter or Move to send it."
             type="number"
             aria-label={`${label} target`}
             className="position-input"
@@ -549,7 +551,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
             }}
             disabled={!canMove}
           />
-          <button type="submit" className="motor-btn" disabled={!canMove || !target.trim()}
+          <button data-help="Request an absolute move to this target." type="submit" className="motor-btn" disabled={!canMove || !target.trim()}
             aria-label={`Move ${label} to target`}>{moving[motorName] ? 'Moving…' : 'Move'}</button>
           
           <button 
@@ -565,7 +567,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
 
         <div className="step-selector">
           <label>Step size:</label>
-          <select 
+          <select data-help="Choose the distance for each relative movement."
             value={relativeSteps[motorName] || 1}
             onChange={(e) => setRelativeStep(motorName, parseFloat(e.target.value))}
           >
@@ -630,7 +632,8 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
 
   return (
     <div className={`standa-client${compact ? ' standa-client-compact' : ''}${singleCompact ? ' standa-client-single' : ''}`}>
-      {compact ? (!singleCompact && <button type="button" onClick={fetchAllMotorsData}>Refresh optics</button>) : (
+      {compact ? (!singleCompact && <button data-help="Read the current states and positions of the optical components."
+        type="button" onClick={fetchAllMotorsData}>Refresh optics</button>) : (
       <div className="client-header">
         <h2>Standa Motorized Stages</h2>
         <div className="header-controls">
@@ -638,7 +641,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
             {!usingOverride && (
               <>
                 <label>Configuration:</label>
-                <select
+                <select data-help="Choose which motor configuration to display."
                   value={selectedConfig}
                   onChange={(e) => setSelectedConfig(e.target.value)}
                 >
@@ -656,7 +659,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
             <span className={`status ${connected ? 'connected' : 'disconnected'}`}>
               {connected ? '🟢 Connected' : '🔴 Disconnected'}
             </span>
-            <button 
+            <button data-help="Start or pause position monitoring without stopping a motor."
               className={`monitor-btn ${monitoring ? 'active' : ''}`}
               onClick={toggleMonitoring}
               disabled={!connected}
@@ -674,7 +677,7 @@ const DSStandaMotorsClient = ({ defaultConfig = "V0_short", motorOverride = null
       {error && (
         <div className="error-alert">
           <strong>Error:</strong> {error}
-          <button onClick={fetchAllMotorsData}>Retry</button>
+          <button data-help="Read motor states and positions again." onClick={fetchAllMotorsData}>Retry</button>
         </div>
       )}
 

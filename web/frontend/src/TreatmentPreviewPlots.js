@@ -207,8 +207,9 @@ function FloatingPlot({ active, comparisons, kind, title, open, minimized, onMin
         onLostPointerCapture={() => { drag.current = null; }} onPointerUp={() => { drag.current = null; }}>
         <strong>{title}</strong>
         {scale?.button}
-        <button type="button" onClick={onMinimize}>{minimized ? 'Restore' : 'Minimize'}</button>
-        <button type="button" aria-label={'Close ' + title} onClick={onClose}>×</button>
+        <button data-help="Minimize or restore this plot without clearing its curves."
+          type="button" onClick={onMinimize}>{minimized ? 'Restore' : 'Minimize'}</button>
+        <button data-help="Close this plot panel." type="button" aria-label={'Close ' + title} onClick={onClose}>×</button>
       </header>
       <div className="treatment-floating-plot__body" hidden={minimized}>
         <LinePlot active={active} comparisons={comparisons} kind={kind} title={title} expanded log={scale?.log} />
@@ -244,7 +245,8 @@ export default function TreatmentPreviewPlots({ active, comparisons, setComparis
       return <section key={kind} className="treatment-preview-plot">
       <div className="treatment-preview-plot__controls">
         {scale?.button}
-        {setComparisons && <button type="button" disabled={addDisabled || added} onClick={() => addCurve(kind)}>
+        {setComparisons && <button data-help="Add another curve to compare with the current selection."
+          type="button" disabled={addDisabled || added} onClick={() => addCurve(kind)}>
           Add {kind}
         </button>}
         <button type="button" className="treatment-preview-plot__open" title={'Open ' + title + ' in a window'}

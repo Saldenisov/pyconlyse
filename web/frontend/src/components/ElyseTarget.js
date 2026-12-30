@@ -162,10 +162,12 @@ export default function ElyseTarget({row, telemetry, readOnly, onActive, minimal
     </div>
     {menu && <div className="elyse-step-menu" role="group" aria-label={row.label + ' wheel step'}>
       <strong>Wheel step · {row.unit}</strong>
-      <div>{wheelChoices(row).map(value => <button key={value} type="button" aria-pressed={value === step}
+      <div>{wheelChoices(row).map(value => <button data-help="Set the increment used by the wheel and arrow buttons."
+        key={value} type="button" aria-pressed={value === step}
         onClick={()=>{setStep(value);setMessage('');setMenu(false);input.current?.focus();}}>{value} {row.unit}</button>)}</div>
       <span>Current mode in SuperVision</span>
-      <div>{[1,10].map(mode => <button key={mode} type="button" disabled={!session || !available}
+      <div>{[1,10].map(mode => <button data-help="Match the current multiplier shown in SuperVision. This choice does not switch the instrument."
+        key={mode} type="button" disabled={!session || !available}
         aria-pressed={currentRange?.mode === mode}
         onClick={()=>{
           setRange({session,mode,at:sample.value});
@@ -173,7 +175,8 @@ export default function ElyseTarget({row, telemetry, readOnly, onActive, minimal
         }}>X{mode}</button>)}</div>
     </div>}
     {running && <div className="elyse-follow"><output>{format(confirmed)} → {format(target)}</output>
-      <button type="button" onClick={stop} aria-label={'Stop ' + row.label}>Stop</button></div>}
+      <button data-help="Stop sending further changes to this target. Check the last confirmed value."
+        type="button" onClick={stop} aria-label={'Stop ' + row.label}>Stop</button></div>}
     {message && <small role="alert">{message}</small>}
   </div>;
 }

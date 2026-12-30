@@ -54,23 +54,30 @@ export default function VD2FolderPicker({value,onChange,disabled=false,kind='fol
         title={manifest?'Choose manifest on server':'Choose folder on server'} disabled={disabled} onClick={show}>…</button></span>
     {open&&<div className="server-session-backdrop" onClick={close}>
       <section role="dialog" aria-modal="true" aria-label={chooserLabel} tabIndex="-1" ref={dialog} onKeyDown={keys} onClick={event=>event.stopPropagation()}>
-        <header><strong>{manifest?'Manifest JSON':inputLabel}</strong><button type="button" onClick={close}>Cancel</button></header>
+        <header><strong>{manifest?'Manifest JSON':inputLabel}</strong><button data-help="Return without changing the selected destination."
+          type="button" onClick={close}>Cancel</button></header>
         <form onSubmit={event=>{event.preventDefault();load(draft);}} className="vd2-folder-path">
-          <input aria-label={experiment==='v0'?'Folder path':'Folder path on Everest'} value={draft} onChange={event=>setDraft(event.target.value)} />
-          <button type="submit" disabled={busy}>Open</button>
-          <button type="button" disabled={busy||!listing?.parent} onClick={()=>load(listing.parent)}>Up</button>
-          <button type="button" disabled={busy} onClick={()=>load('')}>Data root</button>
+          <input data-help="Enter a path on the server and press Enter to inspect it."
+            aria-label={experiment==='v0'?'Folder path':'Folder path on Everest'} value={draft} onChange={event=>setDraft(event.target.value)} />
+          <button data-help="Inspect this server path before choosing it." type="submit" disabled={busy}>Open</button>
+          <button data-help="Browse the parent directory." type="button" disabled={busy||!listing?.parent} onClick={()=>load(listing.parent)}>Up</button>
+          <button data-help="Return to the configured data directory." type="button" disabled={busy} onClick={()=>load('')}>Data root</button>
         </form>
         {busy&&<p role="status">Loading folders…</p>}{error&&<p role="alert">{error}<HelpLink topic={manifest ? 'treatment-path' : experiment === 'v0' ? 'v0-folder-check' : 'vd2-folder-check'} /></p>}
         {listing?.missing&&!manifest&&<div role="status">
           <p>Folder does not exist. Create {listing.folder} or choose an existing folder.</p>
-          <button type="button" disabled={disabled||busy} onClick={create}>Create folder</button>
-          <button type="button" disabled={busy} onClick={()=>load(listing.root || '')}>Choose existing folder</button>
+          <button data-help="Create the missing directory at the displayed server path."
+            type="button" disabled={disabled||busy} onClick={create}>Create folder</button>
+          <button data-help="Return to the server tree to choose a different location."
+            type="button" disabled={busy} onClick={()=>load(listing.root || '')}>Choose existing folder</button>
         </div>}
-        {listing&&!listing.missing&&<><p>{listing.folder}</p><div className="server-session-list">{listing.folders.map(folder=><button type="button" key={folder.path} onClick={()=>load(folder.path)}>▸ {folder.name}</button>)}
-          {manifest&&(listing.files||[]).map(file=><button type="button" key={file.path} disabled={disabled} onClick={()=>{onChoose(cleanServerPath(file.path));close();}}>▤ {file.name}</button>)}</div>
+        {listing&&!listing.missing&&<><p>{listing.folder}</p><div className="server-session-list">{listing.folders.map(folder=><button data-help="Browse this subfolder before making a selection."
+          type="button" key={folder.path} onClick={()=>load(folder.path)}>▸ {folder.name}</button>)}
+          {manifest&&(listing.files||[]).map(file=><button data-help="Choose this manifest JSON file and close the browser."
+            type="button" key={file.path} disabled={disabled} onClick={()=>{onChoose(cleanServerPath(file.path));close();}}>▤ {file.name}</button>)}</div>
           {!listing.folders.length&&(!manifest||!listing.files?.length)&&<p>{manifest?'No JSON files or subfolders.':'No subfolders.'}</p>}{listing.truncated&&<p>First 1000 entries shown. Enter a path to open another folder.</p>}
-          {!manifest&&<footer><button type="button" disabled={disabled||busy} onClick={()=>{onChoose(listing.folder);close();}}>Use this folder</button></footer>}</>}
+          {!manifest&&<footer><button data-help="Use the displayed server folder as the destination."
+            type="button" disabled={disabled||busy} onClick={()=>{onChoose(listing.folder);close();}}>Use this folder</button></footer>}</>}
       </section>
     </div>}
   </>;

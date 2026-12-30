@@ -156,11 +156,11 @@ const DeviceBrowser = () => {
       <div className="browser-sidebar">
         <div className="sidebar-header">
           <h2>Device Browser</h2>
-          <button onClick={fetchDevices} className="refresh-btn">🔄 Refresh</button>
+          <button data-help="Read the current list of Tango devices." onClick={fetchDevices} className="refresh-btn">🔄 Refresh</button>
         </div>
 
         <div className="filter-section">
-          <input
+          <input data-help="Narrow the device tree to matching names."
             type="text"
             placeholder="Filter devices..."
             value={filter}
@@ -172,7 +172,7 @@ const DeviceBrowser = () => {
         {error && (
           <div className="error-section">
             <div className="error">Error: {error}</div>
-            <button onClick={fetchDevices}>Retry</button>
+            <button data-help="Request the device list again." onClick={fetchDevices}>Retry</button>
           </div>
         )}
 
@@ -190,6 +190,7 @@ const DeviceBrowser = () => {
                 <div
                   key={device.name}
                   className={`device-item ${isSelected ? 'selected' : ''}`}
+                  data-help="Select this Tango device to inspect its status, attributes and available commands."
                   onClick={() => selectDevice(device)}
                 >
                   <div className="device-icon">
@@ -232,7 +233,7 @@ const DeviceBrowser = () => {
         {selectedDevice && (
           <div className="client-type-section">
             <h4>Client Type</h4>
-            <select 
+            <select data-help="Choose which client to use for this device."
               value={clientType} 
               onChange={(e) => setClientType(e.target.value)}
               className="client-type-select"

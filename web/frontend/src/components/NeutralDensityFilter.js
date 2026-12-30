@@ -95,7 +95,8 @@ export default function NeutralDensityFilter({ readOnly = false, compact = false
       {(pending || motor?.moving) && <span>{pending || 'Moving'}</span>}
     </header>
     <div className="motion-row">
-      <input aria-label="Target (mm)" placeholder="Target" type="number" step="0.0001" min={motor?.min_mm} max={motor?.max_mm}
+      <input data-help="Absolute actuator position in mm. Enter starts the move."
+        aria-label="Target (mm)" placeholder="Target" type="number" step="0.0001" min={motor?.min_mm} max={motor?.max_mm}
         value={target} onChange={event => setTarget(event.target.value)} disabled={!ready}
         onKeyDown={event => {
           if (event.key === 'Enter') {
@@ -104,10 +105,12 @@ export default function NeutralDensityFilter({ readOnly = false, compact = false
           }
         }} />
       {jog.controls}
-      <button type="button" disabled={!target || !within(Number(target))}
+      <button data-help="Move the filter actuator to the entered position." type="button" disabled={!target || !within(Number(target))}
         onClick={() => send('MoveChecked', Number(target))}>Move</button>
-      <button type="button" className="motion-stop" aria-label="Stop neutral density filter" disabled={pending === 'Stop'} onClick={() => send('Stop')}>Stop</button>
-      {motor && !motor.ready && !motor.moving && <button type="button" disabled={!!pending || readOnly}
+      <button data-help="Request a stop and verify the final position."
+        type="button" className="motion-stop" aria-label="Stop neutral density filter" disabled={pending === 'Stop'} onClick={() => send('Stop')}>Stop</button>
+      {motor && !motor.ready && !motor.moving && <button data-help="Reopen the Kinesis connection and check the position readback."
+        type="button" disabled={!!pending || readOnly}
         onClick={() => send('Reconnect')}>Reconnect</button>}
     </div>
     {motor?.moving && <small>Target {fmt(motor.target_mm)} mm</small>}

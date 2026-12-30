@@ -189,12 +189,45 @@ function defaultVd2RunName() {
   return `VD2_${date}_${time}`;
 }
 
+const instrumentHints = {
+  mcp_gain: 'II-Gain amplifies the streak signal. Increase it in small steps and check for saturation.',
+  gate_mode: 'Select the streak head gate mode for the planned timing.',
+  time_range: 'Choose the streak sweep duration. The lamp mode follows this setting.',
+  streak_mode: 'Choose Focus for a preview or Operate for synchronized acquisition.',
+  streak_shutter: 'Open or close the streak camera shutter. The spectrograph shutter is separate.',
+  streak_trigger_mode: 'Choose single or continuous triggering for the streak head.',
+  streak_trigger_status: 'Request a reset of the camera trigger status.',
+  focus_time_over: 'Set the camera timeout for Focus mode.',
+  live_exposure_time: 'Exposure in ms for each Live preview.',
+  acquire_exposure_time: 'Exposure in ms used by Acquire.',
+  analog_integration_count: 'Number of integrations combined by the camera.',
+  sequence_loops: 'Number of times the camera repeats the acquisition sequence.',
+  delay_setting: 'Edit the delay generator setting for the current setup.',
+  delay_burst_mode: 'Enable or disable a train of pulses for each accepted trigger.',
+  delay_manual_control: 'Show or hide the manual delay controls.',
+  wavelength_nm: 'Move the spectrograph to the selected center wavelength in nm. Review the reference afterward.',
+  grating: 'Select the diffraction grating. Wait for motion to finish and check the wavelength calibration.',
+  exit_mirror: 'Route the spectrograph output to the front or side port.',
+  turret: 'Select the spectrograph turret position.',
+  spectrograph_shutter: 'Choose the spectrograph shutter state or external control.',
+  focus_mirror: 'Adjust the spectrograph focus mirror position.',
+  side_entry_iris: 'Adjust the light admitted through the side entrance.',
+  slit_width_um: 'Slit opening in µm. A narrower slit reduces the light reaching the detector.',
+};
+
+function instrumentHint(field) {
+  if (field.readOnly && field.reason) return field.reason;
+  if (field.help) return field.help;
+  // Live converts delay values to microseconds. Hardware setup normally uses seconds.
+  const description = /^delay_[a-h]$/.test(field.key)
+    ? `${field.label} in ${field.unit || 's'} relative to its configured reference.`
+    : instrumentHints[field.key === 'grating_index' ? 'grating' : field.key];
+  if (!description || field.action || field.options || field.readOnly) return description;
+  return `${description} Enter or leaving the field applies the edit. Esc cancels it.`;
+}
+
 export function EditableField({ field, value, onApply, busy }) {
-  const help = field.help ?? {
-    mcp_gain: 'II-Gain amplifies the streak signal. Increase it in small steps and check for saturation.',
-    gate_mode: 'Select the streak head gate mode for the planned timing.',
-    time_range: 'Choose the streak sweep duration. The lamp mode follows this setting.',
-  }[field.key];
+  const help = instrumentHint(field);
   const normalizedValue = field.duration ? exposureMilliseconds(value) : valueText(value);
   const numericValue = Number(normalizedValue);
   const showDecimals = field.decimals != null && normalizedValue !== '' && Number.isFinite(numericValue);
@@ -215,7 +248,7 @@ export function EditableField({ field, value, onApply, busy }) {
   }
   if (field.action) {
     return <><output>{valueText(value)}</output>{' '}
-      <button id={`vd2-${field.key}`} type="button" disabled={busy}
+      <button data-help={help} id={`vd2-${field.key}`} type="button" disabled={busy}
         onClick={() => onApply(field.key, field.action)}>{field.action}</button>
       {field.feedback && <small>{field.feedback}</small>}</>;
   }
@@ -240,7 +273,6 @@ export function EditableField({ field, value, onApply, busy }) {
       <><select
         id={`vd2-${field.key}`}
         data-help={help}
-        title={field.help}
         aria-label={field.label}
         value={selected?.value ?? placeholder}
         disabled={busy || field.readOnly}
@@ -460,7 +492,8 @@ function FluorescenceControls({ hardwareCheck, controls, protocol, settings, dis
         onStartPlan={() => batch.menu.start()} />
     </div>
     {batch.warning && <small role="alert">{batch.warning}<HelpLink topic="vd2-plan-check" /></small>}
-    {busy && protocol.phase_stop_available && <button type="button" className="vd2-stop"
+    {busy && protocol.phase_stop_available && <button data-help="Request an end to the current recording. Wait for the camera and conversion status."
+      type="button" className="vd2-stop"
       disabled={protocol.stop_requested || protocol.status === 'saving'} onClick={controls.stop}>
       {protocol.stop_requested ? 'Stopping…' : 'Stop measurement'}</button>}
     <small role="status">{!protocol?.fluorescence_available ? 'Fluorescence requires the updated Web server.'
@@ -476,7 +509,8 @@ function FluorescenceControls({ hardwareCheck, controls, protocol, settings, dis
         <HelpLink area="vd2" message={ready ? invalid || protocol.error : ''} fallback="vd2-fluo-record" />}
     </small>
     {sameSample && protocol.phase === 'FLUORESCENCE' && protocol.status === 'completed' && !protocol.treatment_warning &&
-      fluorescenceTreatmentUrl(protocol.h5_path, protocol.dat_paths?.fluorescence) && <a target="_blank" rel="noopener noreferrer"
+      fluorescenceTreatmentUrl(protocol.h5_path, protocol.dat_paths?.fluorescence) && <a data-help="Open the saved fluorescence result in Data Treatment in another tab."
+        target="_blank" rel="noopener noreferrer"
         href={fluorescenceTreatmentUrl(protocol.h5_path, protocol.dat_paths?.fluorescence)}>Open fluorescence DAT in Data Treatment ↗</a>}
     {controls.continuous && <small>Keep the continuous probe light blocked for both recordings.</small>}
     {(openFaraday || closeFaraday) && <div className="vd2-modal-backdrop">
@@ -485,9 +519,12 @@ function FluorescenceControls({ hardwareCheck, controls, protocol, settings, dis
         <p>{openFaraday ? `${sequence.step === 'reuse' ? 'Using Bruit from ' + sequence.source + '.' : 'Bruit saved.'} Open Faraday and confirm to record ${sequence.frames} fluorescence frames for ${sequence.sample}.`
           : 'Fluorescence saved. Close Faraday when ready, or leave it open.'}</p>
         <footer>
-          <button type="button" onClick={() => setSequence(null)}>{openFaraday ? 'Cancel' : 'Leave open'}</button>
-          {openFaraday ? <button type="button" disabled={locked || !ready} onClick={confirm}>Faraday is open</button>
-            : <button type="button" onClick={() => setSequence(null)}>Faraday is closed</button>}
+          <button
+            data-help={openFaraday ? "Cancel the pending fluorescence step." : "Dismiss the prompt with Faraday left open. This does not move it."} type="button" onClick={() => setSequence(null)}>{openFaraday ? 'Cancel' : 'Leave open'}</button>
+          {openFaraday ? <button data-help="Confirm the actual open position and begin recording the signal."
+            type="button" disabled={locked || !ready} onClick={confirm}>Faraday is open</button>
+            : <button data-help="Confirm that Faraday is physically closed and finish this workflow."
+              type="button" onClick={() => setSequence(null)}>Faraday is closed</button>}
         </footer>
       </section>
     </div>}
@@ -541,7 +578,8 @@ export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescen
     <section className="vd2-phase-protocol vd2-project" aria-label="VD2 Bruit Base Absorption protocol">
       {(!desk || active || protocol?.status === 'failed') && <header>
         <h2>{desk ? 'Sample' : pairedMode
-          ? <button type="button" className="vd2-project-toggle" aria-expanded={projectExpanded} aria-controls={projectSettingsId}
+          ? <button data-help="Show or hide the project path and sample settings."
+            type="button" className="vd2-project-toggle" aria-expanded={projectExpanded} aria-controls={projectSettingsId}
             onClick={() => setProjectExpanded(current => !current)}><span aria-hidden="true">{projectExpanded ? '▾' : '▸'}</span> Project and sample</button>
           : fluorescence ? 'Project and sample' : `Standard measurement · ${triggerRate} Hz`}</h2>
         {pairedMode && !projectExpanded && <span className="vd2-project-sample" title={settings.runName}>{settings.runName}</span>}
@@ -557,21 +595,25 @@ export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescen
         <div className="vd2-protocol-settings vd2-desk-project-fields">
           <div className="vd2-project-folder" onContextMenu={event => openFolderMenu(event, plannedRunFolder(settings))}>
             {desk ? <button className="vd2-desk-path" type="button" aria-expanded={editPath}
-              title={settings.outputRoot || 'Choose Everest folder'} onClick={() => setEditPath(open => !open)}>
+              data-help={`Click to edit or browse. Right-click for folder actions. ${settings.outputRoot || 'Choose an Everest folder.'}`}
+              onClick={() => setEditPath(open => !open)}>
               <DeskIcon name="folder" /><span>{settings.outputRoot || 'Choose Everest folder'}</span>
               <span aria-hidden="true">{editPath ? '▴' : '▾'}</span>
             </button> : <span>Everest folder</span>}
             {(!desk || editPath) && <VD2FolderPicker value={settings.outputRoot} disabled={settingsDisabled || active} onChange={value=>onChange('outputRoot',value)} />}
           </div>
           <div className="vd2-note-area">
-            {foldSample && <button className="vd2-note-toggle" type="button" aria-expanded={moreSample}
+            {foldSample && <button data-help="Show or hide the description and voice note for this sample."
+              className="vd2-note-toggle" type="button" aria-expanded={moreSample}
               onClick={() => setMoreSample(open => !open)}>Sample details {moreSample ? '▴' : '▾'}</button>}
             {protocol?.sample_notes_version === 1 && <VD2VoiceNote description={settings.sampleDescription} note={settings.sampleVoice} busy={settings.noteBusy}
               disabled={settingsDisabled || active} onChange={onChange} onExpand={() => setMoreSample(true)} />}
         <div className="vd2-protocol-settings vd2-sample-details" hidden={foldSample && !moreSample}>
-          <label><span>Sample details</span><textarea rows="2" maxLength="4000" placeholder="Optional sample description" value={settings.sampleDescription || ''}
+          <label><span>Sample details</span><textarea data-help="Enter observations to save with this sample. You can edit transcribed text here."
+            rows="2" maxLength="4000" placeholder="Optional sample description" value={settings.sampleDescription || ''}
             disabled={settingsDisabled || active} onChange={event => onChange('sampleDescription', event.target.value)} /></label>
-          {showNoiseSource && <label><span>Noise Source</span><select value={noiseSource} disabled={settingsDisabled || active}
+          {showNoiseSource && <label><span>Noise Source</span><select data-help="Choose whether to use the latest, a specific or a per-sample dark background."
+            value={noiseSource} disabled={settingsDisabled || active}
             onChange={event => onChange('reuseBruit', event.target.value)}>
             <option value="latest">Latest completed Bruit in project</option>
             <option value="none">Bruit for each sample</option>
@@ -587,7 +629,8 @@ export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescen
           </label>
         </div>
         {foldSample && <div className="vd2-desk-project-options">
-          <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory(open => !open)}>History &amp; files</button>
+          <button data-help="Review previous measurements and the files saved by this session."
+            type="button" aria-expanded={showHistory} onClick={() => setShowHistory(open => !open)}>History &amp; files</button>
         </div>}
       </div>
       {fluorescence && <FluorescenceControls hardwareCheck={hardwareCheck} controls={fluorescence} protocol={protocol} settings={settings}
@@ -633,18 +676,21 @@ export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescen
       </div>}
       <VD2ConversionQueue jobs={desk ? protocol?.processing_jobs?.filter(job => ['queued', 'processing', 'failed'].includes(job.status)) : protocol?.processing_jobs} />
       <details className="vd2-project-history" hidden={desk ? !showHistory : pairedMode && !projectExpanded}>
-        <summary>Previous measurements{project?.samples?.length?` · ${project.samples.length} samples`:''}</summary>
+        <summary data-help="Show recordings found in this project folder.">Previous measurements{project?.samples?.length?` · ${project.samples.length} samples`:''}</summary>
         {protocol?.manifest_path&&serverPathParent(protocol.manifest_path)!==cleanServerPath(settings.outputRoot)&&
-          <button type="button" disabled={settingsDisabled||active} onClick={()=>{
+          <button data-help="Switch the form to the folder and sample of the last measured project."
+            type="button" disabled={settingsDisabled||active} onClick={()=>{
             onChange('outputRoot',serverPathParent(protocol.manifest_path));
             if(protocol.sample_name)onChange('runName',protocol.sample_name);
           }}>Open last measured project</button>}
         {!project?.samples?.length&&<p>Choose the project folder to view its saved measurements.</p>}
         {project?.samples?.map(sample=><article key={sample.name}>
-          <header><button type="button" disabled={settingsDisabled||active} onClick={()=>{
+          <header><button data-help="Copy the saved name and description into the form without moving the stage."
+            type="button" disabled={settingsDisabled||active} onClick={()=>{
             onChange('runName',sample.name);onChange('sampleDescription',sample.description||'');
           }}>{sample.name}</button>
-          <a target="_blank" rel="noopener noreferrer" href={sampleFluorescenceUrl(sample) || manifestTreatmentUrl(project.manifest_path,sample.name)}>View in Data Treatment ↗</a></header>
+          <a data-help="Review this sample in Data Treatment in a new tab."
+            target="_blank" rel="noopener noreferrer" href={sampleFluorescenceUrl(sample) || manifestTreatmentUrl(project.manifest_path,sample.name)}>View in Data Treatment ↗</a></header>
           {(sample.measurements||[]).map(item=><div key={item.id}
             tabIndex={canUseBruit(item) ? 0 : undefined}
             title={canUseBruit(item) ? 'Right-click to use this Bruit' : undefined}
@@ -672,8 +718,9 @@ export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescen
             {protocol.source_his_retained === false ? ' · HIS removed'
               : protocol.source_his_cleanup_pending ? ' · Removing HIS…'
                 : protocol.source_his_retained === true ? ' · HIS retained' : ''}</span>}
-          {protocol.manifest_path && <a target="_blank" rel="noopener noreferrer" href={manifestTreatmentUrl(protocol.manifest_path)}>Project manifest ↗</a>}
-          <details><summary>Files</summary>{protocol.source_his_retained !== false && <span>{protocol.his_path}</span>}{protocol.h5_path && <span>{protocol.h5_path}</span>}</details>
+          {protocol.manifest_path && <a data-help="Open this project manifest in Data Treatment."
+            target="_blank" rel="noopener noreferrer" href={manifestTreatmentUrl(protocol.manifest_path)}>Project manifest ↗</a>}
+          <details><summary data-help="List the files produced by this recording.">Files</summary>{protocol.source_his_retained !== false && <span>{protocol.his_path}</span>}{protocol.h5_path && <span>{protocol.h5_path}</span>}</details>
           {protocol.error && <strong>{protocol.error}<HelpLink area="vd2" message={protocol.error} /></strong>}
           {protocol.cleanup_warning && <strong role="alert">{protocol.cleanup_warning}<HelpLink area="treatment" message={protocol.cleanup_warning} /></strong>}
           {protocol.treatment_status === 'processing' && <span>Calculating DAT files…</span>}
@@ -681,9 +728,11 @@ export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescen
         </footer>
       )}
       {folderMenu && <div className="vd2-folder-menu" role="menu" style={{ left: folderMenu.x, top: folderMenu.y }}>
-        {folderMenu.bruitId ? <button type="button" role="menuitem" autoFocus disabled={settingsDisabled || active}
+        {folderMenu.bruitId ? <button data-help="Use this recording as the dark background for the selected sample."
+          type="button" role="menuitem" autoFocus disabled={settingsDisabled || active}
           onClick={() => { onChange('reuseBruit', folderMenu.bruitId); setFolderMenu(null); }}>Use this Bruit</button>
-          : <a role="menuitem" target="_blank" rel="noopener noreferrer" href={treatmentUrl(folderMenu.folder)}>Open in Data Treatment</a>}
+          : <a data-help="Open this folder in Data Treatment in another tab."
+            role="menuitem" target="_blank" rel="noopener noreferrer" href={treatmentUrl(folderMenu.folder)}>Open in Data Treatment</a>}
       </div>}
     </section>
   );
@@ -695,13 +744,15 @@ function Vd2PhaseDialog({ prepared, remaining, starting, automaticBruit, onCance
   return (
     <div className="vd2-modal-backdrop" onClick={()=>{if(!starting)onCancel();}}>
       <section className="vd2-phase-dialog" role="dialog" aria-modal="true" tabIndex="-1" onClick={(event) => event.stopPropagation()} aria-label={`${definition.label} preparation`}>
-        <header><h2>{definition.label}</h2><button type="button" disabled={starting} onClick={onCancel}>Cancel</button></header>
+        <header><h2>{definition.label}</h2><button data-help="Close this prompt without recording the phase."
+          type="button" disabled={starting} onClick={onCancel}>Cancel</button></header>
         <p>{automaticBruit && prepared.phase === 'BRUIT'
           ? 'Flashes stop automatically when Bruit starts. Press Space to start.' : definition.instruction}</p>
         {remaining > 0 && <strong className="vd2-countdown">{remaining} s</strong>}
         <footer>
-          <button type="button" disabled={starting} onClick={onCancel}>Cancel</button>
-          <button type="button" data-vd2-phase-start onClick={() => onStart(prepared.phase)} disabled={starting}>Start (Space)</button>
+          <button data-help="Return to the form without recording the phase." type="button" disabled={starting} onClick={onCancel}>Cancel</button>
+          <button data-help="Begin the indicated phase now. Space also starts recording."
+            type="button" data-vd2-phase-start onClick={() => onStart(prepared.phase)} disabled={starting}>Start (Space)</button>
         </footer>
       </section>
     </div>
@@ -734,9 +785,11 @@ function Vd2RepeatDialog({conflict,starting,onCancel,onChoose}) {
       <h2>{label} already exists</h2><p>{conflict.body.run_name} · {conflict.body.frames_per_his} frames</p>
       <p>Overwrite this phase, or record in a new numbered folder?</p>
       <small>Previous versions remain in history. A new folder starts a separate sample run.</small>
-      <footer><button type="button" disabled={starting} onClick={onCancel}>Cancel</button>
-        <button type="button" disabled={starting} onClick={()=>onChoose(conflict.plan.choices.new_folder)}>New folder: {conflict.plan.choices.new_folder.run_name}</button>
-        <button type="button" disabled={starting} onClick={()=>onChoose(conflict.plan.choices.replace)}>Overwrite {label}</button></footer>
+      <footer><button data-help="Keep the existing recording and cancel this repeat." type="button" disabled={starting} onClick={onCancel}>Cancel</button>
+        <button data-help="Record in a new folder and retain the existing measurement."
+          type="button" disabled={starting} onClick={()=>onChoose(conflict.plan.choices.new_folder)}>New folder: {conflict.plan.choices.new_folder.run_name}</button>
+        <button data-help="Replace the existing data for the indicated phase. Use a new folder to keep both."
+          type="button" disabled={starting} onClick={()=>onChoose(conflict.plan.choices.replace)}>Overwrite {label}</button></footer>
     </section>
   </div>;
 }

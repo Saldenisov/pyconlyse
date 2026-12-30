@@ -795,7 +795,8 @@ const TopSection = ({ fillPanel = false }) => {
       if (isLoading) return <p>Loading selection preview...</p>;
       return (
         <div style={{ padding: '16px' }}>
-          {error ? <><TreatmentError message={error} /><button type="button" onClick={requestSelectionRefresh}>Retry preview</button></> : (
+          {error ? <><TreatmentError message={error} /><button data-help="Request the selected preview again."
+            type="button" onClick={requestSelectionRefresh}>Retry preview</button></> : (
             <p>{treatmentContext?.treatmentProfile === 'V0'
               ? 'Open a V0 H5 recording or OD DAT file from the folder tree.'
               : 'Choose a folder or manifest, then assign input files to preview.'}</p>
@@ -838,7 +839,7 @@ const TopSection = ({ fillPanel = false }) => {
         <div className="selection-controls">
           <label>
             Data
-            <select
+            <select data-help="Choose the input to display when you apply the selection."
               value={draft.activeDataType}
               disabled={previewBusy}
               onChange={(event) =>
@@ -857,7 +858,7 @@ const TopSection = ({ fillPanel = false }) => {
           </label>
           <label>
             Map
-            <input
+            <input data-help="Enter the index of the map to inspect."
               type="number"
               min="0"
               max={Math.max(0, selection.file_info.number_maps - 1)}
@@ -871,26 +872,27 @@ const TopSection = ({ fillPanel = false }) => {
               }
             />
           </label>
-          <button
+          <button data-help="Select the preceding map."
             onClick={() => stepMap(-1)}
             disabled={previewBusy || selection.file_info.number_maps <= 1}
           >
             Prev
           </button>
-          <button
+          <button data-help="Select the following map."
             onClick={() => stepMap(1)}
             disabled={previewBusy || selection.file_info.number_maps <= 1}
           >
             Next
           </button>
-          <button onClick={applySelection} disabled={previewBusy}>
+          <button data-help="Refresh the preview with the selected input and map number." onClick={applySelection} disabled={previewBusy}>
             Apply
           </button>
-          {referenceSource && <button type="button" aria-pressed={drawingReference} disabled={previewBusy}
+          {referenceSource && <button data-help="Toggle drawing a pre-pulse reference on the preview."
+            type="button" aria-pressed={drawingReference} disabled={previewBusy}
             onClick={() => setReferenceDraw(drawingReference ? null : referenceSource)}>
             {drawingReference ? 'Cancel drawing' : 'Draw pre-pulse window'}
           </button>}
-          {reference && <button type="button" disabled={previewBusy} onClick={() => saveReference(null)}>
+          {reference && <button data-help="Remove the current pre-pulse window." type="button" disabled={previewBusy} onClick={() => saveReference(null)}>
             Clear pre-pulse window
           </button>}
           <label className="treatment-lock-ranges" title="Keep the wavelength and delay ranges when opening another file">

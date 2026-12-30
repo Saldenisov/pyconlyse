@@ -110,7 +110,7 @@ export default function VD2PDUControl({ pdus = PDUS, experiment = 'VD2', disable
     <section className={`vd2-pdu-panel${compact ? ' vd2-pdu-panel-compact' : ''}`}
       aria-label={compact ? 'Power distribution' : `${experiment} PDU controls`}>
       <header><h2>{workspace && <DeskIcon name="power" />}Power distribution</h2>
-        <button type="button" onClick={refresh}>Refresh</button></header>
+        <button data-help="Request updated outlet states and power readings." type="button" onClick={refresh}>Refresh</button></header>
       <div className="vd2-pdu-grid">
         {pdus.map(({ label, device, server }) => {
           const snapshot = devices[device];

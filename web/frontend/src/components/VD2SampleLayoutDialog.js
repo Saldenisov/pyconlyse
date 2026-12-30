@@ -27,13 +27,14 @@ function CuvettePath({value, inherited, onChange}) {
   };
   return <div className="rack-path">
     <label><span>{label}</span>
-      <select aria-label={label} value={custom?'custom':value} onChange={choose}>
+      <select data-help="Choose a standard cuvette path length or enter a custom value."
+        aria-label={label} value={custom?'custom':value} onChange={choose}>
         {individual && <option value="">Default ({inherited} mm)</option>}
         {cuvettePaths.map(path=><option key={path} value={path}>{path} mm</option>)}
         <option value="custom">Enter your choice</option>
       </select>
     </label>
-    {custom && <input type="number" step="any" min="0" ref={input} value={value ?? ''}
+    {custom && <input data-help="Enter the optical path through the cell in mm." type="number" step="any" min="0" ref={input} value={value ?? ''}
       aria-label={individual?'Custom cuvette path (mm)':'Custom default cuvette path (mm)'}
       placeholder="mm" onChange={e=>onChange(e.target.value || (individual?null:''))}
       onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/>}
@@ -132,25 +133,31 @@ function LayoutEditor({layout,set,selected,select,stage,recording,setRecording})
       </button>
     </div>
     {settings && <fieldset className="rack-geometry" disabled={recording} aria-label="Holder settings">
-      <label>Holder slots<input type="number" min="1" max="256" step="1" value={quantity}
+      <label>Holder slots<input data-help="Number of physical positions, including empty slots and water."
+        type="number" min="1" max="256" step="1" value={quantity}
         onChange={e=>resize(e.target.value)} onBlur={e=>resize(e.target.value,true)}
         onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/></label>
-      <label>Spacing (mm)<input type="number" min="0.0001" step="any" value={layout.spacing}
+      <label>Spacing (mm)<input data-help="Default separation between neighboring slots in mm."
+        type="number" min="0.0001" step="any" value={layout.spacing}
         onChange={e=>patch({spacing:e.target.value})}/></label>
       <CuvettePath value={layout.path} onChange={path=>patch({path})}/>
-      <label>First slot<select value={layout.end} onChange={e=>patch({end:e.target.value})}>
+      <label>First slot<select data-help="Choose which end of the holder contains the first slot."
+        value={layout.end} onChange={e=>patch({end:e.target.value})}>
         <option value="left">Left</option><option value="right">Right</option></select></label>
-      <label>LANEX (mm)<input type="number" step="any" aria-label="LANEX (mm)" placeholder="Optional"
+      <label>LANEX (mm)<input data-help="Optional absolute LANEX position in mm. It may be negative."
+        type="number" step="any" aria-label="LANEX (mm)" placeholder="Optional"
         value={layout.lanex} onChange={e=>patch({lanex:e.target.value})}/></label>
     </fieldset>}
     {Number(layout.origin) !== 0 && layout.origin!==undefined && <div className="rack-toolbar">
       <small>Saved first slot at {layout.origin} mm. Check positions before moving.</small>
-      <button type="button" disabled={recording} onClick={()=>patch({origin:'0'})}>Set first slot to 0 mm</button>
+      <button data-help="Set the first slot coordinate in this layout to 0 mm."
+        type="button" disabled={recording} onClick={()=>patch({origin:'0'})}>Set first slot to 0 mm</button>
     </div>}
     <div ref={rail} className="rack-track" role="group" aria-label="Sample stage layout" onContextMenu={openSettings}>
       {visible.map(item=><button type="button" key={item.index} className={'rack-cell rack-'+item.kind}
         aria-pressed={selected===item.index} disabled={recording} data-invalid={item.kind!=='gap' && Boolean(travelError(stage,item.mm))}
-        title={named(item)+' · '+mmText(item.mm)} onClick={()=>choose(item.index)}
+        data-help={`${named(item)} · ${mmText(item.mm)}. Right-click or double-click to edit this slot.`}
+        onClick={()=>choose(item.index)}
         onDoubleClick={()=>choose(item.index,true)}
         onContextMenu={e=>{e.preventDefault();e.stopPropagation();choose(item.index,true);}}>
         <small>{item.index+1} · {sampleType(item.kind)?(item.path+' mm'):'—'}</small>
@@ -162,24 +169,28 @@ function LayoutEditor({layout,set,selected,select,stage,recording,setRecording})
       <strong>Slot {selected+1} · {mmText(current.mm)}</strong>
       {selected>0 && <>
         <label className="rack-interval">From slot {selected} (mm)
-          <input type="text" inputMode="decimal" maxLength="24" disabled={recording}
+          <input data-help="Override the distance from the preceding slot. Later positions are recalculated."
+            type="text" inputMode="decimal" maxLength="24" disabled={recording}
             aria-label={'From slot '+selected+' (mm)'} value={interval} placeholder={'+'+layout.spacing}
             aria-invalid={Boolean(interval && !Number.isFinite(intervalMm(interval)))}
             onChange={event=>updateInterval(event.target.value)}
             onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}/>
         </label>
-        {interval && <button type="button" disabled={recording} onClick={()=>updateInterval('')}>Use default</button>}
+        {interval && <button data-help="Use the holder spacing again for this interval."
+          type="button" disabled={recording} onClick={()=>updateInterval('')}>Use default</button>}
       </>}
-      {['sample','water','gap'].map(kind=><button key={kind} ref={kind==='sample'?sampleButton:null}
+      {['sample','water','gap'].map(kind=><button data-help="Assign the selected slot type at this position."
+        key={kind} ref={kind==='sample'?sampleButton:null}
         type="button" disabled={recording} aria-pressed={current.kind===kind}
         onClick={()=>assign(kind)}>{kind==='sample'?'Sample':kind==='water'?'Water':'Empty'}</button>)}
     </div>
     {sampleType(current.kind) ? <div className="rack-editor">
-      <label>Sample name<input ref={nameInput} maxLength="120" value={current.name}
+      <label>Sample name<input data-help="Name used when this sample is selected for recording." ref={nameInput} maxLength="120" value={current.name}
         placeholder={named(current)} onChange={e=>change({name:e.target.value})}/></label>
       <CuvettePath key={selected+'-'+current.kind} value={slots[selected].path}
         inherited={layout.path} onChange={path=>change({path})}/>
-      <label className="rack-wide">Description<textarea rows="2" maxLength="3800" value={current.description}
+      <label className="rack-wide">Description<textarea data-help="Add a description for this sample and its saved measurements."
+        rows="2" maxLength="3800" value={current.description}
         onChange={e=>change({description:e.target.value})}/></label>
       <div className="rack-wide"><VD2VoiceNote key={selected} inLayout filename={'slot-'+(selected+1)} description={current.description} note={current.voice} busy={recording}
         onExpand={()=>{}} onChange={(key,value)=>key==='noteBusy'?setRecording(value):change(key==='sampleDescription'?{description:value}:{voice:value})}/></div>
@@ -286,7 +297,8 @@ function SampleLayout({mode,folder,account,stage,ready,close,onMove,manual,voice
     onKeyDown={e=>e.stopPropagation()} onSubmit={e=>e.preventDefault()}>
     <header><div><h2>{editing?'Define samples':'Move to sample'}</h2><small title={folder}>{folder}</small></div>
       {pending && <small role="status">Saving…</small>}
-      <button type="button" aria-label="Close sample layout" disabled={!editable} onClick={dismiss}>×</button></header>
+      <button data-help="Close the holder editor."
+        type="button" aria-label="Close sample layout" disabled={!editable} onClick={dismiss}>×</button></header>
     {layout && editing && <fieldset className="rack-fields" disabled={closing}>
       <LayoutEditor set={edit} {...{layout,selected,select,stage,recording,setRecording}}/>
     </fieldset>}
@@ -301,8 +313,8 @@ function SampleLayout({mode,folder,account,stage,ready,close,onMove,manual,voice
     {error && <p role="alert">{error}</p>}
     {!voiceEnabled && <small>{experiment==='V0'?'Voice notes and descriptions stay in the V0 layout.':'Voice notes stay in this layout until Web supports H5 audio.'}</small>}
     {!editing && <footer>
-      <button type="button" onClick={()=>setEditing(true)}>Define samples</button>
-      <button type="button" className="rack-primary" onClick={manual}>Enter mm</button>
+      <button data-help="Define names, cell paths and positions for this holder." type="button" onClick={()=>setEditing(true)}>Define samples</button>
+      <button data-help="Return to entering a stage position in millimetres." type="button" className="rack-primary" onClick={manual}>Enter mm</button>
     </footer>}
   </dialog>,document.body);
 }

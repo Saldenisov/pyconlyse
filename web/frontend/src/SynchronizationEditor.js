@@ -43,12 +43,15 @@ export default function SynchronizationEditor({ telemetry, client }) {
   };
   const field = (index, label, writable) => <div className="sup-sync__field" key={index}>
     <span>{label}</span><output aria-label={`${label} · lecture`}>{formatDisplay(readings[index].value)}</output><span>µs</span>
-    {writable && <input type="number" step="any" aria-label={`${label} · brouillon`} value={draft[index]}
+    {writable && <input data-help="Modifier une valeur de synchronisation dans le brouillon."
+      type="number" step="any" aria-label={`${label} · brouillon`} value={draft[index]}
       disabled={pending} placeholder="Brouillon" onChange={(event) => setDraft((values) => values.map((value, i) => i === index ? event.target.value : value))} />}
   </div>;
   return <section className="sup-sync" aria-label="Synchronisation · lectures et brouillon persistant">
-    <div className="sup-sync__actions"><button type="button" onClick={copy} disabled={pending}>Copier lectures ACQ</button>
-      <button type="button" onClick={save} disabled={pending || !loaded || !persistent}>Enregistrer brouillon Synchro</button>
+    <div className="sup-sync__actions"><button data-help="Remplacer le brouillon par les lectures Acquisition."
+      type="button" onClick={copy} disabled={pending}>Copier lectures ACQ</button>
+      <button data-help="Conserver les valeurs du brouillon pour les retrouver ultérieurement."
+        type="button" onClick={save} disabled={pending || !loaded || !persistent}>Enregistrer brouillon Synchro</button>
       <button type="button" disabled title="Le serveur XP actuel expose uniquement GET ; les écritures distantes sont désactivées.">Appliquer à ACQ</button></div>
     {message && <p role="status">{message}</p>}
     <div className="sup-sync__columns"><fieldset><legend>PC Acquisition · NI6602</legend>

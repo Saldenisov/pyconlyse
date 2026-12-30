@@ -75,7 +75,8 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
         const disabled = loading || (backend === 'lima' && key !== 'dark')
           || (['previous', 'point'].includes(key) && !saved) || (key === 'alignment' && !options);
         return <label key={key} className={`experiment-restore-option${disabled ? ' is-disabled' : ''}`}>
-          <input type="radio" name="vd2-return-to" value={key} checked={selected === key} disabled={disabled}
+          <input data-help="Choose the setup VD2 will use during preparation. Unavailable entries cannot be restored."
+            type="radio" name="vd2-return-to" value={key} checked={selected === key} disabled={disabled}
             onChange={() => setSelected(key)} />
           <span>{label}<small>{saved
             ? `${saved.settings.time_range} · ${saved.settings.streak_mode} · ${new Date(saved.created_at).toLocaleString()}`
@@ -85,7 +86,8 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
       })}
       {options?.prepare_scope_available && selected !== 'dark' &&
         <label className="experiment-restore-option">
-          <input type="checkbox" checked={scope} onChange={event => setScope(event.target.checked)} />
+          <input data-help="Include WaveSurfer checks at the end of preparation. Allow up to three minutes for startup."
+            type="checkbox" checked={scope} onChange={event => setScope(event.target.checked)} />
           <span>Prepare WaveSurfer 10 · photodiode
             <small>Switch on the oscilloscope now. Allow up to 3 minutes while VD2 starts. Check C1 (DG645 E, 50 Ω) and C2 (photodiode, 1 MΩ). Settings are verified last. Clear to skip.</small>
           </span>
@@ -93,8 +95,10 @@ export default function VD2PrepareChoice({onCancel, onConfirm}) {
       <p>Live stops before preparation. Preparation finishes in Focus with both shutters closed. Magnets and stages are not moved.</p>
       <p role="note">Xe lamp cooling uses VD2 PDU output 2. Switch off the Xe lamp manually. Keep output 2 powered for cooling during and after Unprepare.</p>
       <div className="experiment-confirmation-actions">
-        <button ref={cancel} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
-        <button type="button" className="experiment-prepare-button" disabled={loading} onClick={confirm}>Prepare VD2</button>
+        <button data-help="Return without preparing VD2."
+          ref={cancel} type="button" className="experiment-confirmation-cancel" onClick={onCancel}>Cancel</button>
+        <button data-help="Stop Live and begin equipment preparation with the selected options."
+          type="button" className="experiment-prepare-button" disabled={loading} onClick={confirm}>Prepare VD2</button>
       </div>
     </section>
   </div>, document.body);

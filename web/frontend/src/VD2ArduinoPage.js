@@ -8,7 +8,7 @@ export default function VD2ArduinoPage() {
       <div className="vd2-arduino-page">
         <header className="vd2-header">
           <h1>VD2 Arduino</h1>
-          <a className="vd2-header-link" href="/pump-probe-vd2?tab=hardware">Back to Hardware setup</a>
+          <a data-help="Return to VD2 Hardware setup." className="vd2-header-link" href="/pump-probe-vd2?tab=hardware">Back to Hardware setup</a>
         </header>
         <VD2ArduinoStatus checkOnOpen heading="Status" />
         <section className="vd2-card" aria-labelledby="vd2-flash-permit">

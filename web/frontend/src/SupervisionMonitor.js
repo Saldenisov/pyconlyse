@@ -51,7 +51,7 @@ export function VacuumHistoryChart({ telemetry, samples = [], minutes = 30 }) {
             <title>{rule.label} · {point.value} mbar</title></circle>)}</g>)}
       </svg><div className="sup-monitor__vacuum-legend" aria-label="Courbes de pression">{VACUUM.map((rule, i) => series[i].path && <span key={rule.id} title={rule.label}>
         <i style={{ backgroundColor: COLORS[i % COLORS.length] }} />{rule.label}</span>)}</div></>}
-    <details><summary>Dernières pressions</summary><div className="sup-monitor__pressures">{rows.map((row, index) => <div key={row.id}>
+    <details><summary data-help="Consulter les dernières lectures des jauges de vide.">Dernières pressions</summary><div className="sup-monitor__pressures">{rows.map((row, index) => <div key={row.id}>
       <span style={{ color: COLORS[index % COLORS.length] }}>{row.label}</span>
       <PressureReadout label={`Vide permanent · ${row.label}`} value={row.value} detail={pressureConversionDescription(row, telemetry.payload)} />
     </div>)}</div></details>

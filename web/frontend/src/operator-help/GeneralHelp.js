@@ -25,7 +25,8 @@ function NavigationPractice() {
   return <div className="account-demo-map">
     <p>Click a tab below to see what it does. This preview keeps you in Help.</p>
     <div role="group" aria-label="Navigation preview">
-      {destinations.map(([label]) => <button key={label} type="button" aria-pressed={selected === label}
+      {destinations.map(([label]) => <button data-help="Preview the purpose of this page without leaving Help."
+        key={label} type="button" aria-pressed={selected === label}
         onClick={() => setSelected(label)}>{label}</button>)}
     </div>
     <p aria-live="polite">{destinations.find(([label]) => label === selected)[1]}</p>
@@ -57,7 +58,8 @@ export default function GeneralHelp() {
           <li>Enter your <strong>Current password</strong>. In <strong>New password</strong>, enter a different password of 12–128 characters. Repeat it in <strong>Confirm new password</strong>.</li>
           <li>Click <strong>Save password</strong>. This ends your session. Sign in again with your new password.</li>
         </ol>
-        <p>If the link is missing or you forgot your password, ask the Web administrator for help. You can try the steps above using <a href="#general-practice">Existing account</a> in the practice panel.</p>
+        <p>If the link is missing or you forgot your password, ask the Web administrator for help. You can try the steps above using <a
+                                                                                                                                       data-help="Practice changing a password with the example account." href="#general-practice">Existing account</a> in the practice panel.</p>
       </Step>
       <Step title="Choose the appearance for this browser">
         <p>Click your username, select <strong>Classic</strong>, <strong>New dark</strong> or <strong>New light</strong>, then click <strong>Apply</strong>.

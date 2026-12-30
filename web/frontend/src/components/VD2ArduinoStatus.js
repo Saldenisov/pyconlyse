@@ -100,7 +100,8 @@ export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Ardui
   return <section className="vd2-card vd2-card-arduino" aria-label="Arduino status">
     <header>
       <h2 {...links?.bind('arduino')} tabIndex={links ? 0 : undefined}>{heading}</h2>
-      {showControlLink && <a className="vd2-header-link" href="/pump-probe-vd2/arduino">Arduino control</a>}
+      {showControlLink && <a data-help="Open the detailed Arduino status and control panel."
+        className="vd2-header-link" href="/pump-probe-vd2/arduino">Arduino control</a>}
     </header>
     <dl className="vd2-table" aria-live="polite">
       <div className="vd2-table-row"><dt>Connection</dt><dd className="vd2-readonly">{link}</dd></div>
@@ -127,7 +128,7 @@ export default function VD2ArduinoStatus({ checkOnOpen = false, heading = 'Ardui
         title={blocked || 'Start simmer only. Flash permit stays off.'} onClick={startSimmer}>
         {igniting ? 'Igniting…' : status?.simmer_confirmed === true ? 'Simmer detected' : 'Start Simmer'}
       </button>
-      <button type="button" disabled={checking || igniting || status?.configured === false}
+      <button data-help="Request a fresh status reading from the Arduino." type="button" disabled={checking || igniting || status?.configured === false}
         onClick={checkStatus}>{checking ? 'Checking…' : 'Check status'}</button>
       {ignitionError && <small role="alert">{ignitionError}</small>}
       {status?.observed_at && <small>

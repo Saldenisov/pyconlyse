@@ -96,7 +96,8 @@ export default function AlignmentRadar({ itest, supervision, settings }) {
   return <section className="pp-alignment-radar" aria-label="Alignment parameter radar">
     <header>
       <h3>Alignment parameter radar</h3>
-      {!!trials?.length && <label>Trial <select value={trialKey} onChange={(event) => setSelected(event.target.value)}>
+      {!!trials?.length && <label>Trial <select data-help="Choose a trial to compare against the starting and best settings."
+        value={trialKey} onChange={(event) => setSelected(event.target.value)}>
         <option value="latest">Last measured</option>
         {trials.map((point, index) => <option value={index} key={index}>
           {`${index + 1} · ${alignmentControlLabel(point.channel)} · ${point.score_mod.toFixed(1)} mOD`}

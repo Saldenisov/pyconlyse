@@ -71,14 +71,15 @@ const preparationExamples = {
 
 function ExperimentLinks({ experiment }) {
   return <div className="experiment-help-links">
-    <Link to={`/experiment-preparation?experiment=${experiment}`}>Prepare or unprepare {experiment}</Link>
-    <Link to={`/pump-probe-${experiment.toLowerCase()}`}>Open {experiment} controls</Link>
+    <Link data-help="Open the preparation page for this experiment. Nothing starts until you choose an action."
+      to={`/experiment-preparation?experiment=${experiment}`}>Prepare or unprepare {experiment}</Link>
+    <Link data-help="Leave the guide and open the experiment workspace." to={`/pump-probe-${experiment.toLowerCase()}`}>Open {experiment} controls</Link>
   </div>;
 }
 
 function GuideImage({ src, alt, markers = [], children }) {
   return <figure className="experiment-help-figure">
-    <a href={src} target="_blank" rel="noreferrer" aria-label={`Open image in a new tab · ${alt}`}>
+    <a data-help="View the full-size image." href={src} target="_blank" rel="noreferrer" aria-label={`Open image in a new tab · ${alt}`}>
       <img src={src} alt={alt} loading="lazy" />
       {markers.map(([x, y], index) => <span className="experiment-help-image-marker" key={x + ',' + y}
         style={{ left: `${x}%`, top: `${y}%` }} aria-hidden="true">{index + 1}</span>)}
@@ -136,7 +137,8 @@ function HelpSearch({ guide }) {
 
   return <section className="experiment-help-search" role="search" aria-label="Experiment help">
     <label htmlFor="experiment-help-query">Search steps and errors</label>
-    <input id="experiment-help-query" type="search" value={search.query} onChange={updateSearch}
+    <input data-help="Search for a control, error message or task and select a matching section."
+      id="experiment-help-query" type="search" value={search.query} onChange={updateSearch}
       placeholder="Try Bruit, fluorescence, WaveSurfer, ACK or cleaning" />
     {search.query.trim() && <>
       <p role="status">{search.results.length
@@ -144,7 +146,7 @@ function HelpSearch({ guide }) {
         : 'No matching steps. Try a device name or a shorter part of the message.'}</p>
       {search.results.length > 0 && <ul>
         {search.results.map((result, index) => <li key={index}>
-          <button type="button" onClick={() => openResult(result)}>
+          <button data-help="Jump to the matching instructions and expand the step." type="button" onClick={() => openResult(result)}>
             <strong>{result.title}</strong>
             <span>{result.experiment} · {result.topic}</span>
           </button>
@@ -162,11 +164,12 @@ function PreparationExamples() {
     <h4 id="vd2-examples-title">Preparation status examples</h4>
     <div className="experiment-help-example-options" role="group" aria-label="Preparation status">
       {Object.entries(preparationExamples).map(([name, { label }]) => (
-        <button type="button" key={name} aria-pressed={status === name} onClick={() => setStatus(name)}>{label}</button>
+        <button data-help="Show an example status and the corresponding operator instructions. This does not start preparation."
+          type="button" key={name} aria-pressed={status === name} onClick={() => setStatus(name)}>{label}</button>
       ))}
     </div>
     <p className={`experiment-current-action${status === 'failed' ? ' is-error' : ''}`} role="status">{example.message}</p>
-    <ExperimentStageProgress job={{ ...example, operation: 'prepare', status }} experiment="VD2" />
+    <ExperimentStageProgress inGuide job={{ ...example, operation: 'prepare', status }} experiment="VD2" />
     <p>{example.instruction}</p>
   </div>;
 }
@@ -246,7 +249,7 @@ export default function ExperimentHelp({ offline = false }) {
           <div id="vd2-start">
             <h3>Start VD2</h3>
             <figure className="guide-camera">
-              <a href={streakCamera} target="_blank" rel="noreferrer">
+              <a data-help="Inspect the streak camera controls at full size." href={streakCamera} target="_blank" rel="noreferrer">
                 <img src={streakCamera} loading="lazy" alt="Hamamatsu streak camera, reference photograph" />
               </a>
               <figcaption><strong>Find the camera controls</strong>
@@ -276,7 +279,8 @@ export default function ExperimentHelp({ offline = false }) {
                 <li><strong>Camera and software readiness.</strong> Web verifies <strong>Focus</strong> with both shutters closed.</li>
               </ol>
               <p>The active stage, check count and timers show where the operation is. Use the examples below to compare statuses.
-                If a stage fails or stops progressing, open <a href="#vd2-faults">VD2 troubleshooting</a>.</p>
+                If a stage fails or stops progressing, open <a data-help="Find recovery steps for failed VD2 preparation checks."
+                  href="#vd2-faults">VD2 troubleshooting</a>.</p>
               <GuideImage src={powerUpWait} alt="Prepare Experiment page with DG645 power-up countdown and three VD2 stages">
                 Follow the countdown on the status line. The DG645 power-up check can take up to 180 seconds after
                 power is confirmed. Open the controls after the preparation result reports completion.
@@ -287,8 +291,10 @@ export default function ExperimentHelp({ offline = false }) {
               <p>After completion, click <strong>Open VD2 controls</strong>. In <strong>Hardware setup</strong>, verify the time range,
                 shutter states and trigger settings. Choose <strong>Operate</strong> for synchronized operation.
                 Start <strong>Live</strong> and follow its shutter prompt. Check illumination in the image before adjusting measurement gain.</p>
-              <p>The equipment is ready for the next action in Web. Move directly to <a href="#vd2-lamp">lamp selection</a> or
-                <a href="#vd2-record"> acquisition</a>. Keep the instrument cables and shared supplies connected.</p>
+              <p>The equipment is ready for the next action in Web. Move directly to <a data-help="Review the mirror positions and lamp selection."
+                href="#vd2-lamp">lamp selection</a> or
+                <a data-help="Check the recording steps for the selected measurement rate."
+                  href="#vd2-record"> acquisition</a>. Keep the instrument cables and shared supplies connected.</p>
             </GuideStep>
           </div>
 
@@ -369,8 +375,12 @@ export default function ExperimentHelp({ offline = false }) {
           <div id="vd2-record">
             <h3>Record a sample</h3>
             <div className="experiment-help-links">
-              <a href="#vd2-fluorescence">Fluorescence</a><a href="#vd2-photodiode">Photodiode</a>
-              <a href="#vd2-faults">Troubleshooting</a><a href="#help-start">Search all topics</a>
+              <a data-help="Read how to record fluorescence and select a compatible background."
+                href="#vd2-fluorescence">Fluorescence</a><a data-help="Check scope modes, saved waveforms and correction requirements."
+                href="#vd2-photodiode">Photodiode</a>
+              <a data-help="Find recovery steps for camera, lamp and recording problems."
+                href="#vd2-faults">Troubleshooting</a><a data-help="Return to the search box and video guides."
+                href="#help-start">Search all topics</a>
             </div>
             <GuideStep id="vd2-folder-check" title="Set the folder, sample and analysis region">
               <p>In <strong>Acquisition</strong>, select <strong>10 Hz · paired ABS/BASE</strong> for paired recording.
@@ -626,7 +636,7 @@ export default function ExperimentHelp({ offline = false }) {
         </section>
       </article>
       {offline && <dialog ref={photo} aria-label="Full-size guide image" className="guide-image-dialog">
-        <button type="button" onClick={() => photo.current.close()}>Close image</button>
+        <button data-help="Return to the instructions." type="button" onClick={() => photo.current.close()}>Close image</button>
         <img alt="" />
       </dialog>}
     </div>

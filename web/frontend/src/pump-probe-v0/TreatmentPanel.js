@@ -244,27 +244,34 @@ export default function TreatmentPanel({ source, applied, selection, onPreview, 
   const pixelInputs = (title, values, setter, size) => (
     <fieldset><legend>{title} (inclusive, 0..{size - 1})</legend>
       {['lower', 'upper'].map((label, index) => <label key={label}>{title} {label}
-        <input type="number" step="1" value={values[index]} onChange={changedPair(setter, values, index)} />
+        <input data-help="Set this boundary of the correction range."
+          type="number" step="1" value={values[index]} onChange={changedPair(setter, values, index)} />
       </label>)}
     </fieldset>
   );
   return (
     <section className="pp-treatment-window" role="dialog" aria-label="OD corrections">
       <div className="pp-panel-title"><span>OD corrections</span>
-        <button type="button" onClick={() => { invalidate(); onClose(); }} aria-label="Close corrections">x</button>
+        <button data-help="Close corrections and discard the pending preview."
+          type="button" onClick={() => { invalidate(); onClose(); }} aria-label="Close corrections">x</button>
       </div>
       <div className="pp-treatment-body">
         <div className="pp-treatment-source" title={source.path}>{source.file_name || 'Derived dataset'}</div>
-        <label>Operation<select value={kind} onChange={changed(setKind)} disabled={!capabilities.length}>
+        <label>Operation<select data-help="Select which correction to preview on the current map."
+          value={kind} onChange={changed(setKind)} disabled={!capabilities.length}>
           {OPERATIONS.filter(([key]) => capabilities.includes(key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        {kind === 'scale' && <label>Scale factor<input type="number" step="any" value={factor} onChange={changed(setFactor)} /></label>}
+        {kind === 'scale' && <label>Scale factor<input data-help="Multiply the signal by this factor."
+          type="number" step="any" value={factor} onChange={changed(setFactor)} /></label>}
         {kind.startsWith('raw_') && <>
           {kind === 'raw_background' && <div className="pp-treatment-counts">
-            <label>Detector I, counts<input type="number" step="1" value={backgroundI} onChange={changed(setBackgroundI)} /></label>
-            <label>Detector II, counts<input type="number" step="1" value={backgroundII} onChange={changed(setBackgroundII)} /></label>
+            <label>Detector I, counts<input data-help="Background to subtract from the first detector channel, in counts."
+              type="number" step="1" value={backgroundI} onChange={changed(setBackgroundI)} /></label>
+            <label>Detector II, counts<input data-help="Background to subtract from the second detector channel, in counts."
+              type="number" step="1" value={backgroundII} onChange={changed(setBackgroundII)} /></label>
           </div>}
-          <label>Stored zero slots<select value={zeroPolicy} onChange={changed(setZeroPolicy)}>
+          <label>Stored zero slots<select data-help="Choose whether to exclude shots where all six groups are zero."
+            value={zeroPolicy} onChange={changed(setZeroPolicy)}>
             <option value="retain">Retain every shot slot</option><option value="drop_whole_zero">Exclude slots with all six groups zero</option>
           </select></label><p>RAW recalculation starts a new recipe from original shots.</p>
         </>}
@@ -274,28 +281,38 @@ export default function TreatmentPanel({ source, applied, selection, onPreview, 
         </>}
         {kind === 'kinetic_clean' && <>
           {pixelInputs('Wavelength pixels', wavePixels, setWavePixels, shape[1])}
-          <label>Cleaning mode<select value={mode} onChange={changed(setMode)}><option value="delete">Delete rows</option><option value="approx">Replace with neighbors</option></select></label>
-          <label>Precision<select value={precision} onChange={changed(setPrecision)}><option value="legacy_sgl">Legacy single precision</option><option value="float64">Float64</option></select></label>
+          <label>Cleaning mode<select data-help="Remove flagged rows or estimate replacements from neighboring rows."
+            value={mode} onChange={changed(setMode)}><option value="delete">Delete rows</option><option value="approx">Replace with neighbors</option></select></label>
+          <label>Precision<select data-help="Choose legacy single precision or double precision for the calculation."
+            value={precision} onChange={changed(setPrecision)}><option value="legacy_sgl">Legacy single precision</option><option value="float64">Float64</option></select></label>
           <div className="pp-treatment-counts">{['lower', 'upper'].map((label, index) => <label key={label}>OD {label}
-            <input type="number" step="any" value={bounds[index]} onChange={changedPair(setBounds, bounds, index)} /></label>)}</div>
+            <input data-help="Set this OD threshold for identifying outliers."
+              type="number" step="any" value={bounds[index]} onChange={changedPair(setBounds, bounds, index)} /></label>)}</div>
           <p>Delete changes OD rows and delay positions. Original RAW remains available.</p>
         </>}
         {kind === 'legacy_baseline' && <p>Legacy scalar subtraction can shorten the delay map. Check the preview before applying.</p>}
         {kind === 'savitzky_golay' && <>
-          <label>Filter axis<select value={axis} onChange={changed(setAxis)}><option value="wavelength">Wavelength</option><option value="delay">Delay</option></select></label>
-          <label>SG side<input type="number" min="0" step="1" value={side} onChange={changed(setSide)} /></label>
-          <label>Polynomial order<input type="number" min="0" step="1" value={order} onChange={changed(setOrder)} /></label>
+          <label>Filter axis<select data-help="Apply smoothing along wavelength or along delay."
+            value={axis} onChange={changed(setAxis)}><option value="wavelength">Wavelength</option><option value="delay">Delay</option></select></label>
+          <label>SG side<input data-help="Number of samples on each side of the center for the Savitzky–Golay filter."
+            type="number" min="0" step="1" value={side} onChange={changed(setSide)} /></label>
+          <label>Polynomial order<input data-help="Polynomial degree used by the local fit."
+            type="number" min="0" step="1" value={order} onChange={changed(setOrder)} /></label>
           <p>Web shifted-window polynomial filter; window = 2 * side + 1.</p>
         </>}
         {kind === 'replace_nonfinite' && <div className="pp-treatment-counts">
           {['NaN replacement', '+Inf replacement', '-Inf replacement'].map((label, index) => <label key={label}>{label}
-            <input type="number" step="any" value={replacements[index]} onChange={changedPair(setReplacements, replacements, index)} /></label>)}
+            <input data-help="Enter the replacement value for this part of the correction."
+              type="number" step="any" value={replacements[index]} onChange={changedPair(setReplacements, replacements, index)} /></label>)}
         </div>}
         <div className="pp-treatment-actions">
-          <button type="button" onClick={previewCorrection} disabled={busy || !kind}>{busy ? 'Calculating...' : 'Preview'}</button>
-          <button type="button" onClick={applyPreview} disabled={busy || !preview}>Apply</button>
-          <button type="button" onClick={invalidate} disabled={!busy && !preview}>Cancel preview</button>
-          <button type="button" onClick={() => { invalidate(); callbacks.current.onApply(source); }}>Reset to source</button>
+          <button data-help="Calculate a preview before changing the displayed result."
+            type="button" onClick={previewCorrection} disabled={busy || !kind}>{busy ? 'Calculating...' : 'Preview'}</button>
+          <button data-help="Use the previewed correction for the current result."
+            type="button" onClick={applyPreview} disabled={busy || !preview}>Apply</button>
+          <button data-help="Discard the pending preview." type="button" onClick={invalidate} disabled={!busy && !preview}>Cancel preview</button>
+          <button data-help="Return the displayed map to its original source."
+            type="button" onClick={() => { invalidate(); callbacks.current.onApply(source); }}>Reset to source</button>
         </div>
         <p role="status">{preview ? 'Preview shown; changes pending.' : `${applied.operations?.length || 0} applied corrections (in memory).`}</p>
         <p>NaN: {nonfinite.nan || 0}; +Inf: {nonfinite.positive_inf || 0}; -Inf: {nonfinite.negative_inf || 0}; excluded zero slots: {removed}</p>
@@ -303,9 +320,12 @@ export default function TreatmentPanel({ source, applied, selection, onPreview, 
         {!!displayed.modified_source_row_indices?.length && <p>Modified source rows: {displayed.modified_source_row_indices.join(', ')}</p>}
         {error && <p role="alert" className="pp-treatment-error">{error}</p>}
         <div className="pp-treatment-actions">
-          <button type="button" onClick={exportData} disabled={busy || Boolean(preview)}>Download DAT</button>
-          <button type="button" onClick={exportRecipe} disabled={busy || Boolean(preview)}>Download recipe</button>
-          <label className="pp-treatment-import">Import recipe<input aria-label="Import recipe" type="file" accept="application/json,.json" onChange={importRecipe} /></label>
+          <button data-help="Download the current result as a DAT file."
+            type="button" onClick={exportData} disabled={busy || Boolean(preview)}>Download DAT</button>
+          <button data-help="Save the correction settings as a reusable recipe."
+            type="button" onClick={exportRecipe} disabled={busy || Boolean(preview)}>Download recipe</button>
+          <label className="pp-treatment-import">Import recipe<input data-help="Load correction settings from a saved recipe."
+            aria-label="Import recipe" type="file" accept="application/json,.json" onChange={importRecipe} /></label>
         </div>
       </div>
     </section>

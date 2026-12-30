@@ -126,7 +126,8 @@ const DataTreatmentWindow = ({windowId}) => {
           </button>
         </div>
         <div className="treatment-workspace-switch">
-          <label>Workspace <select value={workspace.active} onChange={e => selectWorkspace(e.target.value)}>
+          <label>Workspace <select data-help="Switch between saved analysis workspaces."
+            value={workspace.active} onChange={e => selectWorkspace(e.target.value)}>
             {workspace.items.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
           </select></label>
           <button type="button" data-help="Open another workspace to compare results without replacing the current selection." onClick={addWorkspace} aria-label="New workspace">+</button>

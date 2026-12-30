@@ -17,6 +17,15 @@ test('offline guide offers practice links without live experiment links', () => 
   expect(screen.getByText('Pyconlyse Web help')).toBeVisible();
 });
 
+test('the failed check example stays inside the offline guide', () => {
+  openGuide();
+  fireEvent.click(screen.getByRole('button', { name: 'Check failed' }));
+  const example = screen.getByRole('region', {name:'VD2 operation stages'});
+  fireEvent.click(within(example).getByText('1 failed checks'));
+  expect(within(example).getByRole('link')).toHaveAttribute('href', '#vd2-shutter');
+  expect(example.querySelector('a[target="_blank"]')).toBeNull();
+});
+
 test.each([
   ['Too many login attempts', 'Getting started'],
   ['Do Measurement is disabled', 'Pump-Probe VD2'],

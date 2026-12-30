@@ -130,19 +130,22 @@ export default function VD2DcamReadout() {
   const busy = requestActive || state?.operation?.status === 'running';
   return (
     <main className="vd2-page">
-      <a href="/pump-probe-vd2">VD2</a>
+      <a data-help="Return to the main VD2 workspace." href="/pump-probe-vd2">VD2</a>
       <h1>VD2 DCAM dark readout</h1>
       <p>Sensor Live and raw blanks. Calibrated streak measurements require C13410 control.</p>
       <div className="vd2-live-actions" role="group" aria-label="DCAM controls">
-        <button type="button" disabled={busy || !state || state.owned} onClick={() => run('/prepare')}>Prepare DCAM</button>
-        <button type="button" disabled={busy || !state?.ready || live} onClick={() => {
+        <button data-help="Prepare the detector for a dark readout test."
+          type="button" disabled={busy || !state || state.owned} onClick={() => run('/prepare')}>Prepare DCAM</button>
+        <button data-help="Begin the DCAM dark preview." type="button" disabled={busy || !state?.ready || live} onClick={() => {
           setReceived(null);
           setFrameError('');
           run('/live');
         }}>Live On</button>
-        <button type="button" disabled={busy || !live} onClick={() => run('/stop')}>Live Off</button>
-        <button type="button" disabled={busy || !state?.ready || live} onClick={() => run('/blank')}>Record dark blank</button>
-        <button type="button" disabled={busy || !state?.owned} onClick={() => run('/unprepare')}>Unprepare DCAM</button>
+        <button data-help="Stop the DCAM preview." type="button" disabled={busy || !live} onClick={() => run('/stop')}>Live Off</button>
+        <button data-help="Record a dark test frame sequence."
+          type="button" disabled={busy || !state?.ready || live} onClick={() => run('/blank')}>Record dark blank</button>
+        <button data-help="Release the DCAM test session."
+          type="button" disabled={busy || !state?.owned} onClick={() => run('/unprepare')}>Unprepare DCAM</button>
       </div>
       <p role="status">{state?.operation?.status === 'running' ? state.operation.phase
         : live ? (received === null || now - received > 1500 ? 'Waiting for a new frame' : 'DCAM Live')

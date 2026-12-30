@@ -107,7 +107,7 @@ export function BeamLinePanel({ line, telemetry = EMPTY }) {
       </section>)}
     </div></div>
     <details className="sup-line__itest" onToggle={(event) => setItestOpen(event.currentTarget.open)}>
-      <summary>Aimants iTest</summary>
+      <summary data-help="Afficher les alimentations iTest et leurs commandes.">Aimants iTest</summary>
       {itestOpen && <ITestBeamLinePanel deviceName="elyse/pdu/itest" tab={line === 'direct' ? 'V0' : 'VD2'}
         readOnly={!fresh || !view?.supervision_access?.unlocked} />}
     </details>
@@ -131,17 +131,21 @@ export function NewFocusPanel() {
     <h2>NewFocus · Picomotor</h2><p className="sup-integration__state">Non connecté</p>
     <div className="sup-integration__columns">
       <fieldset><legend>Connexion · préparation locale</legend>
-        <label>IP du contrôleur<input aria-label="IP NewFocus" value={host} placeholder="Adresse à confirmer"
+        <label>IP du contrôleur<input data-help="Adresse réseau du contrôleur NewFocus."
+          aria-label="IP NewFocus" value={host} placeholder="Adresse à confirmer"
           onChange={(event) => setHost(event.target.value)} /></label>
-        <label>Device Tango<input aria-label="Device Tango NewFocus" value={device} placeholder="Device à enregistrer"
+        <label>Device Tango<input data-help="Nom du périphérique Tango associé au contrôleur."
+          aria-label="Device Tango NewFocus" value={device} placeholder="Device à enregistrer"
           onChange={(event) => setDevice(event.target.value)} /></label>
         <Command label="Connecter NewFocus">Connecter</Command>
       </fieldset>
       <fieldset><legend>Axes X / Y</legend>
-        <label>Paire native<select aria-label="Paire de moteurs NewFocus" value={pair} onChange={(event) => setPair(event.target.value)}>
+        <label>Paire native<select data-help="Choisir les deux moteurs concernés par les commandes."
+          aria-label="Paire de moteurs NewFocus" value={pair} onChange={(event) => setPair(event.target.value)}>
           <option value="">À confirmer</option><option value="3,4">Laser 1 · moteurs 3 / 4</option>
           <option value="1,2">Laser 2 · moteurs 1 / 2</option></select></label>
-        <label>Pas relatifs<input aria-label="Pas relatifs NewFocus" type="number" step="1" value={steps}
+        <label>Pas relatifs<input data-help="Nombre de pas par déplacement relatif."
+          aria-label="Pas relatifs NewFocus" type="number" step="1" value={steps}
           onChange={(event) => setSteps(event.target.value)} /></label>
         <div className="sup-integration__jog">{['X−', 'X+', 'Y−', 'Y+'].map((axis) =>
           <Command key={axis} label={`NewFocus · ${axis}`}>{axis}</Command>)}</div>
@@ -161,9 +165,11 @@ export function EthernetCameraPanel() {
     <h2>Caméra Ethernet</h2><p className="sup-integration__state">Non connectée</p>
     <div className="sup-camera__layout"><div className="sup-camera__image" role="img" aria-label="Aucune image caméra reçue">
       Aucune image reçue</div><fieldset><legend>Connexion · préparation locale</legend>
-      <label>Modèle<input aria-label="Modèle caméra Ethernet" value={model} placeholder="Modèle à préciser"
+      <label>Modèle<input data-help="Choisir le modèle de caméra correspondant à la source."
+        aria-label="Modèle caméra Ethernet" value={model} placeholder="Modèle à préciser"
         onChange={(event) => setModel(event.target.value)} /></label>
-      <label>IP / Device Tango<input aria-label="Adresse caméra Ethernet" value={endpoint} placeholder="Adresse à préciser"
+      <label>IP / Device Tango<input data-help="Adresse de la caméra Ethernet à consulter."
+        aria-label="Adresse caméra Ethernet" value={endpoint} placeholder="Adresse à préciser"
         onChange={(event) => setEndpoint(event.target.value)} /></label>
       <Command label="Connecter caméra Ethernet">Connecter</Command>
       <div className="sup-integration__actions"><Command label="Acquérir image Ethernet">Acquérir</Command>

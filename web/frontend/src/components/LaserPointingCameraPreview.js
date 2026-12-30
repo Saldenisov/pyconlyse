@@ -96,7 +96,7 @@ const RadialProfile = ({ fit }) => {
   const y = (value) => 102 - 84 * (value - lower) / span;
   return (
     <details className="laser-radial-profile">
-      <summary>Radial profile · {fit.profile_kind}</summary>
+      <summary data-help="Inspect how image intensity varies with distance from the beam center.">Radial profile · {fit.profile_kind}</summary>
       <svg viewBox="0 0 330 128" role="img" aria-label="Measured radial intensity profile"
         style={{ width: '100%', maxHeight: 160 }}>
         <path d="M30 12 V102 H310" fill="none" stroke="currentColor" />
@@ -115,7 +115,7 @@ const RadialProfile = ({ fit }) => {
 };
 
 function CameraDiagnostics({compact,children}) {
-  return compact ? <details className="pp-pointing-tools"><summary>Centroid &amp; symmetry</summary>{children}</details> : children;
+  return compact ? <details className="pp-pointing-tools"><summary data-help="Review the measured center and symmetry of the spot.">Centroid &amp; symmetry</summary>{children}</details> : children;
 }
 
 export const CameraPreview = ({
@@ -498,7 +498,7 @@ export const CameraPreview = ({
         <div className="laser-camera-toolbar">
           <span>{previewEnabled ? 'Grabbing' : `Acquisition stopped · device ${state}`}</span>
           <div className="laser-camera-actions">
-            <button
+            <button data-help={previewEnabled ? "Request a stop on this pointing camera." : "Start acquiring images from this pointing camera."}
               type="button"
               onClick={() => setCameraGrabbing(previewEnabled ? 'stop' : 'start')}
               disabled={Boolean(cameraAction)}
@@ -561,11 +561,11 @@ export const CameraPreview = ({
       {radialOverlay ? <RadialProfile fit={liveBeamCentre} /> : <BeamProfileSummary progress={progress} />}
       {camera && (
         <details className="laser-camera-controls" onToggle={handleCameraControlsToggle}>
-          <summary>Camera controls</summary>
+          <summary data-help="Show camera parameters and beam detection settings.">Camera controls</summary>
           <div className="laser-camera-actions">
             <label className="laser-threshold-control">
               <span>Threshold CG</span>
-              <input
+              <input data-help="Pixels below this level are excluded from center detection. Leaving the field applies the threshold."
                 aria-label={`${controllerName || camera} threshold CG`}
                 type="number"
                 value={parameters.center_gravity_threshold ?? ''}
@@ -603,7 +603,7 @@ export const CameraPreview = ({
             {CAMERA_ADVANCED_PARAMETERS.map((parameter) => (
               <label key={parameter.name}>
                 <span>{parameter.label}</span>
-                <input
+                <input data-help="Leaving the field writes this setting to the pointing camera."
                   aria-label={parameter.label}
                   type="number"
                   value={parameters[parameter.name] ?? ''}

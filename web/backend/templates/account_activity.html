@@ -4,9 +4,9 @@
 {% block content %}
   <h1>Activity log</h1>
   <form method="get" style="grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); align-items: end">
-    <label>User <input name="user" value="{{ user }}" maxlength="128"></label>
-    <label>Date (UTC) <input name="day" type="date" value="{{ day }}"></label>
-    <button>Filter</button>
+    <label>User <input name="user" value="{{ user }}" maxlength="128" title="Limit the log to one username. Leave blank for all users."></label>
+    <label>Date (UTC) <input name="day" type="date" value="{{ day }}" title="Choose a UTC day. The date may differ from local time."></label>
+    <button title="Load activity matching the selected user and date.">Filter</button>
   </form>
   {% if rows %}
     <div style="overflow: auto; margin-top: 1rem">
@@ -21,7 +21,7 @@
                 {{ row.command or row.path }}{% if row.command and row.path != row.command %} · {{ row.path }}{% endif %}
                 {% if row.request_json or row.response_json %}
                   <details>
-                    <summary>Details</summary>
+                    <summary title="Show the additional fields recorded for this event.">Details</summary>
                     {% if row.request_json %}<p>Request <code>{{ row.request_json }}</code></p>{% endif %}
                     {% if row.response_json %}<p>Result <code>{{ row.response_json }}</code></p>{% endif %}
                   </details>
@@ -37,8 +37,8 @@
     <p>No activity matches these filters.</p>
   {% endif %}
   <footer>
-    <a href="{{ url_for('.manage') }}">Accounts</a>
-    {% if before %}<a href="{{ url_for('.activity', user=user, day=day) }}">Latest</a>{% endif %}
-    {% if older %}<a href="{{ url_for('.activity', user=user, day=day, before=older) }}">Older</a>{% endif %}
+    <a href="{{ url_for('.manage') }}" title="Return to account management.">Accounts</a>
+    {% if before %}<a href="{{ url_for('.activity', user=user, day=day) }}" title="Show the newest records matching these filters.">Latest</a>{% endif %}
+    {% if older %}<a href="{{ url_for('.activity', user=user, day=day, before=older) }}" title="Show earlier records using the same filters.">Older</a>{% endif %}
   </footer>
 {% endblock %}

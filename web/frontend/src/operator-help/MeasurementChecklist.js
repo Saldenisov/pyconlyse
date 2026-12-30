@@ -5,7 +5,7 @@ export default function MeasurementChecklist({ mode, checks, children }) {
   const rows = checks.filter(Boolean);
   const issues = rows.filter(row => row.issue);
   return <details className="operator-checklist">
-    <summary>
+    <summary data-help="Review the current form and reported status. Opening this list sends no equipment commands.">
       <strong>Before measurement</strong>
       <span className={issues.length ? 'has-issues' : ''}>
         {issues.length ? `${issues.length} to review` : 'Review setup'}

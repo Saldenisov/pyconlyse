@@ -30,13 +30,13 @@ function Walkthrough({ onClose }) {
     }}>
     <header>
       <h2 id="vd2-demo-title">VD2 measurement walkthrough</h2>
-      <button type="button" onClick={close}>Close</button>
+      <button data-help="Exit the walkthrough and return to the measurement page." type="button" onClick={close}>Close</button>
     </header>
     <p>Full application screens with simulated equipment responses and camera data. Use the player’s full-screen control to enlarge the interface.</p>
     <video src={demoVideo} ref={video} controls playsInline preload="metadata"
       aria-label="VD2 measurement walkthrough video" />
     <nav aria-label="Video chapters">
-      {vd2VideoChapters.map(([time, title]) => <button type="button" key={time}
+      {vd2VideoChapters.map(([time, title]) => <button data-help="Jump to this step in the recording demonstration." type="button" key={time}
         onClick={() => { video.current.currentTime = time; }}>
         <time>{`${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`}</time> {title}
       </button>)}

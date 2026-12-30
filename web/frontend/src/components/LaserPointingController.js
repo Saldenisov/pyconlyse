@@ -411,19 +411,22 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
 
   const searchActions=(
               <div className="laser-search-actions">
-                <button type="button" className="start" onClick={startSearch} disabled={Boolean(busy) || running || pointApplying || manualActive || axisStopUnconfirmed || hasPendingReference || snapshot.camera?.ambient_light_high || !snapshot.capabilities?.automatic_search || !snapshot.capabilities?.automatic_preparation || (sourceStaged && !sourceStagedSupported)}>
+                <button data-help="Start the selected search sequence. The controller will move the optics."
+                  type="button" className="start" onClick={startSearch} disabled={Boolean(busy) || running || pointApplying || manualActive || axisStopUnconfirmed || hasPendingReference || snapshot.camera?.ambient_light_high || !snapshot.capabilities?.automatic_search || !snapshot.capabilities?.automatic_preparation || (sourceStaged && !sourceStagedSupported)}>
                   Start automatic search
                 </button>
                 {!paused ? (
-                  <button type="button" onClick={() => execute('pause_automatic_search', undefined, 'Pausing')} disabled={Boolean(busy) || !running || cancelling || !snapshot.capabilities?.pause_search}>
+                  <button data-help="Pause the running search. Check its reported state before manual adjustments."
+                    type="button" onClick={() => execute('pause_automatic_search', undefined, 'Pausing')} disabled={Boolean(busy) || !running || cancelling || !snapshot.capabilities?.pause_search}>
                     Pause
                   </button>
                 ) : (
-                  <button type="button" className="start" onClick={() => execute('resume_automatic_search', undefined, 'Continuing')} disabled={Boolean(busy) || cancelling || !snapshot.capabilities?.resume_search}>
+                  <button data-help="Resume the paused search from the current step."
+                    type="button" className="start" onClick={() => execute('resume_automatic_search', undefined, 'Continuing')} disabled={Boolean(busy) || cancelling || !snapshot.capabilities?.resume_search}>
                     Continue
                   </button>
                 )}
-                <button
+                <button data-help="End the search and keep the current alignment without restoring the start positions."
                   type="button"
                   onClick={cancelMotion}
                   disabled={Boolean(busy)
@@ -433,7 +436,8 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
                 >
                   {hasPendingReference ? 'Keep current alignment' : 'Cancel — keep current'}
                 </button>
-                <button type="button" className="stop" onClick={() => execute('stop_automatic_search', undefined, 'Cancelling and restoring initial state')} disabled={Boolean(busy) || (!running && !hasPendingReference) || cancelling || !snapshot.capabilities?.automatic_search}>
+                <button data-help="End the search and request a return to the initial settings."
+                  type="button" className="stop" onClick={() => execute('stop_automatic_search', undefined, 'Cancelling and restoring initial state')} disabled={Boolean(busy) || (!running && !hasPendingReference) || cancelling || !snapshot.capabilities?.automatic_search}>
                   {hasPendingReference ? 'Discard and restore' : 'Cancel + restore'}
                 </button>
               </div>
@@ -485,7 +489,8 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
       )}
       {axisStopUnconfirmed && <div className="laser-error-banner" role="alert">{progress.message}</div>}
       {(pointApplying || axisStopUnconfirmed) && snapshot.capabilities?.cancel_search_keep_current && (
-        <button type="button" className="stop" onClick={cancelMotion} disabled={Boolean(busy) || cancelling}>
+        <button data-help="Request cancellation of motion. Verify the reported axis states."
+          type="button" className="stop" onClick={cancelMotion} disabled={Boolean(busy) || cancelling}>
           {axisStopUnconfirmed ? 'Retry axis stop' : 'Cancel point — keep current'}
         </button>
       )}
@@ -532,9 +537,9 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
         <div className="laser-optical-column">
           {!compact && renderOpticalPointSelector()}
       <div className="laser-mode-tabs" role="tablist" aria-label="LaserPointing operating mode">
-        {layoutTab && <button type="button" role="tab" aria-selected={activeTab==='layout'}
+        {layoutTab && <button data-help="Show the optical path and position controls." type="button" role="tab" aria-selected={activeTab==='layout'}
           className={activeTab==='layout'?'active':''} onClick={()=>setActiveTab('layout')}>Layout</button>}
-        <button
+        <button data-help="Review objectives and settings for an automatic search."
           type="button"
           role="tab"
           aria-selected={activeTab === 'automatic'}
@@ -543,7 +548,7 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
         >
           Automatic
         </button>
-        <button
+        <button data-help="Adjust the optics directly and inspect the camera image."
           type="button"
           role="tab"
           aria-selected={activeTab === 'manual'}
@@ -552,7 +557,7 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
         >
           Manual
         </button>
-        <button
+        <button data-help="Open additional pointing tools and diagnostics."
           type="button"
           role="tab"
           aria-selected={activeTab === 'other'}
@@ -584,7 +589,8 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
               <div className="laser-search-form">
                 <label>
                   Objective
-                  <select value={sourceStaged ? 'centering' : config.alignment_objective || 'roundness'}
+                  <select data-help="Choose how the search scores the beam at each trial position."
+                    value={sourceStaged ? 'centering' : config.alignment_objective || 'roundness'}
                     disabled={running || sourceStaged || snapshot?.automatic_search?.config?.alignment_objective === undefined}
                     onChange={(event) => updateConfig('alignment_objective', event.target.value)}>
                     <option value="roundness">Roundness</option>
@@ -593,7 +599,8 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
                 </label>
                 {snapshot.capabilities?.elliptical_symmetry_alignment && <label>
                   Intensity symmetry
-                  <input type="checkbox" checked={symmetryRefinement} disabled={running || Boolean(busy)}
+                  <input data-help="Include the distribution of intensity across the spot in the shape score."
+                    type="checkbox" checked={symmetryRefinement} disabled={running || Boolean(busy)}
                     onChange={(event) => setConfig((current) => ({ ...current,
                       shape_metric: event.target.checked ? 'elliptical_intensity' : 'none',
                       ...(event.target.checked ? { alignment_objective: 'centering', centering_strategy: 'learned_response' } : {}),
@@ -623,29 +630,35 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
                 ))}
                 <label>
                   Radius
-                  <input type="number" min="0.1" max="100" value={config.radius} onChange={(event) => updateConfig('radius', Number(event.target.value))} />
+                  <input data-help="Set the search radius around the starting point."
+                    type="number" min="0.1" max="100" value={config.radius} onChange={(event) => updateConfig('radius', Number(event.target.value))} />
                 </label>
                 <label>
                   {centeringMode ? 'Centering tolerance (px)' : 'Roundness error (%)'}
-                  <input type="number" min="0" max="100" step="0.1" value={centeringMode ? centeringTolerance : roundnessTolerance}
+                  <input data-help={centeringMode ? "Allowed distance from the center in pixels." : "Allowed roundness error in percent."}
+                    type="number" min="0" max="100" step="0.1" value={centeringMode ? centeringTolerance : roundnessTolerance}
                     onChange={(event) => updateConfig(centeringMode ? 'centering_tolerance_px' : 'roundness_tolerance_pct', Number(event.target.value))} />
                 </label>
                 {centeringMode && !fastCentering && <label>
                   Repeat measurements
-                  <input type="number" min="3" max="5" step="1" value={config.measurement_repetitions ?? 3}
+                  <input data-help="Number of repeated measurements used to assess centering."
+                    type="number" min="3" max="5" step="1" value={config.measurement_repetitions ?? 3}
                     onChange={(event) => updateConfig('measurement_repetitions', Number(event.target.value))} />
                 </label>}
                 <label>
                   Evaluations
-                  <input type="number" min="1" max="500" value={config.max_evaluations} onChange={(event) => updateConfig('max_evaluations', Number(event.target.value))} />
+                  <input data-help="Limit how many trial evaluations the search can make."
+                    type="number" min="1" max="500" value={config.max_evaluations} onChange={(event) => updateConfig('max_evaluations', Number(event.target.value))} />
                 </label>
                 <label>
                   Samples
-                  <input type="number" min="1" max="5" value={config.samples} onChange={(event) => updateConfig('samples', Number(event.target.value))} />
+                  <input data-help="Number of samples requested for the search."
+                    type="number" min="1" max="5" value={config.samples} onChange={(event) => updateConfig('samples', Number(event.target.value))} />
                 </label>
                 {!sourceStaged && <label>
                   DM for search (%)
-                  <input aria-label="DM opening for automatic search" type="number" min="0.1" max="100" step="0.1"
+                  <input data-help="Set the source diaphragm opening for automatic alignment, in percent."
+                    aria-label="DM opening for automatic search" type="number" min="0.1" max="100" step="0.1"
                     placeholder="Keep current" value={config.source_aperture_target_pct ?? ''}
                     disabled={running}
                     onChange={(event) => updateConfig('source_aperture_target_pct', event.target.value === '' ? null : Number(event.target.value))} />
@@ -669,7 +682,7 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
               {!(compact && (running || hasPendingReference)) && searchActions}
               <label className="laser-search-sequence">
                 Sequence
-                <select value={config.mode} disabled={Boolean(busy) || running}
+                <select data-help="Choose the order of the alignment points." value={config.mode} disabled={Boolean(busy) || running}
                   onChange={(event) => updateConfig('mode', event.target.value)}>
                   {sourceStagedSupported && <option value={SOURCE_STAGED_MODE}>Learned DM · 20% check → 9% align</option>}
                   {sourceStaged && !sourceStagedSupported && <option value={SOURCE_STAGED_MODE} disabled>DM stages unavailable</option>}
@@ -689,7 +702,7 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
                       ? 'Search converged.'
                       : 'Tolerance was not reached; accept only after checking the beam.'}
                   </span>
-                  <button
+                  <button data-help="Store the accepted alignment as a reference for a later session."
                     type="button"
                     className="start"
                     onClick={() => execute(
@@ -746,7 +759,7 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
           <div className="laser-reference-card" aria-label="Save current alignment reference">
             <strong>Current manual alignment</strong>
             <span>Store the present actuator and optical state as tomorrow's reference.</span>
-            <button
+            <button data-help="Store the current manual alignment as a reference for the next session."
               type="button"
               onClick={() => execute(
                 'save_current_alignment_reference',
@@ -844,7 +857,7 @@ const LaserPointingController = ({ deviceName, compact=false }) => {
 };
 
 function OptionalTools({compact,label,children}) {
-  return compact ? <details className="pp-pointing-tools"><summary>{label}</summary>{children}</details> : children;
+  return compact ? <details className="pp-pointing-tools"><summary data-help="Expand this group of pointing tools.">{label}</summary>{children}</details> : children;
 }
 
 export default LaserPointingController;

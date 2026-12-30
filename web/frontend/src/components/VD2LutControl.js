@@ -6,7 +6,8 @@ export function LutControl({ palette, range, preview, onPaletteChange, onRangeCh
     <section className={`vd2-lut is-${palette}`} aria-label="LUT control">
       <div className="vd2-lut-heading">
         <span>LUT control</span>
-        <select aria-label="LUT palette" value={palette} onChange={(event) => onPaletteChange(event.target.value)}>
+        <select data-help="Change the map colors without changing the recorded values."
+          aria-label="LUT palette" value={palette} onChange={(event) => onPaletteChange(event.target.value)}>
           {Object.entries(LUT_PALETTES).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
         </select>
         <button
@@ -24,7 +25,7 @@ export function LutControl({ palette, range, preview, onPaletteChange, onRangeCh
       <div className="vd2-lut-range">
         <label>
           <span>Low {range.minimum}</span>
-          <input
+          <input data-help="Set the low end of the display scale."
             type="range"
             min="0"
             max="254"
@@ -34,7 +35,7 @@ export function LutControl({ palette, range, preview, onPaletteChange, onRangeCh
         </label>
         <label>
           <span>High {maximum}</span>
-          <input
+          <input data-help="Set the high end of the display scale."
             type="range"
             min="1"
             max="255"

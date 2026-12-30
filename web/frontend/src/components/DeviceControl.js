@@ -265,7 +265,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
     if (attr.writable) {
       return (
         <div className="attribute-input">
-          <input
+          <input data-help="Press Enter to write the numeric value to this Tango attribute."
             type="number"
             step="0.001"
             defaultValue={currentValue}
@@ -275,7 +275,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
               }
             }}
           />
-          <button onClick={() => readAttribute(attrName)}>Read</button>
+          <button data-help="Fetch this attribute from the selected device." onClick={() => readAttribute(attrName)}>Read</button>
         </div>
       );
     } else {
@@ -283,7 +283,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
         <div className="attribute-readonly">
           <span className="value">{currentValue}</span>
           <span className="unit">{attr.unit}</span>
-          <button onClick={() => readAttribute(attrName)}>Refresh</button>
+          <button data-help="Request a fresh value for this attribute." onClick={() => readAttribute(attrName)}>Refresh</button>
         </div>
       );
     }
@@ -297,7 +297,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
     return (
       <div className="device-control error">
         <h3>Error: {error}</h3>
-        <button onClick={fetchDeviceSummary}>Retry</button>
+        <button data-help="Try reading the device summary again." onClick={fetchDeviceSummary}>Retry</button>
       </div>
     );
   }
@@ -318,7 +318,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
             {connected ? '🟢' : '🔴'}
           </span>
         </div>
-        <button 
+        <button data-help="Start or pause periodic device updates."
           className={`monitor-btn ${monitoring ? 'active' : ''}`}
           onClick={toggleMonitoring}
           disabled={!connected}
@@ -337,8 +337,8 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
             <p><strong>Last Update:</strong> {new Date(realTimeData.timestamp).toLocaleString()}</p>
           )}
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
-            <button onClick={fetchDeviceSummary}>Refresh Summary</button>
-            <button onClick={fetchAllDetails}>Load/Refresh All Details</button>
+            <button data-help="Read the device summary once." onClick={fetchDeviceSummary}>Refresh Summary</button>
+            <button data-help="Request attribute and command details together." onClick={fetchAllDetails}>Load/Refresh All Details</button>
           </div>
         </div>
       )}
@@ -353,7 +353,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
         <div className="attributes-section">
           <h3>Attributes</h3>
           <div style={{ marginBottom: '8px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
+            <button data-help="Read the list of attributes and their current values."
               onClick={() => fetchAttributes(!attributesLoaded)}
               disabled={loadingAttributes}
             >
@@ -389,7 +389,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
         <div className="commands-section">
           <h3>Commands</h3>
           <div style={{ marginBottom: '8px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
+            <button data-help="Read the list of commands supported by the device."
               onClick={() => fetchCommands(!commandsLoaded)}
               disabled={loadingCommands}
             >
@@ -401,7 +401,7 @@ const DeviceControl = ({ deviceName, deviceType = 'generic' }) => {
             <div className="commands-grid">
               {Object.entries(commands).map(([cmdName, cmd]) => (
                 <div key={cmdName} className="command-item">
-                  <button
+                  <button data-help={`Send the Tango command ${cmdName} to the selected device. Check its effect before running it.`}
                     onClick={() => executeCommand(cmdName)}
                     className="command-btn"
                   >

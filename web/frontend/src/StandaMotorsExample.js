@@ -31,6 +31,7 @@ const StandaMotorsExample = () => {
             <div 
               key={config} 
               className={`config-item ${selectedConfig === config ? 'selected' : ''}`}
+              data-help="Display the motor controls for this configuration."
               onClick={() => setSelectedConfig(config)}
             >
               <strong>{config}</strong>: {description}

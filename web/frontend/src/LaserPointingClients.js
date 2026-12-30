@@ -79,7 +79,8 @@ const LaserPointingClients = ({ deviceOverride = null }) => {
       {!loading && !error && availableDevices.length === 0 && (
         <div>
           <p>No <code>DS_LaserPointing</code> controllers were found.</p>
-          <p>Use the <Link to="/device-clients">generic device browser</Link> to inspect server state.</p>
+          <p>Use the <Link data-help="Find a Tango device by name or family."
+            to="/device-clients">generic device browser</Link> to inspect server state.</p>
         </div>
       )}
       {!loading && !error && availableDevices.length > 0 && (
@@ -87,9 +88,9 @@ const LaserPointingClients = ({ deviceOverride = null }) => {
           <section className="device-load-selector" aria-labelledby="laser-device-selector-heading">
             <h3 id="laser-device-selector-heading">Choose LaserPointing Controllers</h3>
             <div className="device-load-selector-actions">
-              <button type="button" onClick={selectAll}>Select All</button>
-              <button type="button" onClick={clearSelection}>Clear</button>
-              <button
+              <button data-help="Mark all devices in the list for loading." type="button" onClick={selectAll}>Select All</button>
+              <button data-help="Clear the selection. Loaded panels stay separate." type="button" onClick={clearSelection}>Clear</button>
+              <button data-help="Open a control panel for each selected device."
                 type="button"
                 onClick={loadSelectedDevices}
                 disabled={selectedDeviceNames.length === 0}
@@ -100,7 +101,7 @@ const LaserPointingClients = ({ deviceOverride = null }) => {
             <div className="device-load-selector-list">
               {availableDevices.map((deviceName) => (
                 <label key={deviceName}>
-                  <input
+                  <input data-help="Include this device when you load the selection."
                     type="checkbox"
                     checked={selectedDeviceNames.includes(deviceName)}
                     onChange={() => toggleDevice(deviceName)}

@@ -187,7 +187,8 @@ export function renderV0Workspace({
         <div>
           <h1><button type="button" className={`pp-readiness-title ${ready ? 'is-ready' : 'is-not-ready'}`}
             aria-label={`V0 Pump-Probe hardware status: ${readinessLabel}`} aria-controls="pp-view-hardware"
-            title={readinessLabel} onClick={() => setActiveTab('hardware')}>V0 Pump-Probe</button></h1>
+            data-help={`${readinessLabel}. Open Hardware to check the individual instruments.`}
+            onClick={() => setActiveTab('hardware')}>V0 Pump-Probe</button></h1>
           <div className="pp-subtitle">DLIII-V0 / Andor CCD / pulse radiolysis</div>
         </div>
       </header>
@@ -246,12 +247,13 @@ export function renderV0Workspace({
       {preparationJob?.status === 'running' && <div className="pp-preparation-progress" role="status">{preparationJob.phase}</div>}
       {hardwareInitStatus && preparationJob?.status !== 'running' ? (
         <details className={`pp-hw-init ${hardwareInitStatus.success ? 'pp-hw-init-ok' : 'pp-hw-init-fail'}`}>
-          <summary>{hardwareInitStatus.success ? 'V0 ready' : `V0 preparation incomplete · ${failedHardwareChecks.length} issues`}</summary>
+          <summary data-help="Review the individual equipment checks and reported faults.">{hardwareInitStatus.success ? 'V0 ready' : `V0 preparation incomplete · ${failedHardwareChecks.length} issues`}</summary>
           <div className="pp-hw-init-head">
             <strong>{hardwareInitStatus.message || (hardwareInitStatus.success ? 'Hardware initialized' : 'Hardware initialization failed')}</strong>
             <span>{failedHardwareChecks.length ? `${failedHardwareChecks.length} problem(s)` : 'all checks OK'}</span>
             {!hardwareInitStatus.success ? (
-              <button type="button" disabled={hardwareInitLoading} onClick={() => runHardwareInitialization(true)}>
+              <button data-help="Retry V0 hardware initialization. This can change equipment state."
+                type="button" disabled={hardwareInitLoading} onClick={() => runHardwareInitialization(true)}>
                 Resolve automatically
               </button>
             ) : null}
@@ -351,7 +353,7 @@ export function renderV0Workspace({
             <div className="pp-heatmap-ranges">
               <div><span>wavelength range</span>{selectedWavelengthLabel}</div>
               <div><span>delay range</span>{selectedDelayLabel}</div>
-              <button
+              <button data-help="Clear the selected wavelength and delay ranges on the OD heatmap."
                 type="button"
                 onClick={() => {
                   setSelectedWavelengthRange(null);

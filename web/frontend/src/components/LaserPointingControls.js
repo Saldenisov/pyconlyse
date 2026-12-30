@@ -174,8 +174,8 @@ const CompactManualAxis = ({ hardware, axis, disabled, onMove }) => {
       <span className="laser-position">
         {Number.isFinite(position) ? position.toFixed(3) : '—'}
       </span>
-      <button type="button" onClick={() => move(-1)} disabled={disabled || disconnected}>−</button>
-      <select
+      <button data-help="Move one step in the negative direction." type="button" onClick={() => move(-1)} disabled={disabled || disconnected}>−</button>
+      <select data-help="Set the step used by the adjacent movement buttons."
         value={step}
         disabled={disabled || disconnected}
         onChange={(event) => setStep(Number(event.target.value))}
@@ -184,7 +184,7 @@ const CompactManualAxis = ({ hardware, axis, disabled, onMove }) => {
           <option key={value} value={value}>{value}</option>
         ))}
       </select>
-      <button type="button" onClick={() => move(1)} disabled={disabled || disconnected}>+</button>
+      <button data-help="Move one step in the positive direction." type="button" onClick={() => move(1)} disabled={disabled || disconnected}>+</button>
     </div>
   );
 };
@@ -248,13 +248,13 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
           <strong>{formatOpticalStatusValue(diaphragm.role, diaphragm.commanded_flipper_state)}</strong>
         </div>
         <div className="laser-diaphragm-controls laser-flipper-controls">
-          <button type="button" onClick={() => moveTo(-1)} disabled={controlsDisabled}>
+          <button data-help="Move the flipper into the blocking position." type="button" onClick={() => moveTo(-1)} disabled={controlsDisabled}>
             −1 · Raise / block
           </button>
-          <button type="button" onClick={() => moveTo(1)} disabled={controlsDisabled}>
+          <button data-help="Move the flipper out of the optical path." type="button" onClick={() => moveTo(1)} disabled={controlsDisabled}>
             +1 · Lower / clear
           </button>
-          <button type="button" className="stop" onClick={() => onStop(diaphragm)}
+          <button data-help="Request a stop on the flipper axis." type="button" className="stop" onClick={() => onStop(diaphragm)}
             disabled={disabled || disconnected || !diaphragm.stop_supported}>
             Stop motion
           </button>
@@ -280,7 +280,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
       <div className="laser-diaphragm-controls">
         <label>
           Target ({unit})
-          <input
+          <input data-help="Enter a diaphragm target. Pressing Enter sends the move."
             type="number"
             aria-label={`${diaphragm.role} target`}
             value={target}
@@ -294,7 +294,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
             }}
           />
         </label>
-        <button
+        <button data-help="Move this diaphragm to the entered position."
           type="button"
           aria-label={`Move ${diaphragm.role} to target`}
           onClick={() => moveTo(target)}
@@ -304,7 +304,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
         </button>
         <label>
           Step ({unit})
-          <select
+          <select data-help="Choose the increment for relative diaphragm motion."
             aria-label={`${diaphragm.role} step`}
             value={step}
             disabled={controlsDisabled}
@@ -315,7 +315,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
             ))}
           </select>
         </label>
-        <button
+        <button data-help="Move this diaphragm back by one step."
           type="button"
           aria-label={`Decrease ${diaphragm.role}`}
           onClick={() => moveTo(position - step)}
@@ -323,7 +323,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
         >
           −
         </button>
-        <button
+        <button data-help="Move this diaphragm forward by one step."
           type="button"
           aria-label={`Increase ${diaphragm.role}`}
           onClick={() => moveTo(position + step)}
@@ -331,7 +331,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
         >
           +
         </button>
-        <button
+        <button data-help="Request a stop on the diaphragm axis."
           type="button"
           className="stop"
           onClick={() => onStop(diaphragm)}
@@ -345,7 +345,7 @@ export const DiaphragmControl = ({ diaphragm, disabled, onMove, onStop }) => {
           <strong>{presetLabel} ({unit})</strong>
           <div>
             {diaphragm.preset_positions.map((preset) => (
-              <button
+              <button data-help="Move directly to this preset opening."
                 type="button"
                 key={preset}
                 className={Number.isFinite(position) && Math.abs(position - Number(preset)) < 0.01

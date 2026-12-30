@@ -307,18 +307,21 @@ export default function VD2PairedCapture({
       </div>}
       {!desk && instruments}
       {(!fixedCorrection || currentMode === 'precision') && <div className="vd2-protocol-settings vd2-paired-advanced">
-        {!fixedCorrection && <label><span>OD method</span><select value={active ? run.method : method} disabled={locked} onChange={event => setMethod(event.target.value)}>
+        {!fixedCorrection && <label><span>OD method</span><select data-help="Select the OD calculation used to monitor precision."
+          value={active ? run.method : method} disabled={locked} onChange={event => setMethod(event.target.value)}>
           {METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}
         {!fixedCorrection && method.startsWith('sam_') && <label><span>SAM intensity tolerance (%)</span>
-          <input type="number" min="0.1" max="100" step="any" value={samSurface} disabled={locked}
+          <input data-help="Allowed surface deviation for SAM filtering, in percent."
+            type="number" min="0.1" max="100" step="any" value={samSurface} disabled={locked}
             onChange={event => setSamSurface(event.target.value)} /></label>}
         {currentMode === 'precision' && <label><span>Maximum error (mOD)</span>
-          <input type="number" min="0.001" max="1000" step="any" value={target}
+          <input data-help="Desired standard error in mOD for automatic stopping." type="number" min="0.001" max="1000" step="any" value={target}
             disabled={pending || (active ? run.status === 'saving' : disabled)} onChange={event => setTarget(event.target.value)} />
         </label>}
         {corrected && currentMode === 'precision' && <label><span>Precision target for</span>
-          <select value={active ? run.precision_axis : precisionAxis} disabled={locked}
+          <select data-help="Choose which part of the measurement is monitored for precision."
+            value={active ? run.precision_axis : precisionAxis} disabled={locked}
             onChange={event => setPrecisionAxis(event.target.value)}>
             <option value="kinetics">Kinetics</option>
             <option value="spectrum">Spectrum</option>
@@ -361,11 +364,14 @@ export default function VD2PairedCapture({
       {!directTango && <fieldset className={`vd2-spectral-correction vd2-spectral-range ${correctionFixed || active ? 'is-fixed' : ''}`}>
         <legend>{corrected ? 'OD wavelength range' : 'Spectral Correction Range'}</legend>
         <div className="vd2-protocol-settings">
-          <label><span>Center (nm)</span><input type="number" min="1" step="any" value={displayedCenter ?? ''}
+          <label><span>Center (nm)</span><input data-help="Center wavelength of the analysis band in nm."
+            type="number" min="1" step="any" value={displayedCenter ?? ''}
             disabled={locked || correctionFixed} onChange={event => onChangeCorrection('center', event.target.value)} /></label>
-          <label><span>Bandwidth (nm)</span><input type="number" min="0.1" step="any" value={displayedBandwidth ?? ''}
+          <label><span>Bandwidth (nm)</span><input data-help="Full width of the analysis band in nm."
+            type="number" min="0.1" step="any" value={displayedBandwidth ?? ''}
             disabled={locked || correctionFixed} onChange={event => onChangeCorrection('bandwidth', event.target.value)} /></label>
-          <button type="button" disabled={locked || (!correctionFixed && !canFixCorrection)}
+          <button data-help="Lock or unlock the spectral range used for correction."
+            type="button" disabled={locked || (!correctionFixed && !canFixCorrection)}
             onClick={onFixCorrection}>{correctionFixed ? 'Unfix' : 'Fix'}</button>
         </div>
         {spectralBand && <small>
@@ -381,10 +387,12 @@ export default function VD2PairedCapture({
       {corrected && !fixedCorrection && <fieldset className="vd2-spectral-correction">
         <legend>{directTango ? 'OD delay range (µs)' : 'OD delay range (camera units)'}</legend>
         <div className="vd2-protocol-settings">
-          <label><span>Start delay</span><input type="number" step="any" placeholder="After reference"
+          <label><span>Start delay</span><input data-help="Start of the analysis interval. Leave blank to use the range after the reference."
+            type="number" step="any" placeholder="After reference"
             value={active ? run.delay_range?.[0] ?? '' : delayStart} disabled={locked}
             onChange={event => setDelayStart(event.target.value)} /></label>
-          <label><span>End delay</span><input type="number" step="any" placeholder="End of trace"
+          <label><span>End delay</span><input data-help="End of the analysis interval. Leave blank to include the rest of the trace."
+            type="number" step="any" placeholder="End of trace"
             value={active ? run.delay_range?.[1] ?? '' : delayEnd} disabled={locked}
             onChange={event => setDelayEnd(event.target.value)} /></label>
         </div>
@@ -392,26 +400,32 @@ export default function VD2PairedCapture({
       {!directTango && <fieldset className={`vd2-spectral-correction ${referenceConfirmed || active ? 'is-fixed' : ''}`}>
         <legend>Lamp reference</legend>
         <div className="vd2-protocol-settings">
-          <label><span>Lamp reference rows</span><input type="number" min="1" step="1"
+          <label><span>Lamp reference rows</span><input data-help="Rows before the signal used to measure lamp variation." type="number" min="1" step="1"
             value={active ? band?.monitor_rows ?? correction.monitorRows : correction.monitorRows}
             disabled={locked || referenceConfirmed} onChange={event => onChangeCorrection('monitorRows', event.target.value)} /></label>
-          <button type="button" disabled={locked || (!referenceConfirmed && !canConfirmReference)}
+          <button data-help="Confirm the reference rows or reopen them for editing."
+            type="button" disabled={locked || (!referenceConfirmed && !canConfirmReference)}
             onClick={onConfirmReference}>{referenceConfirmed ? 'Edit' : 'Confirm'}</button>
         </div>
         {corrected && <small>Use rows before the signal.</small>}
       </fieldset>}
       {!directTango && correctionFixed && referenceConfirmed && live && <small>Stop Live before starting Measurement.</small>}
       <div className="vd2-phase-buttons">
-        {!directTango && !needsBruit && <button type="button" className="vd2-measure-button" disabled={cannotStart} onClick={start}>Measurement</button>}
+        {!directTango && !needsBruit && <button data-help="Start the configured paired acquisition."
+          type="button" className="vd2-measure-button" disabled={cannotStart} onClick={start}>Measurement</button>}
         {!directTango && needsBruit && !bruitReady &&
-          <button type="button" disabled={locked || !cameraIdle || !onBruit} onClick={recordBruit}>Record Bruit</button>}
-        {!directTango && needsBruit && bruitReady && <button type="button" disabled={cannotStart} onClick={resume}>Open shutters and continue</button>}
+          <button data-help="Record a dark background for the paired measurement."
+            type="button" disabled={locked || !cameraIdle || !onBruit} onClick={recordBruit}>Record Bruit</button>}
+        {!directTango && needsBruit && bruitReady && <button data-help="Open the shutters and continue the measurement after the background."
+          type="button" disabled={cannotStart} onClick={resume}>Open shutters and continue</button>}
         {measurement?.status === 'bruit' && protocol.phase_stop_available &&
-          <button type="button" className="vd2-stop" disabled={pending || protocol.stop_requested ||
+          <button data-help="Request a stop during the background recording."
+            type="button" className="vd2-stop" disabled={pending || protocol.stop_requested ||
             !['preparing','acquiring'].includes(protocol.status) || measurement.bruit_job_id !== protocol.job_id}
             onClick={onStop}>{protocol.stop_requested ? 'Stopping…' : 'Stop Bruit'}</button>}
-        {active && <button type="button" className="vd2-stop" disabled={pending || run.status === 'saving'} onClick={onStop}>Stop pairs</button>}
-        {active && currentMode === 'precision' && <button type="button"
+        {active && <button data-help="Request a stop to pair acquisition and check the saving status."
+          type="button" className="vd2-stop" disabled={pending || run.status === 'saving'} onClick={onStop}>Stop pairs</button>}
+        {active && currentMode === 'precision' && <button data-help="Apply the edited precision target to the running acquisition." type="button"
           disabled={pending || run.status === 'saving' || !validTarget || Number(target) === run.target_mod}
           onClick={() => send('target', { job_id: run.job_id, target_mod: Number(target) })}>Set target</button>}
       </div>
@@ -438,10 +452,12 @@ export default function VD2PairedCapture({
             : <p>{measurement.status === 'completed' && 'ABS/BASE recorded. '}Close Faraday when ready, or leave it open.</p>}
           {(error || measurement.error) && <p role="alert">{error || measurement.error}<HelpLink area="vd2" message={error || measurement.error} /></p>}
           <footer>
-            <button type="button" disabled={pending} onClick={() => send('measurement/acknowledge', {
+            <button data-help="Leave this step without confirming the requested change. Check the actual Faraday position."
+              type="button" disabled={pending} onClick={() => send('measurement/acknowledge', {
               job_id: measurement.job_id, action: measurement.close_faraday ? 'left_open' : 'cancel',
             })}>{measurement.close_faraday ? 'Leave open' : 'Cancel'}</button>
-            <button type="button" disabled={pending} onClick={confirmOperatorStep}>
+            <button data-help="Confirm only after verifying the physical condition shown above."
+              type="button" disabled={pending} onClick={confirmOperatorStep}>
               {waitingForLightBlock ? 'Light blocked · Record Bruit' : waitingForFaraday
                 ? (lightBlockRequired ? 'Light restored · Faraday is open' : 'Faraday is open') : 'Faraday is closed'}
             </button>

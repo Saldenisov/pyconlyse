@@ -230,12 +230,13 @@ const DAQmxClients = ({ deviceOverride = null }) => {
       {writeResult && <div className="daqmx-command-result" role="status">{writeResult}</div>}
 
       <section className="daqmx-toolbar" aria-label="DAQ device selection">
-        <button type="button" className="secondary" onClick={loadDevices} disabled={loadingDevices}>
+        <button data-help="Discover available TRANCON cards in Tango."
+          type="button" className="secondary" onClick={loadDevices} disabled={loadingDevices}>
           {loadingDevices ? 'Discovering…' : 'Discover cards'}
         </button>
         <label>
           Tango device
-          <select
+          <select data-help="Choose the Tango device to open."
             aria-label="Tango device"
             value={selectedDeviceName}
             onChange={(event) => setSelectedDeviceName(event.target.value)}
@@ -248,16 +249,19 @@ const DAQmxClients = ({ deviceOverride = null }) => {
             ))}
           </select>
         </label>
-        <button type="button" onClick={loadSelectedDevice} disabled={!selectedDeviceName || loadingDevices}>
+        <button data-help="Show readings and controls for the selected card."
+          type="button" onClick={loadSelectedDevice} disabled={!selectedDeviceName || loadingDevices}>
           Open card
         </button>
-        <button type="button" className="secondary" onClick={() => loadLatest(loadedDeviceName)} disabled={!loadedDeviceName || loadingData}>
+        <button data-help="Read the current channel values once."
+          type="button" className="secondary" onClick={() => loadLatest(loadedDeviceName)} disabled={!loadedDeviceName || loadingData}>
           {loadingData ? 'Reading…' : 'Refresh now'}
         </button>
         <label className="daqmx-auto-refresh">
-          <input type="checkbox" checked={autoRefresh} onChange={(event) => setAutoRefresh(event.target.checked)} />
+          <input data-help="Refresh channel readings periodically while this page is open."
+            type="checkbox" checked={autoRefresh} onChange={(event) => setAutoRefresh(event.target.checked)} />
           Live
-          <input
+          <input data-help="Seconds between display updates. This does not change the hardware clock."
             aria-label="Refresh interval seconds"
             type="number"
             min="0.25"
@@ -307,14 +311,14 @@ const DAQmxClients = ({ deviceOverride = null }) => {
                           </span>
                         </div>
                         <div className="daqmx-output-actions">
-                          <button
+                          <button data-help="Write a low level to this digital output."
                             type="button"
                             className="daqmx-off-button"
                             aria-label={`Set ${channel.name} OFF`}
                             disabled={busy}
                             onClick={() => setDigitalOutput(channel, 0)}
                           >OFF</button>
-                          <button
+                          <button data-help="Write a high level to this digital output."
                             type="button"
                             className="daqmx-on-button"
                             aria-label={`Set ${channel.name} ON`}
@@ -367,7 +371,7 @@ const DAQmxClients = ({ deviceOverride = null }) => {
                     <article className="daqmx-counter-card" key={channel.name}>
                       <div><h3>{channel.name}</h3><code>{channel.counter} ← {channel.physical_channel}</code></div>
                       <strong>{formatDAQmxValue(channel)}</strong>
-                      <button
+                      <button data-help="Reset the accumulated count on this channel."
                         type="button"
                         className="secondary"
                         disabled={activeCommand === `reset:${channel.name}`}
@@ -384,7 +388,8 @@ const DAQmxClients = ({ deviceOverride = null }) => {
             <section className="daqmx-section daqmx-supervision-section">
               <div className="daqmx-section-title">
                 <div><span>NET</span><h2>Supervision values</h2></div>
-                <input type="search" placeholder="Filter channels" value={filterText} onChange={(event) => setFilterText(event.target.value)} />
+                <input data-help="Narrow the channel list without changing the card."
+                  type="search" placeholder="Filter channels" value={filterText} onChange={(event) => setFilterText(event.target.value)} />
               </div>
               <div className="daqmx-table-wrap">
                 <table className="daqmx-table">
@@ -396,11 +401,14 @@ const DAQmxClients = ({ deviceOverride = null }) => {
                 </table>
               </div>
               <details className="daqmx-advanced-write">
-                <summary>Advanced channel write</summary>
+                <summary data-help="Show the controls for writing a value by channel name.">Advanced channel write</summary>
                 <div className="daqmx-write-row">
-                  <input type="text" placeholder="Channel name" value={writeChannel} onChange={(event) => setWriteChannel(event.target.value)} />
-                  <input type="text" placeholder="Value" value={writeValue} onChange={(event) => setWriteValue(event.target.value)} />
-                  <button type="button" disabled={activeCommand === 'advanced-write' || !writeChannel.trim() || !String(writeValue).trim()} onClick={writeChannelValue}>
+                  <input data-help="Enter the exact output channel name on the loaded card."
+                    type="text" placeholder="Channel name" value={writeChannel} onChange={(event) => setWriteChannel(event.target.value)} />
+                  <input data-help="Enter the value to write to the selected channel."
+                    type="text" placeholder="Value" value={writeValue} onChange={(event) => setWriteValue(event.target.value)} />
+                  <button data-help="Write the entered value to the named hardware channel."
+                    type="button" disabled={activeCommand === 'advanced-write' || !writeChannel.trim() || !String(writeValue).trim()} onClick={writeChannelValue}>
                     Send value
                   </button>
                 </div>

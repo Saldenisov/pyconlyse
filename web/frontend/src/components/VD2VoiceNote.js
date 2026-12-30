@@ -135,28 +135,32 @@ export default function VD2VoiceNote({note, disabled, busy, onChange, onExpand, 
       <select aria-label="Voice language" disabled={disabled || busy} value={language} title="Spoken language for Whisper on Everest" onChange={e=>{setLanguage(e.target.value);setMessage('');}}>
         {Object.entries(voiceLanguages).map(([code,label])=><option key={code} value={code}>{label}</option>)}
       </select>
-      {transcribing && <button type="button" onClick={()=>take.current?.abort.abort()}>Cancel transcription</button>}
-      {note && !transcribing && <button type="button" disabled={disabled || busy}
+      {transcribing && <button data-help="Cancel speech recognition for this note."
+        type="button" onClick={()=>take.current?.abort.abort()}>Cancel transcription</button>}
+      {note && !transcribing && <button data-help="Transcribe the recorded audio using the selected language." type="button" disabled={disabled || busy}
         onClick={()=>begin(true)}>Transcribe</button>}
-      {note && <button type="button" disabled={disabled || busy}
+      {note && <button data-help="Detach the audio from the current sample draft. The description stays in place."
+        type="button" disabled={disabled || busy}
         onClick={()=>{onChange('sampleVoice',null);setMessage('');}}>Remove</button>}
     </div>
     {(insecure || window.location.protocol!=='https:') && <small>{insecure?'Microphone blocked on this connection.':'Transcription requires HTTPS.'} {secureUrl
-      ? <><a href={secureUrl} target="_blank" rel="noopener noreferrer">Open VD2 over HTTPS</a> in a new tab.
+      ? <><a data-help="Open the secure VD2 page in another tab to use the microphone."
+        href={secureUrl} target="_blank" rel="noopener noreferrer">Open VD2 over HTTPS</a> in a new tab.
         {inLayout && ' Layouts are separate for each site.'}</>
       : 'Open the trusted HTTPS site. '}</small>}
     {!insecure && !canRecord && <small>This browser does not support microphone recording here.
       Open this page in Chrome or Firefox.</small>}
     {recording && <small role="status">Recording · 60 s maximum · Whisper on Everest</small>}
     {attaching && <small role="status">Attaching audio…</small>}
-    {note && <small role="status">Attached · <a href={source} download={file}>{file}</a>
+    {note && <small role="status">Attached · <a data-help="Download the original audio recording for this sample."
+      href={source} download={file}>{file}</a>
       {' · '+Math.ceil(note.data.length*0.75/1024)+' KiB'}
       {transcribing?' · Transcribing on Everest · '+voiceLanguages[language]:note.transcript?' · Transcribed':' · No transcript'}
     </small>}
     {message && <small role="status">{message}</small>}
     {note && <>
       <audio aria-label="Voice note" controls preload="metadata" src={source} />
-      {note.transcript && <details><summary>Original transcript</summary><p>{note.transcript}</p></details>}
+      {note.transcript && <details><summary data-help="Compare the initial transcript with the edited description.">Original transcript</summary><p>{note.transcript}</p></details>}
       {!inLayout && <small>Saved with the next H5. Unsaved audio stays in this tab until reload or sample change.</small>}
     </>}
   </div>;

@@ -84,8 +84,9 @@ const DashboardDiagnosticsModal = ({ diagnostics, loading, error, onClose }) => 
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'start' }}>
-            <button type="button" onClick={copyDiagnostics} disabled={!diagnostics}>Copy</button>
-            <button type="button" onClick={onClose}>Close</button>
+            <button data-help="Copy the displayed diagnostics for a support request."
+              type="button" onClick={copyDiagnostics} disabled={!diagnostics}>Copy</button>
+            <button data-help="Close the diagnostics without changing the server." type="button" onClick={onClose}>Close</button>
           </div>
         </div>
 

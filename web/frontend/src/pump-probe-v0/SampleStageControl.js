@@ -74,12 +74,14 @@ export default function SampleStageControl({positionMm,targetMm,positions,onMove
         title="Enter a position in mm and press Enter. Right-click for samples and step."
         aria-haspopup="menu" onContextMenu={jog.open} onKeyDown={jog.targetKeyDown}/>
       {jog.controls}
-      {alignment && <button type="submit" disabled={!canMove||!inRange(targetValue)}>Move</button>}
-      <button type="button" className="motion-stop" disabled={!available && !moving && !selection} onClick={cancel}>Stop</button>
+      {alignment && <button data-help="Send the absolute target to the sample stage."
+        type="submit" disabled={!canMove||!inRange(targetValue)}>Move</button>}
+      <button data-help="Request a stop and verify the final position."
+        type="button" className="motion-stop" disabled={!available && !moving && !selection} onClick={cancel}>Stop</button>
     </form>
     {children}
     {positions?.length>0 && <details className="pp-position-shortcuts">
-      <summary>Position shortcuts</summary>
+      <summary data-help="Review the named stage positions available for quick selection.">Position shortcuts</summary>
       <div className="pp-holder-markers">
       {positions.map((mm,i)=><button key={i} type="button" disabled={!canMove || !inRange(mm)}
         aria-pressed={available && !moving && Math.abs(positionMm-mm)<=0.02}

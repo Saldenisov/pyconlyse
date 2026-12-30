@@ -27,7 +27,8 @@ function AlignmentTabs({ group, label, tabs, active, onChange }) {
   };
   return <div className="pp-view-tabs pp-alignment-tabs" role="tablist" aria-label={label}
     onKeyDown={onKeyDown}>
-    {tabs.map(({ id, label }) => <button key={id} type="button" role="tab" id={`${group}-tab-${id}`}
+    {tabs.map(({ id, label }) => <button data-help="Switch between OD alignment and the laser pointing tools."
+      key={id} type="button" role="tab" id={`${group}-tab-${id}`}
       aria-controls={`${group}-panel-${id}`} aria-selected={active === id} tabIndex={active === id ? 0 : -1}
       onClick={() => onChange(id)}>{label}</button>)}
   </div>;

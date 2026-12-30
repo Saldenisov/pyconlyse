@@ -310,7 +310,7 @@ const CameraClient = ({
             {selectedCamera || lockCameraName || 'No camera selected'}
           </div>
         ) : (
-          <select
+          <select data-help="Choose the camera for this panel."
             value={selectedCamera || ''}
             onChange={(e) => setSelectedCamera(e.target.value)}
             className="camera-select"
@@ -328,7 +328,7 @@ const CameraClient = ({
       {error && (
         <div className="error-message">
           {error}
-          <button onClick={() => setError(null)}>×</button>
+          <button data-help="Hide the message without retrying the command." onClick={() => setError(null)}>×</button>
         </div>
       )}
 
@@ -361,7 +361,7 @@ const CameraClient = ({
             <div className="controls-panel">
               <div className="control-buttons">
                 {!isGrabbing ? (
-                  <button 
+                  <button data-help="Request a stream of frames from this camera."
                     onClick={handleStartGrabbing} 
                     disabled={loading}
                     className="btn-start"
@@ -369,7 +369,7 @@ const CameraClient = ({
                     Start Grabbing
                   </button>
                 ) : (
-                  <button 
+                  <button data-help="Stop frame acquisition on this camera."
                     onClick={handleStopGrabbing} 
                     disabled={loading}
                     className="btn-stop"
@@ -377,7 +377,7 @@ const CameraClient = ({
                     Stop Grabbing
                   </button>
                 )}
-                <button 
+                <button data-help="Send one software trigger to the selected camera."
                   onClick={handleTrigger} 
                   disabled={loading || !isGrabbing}
                   className="btn-trigger"
@@ -389,7 +389,7 @@ const CameraClient = ({
               <div className="parameters">
                 <div className="param-group">
                   <label>Exposure Time (µs)</label>
-                  <input 
+                  <input data-help="Exposure per frame. Leaving the field sends the value."
                     type="number"
                     value={parameters.exposure_time || 0}
                     onChange={(e) => setParameters(prev => ({ ...prev, exposure_time: e.target.value }))}
@@ -404,7 +404,7 @@ const CameraClient = ({
 
                 <div className="param-group">
                   <label>Gain</label>
-                  <input 
+                  <input data-help="Camera gain. Leaving the field sends the value."
                     type="number"
                     value={parameters.gain || 0}
                     onChange={(e) => setParameters(prev => ({ ...prev, gain: e.target.value }))}
@@ -419,7 +419,7 @@ const CameraClient = ({
 
                 <div className="param-group">
                   <label>Width</label>
-                  <input 
+                  <input data-help="Image width in pixels. Leaving the field sends the new width."
                     type="number"
                     value={parameters.width || 0}
                     onChange={(e) => setParameters(prev => ({ ...prev, width: e.target.value }))}
@@ -431,7 +431,7 @@ const CameraClient = ({
 
                 <div className="param-group">
                   <label>Height</label>
-                  <input 
+                  <input data-help="Image height in pixels. Leaving the field sends the new height."
                     type="number"
                     value={parameters.height || 0}
                     onChange={(e) => setParameters(prev => ({ ...prev, height: e.target.value }))}

@@ -80,7 +80,8 @@ export const FluidesTemperatureChart = React.memo(function FluidesTemperatureCha
   const y = (v) => 22 + (high - v) / (high - low) * 268;
   return <section className="fluides-trend" aria-label="Températures CANON et SECTION">
     <div className="fluides-trend__header">
-      <label>Fenêtre<select aria-label="Durée historique Fluides" value={windowMinutes} disabled={!onWindowChange}
+      <label>Fenêtre<select data-help="Choisir la période affichée sur les courbes de refroidissement."
+        aria-label="Durée historique Fluides" value={windowMinutes} disabled={!onWindowChange}
         onChange={(event) => onWindowChange?.(Number(event.target.value))}>
         {[5, 15, 30, 60, 120].map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}
       </select></label>

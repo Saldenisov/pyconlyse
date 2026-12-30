@@ -25,7 +25,7 @@ export function lifecycleProgress(job, experiment) {
     checked: checks.length, passed: checks.length - failed, failed };
 }
 
-export default function ExperimentStageProgress({ job, experiment }) {
+export default function ExperimentStageProgress({ job, experiment, inGuide = false }) {
   if (!job || job.status === 'idle') return null;
   const progress = lifecycleProgress(job, experiment);
   const failedChecks = (job.steps || []).filter(check => check.ok === false || ['failed', 'skipped'].includes(check.status));
@@ -43,10 +43,10 @@ export default function ExperimentStageProgress({ job, experiment }) {
       </li>)}
     </ol>
     {failedChecks.length > 0 && <details className="experiment-failed-checks">
-      <summary>{failedChecks.length} failed checks</summary>
+      <summary data-help="Inspect each failed check and open the relevant troubleshooting instructions.">{failedChecks.length} failed checks</summary>
       <ul>{failedChecks.map((check, index) => <li key={index}><strong>{check.step || check.label}</strong>
         <div>{check.detail || check.status}
-          <HelpLink area={experiment.toLowerCase()} message={[check.step, check.label, check.detail].join(' ')}
+          <HelpLink inGuide={inGuide} area={experiment.toLowerCase()} message={[check.step, check.label, check.detail].join(' ')}
             fallback="prepare-failed" />
         </div></li>)}</ul>
     </details>}

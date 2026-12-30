@@ -66,9 +66,12 @@ export default function useStageJog({axis, label, position, min, max, ready, mov
       className="stage-popup" style={point} onContextMenu={event=>{event.preventDefault();event.stopPropagation();}}
       onBlur={event=>{if (!event.currentTarget.contains(event.relatedTarget)) setPoint(null);}}>
       {actions.map(([name, run, disabled]) => <button type="button" role="menuitem" key={name}
+        data-help={name === 'Define samples' ? 'Edit the holder layout and sample positions.'
+          : name === 'Move to sample' ? 'Choose a saved sample position for the stage.'
+          : 'Open the device configuration for this axis.'}
         disabled={disabled} onClick={()=>{setPoint(null);run();}}>{name}</button>)}
       {actions.length > 0 && <div role="separator" />}
-      {choices.map(n=><button type="button" role="menuitemradio" key={n}
+      {choices.map(n=><button data-help="Choose the distance for subsequent jog steps." type="button" role="menuitemradio" key={n}
         aria-checked={n===step} onClick={()=>choose(n)}>{n} {unit}</button>)}
     </div>, document.body)}
   </div>;

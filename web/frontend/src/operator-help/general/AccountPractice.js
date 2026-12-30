@@ -9,7 +9,7 @@ const examples = {
 
 function Sample({ label, children, onEdit }) {
   return <label>{label}
-    <select onChange={onEdit} defaultValue="correct">
+    <select data-help="Choose a sample value. Never enter a real password in this exercise." onChange={onEdit} defaultValue="correct">
       {children}
     </select>
   </label>;
@@ -30,7 +30,8 @@ function LoginExample({ temporary, saved, onNext }) {
       <option value="wrong">{saved ? 'Old password' : 'Incorrect password'}</option>
     </Sample>
     {error && <p role="alert">{error}</p>}
-    <button type="button" className="account-demo-primary" onClick={() => {
+    <button data-help="Try the selected example credentials without accessing a real account."
+      type="button" className="account-demo-primary" onClick={() => {
       if (wrong) setError('Bad username or password. Check which password you selected.');
       else onNext();
     }}>Sign in</button>
@@ -70,7 +71,8 @@ function PasswordExample({ temporary, onSave }) {
       <option value="different">Different entry</option>
     </Sample>
     {error && <p role="alert">{error}</p>}
-    <button type="button" className="account-demo-primary" onClick={save}>Save password</button>
+    <button data-help="Check the example password choices. This leaves your real password unchanged."
+      type="button" className="account-demo-primary" onClick={save}>Save password</button>
   </>;
 }
 
@@ -107,13 +109,15 @@ export default function AccountPractice() {
     <div className="account-demo-head">
       <strong>Practice only</strong>
       <span>Use the sample choices. No account is accessed.</span>
-      <button type="button" onClick={() => reset(scenario)}>Start over</button>
+      <button data-help="Restart this practice scenario." type="button" onClick={() => reset(scenario)}>Start over</button>
     </div>
     <div className="account-demo-grid">
       <div>
         <div className="account-demo-tabs" role="group" aria-label="Practice scenario">
-          <button type="button" aria-pressed={first} onClick={() => reset('first')}>First sign-in</button>
-          <button type="button" aria-pressed={!first} onClick={() => reset('returning')}>Existing account</button>
+          <button data-help="Practice signing in with a temporary password."
+            type="button" aria-pressed={first} onClick={() => reset('first')}>First sign-in</button>
+          <button data-help="Practice changing a password for an existing account."
+            type="button" aria-pressed={!first} onClick={() => reset('returning')}>Existing account</button>
         </div>
         <ol className="account-demo-path" aria-label="Account steps">
           {steps.map((step, position) => <li key={step} aria-current={index === position ? 'step' : undefined}
@@ -131,8 +135,8 @@ export default function AccountPractice() {
         {(screen === 'home' || screen === 'done') && <>
           <div className="account-demo-bar">
             <strong>Home</strong>
-            <button type="button" className="account-demo-link" onClick={openAccount}>demo.operator</button>
-            <button type="button" onClick={() => setScreen('out')}>Sign out</button>
+            <button data-help="Open the example account menu." type="button" className="account-demo-link" onClick={openAccount}>demo.operator</button>
+            <button data-help="Sign out of the practice session only." type="button" onClick={() => setScreen('out')}>Sign out</button>
           </div>
           <p className="account-demo-success">{screen === 'done' ? 'New password accepted in this example.' : 'Signed in to the example account.'}</p>
         </>}
@@ -143,13 +147,15 @@ export default function AccountPractice() {
             <span>Classic</span><span>New dark</span><span>New light</span>
           </div>
           <div className="account-demo-bar">
-            <button type="button" className="account-demo-link" onClick={() => setScreen('password')}>Change password</button>
-            <button type="button" onClick={() => setScreen('home')}>Cancel</button>
+            <button data-help="Practice changing the example password."
+              type="button" className="account-demo-link" onClick={() => setScreen('password')}>Change password</button>
+            <button data-help="Return to the simulated home page." type="button" onClick={() => setScreen('home')}>Cancel</button>
           </div>
         </>}
         {screen === 'out' && <>
           <h4>Practice complete</h4>
-          <button type="button" className="account-demo-primary" onClick={() => reset('returning')}>Practice an existing account</button>
+          <button data-help="Restart the exercise with an existing example account."
+            type="button" className="account-demo-primary" onClick={() => reset('returning')}>Practice an existing account</button>
         </>}
       </div>
     </div>

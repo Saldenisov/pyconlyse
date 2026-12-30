@@ -103,13 +103,16 @@ export function ProfilePlot({ title, series, axis, yAxis, selectedId, onSelect, 
             Log Y</button>}
           <button type="button" aria-pressed={pan} title="Drag the graph to move both axes"
             onClick={() => setPan(!pan)}>Pan</button>
-          <button type="button" aria-label={`Zoom in ${title}`} onClick={() => zoomTo(.2, .8, .2, .8)}>+</button>
-          <button type="button" aria-label={`Reset zoom ${title}`} disabled={!zoom} onClick={() => setZoom(null)}>Reset</button>
+          <button data-help="Magnify the central part of this plot."
+            type="button" aria-label={`Zoom in ${title}`} onClick={() => zoomTo(.2, .8, .2, .8)}>+</button>
+          <button data-help="Restore the complete plot range."
+            type="button" aria-label={`Reset zoom ${title}`} disabled={!zoom} onClick={() => setZoom(null)}>Reset</button>
         </div>}
         {(!zoomable || summary) && <span>{summary ?? `${invert(minimum).toFixed(1)} – ${invert(maximum).toFixed(1)}${unit ? ` ${unit}` : ''}`}</span>}
       </header>
       {!hideLegend && <div className="vd2-roi-legend" aria-label={`${title} regions`}>
-        {series.map(trace => <button type="button" key={trace.id} aria-pressed={trace.id === selectedId}
+        {series.map(trace => <button data-help="Select this region and its matching trace on the plot."
+          type="button" key={trace.id} aria-pressed={trace.id === selectedId}
           style={{ color: trace.color }} onClick={() => onSelect?.(trace.id)}>ROI {trace.index + 1}</button>)}
       </div>}
       <div ref={container} className="vd2-profile-plot" style={{ aspectRatio: `3 / ${2 * scale}` }}>
@@ -143,6 +146,7 @@ export function ProfilePlot({ title, series, axis, yAxis, selectedId, onSelect, 
             points={[...trace.points.map(p => `${px(p.x)},${py(p.y + p.error)}`),
               ...trace.points.slice().reverse().map(p => `${px(p.x)},${py(p.y - p.error)}`)].join(' ')} />)}
         {series.map(trace => <path key={trace.id} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined} fill="none"
+          data-help={onSelect ? 'Select the region for this trace. Double-click the plot to reset its zoom.' : undefined}
           aria-label={trace.label || `ROI ${trace.index + 1} ${title.toLowerCase()}`} aria-pressed={onSelect ? trace.id === selectedId : undefined}
           d={trace.points.map((p, index) => {
             if (!visible(p.y)) return '';
@@ -241,7 +245,8 @@ export function RoiProfiles({ preview, rois, selectedId, onSelect, calibratedAxe
   }
   return (
     <div className="vd2-profiles">
-      <label className="vd2-profile-height">Plot height<input aria-label="ROI plot height" type="range" min="0.75" max="2" step="0.05" value={scale} onChange={event => setScale(Number(event.target.value))} /></label>
+      <label className="vd2-profile-height">Plot height<input data-help="Adjust the height of the profile plots without changing the data."
+        aria-label="ROI plot height" type="range" min="0.75" max="2" step="0.05" value={scale} onChange={event => setScale(Number(event.target.value))} /></label>
       {spectra.length > 0 && <ProfilePlot pane="spectrum" title="Spectrum" series={spectra} axis={wavelengths ? 'Wavelength, nm' : 'camera X, px'} selectedId={selectedId} onSelect={onSelect} scale={scale} unit={odView ? 'mOD' : undefined} />}
       {kinetics.length > 0 && <ProfilePlot pane="kinetics" title="Kinetics" series={kinetics} axis={times ? 'Time, ' + calibration.time_unit : 'camera Y, px'} selectedId={selectedId} onSelect={onSelect} scale={scale} unit={odView ? 'mOD' : undefined} />}
       {odView && !spectra.length && !kinetics.length && <p className="vd2-profile-empty">No valid OD values in the selected region.</p>}

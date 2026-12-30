@@ -35,11 +35,13 @@ const Aperture = ({ role, label, optic, x, y, disabled, onMove, pointButtons, pl
           height: (Number.isFinite(current) ? 4 + Math.sqrt(Math.max(0, current) / 100) * 28 : 4) + 'px' }} />
       </button>
       <form onSubmit={submit} className="laser-table-opening">
-        <input ref={inputRef} aria-label={label + ' opening (%)'} type="number" min="0" max="100" step="0.1"
+        <input data-help="Enter the desired opening as a percentage of full travel."
+          ref={inputRef} aria-label={label + ' opening (%)'} type="number" min="0" max="100" step="0.1"
           value={draft === '—' ? '' : draft} placeholder="—" disabled={blocked}
           onChange={(event) => { setDraft(event.target.value); setDirty(true); }} />
         <span>%</span>
-        {dirty && <button type="submit" aria-label={'Apply ' + label + ' opening'} disabled={blocked || !valid}>↵</button>}
+        {dirty && <button data-help="Move the diaphragm to the entered opening."
+          type="submit" aria-label={'Apply ' + label + ' opening'} disabled={blocked || !valid}>↵</button>}
       </form>
       {pointButtons}
     </div>
@@ -86,21 +88,26 @@ const DelayLine = ({ hardware, axis, disabled, onMove, onStop }) => {
         </span>
       </div>
       <form onSubmit={(event) => { event.preventDefault(); if (valid) moveTo(Number(target)); }}>
-        <label>Target<input aria-label="Delay line target" type="number" step="any"
+        <label>Target<input data-help="Enter an absolute delay line position. Check the displayed units."
+          aria-label="Delay line target" type="number" step="any"
           min={axis?.minimum ?? undefined} max={axis?.maximum ?? undefined} value={target}
           disabled={blocked} onChange={(event) => { setTarget(event.target.value); setDirty(true); }} /></label>
-        <button type="submit" disabled={blocked || !valid || !onMove} aria-label="Move delay line to target">Move</button>
-        <button type="button" disabled={disabled || !connected || !validAxis || hardware?.stop_supported === false || !onStop}
+        <button data-help="Move the delay line to the entered position."
+          type="submit" disabled={blocked || !valid || !onMove} aria-label="Move delay line to target">Move</button>
+        <button data-help="Request a stop on the delay line."
+          type="button" disabled={disabled || !connected || !validAxis || hardware?.stop_supported === false || !onStop}
           onClick={async () => { if (await onStop(hardware, Number(axis.axis))) setPendingTarget(null); }} aria-label="Stop delay line">Stop</button>
       </form>
       <div className="laser-table-delay-jog">
-        <button type="button" aria-label="Decrease delay line position" disabled={blocked || !onMove}
+        <button data-help="Move to a smaller position by the selected step."
+          type="button" aria-label="Decrease delay line position" disabled={blocked || !onMove}
           onClick={() => moveTo(Number(current) - step)}>←</button>
-        <label>Step<select aria-label="Delay line step" value={step} disabled={blocked}
+        <label>Step<select data-help="Distance used by each relative move." aria-label="Delay line step" value={step} disabled={blocked}
           onChange={(event) => setStep(Number(event.target.value))}>
           {[0.1, 1, 10, 100].map(value => <option key={value} value={value}>{value}</option>)}
         </select></label>
-        <button type="button" aria-label="Increase delay line position" disabled={blocked || !onMove}
+        <button data-help="Move to a larger position by the selected step."
+          type="button" aria-label="Increase delay line position" disabled={blocked || !onMove}
           onClick={() => moveTo(Number(current) + step)}>→</button>
         {pendingTarget !== null && <small role="status">→ {pendingTarget}</small>}
         {!hardware && <small className="laser-table-delay-owner">LP2</small>}
@@ -175,9 +182,9 @@ const LaserOpticalDiagram = ({ point, points = [], snapshot, onEdit, onApplyPoin
       <div className={'laser-table-axis dock-' + dock + ' ' + (connected ? 'connected' : 'unavailable')} key={mirror + axis}
         style={{ left: left + '%', top: top + '%' }} aria-label={'Mirror ' + mirrorNumber + ' ' + axis}>
         <div>
-          <button type="button" aria-label={'Decrease ' + roleLabel}
+          <button data-help="Send one negative mirror adjustment using the selected step." type="button" aria-label={'Decrease ' + roleLabel}
             disabled={disabled || !movable} onClick={() => onMoveAxis(actuator, Number(actuator.position) - step)}>←</button>
-          <button type="button" aria-label={'Increase ' + roleLabel}
+          <button data-help="Send one positive mirror adjustment using the selected step." type="button" aria-label={'Increase ' + roleLabel}
             disabled={disabled || !movable} onClick={() => onMoveAxis(actuator, Number(actuator.position) + step)}>→</button>
         </div>
         <span className="laser-table-axis-label" title={`${actuator.device || role}${connected ? '' : ' · ' + connectionReason(actuator)}`}>{axisLabel}</span>
@@ -261,7 +268,8 @@ const LaserOpticalDiagram = ({ point, points = [], snapshot, onEdit, onApplyPoin
         </div>)}
       </div>}
       <label className="laser-table-step">Step
-        <select aria-label="Mirror step" value={step} onChange={(event) => setStep(Number(event.target.value))}>
+        <select data-help="Set the size of the next mirror adjustment."
+          aria-label="Mirror step" value={step} onChange={(event) => setStep(Number(event.target.value))}>
           {[0.5, 1, 2, 5, 10, 15].map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
       </label>

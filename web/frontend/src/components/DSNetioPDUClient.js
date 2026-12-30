@@ -347,7 +347,7 @@ const DSNetioPDUClient = ({ deviceNames: requestedDeviceNames = EMPTY_DEVICES })
             {output.id}. {output.name}
           </span>
           <label className="output-toggle">
-            <input
+            <input data-help="Switch power to this physical outlet. Check the connected device first."
               type="checkbox"
               checked={output.state === 1}
               disabled={!!busyDevices[deviceName]}
@@ -422,11 +422,11 @@ const DSNetioPDUClient = ({ deviceNames: requestedDeviceNames = EMPTY_DEVICES })
               {connected ? '🟢 Live updates connected' : '🔴 Live updates disconnected'}
             </span>
             {!connected && (
-              <button className="monitor-btn" onClick={() => socketRef.current?.connect()}>
+              <button data-help="Reconnect this panel to the monitoring service." className="monitor-btn" onClick={() => socketRef.current?.connect()}>
                 Reconnect
               </button>
             )}
-            <button 
+            <button data-help="Start or pause automatic readback updates. Outlet power is unchanged."
               className={`monitor-btn ${monitoring ? 'active' : ''}`}
               onClick={toggleMonitoring}
               disabled={!connected}
@@ -450,24 +450,24 @@ const DSNetioPDUClient = ({ deviceNames: requestedDeviceNames = EMPTY_DEVICES })
       {error && (
         <div className="error-alert" role="alert">
           <strong>Error:</strong> {error.message || error}
-          <button onClick={fetchAllDevicesData}>Refresh readings</button>
+          <button data-help="Request fresh measurements from the power strips." onClick={fetchAllDevicesData}>Refresh readings</button>
         </div>
       )}
 
       <div className="device-selector">
         <h3>Device Selection:</h3>
         <div className="selector-controls">
-          <button onClick={selectAllDevices} className="selector-btn">
+          <button data-help="Show panels for all devices without switching outlets." onClick={selectAllDevices} className="selector-btn">
             Show All
           </button>
-          <button onClick={deselectAllDevices} className="selector-btn">
+          <button data-help="Hide device panels without switching outlets." onClick={deselectAllDevices} className="selector-btn">
             Hide All
           </button>
         </div>
         <div className="device-checkboxes">
           {deviceNames.map(deviceName => (
             <label key={deviceName} className="device-checkbox">
-              <input
+              <input data-help="Include this power strip in the display."
                 type="checkbox"
                 checked={selectedDevices.includes(deviceName)}
                 onChange={() => toggleDeviceSelection(deviceName)}

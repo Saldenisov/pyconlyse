@@ -83,8 +83,10 @@ function VD2FlashLampControl({ compact = false, disabled, enableBlocked, continu
       disabled={continuous || locked || (!active && enableBlocked)} onClick={() => toggle(!active)}>{bulb}
       {desk && (continuous ? 'Continuous' : 'Flash')}</button>
     {!compact && <>
-      <button type="button" disabled={locked || active || enableBlocked} onClick={() => toggle(true)}>Flash Active</button>
-      <button type="button" disabled={locked || lamp?.relay_requested === false} onClick={() => toggle(false)}>Flash Deactivate</button>
+      <button data-help="Request flash activation and check the reported permit."
+        type="button" disabled={locked || active || enableBlocked} onClick={() => toggle(true)}>Flash Active</button>
+      <button data-help="Request flash deactivation and check the relay status."
+        type="button" disabled={locked || lamp?.relay_requested === false} onClick={() => toggle(false)}>Flash Deactivate</button>
       <output aria-live="polite">{[status, glow].filter(Boolean).join(' · ')}</output>
     </>}
     {!continuous && (error || lamp?.error) && <small role="alert">{error || lamp.error}</small>}

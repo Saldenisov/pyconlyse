@@ -16,7 +16,8 @@ export default function TreatmentHelp() {
           <strong> Fluorescence · mean − Bruit (counts)</strong> label on the fluorescence preview.</p>
         <p>The corrected signal already includes background subtraction. Inspect the corresponding H5 to
           check the acquisition details. For an unexpected baseline, compare the gain and sweep with
-          the referenced <a href="#vd2-fluorescence">Bruit recording</a> before interpreting the map.</p>
+          the referenced <a data-help="Check how to record or reuse a fluorescence background."
+            href="#vd2-fluorescence">Bruit recording</a> before interpreting the map.</p>
       </GuideEntry>
       <GuideEntry title="Open a VD2 manifest and select samples" open>
         <ol>

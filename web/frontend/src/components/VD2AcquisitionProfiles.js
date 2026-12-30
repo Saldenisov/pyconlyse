@@ -25,12 +25,15 @@ export default function VD2AcquisitionProfiles({ preview, rois, selectedId, run,
     </div> : <RoiProfiles preview={preview} rois={rois} selectedId={selectedId} calibratedAxes odView acquisition />}
     {showBackground && <div className="vd2-od-profile-background">
       {background.pending ? <small role="status">Measuring background…</small> : <>
-        {['measure_flash','pause_flash'].includes(background.stage) && <button type="button" onClick={background.retry}>Pause flash for 10 dark frames</button>}
+        {['measure_flash','pause_flash'].includes(background.stage) && <button data-help="Temporarily suppress flash pulses and measure a ten-frame background."
+          type="button" onClick={background.retry}>Pause flash for 10 dark frames</button>}
         {background.stage === 'block_light' && <>
           <small>Block the probe light to measure background.</small>
-          <button type="button" onClick={background.confirmDark}>Light is blocked</button>
+          <button data-help="Confirm that light is physically blocked before collecting the dark frames."
+            type="button" onClick={background.confirmDark}>Light is blocked</button>
         </>}
-        {background.stage === 'restore_light' && <button type="button" onClick={background.confirmLight}>Light is restored</button>}
+        {background.stage === 'restore_light' && <button data-help="Confirm the light path is restored before resuming the display."
+          type="button" onClick={background.confirmLight}>Light is restored</button>}
       </>}
       {background.error && <small role="alert">{background.error}</small>}
     </div>}

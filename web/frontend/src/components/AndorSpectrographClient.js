@@ -125,7 +125,8 @@ const AndorSpectrographClient = ({ deviceName, settingsOnly = false, disabled = 
       <div className="spectroscopy-card-header">
         <h2>{settingsOnly ? 'Andor Shamrock' : deviceName}</h2>
         <span>{info?.state || 'UNKNOWN'}</span>
-        {settingsOnly && <button type="button" disabled={busy} onClick={refresh}>Refresh</button>}
+        {settingsOnly && <button data-help="Read the current spectrograph configuration."
+          type="button" disabled={busy} onClick={refresh}>Refresh</button>}
       </div>
 
       {error && <div className="error-alert"><strong>Error:</strong> {error}</div>}
@@ -141,17 +142,20 @@ const AndorSpectrographClient = ({ deviceName, settingsOnly = false, disabled = 
           </div>}
 
           <div className="spectroscopy-controls">
-            {(!settingsOnly || !ready) && <button type="button" disabled={commandsDisabled}
+            {(!settingsOnly || !ready) && <button data-help="Initialize the spectrograph through Tango." type="button" disabled={commandsDisabled}
               onClick={() => runCommand('turn_on')}>{settingsOnly ? 'Initialize' : 'On'}</button>}
-            <button type="button" disabled={settingsDisabled} onClick={() => runCommand('turn_off')}>Off</button>
-            <button type="button" disabled={settingsDisabled} onClick={() => runCommand('RefreshCalibration')}>Refresh calibration</button>
-            <button type="button" disabled={settingsDisabled} onClick={() => runCommand('GoToZeroOrder')}>Zero order</button>
+            <button data-help="Request spectrograph shutdown."
+              type="button" disabled={settingsDisabled} onClick={() => runCommand('turn_off')}>Off</button>
+            <button data-help="Reload the pixel-to-wavelength calibration for the current optics."
+              type="button" disabled={settingsDisabled} onClick={() => runCommand('RefreshCalibration')}>Refresh calibration</button>
+            <button data-help="Move the grating to zero order. The dispersed spectrum will change."
+              type="button" disabled={settingsDisabled} onClick={() => runCommand('GoToZeroOrder')}>Zero order</button>
           </div>
 
           <div className="spectroscopy-form-grid">
             <label>
               Center wavelength (nm)
-              <input
+              <input data-help="Central wavelength in nm. Leaving the field requests a move."
                 type="number"
                 disabled={settingsDisabled}
                 step="0.001"
@@ -162,14 +166,15 @@ const AndorSpectrographClient = ({ deviceName, settingsOnly = false, disabled = 
             </label>
             <label>
               Grating
-              {settingsOnly && info.gratings_number > 0 ? <select disabled={settingsDisabled} value={form.grating}
+              {settingsOnly && info.gratings_number > 0 ? <select data-help="Selecting a grating sends the change immediately. Verify calibration afterward."
+                disabled={settingsDisabled} value={form.grating}
                 onChange={event => {
                   const grating = Number(event.target.value);
                   setForm(prev => ({ ...prev, grating }));
                   writeParameters({ grating });
                 }}>
                 {Array.from({ length: info.gratings_number }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
-              </select> : <input
+              </select> : <input data-help="Enter the grating number. Leaving this field requests the change."
                 type="number"
                 disabled={settingsDisabled}
                 min="1"
@@ -180,13 +185,14 @@ const AndorSpectrographClient = ({ deviceName, settingsOnly = false, disabled = 
             </label>
             {settingsOnly ? slitFields.filter(([name]) => Number(info[name]) > 0).map(([name, label]) => (
               <label key={name}>{label} (µm)
-                <input type="number" step="any" min="0" value={form[name] ?? ''} disabled={settingsDisabled}
+                <input data-help="Slit width in µm. Leaving the field sends the new opening."
+                  type="number" step="any" min="0" value={form[name] ?? ''} disabled={settingsDisabled}
                   onChange={event => setForm(prev => ({ ...prev, [name]: event.target.value }))}
                   onBlur={() => writeParameters({ [name]: parseFloat(form[name]) })} />
               </label>
             )) : <><label>
               Input slit (um)
-              <input
+              <input data-help="Entrance slit width in µm. Leaving the field moves the slit."
                 type="number"
                 disabled={settingsDisabled}
                 min="0"
@@ -197,7 +203,7 @@ const AndorSpectrographClient = ({ deviceName, settingsOnly = false, disabled = 
             </label>
             <label>
               Output slit (um)
-              <input
+              <input data-help="Exit slit width in µm. Leaving the field moves the slit."
                 type="number"
                 disabled={settingsDisabled}
                 min="0"

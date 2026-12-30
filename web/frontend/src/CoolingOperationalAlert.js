@@ -101,6 +101,7 @@ export default function CoolingOperationalAlert({ telemetry, onOpenJournal }) {
       {t.quality !== 'FRESH' && ' Lecture périmée : retour normal non confirmé.'}</p>)}
     {(!warningOnly || alarm.temperature.length > 0) && <p>Vérifier immédiatement le moteur et la circulation d’eau ; rétablir le refroidissement ou arrêter la machine selon la procédure locale.</p>}
     <small>Aucune commande automatique envoyée par cette alerte.</small>
-    {onOpenJournal && <button type="button" onClick={onOpenJournal}>Voir les détails</button>}
+    {onOpenJournal && <button data-help="Afficher les informations disponibles sur le défaut de refroidissement."
+      type="button" onClick={onOpenJournal}>Voir les détails</button>}
   </section>;
 }

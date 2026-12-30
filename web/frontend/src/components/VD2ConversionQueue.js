@@ -4,7 +4,7 @@ export default function VD2ConversionQueue({jobs=[]}) {
   const failed=jobs.filter(job=>job.status==='failed');
   const processing=pending.find(job=>job.status==='processing');
   return <section className="vd2-conversion-queue" aria-label="H5 conversion queue">
-    <details><summary>H5 · {processing?`${processing.sample_name} · ${processing.phase_label||processing.phase} converting`:pending.length?'Queued':'Complete'}
+    <details><summary data-help="Check which recordings are waiting for H5 conversion and which have finished.">H5 · {processing?`${processing.sample_name} · ${processing.phase_label||processing.phase} converting`:pending.length?'Queued':'Complete'}
       {pending.length>1?` · ${pending.length-1} queued`:''}{failed.length?` · ${failed.length} failed`:''}</summary>
       {jobs.map(job=><div key={job.job_id} className={`is-${job.status}`}>
         <span>{job.sample_name} · {job.phase_label||job.phase}</span><strong>{job.status}</strong>

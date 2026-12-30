@@ -100,7 +100,8 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
   return <div className="acq-telemetry">
     <div className={`acq-telemetry__status acq-telemetry__status--${quality.toLowerCase()}`} role="status" aria-label="État télémétrie Acquisition">
       <strong>{QUALITY[quality]}</strong><span>10.20.30.10 → {python ? 'Acquisition Python' : 'LabVIEW · pont Python'} → Everest · lecture seule</span>
-      <button type="button" onClick={onRefresh || (() => setRefresh((value) => value + 1))}>Actualiser</button>
+      <button data-help="Relire les dernières valeurs reçues par Acquisition."
+        type="button" onClick={onRefresh || (() => setRefresh((value) => value + 1))}>Actualiser</button>
     </div>
     {failure && <p className="acq-telemetry__error" role="alert">{failure} {payload && 'Dernier instantané conservé, pas une lecture actuelle.'}</p>}
     {sessionChanged && <p className="acq-telemetry__notice">Session du récepteur modifiée : les anciennes valeurs ne sont pas reprises.</p>}
@@ -120,7 +121,8 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
           const item = publications[bank];
           const state = !item ? 'absent' : item.error?.code === -80001 && item.data === null ? 'indisponible'
             : item.error?.status || item.error?.code ? 'erreur' : item.stale || bankAge(item, elapsed) >= 2 ? 'périmé' : 'récent';
-          return <button type="button" key={bank} aria-pressed={selected === bank} onClick={() => setSelected(bank)}>
+          return <button data-help="Afficher les entrées de cette banque et leur état."
+            type="button" key={bank} aria-pressed={selected === bank} onClick={() => setSelected(bank)}>
             <span>{bank}</span><small>{state}</small></button>;
         })}
         {!banks.length && <p>En attente du récepteur…</p>}
@@ -130,7 +132,8 @@ export default function AcqTelemetry({ client, telemetry: sharedTelemetry, onRef
         <div className="acq-telemetry__bank-meta"><span>Séquence : {record?.sequence ?? '—'}</span>
           <span>Âge réception XP : {age === null ? '—' : `${age.toFixed(1)} s`}</span><span>{rows.length} champs</span></div>
         {record?.error && (record.error.status || record.error.code !== 0) && <p role="alert" className="acq-telemetry__error">{python ? 'Acquisition Python' : 'LabVIEW'} {record.error.code} : {record.error.source}</p>}
-        <label className="acq-telemetry__filter">Filtrer les champs<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, broche, canal, type ou valeur" /></label>
+        <label className="acq-telemetry__filter">Filtrer les champs<input data-help="Filtrer les signaux par nom, broche, canal ou type."
+          type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, broche, canal, type ou valeur" /></label>
         {!record && <p>Aucune valeur reçue pour cette banque.</p>}
         {card && <p className="acq-telemetry__pinout-note">Brochage relevé dans les VI sauvegardés. Câblage sur site à confirmer.</p>}
         {!!rows.length && <div className="acq-telemetry__table-wrap"><table aria-label={`Champs ${selected}`}>

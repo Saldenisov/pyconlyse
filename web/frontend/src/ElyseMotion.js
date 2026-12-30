@@ -4,7 +4,8 @@ import useElyseUiState from './useElyseUiState';
 const SECTIONS = ['Initialisation', 'X/Y', 'Polling', 'Autotune', 'Caméra', 'Erreurs'];
 const BOOLEANS = [['false', 'false · scénario'], ['true', 'true · scénario']];
 function Choice({ label, value, change, options, disabled }) {
-  return <label>{label}<select aria-label={label} value={value} disabled={disabled} onChange={(e) => change(e.target.value)}>
+  return <label>{label}<select data-help="Sélectionner un paramètre du scénario moteur."
+    aria-label={label} value={value} disabled={disabled} onChange={(e) => change(e.target.value)}>
     <option value="">Choisir…</option>{options.map((item) => {
       const [key, text] = Array.isArray(item) ? item : [item, String(item)];
       return <option key={key} value={String(key)}>{text}</option>;
@@ -47,24 +48,30 @@ export default function ElyseMotion({ context }) {
   const [channel, setChannel] = useState('');
   const meta = context.snapshot?.motion_controls;
   const disabled = context.pending || !meta;
-  const numberInput = (label, value, change, step = '1') => <label>{label}<input type="number" step={step} aria-label={label} value={value} disabled={disabled} onChange={(e) => change(e.target.value)} /></label>;
+  const numberInput = (label, value, change, step = '1') => <label>{label}<input data-help="Saisir la valeur à utiliser dans la simulation."
+    type="number" step={step} aria-label={label} value={value} disabled={disabled} onChange={(e) => change(e.target.value)} /></label>;
   const bool = (label, value, change) => <Choice label={label} value={value} change={change} options={BOOLEANS} disabled={disabled} />;
   const errorScenario = () => ({ status: explicitBoolean(errorStatus), code: integer(errorCode), source: errorSource });
   const errorInputs = <>
     {bool('Statut erreur externe moteur/caméra', errorStatus, setErrorStatus)}
     {numberInput('Code erreur externe moteur/caméra (I32)', errorCode, setErrorCode)}
-    <label className="elyse-motion-wide">Source erreur externe moteur/caméra<input aria-label="Source erreur externe moteur/caméra" value={errorSource} disabled={disabled} onChange={(e) => setErrorSource(e.target.value)} /></label>
+    <label className="elyse-motion-wide">Source erreur externe moteur/caméra<input data-help="Indiquer la source d’erreur à simuler."
+      aria-label="Source erreur externe moteur/caméra" value={errorSource} disabled={disabled} onChange={(e) => setErrorSource(e.target.value)} /></label>
   </>;
-  const button = (label, operation, inputs) => <button type="button" className="elyse-hardware-button" disabled={disabled}
+  const button = (label, operation, inputs) => <button data-help="Rejouer le scénario sans déplacer le moteur."
+    type="button" className="elyse-hardware-button" disabled={disabled}
     onClick={() => context.attempt(() => context.run(operation, inputs()))}>{label}</button>;
   return <div className="elyse-motion">
     <div className="elyse-subtabs" role="tablist" aria-label="Rejeu moteurs et autotune">{SECTIONS.map((name) =>
-      <button type="button" role="tab" key={name} aria-selected={section === name} className={section === name ? 'is-active' : ''} onClick={() => setSection(name)}>{name}</button>)}</div>
+      <button data-help="Afficher les scénarios de cette section."
+        type="button" role="tab" key={name} aria-selected={section === name} className={section === name ? 'is-active' : ''} onClick={() => setSection(name)}>{name}</button>)}</div>
     <p className="elyse-replay-note">Scénarios externes · aucune découverte, position mesurée, remise à zéro ou action moteur/caméra.</p>
     {section === 'Initialisation' && <>
       <div className="elyse-motion-grid">
-        <label className="elyse-motion-wide"><span><input type="checkbox" aria-label="Clé découverte fournie" checked={keyResolved} disabled={disabled} onChange={(e) => setKeyResolved(e.target.checked)} />Clé découverte fournie (vide ≠ inconnue)</span>
-          <input aria-label="Clé découverte" value={key} disabled={disabled || !keyResolved} onChange={(e) => setKey(e.target.value)} /></label>
+        <label className="elyse-motion-wide"><span><input data-help="Simuler la présence d’une clé de découverte."
+          type="checkbox" aria-label="Clé découverte fournie" checked={keyResolved} disabled={disabled} onChange={(e) => setKeyResolved(e.target.checked)} />Clé découverte fournie (vide ≠ inconnue)</span>
+          <input data-help="Saisir la clé fournie par le scénario."
+            aria-label="Clé découverte" value={key} disabled={disabled || !keyResolved} onChange={(e) => setKey(e.target.value)} /></label>
         {button('Prévisualiser initialisation moteurs', 'motor_initialization', () => ({ discovered_key: keyResolved ? key : null }))}
       </div>
       <small>Clé non vide : identification puis SetZeroPosition(1…4), intentions seulement. Ni adresse ni réussite pilote établies.</small>

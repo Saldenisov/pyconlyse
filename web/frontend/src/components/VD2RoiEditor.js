@@ -52,16 +52,16 @@ export default function VD2RoiEditor({ bounds, width, height, pointFromEvent, on
   return (
     <g className={`vd2-roi-editor ${selected ? 'is-selected' : ''}`} onPointerMove={move}
       onPointerUp={finish} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }}>
-      <rect className="vd2-roi-body" role="button" tabIndex="0" aria-label={`Move ${label}`}
+      <rect data-help="Drag to move. Arrow keys move 1 pixel. Shift with an arrow moves 10."
+        className="vd2-roi-body" role="button" tabIndex="0" aria-label={`Move ${label}`}
         x={bounds.x0} y={bounds.y0} width={bounds.x1 - bounds.x0 + 1} height={bounds.y1 - bounds.y0 + 1}
-        stroke={color} onPointerDown={event => begin(event, 'move')} onKeyDown={event => keyDown(event, 'move')}>
-        <title>Drag to move. Arrow keys move 1 pixel; Shift + arrows move 10.</title>
-      </rect>
+        stroke={color} onPointerDown={event => begin(event, 'move')} onKeyDown={event => keyDown(event, 'move')} />
       {selected && allowedHandles.map(handle => {
         const x = handle.includes('w') ? bounds.x0 : handle.includes('e') ? bounds.x1 + 1 : cx;
         const y = handle.includes('n') ? bounds.y0 : handle.includes('s') ? bounds.y1 + 1 : cy;
         return <g key={handle} className={`vd2-roi-handle vd2-roi-handle-${handle}`}>
-          <rect className="vd2-roi-hit" x={x - 9} y={y - 9} width="18" height="18"
+          <rect data-help="Drag this handle or use the arrow keys to resize the region."
+            className="vd2-roi-hit" x={x - 9} y={y - 9} width="18" height="18"
             role="button" tabIndex="0" aria-label={`Resize ${label} ${HANDLES[handle]}`}
             onPointerDown={event => begin(event, handle)} onKeyDown={event => keyDown(event, handle)} />
           <rect className="vd2-roi-grip" x={x - 4} y={y - 4} width="8" height="8" stroke={color} />
