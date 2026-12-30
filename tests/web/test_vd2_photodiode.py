@@ -256,12 +256,96 @@ def test_auto_export_of_both_corrections_with_independent_failures(
     assert {"averaged", "matched_spectral_sum", "paired_spectral"} <= paths.keys()
     assert {meta["calc_mode"] for meta in provenance} == paths.keys()
     assert provenance[-1]["spectral_reference"]["start"] == 3
+    assert sorted(reads) == [0, 1]
     if damaged:
         assert "Clipped" in outcome["treatment_warning"]
         assert "photodiode_2d" not in paths
     else:
         assert len(paths) == 4
-        assert sorted(reads) == [0, 0, 1, 1]
         expected = calculate(h)
         actual = np.loadtxt(paths["photodiode_2d"])[1:, 1:]
         np.testing.assert_allclose(actual, expected, rtol=5e-12, atol=1e-18)
+
+
+def test_four_od_exports_share_masked_phase_reads_across_many_windows(capture, monkeypatch):
+    from pathlib import Path
+
+    from utilities.dataio import vd2_photodiode as pd
+    from utilities.dataio import vd2_spectral_od as od
+    from utilities.dataio.vd2_adjacent_od import AdjacentOD
+    from utilities.dataio.vd2_default_od import standard_exports
+
+    h, _ = capture
+    count = 114
+    del h["beam_on"], h["raw_data"]
+    h["raw_data"] = h.create_dataset("frames", (count, 640, 508), dtype="u2")
+    roles = np.tile([0, 1, 1, 0], count // 4 + 1)[:count]
+    h["beam_on"] = roles
+    selected = np.ones(count, dtype=bool)
+    selected[[0, 12, 39, 43, 82, 83, 112]] = False
+    h["map_selection/included"] = selected
+    h["metadata"].attrs["spectral_reference"] = json.dumps(
+        dict(start=2, stop=21, column_start=230, column_stop=275)
+    )
+    h.flush()
+    # Synthetic pixels avoid creating a large fixture. The two-frame case
+    # above separately exercises the real per-flash WaveSurfer validation.
+    rng = np.random.default_rng(42)
+    features = rng.uniform(.98, 1.02, (count, len(pd.DECAY_US)))
+    monkeypatch.setattr(pd, "pulse_features", lambda _: features)
+    levels = rng.integers(210, 390, size=count)
+    reads = []
+
+    def read(index):
+        reads.append(index)
+        frame = np.full((640, 508), levels[index], dtype="u2")
+        frame[240:267, 31:50] += int(index)
+        return frame
+
+    ids = np.flatnonzero(selected)
+    original = od.h5_maps
+
+    def track(*args):
+        return original(*args)[0], read
+
+    monkeypatch.setattr(od, "h5_maps", track)
+    paths = {"ABS+BASE": Path(h.filename)}
+    standard = standard_exports(paths, True)
+    expected_reads = list(reads)
+    reads.clear()
+    high_water = []
+    add = AdjacentOD.add_base
+
+    def observe(self, index, frame):
+        add(self, index, frame)
+        high_water.append(len(self._pending))
+
+    monkeypatch.setattr(AdjacentOD, "add_base", observe)
+    combined = standard_exports(paths, True, with_binned=True)
+    assert reads == expected_reads
+    assert 1 < max(high_water) <= od.MATCH_WINDOW + 1
+    assert len(combined) == 4
+    for mode, (data, _, _) in standard.items():
+        assert data.tobytes() == combined[mode][0].tobytes()
+    for mode in (pd.BASIC, pd.MODE):
+        actual, axes, region = combined[mode]
+        reference, waves, pairs = corrected_od(h, ids, read, use_diode=mode == pd.MODE)
+        assert reference.tobytes() == actual.tobytes()
+        np.testing.assert_array_equal(waves, axes.wavelengths)
+        assert axes.number_maps == 2 * pairs
+        assert region["start"] == 2
+
+
+def test_large_projection_can_use_the_separate_binned_pass(capture, monkeypatch):
+    from pathlib import Path
+
+    from utilities.dataio import vd2_adjacent_od
+    from utilities.dataio.vd2_default_od import binned_exports, standard_exports
+
+    h, _ = capture
+    h.flush()
+    path = Path(h.filename)
+    monkeypatch.setattr(vd2_adjacent_od, "_MAX_PENDING_BYTES", 1)
+    results = standard_exports({"ABS+BASE": path}, True, with_binned=True)
+    assert set(results) == {"averaged", "matched_spectral_sum"}
+    assert set(binned_exports(path)) == {"paired_spectral", "photodiode_2d"}

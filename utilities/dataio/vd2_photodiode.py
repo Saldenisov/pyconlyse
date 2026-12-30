@@ -218,10 +218,10 @@ def _band_limits(h, machine, times, wave, rows, use_diode):
     return columns, None, None
 
 
-class _BandOD:
+class BandOD:
     """One correction's calibrated band, dark pixels and accumulated pair totals."""
 
-    def __init__(self, h, machine, region, use_diode):
+    def __init__(self, h, machine, region, use_diode, *, background=None):
         self.rows = slice(region["start"], region["stop"])
         times, wave = h["timedelays"][:], h["wavelengths"][:]
         left, right = reference_columns(region, len(wave)) or (0, len(wave))
@@ -240,7 +240,8 @@ class _BandOD:
         self.used = used
         self.weights = weights[used]
         self.columns = slice(pixels[used][0, 0], pixels[used][-1, -1] + 1)
-        self.dark = h["background"][self.columns].astype(float, copy=False)
+        dark = h["background"] if background is None else background
+        self.dark = dark[self.columns].astype(float, copy=False)
         self.total_a = np.zeros((len(self.centers), len(times)))
         self.total_b = np.zeros_like(self.total_a)
 
@@ -268,28 +269,33 @@ class _BandOD:
         return np.log10(b / a), self.centers, count
 
 
+def adjacent_pairs(h, indices):
+    """Yield the physical ABS and BASE indices of each complete selected pair."""
+    roles = h["beam_on"][:]
+    if len(roles) != len(h["raw_data"]):
+        raise ValueError("Missing ABS/BASE labels")
+    selected = set(indices)
+    for i in range(0, len(roles) - 1, 2):
+        if i not in selected or i + 1 not in selected:
+            continue
+        if sorted(roles[i:i + 2]) != [0, 1]:
+            raise ValueError("Missing ABS/BASE labels")
+        yield (i, i + 1) if roles[i] else (i + 1, i)
+
+
 def _corrections(h, indices, read, reference, modes):
     if not all(key in h for key in ("background", "beam_on", "raw_data", "metadata")):
         raise ValueError("Select paired VD2 H5 with a recorded Bruit")
     region = reference_region(h, reference)
     machine = json.loads(h["metadata"].attrs.get("machine_before", "{}"))
-    bands = [_BandOD(h, machine, region, use_diode) for use_diode in modes]
-    roles = h["beam_on"][:]
-    if len(roles) != len(h["raw_data"]):
-        raise ValueError("Missing ABS/BASE labels")
-    selected = set(indices)
+    bands = [BandOD(h, machine, region, use_diode) for use_diode in modes]
 
     def spectra(index):
         frame = read(index)
         return [band.spectrum(frame) for band in bands]
 
     count = 0
-    for i in range(0, len(roles) - 1, 2):
-        if i not in selected or i + 1 not in selected:
-            continue
-        if sorted(roles[i:i + 2]) != [0, 1]:
-            raise ValueError("Missing ABS/BASE labels")
-        ia, ib = (i, i + 1) if roles[i] else (i + 1, i)
+    for ia, ib in adjacent_pairs(h, indices):
         for band, a, b in zip(bands, spectra(ia), spectra(ib)):
             band.accumulate(ia, ib, a, b)
         count += 1

@@ -15,11 +15,14 @@ from .map_mean import MapMean
 class _Phase:
     """Preserve float64 paired sums and the original separate-file mean dtype."""
 
-    def __init__(self, noise, paired):
+    def __init__(self, noise, paired, observe=None):
         self.total = np.zeros_like(noise) if paired else None
         self.mean = None
+        self.observe = observe
 
     def add(self, index, frame):
+        if self.observe is not None:
+            self.observe(index, frame)
         if self.total is not None:
             self.total += frame
         elif self.mean is None:
@@ -58,10 +61,18 @@ def _background(indices, read):
 
 
 def combined_od(
-    abs_frames, base_frames, noise, reference, *, paired, average_noise=None
+    abs_frames,
+    base_frames,
+    noise,
+    reference,
+    *,
+    paired,
+    average_noise=None,
+    adjacent=None,
 ):
     """Collect the ordinary means before rejecting dim spectra or reusing a BASE."""
-    absorption, base = _Phase(noise, paired), _Phase(noise, paired)
+    absorption = _Phase(noise, paired, adjacent.add_abs if adjacent else None)
+    base = _Phase(noise, paired, adjacent.add_base if adjacent else None)
     matched = od._matched_od(
         abs_frames,
         base_frames,
@@ -83,9 +94,10 @@ def combined_od(
     return averaged, matched
 
 
-def standard_exports(paths, paired):
+def standard_exports(paths, paired, *, with_binned=False):
     """Return maps, axes and provenance. Close all inputs before publication."""
     opener = H5Opener()
+    adjacent = None
     with ExitStack() as stack:
 
         def open_phase(role):
@@ -100,12 +112,19 @@ def standard_exports(paths, paired):
                 raise ValueError("Paired recording lacks an embedded background")
             reference = od.paired_reference(handle)
             noise, a_ids, b_ids = od.paired_inputs(handle, indices)
+            if with_binned:
+                from .vd2_adjacent_od import AdjacentOD
+
+                adjacent = AdjacentOD(handle, indices, noise)
+                if not adjacent.fits_window():
+                    adjacent = None  # Use a separate pass for unusually wide detectors.
             averaged, matched = combined_od(
                 (a_ids, read),
                 (b_ids, read),
                 noise,
                 reference,
                 paired=True,
+                adjacent=adjacent,
             )
         else:
             handle, info, a = open_phase("ABS")
@@ -121,10 +140,22 @@ def standard_exports(paths, paired):
                 paired=False,
                 average_noise=average_noise,
             )
-    return {
+    outputs = {
         "averaged": (averaged, info, None),
         od.SPECTRAL_SUM: (matched, info, reference),
     }
+    if adjacent is not None:
+        for mode, result in adjacent.results():
+            if isinstance(result, ValueError):
+                outputs[mode] = result
+            else:
+                data, centers, pairs = result
+                outputs[mode] = (
+                    data,
+                    binned_info(info, centers, pairs),
+                    adjacent.reference,
+                )
+    return outputs
 
 
 def binned_info(info, centers, pairs):

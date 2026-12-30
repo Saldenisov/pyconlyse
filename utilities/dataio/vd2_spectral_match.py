@@ -76,7 +76,7 @@ class BaseMatches:
             self.indices = self.indices[order]
 
     def scan(self, abs_indices):
-        """For ordered paired exports, read BASE only through the next matching window."""
+        """Read BASE only through the next window for ordered paired exports."""
         if not self._streaming:
             yield from abs_indices
             return

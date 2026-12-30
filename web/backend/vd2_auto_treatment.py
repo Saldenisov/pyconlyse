@@ -56,7 +56,8 @@ def _prepare_group(mode, pending, paths, paired):
     """Share a pass only when both outputs in a group are missing."""
     try:
         if mode == "averaged" and SPECTRAL_SUM in pending:
-            return standard_exports(paths, paired)
+            together = paired and "paired_spectral" in pending and "photodiode_2d" in pending
+            return standard_exports(paths, paired, with_binned=together)
         if mode == "paired_spectral" and "photodiode_2d" in pending:
             return binned_exports(Path(paths["ABS+BASE"]))
     except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):
@@ -104,6 +105,9 @@ def _process_default_results(project, sample, report):
             try:
                 if mode not in prepared:
                     prepared = _prepare_group(mode, pending, paths, paired)
+                if isinstance(prepared.get(mode), ValueError):
+                    errors.append(f"{suffix}: {prepared.pop(mode)}")
+                    continue
                 if mode in prepared:
                     reference = prepared[mode][2]
                 elif mode in ("paired_spectral", "photodiode_2d"):
