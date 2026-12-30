@@ -69,3 +69,88 @@ def test_his_missing_input_is_an_error_and_wrong_extension_is_rejected(tmp_path)
         opener.read_critical_info(tmp_path / "missing.his")
     with pytest.raises(OSError):
         opener.read_map(tmp_path / "missing.his")
+
+
+def test_same_size_replacement_refreshes_raw_frames_and_mean(tmp_path):
+    import os
+
+    path = tmp_path / "synthetic.his"
+    original = write_his(path)
+    reader = HamamatsuFileOpener()
+    before = reader.average_map(path)
+    np.testing.assert_array_equal(before, original + 6)  # Legacy HIS offset.
+    changed = tmp_path / "other.his"
+    write_his(changed)
+    with changed.open("r+b") as stream:
+        stream.seek(-12, os.SEEK_END)
+        stream.write((original.T + 50).astype("<i2").tobytes())
+    os.utime(changed, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns))
+    changed.replace(path)
+    np.testing.assert_array_equal(reader.average_map(path), original + 26)
+    np.testing.assert_array_equal(reader.read_map(path, 1)[0].data, original + 50)
+    write_his(path, pixel_code=3, maps=4)
+    assert reader.read_critical_info(path).number_maps == 4
+    np.testing.assert_array_equal(reader.read_map(path, 3)[0].data, original + 30)
+
+
+def test_his_mean_cannot_retain_reader_callback_or_caller_edits(tmp_path):
+    import gc
+    import weakref
+
+    path = tmp_path / "synthetic.his"
+    original = write_his(path)
+    reader = HamamatsuFileOpener()
+    calls = []
+
+    def report(i, n):
+        calls.append((i, n))
+
+    first = reader.average_map(path, report)
+    assert calls == [(1, 2), (2, 2)]
+    first[:] = 0
+    np.testing.assert_array_equal(reader.average_map(path), original + 6)
+    callback_ref, reader_ref = weakref.ref(report), weakref.ref(reader)
+    del report, reader
+    gc.collect()
+    assert callback_ref() is None
+    assert reader_ref() is None
+
+
+def test_his_keeps_only_last_small_mean_and_releases_it_on_eviction(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic.his"
+    second = tmp_path / "second.his"
+    original = write_his(path)
+    write_his(second)
+    reader = HamamatsuFileOpener()
+    reads = []
+    read = reader.give_all_maps
+
+    def track(file):
+        reads.append(file)
+        return read(file)
+
+    monkeypatch.setattr(reader, "give_all_maps", track)
+    reader.average_map(path)[:] = 0
+    np.testing.assert_array_equal(reader.average_map(path), original + 6)
+    reader.average_map(second)
+    reader.average_map(path)
+    assert reads == [path, second, path]
+    monkeypatch.setattr(reader, "MAX_MEAN_BYTES", 1)
+    reader.average_map(second)
+    reader.average_map(second)
+    assert reads[-2:] == [second, second]
+
+
+def test_changing_his_during_averaging_is_never_cached(tmp_path):
+    path = tmp_path / "synthetic.his"
+    original = write_his(path)
+    reader = HamamatsuFileOpener()
+
+    def alter(i, n):
+        if i == n:
+            with path.open("ab") as stream:
+                stream.write(b"changed")
+
+    with pytest.raises(ValueError, match="changed"):
+        reader.average_map(path, alter)
+    np.testing.assert_array_equal(reader.average_map(path), original + 6)

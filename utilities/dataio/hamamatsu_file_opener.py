@@ -6,7 +6,6 @@ Created on 17 avr. 2015
 """
 
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 import re
 from typing import Union, Tuple
@@ -30,6 +29,11 @@ class CriticalInfoHamamatsu(CriticalInfo):
     y_offset: int
 
 
+def _revision(path):
+    stat = path.stat()
+    return (path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
 class HamamatsuFileOpener(Opener):
     """
     Opener for '.img' and '.his' formats used by Hamamatsu STREAK-cameras,
@@ -38,82 +42,101 @@ class HamamatsuFileOpener(Opener):
 
     ALLOWED_FILES_TYPES = ['.his', '.img']
 
+    MAX_MEAN_BYTES = 8 * 1024 * 1024
+
     def __init__(self, **kwargs):
         super().__init__()
+        self._mean = None
+        self._header = None
 
-    @lru_cache(maxsize=100)
     def average_map(self, file_path: Path, call_back_func=None):
+        revision = _revision(file_path)
         info = self.read_critical_info(file_path)
-        data = np.zeros(shape=(info.wavelengths_length, info.timedelays_length))
-        map_index = 0
-        for map in self.give_all_maps(file_path):
-            if isinstance(map, bool):  # Means there was an error
-                pass
-            else:
-                data += map.data
-                map_index += 1
-                if call_back_func:
-                    call_back_func(map_index, info.number_maps)
-        return data / map_index + 1
+        cached = self._mean
+        if cached is not None and cached[0] == revision and call_back_func is None:
+            return cached[1].copy()
+        self._mean = None
+        del cached
+        data = np.zeros((info.wavelengths_length, info.timedelays_length))
+        count = 0
+        for frame in self.give_all_maps(file_path):
+            if isinstance(frame, bool):
+                raise ValueError("Incomplete Hamamatsu frame")
+            data += frame.data
+            count += 1
+            if call_back_func:
+                call_back_func(count, info.number_maps)
+        if count != info.number_maps or _revision(file_path) != revision:
+            raise ValueError("HIS changed during averaging")
+        data /= count
+        data += 1  # Preserve the historical Hamamatsu average offset.
+        if data.nbytes <= self.MAX_MEAN_BYTES:
+            self._mean = revision, data.copy()
+        return data
 
-    @lru_cache(maxsize=100)
     def read_critical_info(self, file_path: Path) -> CriticalInfoHamamatsu:
-        if file_path.suffix.lower() in self.ALLOWED_FILES_TYPES:
-            pos = 0
-            with open(file_path, 'rb') as file:
-                head_64_bytes = bytearray(file.read(64))
-                pos += 64
-                comments_length = int.from_bytes(head_64_bytes[2:4], byteorder='little')
-                # TODO: need to find where ends real header with text
-                # TODO: need to understand what are the comments, how do they relate to datastructures
-                header = file.read(comments_length)#.decode(encoding='utf-8')
-                header = header.decode(encoding='UTF-8', errors='ignore')
-                pos += comments_length
-            file_type = self.get_img_type(header)
-            # Set scales parameters
-            scaling_xscale, scaling_xunit, scaling_yscale, scaling_yunit = self.set_scales_param(header)
-
-            wavelengths_length = int.from_bytes(head_64_bytes[4:6], byteorder='little')
-            timedelays_length = int.from_bytes(head_64_bytes[6:8], byteorder='little')
-            y_offset = int.from_bytes(head_64_bytes[10:12], byteorder='little')
-            # Bytes for 1 pixel
-            pixel_size = int.from_bytes(head_64_bytes[12:14], byteorder='little')
-            if pixel_size == 3:
-                bytes_per_point = 4
-            elif pixel_size == 2:
-                bytes_per_point = 2
-            elif pixel_size == 1:
-                bytes_per_point = 1
-            else:
-                bytes_per_point = 1
-
-            number_maps = int.from_bytes(head_64_bytes[14:16], byteorder='little')
-            if number_maps == 0:
-                number_maps = 1
-
-            timedelays = self.get_timedelays_stat(filepath=file_path, header=header,
-                                                  timedelays_length=timedelays_length,
-                                                  scaling_yunit=scaling_yunit, scaling_yscale=scaling_yscale)
-
-            wavelengths = self.get_wavelengths_stat(filepath=file_path, header=header, file_type=file_type,
-                                                    wavelengths_length=wavelengths_length)
-
-            return CriticalInfoHamamatsu(bytes_per_point=bytes_per_point, data_pos=pos, file_path=file_path,
-                                         file_type=file_type, number_maps=number_maps, header=header,
-                                         scaling_xscale=scaling_xscale, scaling_xunit=scaling_xunit,
-                                         scaling_yscale=scaling_yscale, scaling_yunit=scaling_yunit,
-                                         y_offset=y_offset, timedelays_length=timedelays_length,
-                                         wavelengths_length=wavelengths_length, timedelays=timedelays,
-                                         wavelengths=wavelengths)
-        else:
+        if file_path.suffix.lower() not in self.ALLOWED_FILES_TYPES:
             raise NoSuchFileType(file_path.suffix)
+        revision = _revision(file_path)
+        cached = self._header
+        if cached is not None and cached[0] == revision:
+            return cached[1]
+        info = self._read_header(file_path)
+        if _revision(file_path) != revision:
+            raise ValueError("HIS changed while reading its header")
+        self._header = revision, info
+        return info
 
-    #@lru_cache(maxsize=200)
-    def read_map(self, file_path: Path, map_index=0) -> Union[Tuple[Hamamatsu, str], Tuple[bool, str]]:
-        if file_path not in self.paths:
-            res, comments = self.fill_critical_info(file_path)
+    def _read_header(self, file_path: Path) -> CriticalInfoHamamatsu:
+        pos = 0
+        with open(file_path, 'rb') as file:
+            head_64_bytes = bytearray(file.read(64))
+            pos += 64
+            comments_length = int.from_bytes(head_64_bytes[2:4], byteorder='little')
+            # TODO: need to find where ends real header with text
+            # TODO: need to understand what are the comments, how do they relate to datastructures
+            header = file.read(comments_length)#.decode(encoding='utf-8')
+            header = header.decode(encoding='UTF-8', errors='ignore')
+            pos += comments_length
+        file_type = self.get_img_type(header)
+        # Set scales parameters
+        scaling_xscale, scaling_xunit, scaling_yscale, scaling_yunit = self.set_scales_param(header)
+
+        wavelengths_length = int.from_bytes(head_64_bytes[4:6], byteorder='little')
+        timedelays_length = int.from_bytes(head_64_bytes[6:8], byteorder='little')
+        y_offset = int.from_bytes(head_64_bytes[10:12], byteorder='little')
+        # Bytes for 1 pixel
+        pixel_size = int.from_bytes(head_64_bytes[12:14], byteorder='little')
+        if pixel_size == 3:
+            bytes_per_point = 4
+        elif pixel_size == 2:
+            bytes_per_point = 2
+        elif pixel_size == 1:
+            bytes_per_point = 1
         else:
-            res = True
+            bytes_per_point = 1
+
+        number_maps = int.from_bytes(head_64_bytes[14:16], byteorder='little')
+        if number_maps == 0:
+            number_maps = 1
+
+        timedelays = self.get_timedelays_stat(filepath=file_path, header=header,
+                                              timedelays_length=timedelays_length,
+                                              scaling_yunit=scaling_yunit, scaling_yscale=scaling_yscale)
+
+        wavelengths = self.get_wavelengths_stat(filepath=file_path, header=header, file_type=file_type,
+                                                wavelengths_length=wavelengths_length)
+
+        return CriticalInfoHamamatsu(bytes_per_point=bytes_per_point, data_pos=pos, file_path=file_path,
+                                     file_type=file_type, number_maps=number_maps, header=header,
+                                     scaling_xscale=scaling_xscale, scaling_xunit=scaling_xunit,
+                                     scaling_yscale=scaling_yscale, scaling_yunit=scaling_yunit,
+                                     y_offset=y_offset, timedelays_length=timedelays_length,
+                                     wavelengths_length=wavelengths_length, timedelays=timedelays,
+                                     wavelengths=wavelengths)
+
+    def read_map(self, file_path: Path, map_index=0) -> Union[Tuple[Hamamatsu, str], Tuple[bool, str]]:
+        res, comments = self.fill_critical_info(file_path)
         if res:
             info: CriticalInfoHamamatsu = self.paths[file_path]
             size_data_bytes = info.bytes_per_point * info.timedelays_length * info.wavelengths_length
@@ -202,9 +225,7 @@ class HamamatsuFileOpener(Opener):
             return 'Normal'
 
     def give_all_maps(self, file_path) -> Union[Measurement, Tuple[bool, str]]:
-        res = True
-        if file_path not in self.paths:
-            res, comments = self.fill_critical_info(file_path)
+        res, comments = self.fill_critical_info(file_path)
         if res:
             info: CriticalInfoHamamatsu = self.paths[file_path]
             for map_index in range(info.number_maps):
@@ -213,9 +234,7 @@ class HamamatsuFileOpener(Opener):
             return res, comments
 
     def give_pair_maps(self, filepath) -> Union[Tuple[Measurement], Tuple[bool, str]]:
-        res = True
-        if filepath not in self.paths:
-            res, comments = self.fill_critical_info(filepath)
+        res, comments = self.fill_critical_info(filepath)
         if res:
             info: CriticalInfoHamamatsu = self.paths[filepath]
             for map_index in range(0, info.number_maps, 2):
