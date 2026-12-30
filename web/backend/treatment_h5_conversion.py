@@ -239,8 +239,8 @@ class TreatmentH5Conversion:
     def _convert_hamamatsu_file_to_h5(self, source: Path, output_path: Path, info, progress_callback=None) -> Dict[str, object]:
         number_type_by_size = {
             1: np.int8,
-            2: np.int16,
-            4: np.int32,
+            2: "<i2",
+            4: "<i4",
         }
         number_type = number_type_by_size.get(int(info.bytes_per_point))
         if number_type is None:
@@ -262,23 +262,23 @@ class TreatmentH5Conversion:
                 shape=(number_maps, wavelengths_length, timedelays_length),
                 chunks=(1, min(wavelengths_length, 128), min(timedelays_length, 128)),
                 dtype=float,
+                shuffle=True,
                 compression="gzip",
                 compression_opts=4,
             )
             with open(source, "rb") as file_handle:
+                # Reject implausible header dimensions before allocating the frame.
+                if int(info.data_pos) + size_data_bytes > os.fstat(file_handle.fileno()).st_size:
+                    raise ValueError(f"Could not read full HIS map 1/{number_maps} from {source}")
+                frame = np.empty((timedelays_length, wavelengths_length), dtype=number_type)
                 for map_index in range(number_maps):
                     offset = int(info.data_pos) + 64 * map_index + map_index * size_data_bytes
                     file_handle.seek(offset, 0)
-                    raw = file_handle.read(size_data_bytes)
-                    if len(raw) != size_data_bytes:
+                    if file_handle.readinto(frame) != size_data_bytes:
                         raise ValueError(
                             f"Could not read full HIS map {map_index + 1}/{number_maps} from {source}"
                         )
-                    data = np.frombuffer(raw, dtype=number_type).reshape(
-                        timedelays_length,
-                        wavelengths_length,
-                    ).transpose()
-                    raw_dataset[map_index] = data
+                    raw_dataset[map_index] = frame.T
                     if progress_callback:
                         progress_callback(map_index + 1, number_maps)
 
