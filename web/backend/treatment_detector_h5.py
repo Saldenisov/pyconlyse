@@ -43,3 +43,21 @@ def copy_verified_maps(source, output, count, *, check=None, progress=None):
             data[i] = frame
             if progress is not None:
                 progress(i + 1, count)
+
+
+def copy_legacy_maps(source, output, info, progress=None):
+    """Normalize legacy maps to float64 in the detector reader's axis order."""
+    raw = source["raw_data"]
+    shape = len(info.wavelengths), len(info.timedelays)
+    for key in ("wavelengths", "timedelays"):
+        output[key] = np.asarray(getattr(info, key), dtype=float)
+    data = create_raw_dataset(output, len(raw), shape)
+    # A square map is time-first by convention. Keep its original storage
+    # order so H5Opener will transpose it exactly once on every read.
+    transpose = raw.shape[1:] != shape
+    frame = np.empty(raw.shape[1:], dtype=raw.dtype)
+    for i in range(len(raw)):
+        raw.read_direct(frame, source_sel=np.s_[i, :, :])
+        data[i] = np.asarray(frame.T if transpose else frame, dtype=float, order="C")
+        if progress is not None:
+            progress(i + 1, len(raw))

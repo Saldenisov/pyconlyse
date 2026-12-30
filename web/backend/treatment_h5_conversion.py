@@ -3,12 +3,12 @@
 import json
 import os
 import tempfile
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from pathlib import Path
 from typing import Dict
 
 import numpy as np
-from utilities.dataio import H5Opener
+from treatment_detector_h5 import copy_legacy_maps, copy_verified_maps
 
 try:
     import h5py
@@ -25,10 +25,10 @@ def _file_revision(path):
 
 
 @contextmanager
-def _h5_output(target, *, guard_source=None):
+def _h5_output(target, *, guard_source=None, source_revision=None):
     """Publish a complete file only after HDF5 has flushed and closed it."""
     if guard_source is not None:
-        revision = _file_revision(guard_source)
+        revision = source_revision if source_revision is not None else _file_revision(guard_source)
     with tempfile.NamedTemporaryFile(
         dir=target.parent, prefix=".treatment-", suffix=".h5.tmp", delete=False
     ) as pending:
@@ -44,6 +44,11 @@ def _h5_output(target, *, guard_source=None):
 
 
 def _preserve_h5_context(source, target, *, skip_root=()):
+    with h5py.File(source, "r") as original:
+        _copy_h5_context(original, target, skip_root=skip_root)
+
+
+def _copy_h5_context(original, target, *, skip_root=()):
     """Keep capture metadata and auxiliary datasets beside the rewritten maps."""
     def attributes(original, output, preserve=()):
         for name in original.attrs:
@@ -62,24 +67,105 @@ def _preserve_h5_context(source, target, *, skip_root=()):
             else:
                 output[name] = link
 
-    with h5py.File(source, "r") as original:
-        attributes(original, target)
-        extra_items(original, target, skip_root)
-        for key in ("raw_data", "wavelengths", "timedelays", "map_selection/included"):
-            if key in original:
-                attributes(original[key], target[key])
-        for key in ("metadata", "map_selection"):
-            if key in original:
-                preserve = (
-                    ("description", "source_file", "original_measurements")
-                    if key == "metadata"
-                    else ()
-                )
-                attributes(original[key], target[key], preserve)
-                extra_items(original[key], target[key])
+    attributes(original, target)
+    extra_items(original, target, skip_root)
+    for key in ("raw_data", "wavelengths", "timedelays", "map_selection/included"):
+        if key in original:
+            attributes(original[key], target[key])
+    for key in ("metadata", "map_selection"):
+        if key in original:
+            preserve = (
+                ("description", "source_file", "original_measurements")
+                if key == "metadata"
+                else ()
+            )
+            attributes(original[key], target[key], preserve)
+            extra_items(original[key], target[key])
+
+
+def _summary(source, target, count):
+    return {
+        "source_path": str(source),
+        "output_path": str(target),
+        "original_measurements": int(count),
+        "compression": "gzip",
+        "compression_level": 4,
+    }
+
+
+def _conversion_metadata(output, source, info, count, uncleaned):
+    description = getattr(info, "header", "") or ""
+    time_scale = str(getattr(info, "scaling_yunit", "") or "")
+    output.create_group("metadata").attrs.update(
+        description=str(description).replace("\0", "").encode("utf-8"),
+        source_file=str(source),
+        original_measurements=int(count),
+        converted_without_cleaning=uncleaned,
+        h5_schema_version=2,
+        compression="gzip",
+        compression_level=4,
+        time_scale=time_scale,
+        scaling_yunit=time_scale,
+    )
+
+
+def _selection_fields(group):
+    attrs = group.attrs
+    records = attrs.get("records_json", "[]")
+    if isinstance(records, bytes):
+        records = records.decode("utf-8", errors="ignore")
+    try:
+        records = json.loads(str(records))
+    except (TypeError, ValueError):
+        records = []
+    return {
+        "records": records,
+        "method": str(attrs.get("method", "all")),
+        "angle_threshold": attrs.get("sam_angle_threshold"),
+        "surface_threshold": attrs.get("sam_surface_threshold"),
+    }
 
 
 class TreatmentH5Conversion:
+    def _convert_detector_h5(self, source, target, progress):
+        # Pin the revision before opening. Windows also needs the reader
+        # closed before an in-place publication can replace the source.
+        revision = _file_revision(source)
+        opener = self._get_opener(source)
+        with ExitStack() as publication, h5py.File(source, "r") as original:
+            info = opener.critical_info_from_handle(original, source)
+            count = info.number_maps
+            selected = "map_selection/included" in original
+            if selected and original["map_selection/included"].shape != (count,):
+                raise ValueError("H5 map_selection/included does not match raw_data")
+            if selected and source.resolve() == target.resolve():
+                return _summary(source, target, count)
+            if not count:
+                raise ValueError("No measurements were found in the selected file")
+            shape = (len(info.wavelengths), len(info.timedelays))
+            if original["raw_data"].shape[1:] not in (shape, shape[::-1]):
+                raise ValueError("Detector dimensions do not match H5 axes")
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+            output = publication.enter_context(
+                _h5_output(target, guard_source=source, source_revision=revision)
+            )
+            if "raw_sha256" in original:
+                copy_verified_maps(original, output, count, progress=progress)
+            else:
+                copy_legacy_maps(original, output, info, progress)
+            if selected:
+                self._write_map_selection(
+                    output,
+                    opener._selection_mask(original, count),
+                    **_selection_fields(original["map_selection"]),
+                )
+            else:
+                self._write_map_selection(output, np.ones(count, dtype=bool))
+            _conversion_metadata(output, source, info, count, not selected)
+            _copy_h5_context(original, output)
+        return _summary(source, target, count)
+
     def convert_file_to_h5(self, source_path: Path, output_path: Path, progress_callback=None) -> Dict[str, object]:
         if h5py is None:
             raise ValueError("h5py is not available in this Python environment")
@@ -89,28 +175,12 @@ class TreatmentH5Conversion:
             raise ValueError("Selected file does not exist")
         target = Path(output_path).expanduser()
 
+        if source.suffix.lower() == ".h5":
+            return self._convert_detector_h5(source, target, progress_callback)
+
         opener, info = self._get_opener_and_info(source)
         if not hasattr(opener, "give_all_maps"):
             raise ValueError("Selected file type does not support H5 conversion")
-
-        if isinstance(opener, H5Opener) and source.resolve() == target.resolve():
-            with h5py.File(source, "r") as h5_file:
-                is_canonical_h5 = (
-                    "raw_data" in h5_file
-                    and "map_selection" in h5_file
-                    and "included" in h5_file["map_selection"]
-                )
-                raw_map_count = (
-                    int(h5_file["raw_data"].shape[0]) if "raw_data" in h5_file else 0
-                )
-            if is_canonical_h5:
-                return {
-                    "source_path": str(source),
-                    "output_path": str(target),
-                    "original_measurements": raw_map_count,
-                    "compression": "gzip",
-                    "compression_level": 4,
-                }
 
         if all(
             hasattr(info, attr)
@@ -124,44 +194,13 @@ class TreatmentH5Conversion:
         ):
             return self._convert_hamamatsu_file_to_h5(source, output_path, info, progress_callback)
 
-        selection_mask = None
-        selection_records = []
-        selection_method = "all"
-        selection_angle_threshold = None
-        selection_surface_threshold = None
-        if isinstance(opener, H5Opener):
-            with h5py.File(source, "r") as h5_file:
-                raw_map_count = int(h5_file["raw_data"].shape[0])
-                candidate_mask = H5Opener._selection_mask(h5_file, raw_map_count)
-                if "map_selection" in h5_file and "included" in h5_file["map_selection"]:
-                    selection_mask = candidate_mask
-                    selection_group = h5_file["map_selection"]
-                    selection_method = str(selection_group.attrs.get("method", "all"))
-                    if "sam_angle_threshold" in selection_group.attrs:
-                        selection_angle_threshold = float(
-                            selection_group.attrs["sam_angle_threshold"]
-                        )
-                    if "sam_surface_threshold" in selection_group.attrs:
-                        selection_surface_threshold = float(
-                            selection_group.attrs["sam_surface_threshold"]
-                        )
-                    records_json = selection_group.attrs.get("records_json", "[]")
-                    if isinstance(records_json, bytes):
-                        records_json = records_json.decode("utf-8", errors="ignore")
-                    try:
-                        selection_records = json.loads(str(records_json))
-                    except (TypeError, ValueError):
-                        selection_records = []
-            measurements = iter(opener.give_all_maps(source, include_excluded=True))
-        else:
-            measurements = iter(opener.give_all_maps(source))
+        measurements = iter(opener.give_all_maps(source))
         target.parent.mkdir(parents=True, exist_ok=True)
         reader = (
             closing(measurements)
             if hasattr(measurements, "close")
             else nullcontext(measurements)
         )
-        # Close the source before replacing an in-place legacy H5 on Windows.
         with _h5_output(target) as h5_file, reader:
             first_measurement = next(measurements, None)
             if first_measurement is None:
@@ -170,7 +209,6 @@ class TreatmentH5Conversion:
             first_map = np.asarray(first_measurement.data, dtype=float)
             expected_measurements = int(getattr(info, "number_maps", 0) or 0) or 1
 
-            metadata_group = h5_file.create_group("metadata")
             h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
             h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
             raw_dataset = h5_file.create_dataset(
@@ -204,37 +242,9 @@ class TreatmentH5Conversion:
                     f"read {written_measurements}"
                 )
 
-            self._write_map_selection(
-                h5_file,
-                selection_mask
-                if selection_mask is not None
-                else np.ones(written_measurements, dtype=bool),
-                records=selection_records,
-                method=selection_method,
-                angle_threshold=selection_angle_threshold,
-                surface_threshold=selection_surface_threshold,
-            )
-            description = getattr(info, "header", "") or ""
-            time_scale = getattr(info, "scaling_yunit", "") or ""
-            metadata_group.attrs["description"] = str(description).replace("\0", "").encode("utf-8")
-            metadata_group.attrs["source_file"] = str(source)
-            metadata_group.attrs["original_measurements"] = int(written_measurements)
-            metadata_group.attrs["converted_without_cleaning"] = selection_mask is None
-            metadata_group.attrs["h5_schema_version"] = 2
-            metadata_group.attrs["compression"] = "gzip"
-            metadata_group.attrs["compression_level"] = 4
-            metadata_group.attrs["time_scale"] = str(time_scale)
-            metadata_group.attrs["scaling_yunit"] = str(time_scale)
-            if isinstance(opener, H5Opener):
-                _preserve_h5_context(source, h5_file)
-
-        return {
-            "source_path": str(source),
-            "output_path": str(target),
-            "original_measurements": int(written_measurements),
-            "compression": "gzip",
-            "compression_level": 4,
-        }
+            self._write_map_selection(h5_file, np.ones(written_measurements, dtype=bool))
+            _conversion_metadata(h5_file, source, info, written_measurements, True)
+        return _summary(source, target, written_measurements)
 
     def _convert_hamamatsu_file_to_h5(self, source: Path, output_path: Path, info, progress_callback=None) -> Dict[str, object]:
         number_type_by_size = {
@@ -254,7 +264,6 @@ class TreatmentH5Conversion:
         target.parent.mkdir(parents=True, exist_ok=True)
 
         with _h5_output(target) as h5_file:
-            metadata_group = h5_file.create_group("metadata")
             h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
             h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
             raw_dataset = h5_file.create_dataset(
@@ -287,22 +296,5 @@ class TreatmentH5Conversion:
                 np.ones(number_maps, dtype=bool),
             )
 
-            description = getattr(info, "header", "") or ""
-            time_scale = getattr(info, "scaling_yunit", "") or ""
-            metadata_group.attrs["description"] = str(description).replace("\0", "").encode("utf-8")
-            metadata_group.attrs["source_file"] = str(source)
-            metadata_group.attrs["original_measurements"] = number_maps
-            metadata_group.attrs["converted_without_cleaning"] = True
-            metadata_group.attrs["h5_schema_version"] = 2
-            metadata_group.attrs["compression"] = "gzip"
-            metadata_group.attrs["compression_level"] = 4
-            metadata_group.attrs["time_scale"] = str(time_scale)
-            metadata_group.attrs["scaling_yunit"] = str(time_scale)
-
-        return {
-            "source_path": str(source),
-            "output_path": str(target),
-            "original_measurements": number_maps,
-            "compression": "gzip",
-            "compression_level": 4,
-        }
+            _conversion_metadata(h5_file, source, info, number_maps, True)
+        return _summary(source, target, number_maps)
