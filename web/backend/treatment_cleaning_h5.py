@@ -5,7 +5,11 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 
 import numpy as np
-from treatment_detector_h5 import copy_verified_maps, create_raw_dataset
+from treatment_detector_h5 import (
+    copy_verified_maps,
+    create_raw_dataset,
+    write_float_map,
+)
 from treatment_h5_conversion import _h5_output, _preserve_h5_context, h5py
 
 
@@ -251,12 +255,11 @@ def _write_profile_maps(original, output, indexed_maps, info):
         plane = opener._reorient_data2d(dataset[offset], info)
         if not indexed_maps[i].matches(plane):
             raise ValueError(f"H5 frame {i} changed after SAM analysis")
-        frame = np.ascontiguousarray(plane, dtype=float)
         if not i:
-            data = create_raw_dataset(output, len(rows), frame.shape)
+            data = create_raw_dataset(output, len(rows), plane.shape)
         # H5Opener interprets a square detector as time by wavelength.
-        data[i] = frame.T if frame.shape[0] == frame.shape[1] else frame
-        del frame, plane
+        write_float_map(data, i, plane.T if plane.shape[0] == plane.shape[1] else plane)
+        del plane
 
 
 def write_sam_maps(output, source, info, indexed_maps):
@@ -283,12 +286,10 @@ def write_sam_maps(output, source, info, indexed_maps):
     for key in ("wavelengths", "timedelays"):
         output[key] = np.asarray(getattr(info, key), dtype=float)
     for i in range(count):
-        frame = np.asarray(indexed_maps[i].data, dtype=float, order="C")
+        frame = np.asarray(indexed_maps[i].data)
         if not i:
             data = create_raw_dataset(output, count, frame.shape)
-        if frame.shape != data.shape[1:]:
-            raise ValueError(f"Map {i + 1} has inconsistent dimensions")
-        data[i] = frame
+        write_float_map(data, i, frame)
         del frame
 
 

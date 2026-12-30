@@ -45,6 +45,24 @@ def copy_verified_maps(source, output, count, *, check=None, progress=None):
                 progress(i + 1, count)
 
 
+def write_float_map(data, index, plane):
+    """Keep the original NumPy cast except for integers exactly representable in float64."""
+    if plane.shape != data.shape[1:]:
+        raise ValueError(f"Map {index + 1} has inconsistent dimensions")
+    # HDF5 converts small integer counts directly into the output chunks.
+    # Avoid a contiguous float64 copy for both native and transposed input.
+    native = plane.dtype.kind in "iu" and plane.dtype.itemsize <= 4
+    if plane.flags.c_contiguous and (native or plane.dtype == np.dtype(float)):
+        data[index] = plane
+        return
+    rows = data.chunks[1]
+    for start in range(0, len(plane), rows):
+        part = slice(start, start + rows)
+        data[index, part, :] = np.ascontiguousarray(
+            plane[part], dtype=None if native else float
+        )
+
+
 def copy_legacy_maps(source, output, info, progress=None):
     """Normalize legacy maps to float64 in the detector reader's axis order."""
     raw = source["raw_data"]
@@ -58,6 +76,6 @@ def copy_legacy_maps(source, output, info, progress=None):
     frame = np.empty(raw.shape[1:], dtype=raw.dtype)
     for i in range(len(raw)):
         raw.read_direct(frame, source_sel=np.s_[i, :, :])
-        data[i] = np.asarray(frame.T if transpose else frame, dtype=float, order="C")
+        write_float_map(data, i, frame.T if transpose else frame)
         if progress is not None:
             progress(i + 1, len(raw))

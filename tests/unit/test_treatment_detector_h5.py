@@ -13,7 +13,11 @@ BACKEND = Path(__file__).resolve().parents[2] / "web/backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from treatment_detector_h5 import copy_verified_maps
+from treatment_detector_h5 import (
+    copy_verified_maps,
+    create_raw_dataset,
+    write_float_map,
+)
 from treatment_service import TreatmentDataService
 from utilities.dataio import H5Opener
 
@@ -157,3 +161,62 @@ def test_excluded_corrupted_frame_also_blocks_publication(tmp_path):
     with pytest.raises(ValueError, match="frame 1"):
         TreatmentDataService().convert_file_to_h5(src, tmp_path / "new.h5")
     assert list(tmp_path.iterdir()) == [src]
+
+
+@pytest.mark.parametrize("transpose", [False, True])
+@pytest.mark.parametrize("square", [False, True])
+def test_large_dat_converts_once_without_requesting_a_writable_map(
+    tmp_path, monkeypatch, transpose, square
+):
+    path = tmp_path / "input.dat"
+    out = tmp_path / "output.h5"
+    height, width = 17, 17 if square else 13
+    matrix = np.zeros((height + 1, width + 1))
+    matrix[0, 1:] = np.linspace(-1, 1, width)
+    matrix[1:, 0] = np.linspace(600, 400, height)
+    matrix[1:, 1:] = np.arange(height * width).reshape(height, width)
+    matrix[2, 4] = np.nan
+    np.savetxt(path, matrix.T if transpose else matrix)
+    service = TreatmentDataService()
+    reader = service._get_opener(path)
+    monkeypatch.setattr(reader, "_max_table_bytes", 1)
+    monkeypatch.setattr(
+        reader, "read_map", lambda *args: pytest.fail("unwanted writable copy")
+    )
+    read = np.loadtxt
+    seen = []
+
+    def track(*args, **kwargs):
+        seen.append(args[0])
+        return read(*args, **kwargs)
+
+    monkeypatch.setattr(np, "loadtxt", track)
+    progress = []
+    service.convert_file_to_h5(path, out, lambda i, total: progress.append((i, total)))
+    assert seen == [path] and progress == [(1, 1)]
+    assert reader._last_table is None
+    measurement = H5Opener().read_map(out)[0]
+    np.testing.assert_equal(measurement.data, matrix[1:, 1:])
+    np.testing.assert_equal(measurement.wavelengths, matrix[1:, 0])
+    np.testing.assert_equal(measurement.timedelays, matrix[0, 1:])
+
+
+@pytest.mark.parametrize("dtype", ["u2", "<i4", ">u4", "i8", "f4", "f8"])
+def test_chunk_cast_matches_numpy_across_strides(tmp_path, dtype):
+    rng = np.random.default_rng(42)
+    values = rng.uniform(-5, 6, (140, 509))
+    if dtype.startswith("f"):
+        values.ravel()[:4] = [np.nan, -0.0, np.inf, -np.inf]
+    else:
+        values = rng.integers(
+            np.iinfo(dtype).min,
+            np.iinfo(dtype).max,
+            size=values.shape,
+            dtype=np.dtype(dtype).newbyteorder("="),
+        )
+    plane = values.astype(dtype)
+    with h5py.File(tmp_path / "out.h5", "w") as f:
+        for i, frame in enumerate([plane, plane.T, plane[::-1, ::-1]]):
+            data = create_raw_dataset(f.create_group(str(i)), 1, frame.shape)
+            write_float_map(data, 0, frame)
+            assert data[0].tobytes() == np.asarray(frame, dtype=float).tobytes()

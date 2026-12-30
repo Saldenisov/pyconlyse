@@ -8,7 +8,12 @@ from pathlib import Path
 from typing import Dict
 
 import numpy as np
-from treatment_detector_h5 import copy_legacy_maps, copy_verified_maps
+from treatment_detector_h5 import (
+    copy_legacy_maps,
+    copy_verified_maps,
+    create_raw_dataset,
+    write_float_map,
+)
 
 try:
     import h5py
@@ -178,6 +183,23 @@ class TreatmentH5Conversion:
         if source.suffix.lower() == ".h5":
             return self._convert_detector_h5(source, target, progress_callback)
 
+        if source.suffix.lower() == ".dat":
+            # Borrow the immutable table even when it exceeds the reader's cache.
+            revision = _file_revision(source)
+            info, plane = self._get_opener(source).preview_map(source)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with _h5_output(target, guard_source=source, source_revision=revision) as output:
+                output["timedelays"] = info.timedelays
+                output["wavelengths"] = info.wavelengths
+                data = create_raw_dataset(output, 1, plane.shape)
+                # The H5 reader treats square detector storage as time-first.
+                write_float_map(data, 0, plane.T if plane.shape[0] == plane.shape[1] else plane)
+                if progress_callback:
+                    progress_callback(1, 1)
+                self._write_map_selection(output, np.ones(1, dtype=bool))
+                _conversion_metadata(output, source, info, 1, True)
+            return _summary(source, target, 1)
+
         opener, info = self._get_opener_and_info(source)
         if not hasattr(opener, "give_all_maps"):
             raise ValueError("Selected file type does not support H5 conversion")
@@ -206,19 +228,13 @@ class TreatmentH5Conversion:
             if first_measurement is None:
                 raise ValueError("No measurements were found in the selected file")
 
-            first_map = np.asarray(first_measurement.data, dtype=float)
+            first_map = np.asarray(first_measurement.data)
             expected_measurements = int(getattr(info, "number_maps", 0) or 0) or 1
 
             h5_file.create_dataset("timedelays", data=np.asarray(info.timedelays, dtype=float))
             h5_file.create_dataset("wavelengths", data=np.asarray(info.wavelengths, dtype=float))
-            raw_dataset = h5_file.create_dataset(
-                "raw_data",
-                shape=(expected_measurements,) + tuple(first_map.shape),
-                dtype=float,
-                compression="gzip",
-                compression_opts=4,
-            )
-            raw_dataset[0] = first_map
+            raw_dataset = create_raw_dataset(h5_file, expected_measurements, first_map.shape)
+            write_float_map(raw_dataset, 0, first_map)
             del first_map, first_measurement
             if progress_callback:
                 progress_callback(1, expected_measurements)
@@ -228,11 +244,8 @@ class TreatmentH5Conversion:
                     raise ValueError(
                         f"Expected {expected_measurements} maps, read more"
                     )
-                frame = np.asarray(measurement.data, dtype=float)
-                if frame.shape != raw_dataset.shape[1:]:
-                    raise ValueError(f"Map {index + 1} has inconsistent dimensions")
-                raw_dataset[index] = frame
-                del frame
+                write_float_map(raw_dataset, index, np.asarray(measurement.data))
+                del measurement
                 written_measurements = index + 1
                 if progress_callback:
                     progress_callback(written_measurements, expected_measurements)
