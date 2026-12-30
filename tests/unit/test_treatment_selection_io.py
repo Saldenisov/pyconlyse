@@ -381,3 +381,56 @@ def test_preview_preserves_statistics_and_nonfinite_gaps(kind, transpose):
         "valid_pixels": int(expected.size),
         "invalid_pixels": int(data.size - expected.size),
     }
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("descending", [True, False])
+def test_export_range_means_use_original_detector_order(axis, descending):
+    from treatment_selection_averages import average_table
+
+    variables = np.array([390.0, 520.0, 535.0, 620.0, 680.0])
+    if descending:
+        variables = variables[::-1]
+    x = np.arange(37, dtype=float)
+    raw = np.random.default_rng(42).normal(size=(variables.size, x.size))
+    data = raw.T if axis else raw
+    requests = [(520, 15), (570, 12), (680, 0), (390, 0), (540, 100)]
+    result, windows = average_table(data, variables, x, axis, requests)
+    assert [w["center"] for w in windows] == [520, 680, 390, 540]
+    expected = []
+    for center, width in requests:
+        matches = np.flatnonzero(np.abs(variables - center) <= width)
+        if not len(matches):
+            continue
+        lo, hi = int(matches[0]), int(matches[-1]) + 1
+        entry = windows[len(expected) // 2]
+        assert (lo, hi) == (entry["lower_index"], entry["upper_index"])
+        values = data[:, lo:hi] if axis else data[lo:hi, :]
+        expected.extend(
+            [
+                np.r_[abs(variables[lo] - variables[hi - 1]) / 2, x],
+                np.r_[center, np.mean(values, axis=axis)],
+            ]
+        )
+    assert np.asarray(expected).T.tobytes() == result.tobytes()
+
+
+def test_export_kinetics_skips_empty_intervals_in_descending_dat(tmp_path):
+    path = tmp_path / "input.dat"
+    data = _dat(path)
+    service = TreatmentDataService()
+    state = {"active_data_type": "DAT", "dat_preview_path": str(path)}
+    saved = service.export_selection_average(state, "kinetics", "570 12; 620 0; 520 0")
+    assert [r["lower_index"] for r in saved["ranges"]] == [1, 2]
+    table = np.loadtxt(saved["output_path"])
+    np.testing.assert_equal(table[1:, 1::2], data[1:3].T)
+    with pytest.raises(ValueError, match="None of the requested"):
+        service.export_selection_average(state, "kinetics", "570 12")
+
+
+@pytest.mark.parametrize(
+    "variables", [[1, np.nan, 3], [1, 3, 2], [4, 2, 3], [[2], [3]]]
+)
+def test_selection_rejects_ambiguous_axes(variables):
+    with pytest.raises(ValueError, match="axis"):
+        TreatmentDataService._resolve_average_range_bounds(variables, 2, 0.2)

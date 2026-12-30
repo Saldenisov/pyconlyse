@@ -6,6 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from treatment_preview_ranges import resolve_locked_ranges
+from treatment_selection_averages import AverageAxis, average_table
 from treatment_selection_frames import check_index
 from utilities.dataio import ASCIIOpener, H5Opener
 
@@ -206,36 +207,7 @@ class TreatmentSelection:
             raise ValueError(f"Unsupported user_type '{user_type}'")
 
         data = np.asarray(measurement.data, dtype=float)
-        normalized_ranges: List[Dict[str, float]] = []
-        averaged_blocks = []
-
-        for center, width in parsed_ranges:
-            bounds = self._resolve_average_range_bounds(variables, center, width)
-            if bounds is None:
-                continue
-
-            lower_idx, upper_idx, normalized_width = bounds
-            if user_type == "kinetics":
-                data_cut = data[lower_idx:upper_idx, :]
-            else:
-                data_cut = data[:, lower_idx:upper_idx]
-
-            averaged = np.mean(data_cut, axis=axis)
-            averaged_blocks.append(np.insert(x_values, 0, normalized_width))
-            averaged_blocks.append(np.insert(averaged, 0, center))
-            normalized_ranges.append(
-                {
-                    "center": float(center),
-                    "width": float(normalized_width),
-                    "lower_index": int(lower_idx),
-                    "upper_index": int(upper_idx),
-                }
-            )
-
-        if not normalized_ranges:
-            raise ValueError("None of the requested ranges fit inside the selected file axes")
-
-        payload = np.asarray(averaged_blocks, dtype=float).transpose()
+        payload, normalized_ranges = average_table(data, variables, x_values, axis, parsed_ranges)
         np.savetxt(str(output_path), payload, delimiter="\t", fmt="%1.3f")
 
         return {
@@ -290,29 +262,7 @@ class TreatmentSelection:
         center: float,
         width: float,
     ) -> Optional[Tuple[int, int, float]]:
-        values = np.asarray(variables, dtype=float)
-        if values.size < 2:
-            return None
-
-        center_idx = int(np.searchsorted(values, center))
-        if center_idx <= 0 or center_idx >= values.size - 1:
-            return None
-
-        lower_target = center - width
-        upper_target = center + width
-        lower_idx = int(np.searchsorted(values, lower_target, side="left"))
-        upper_idx = int(np.searchsorted(values, upper_target, side="right"))
-
-        lower_idx = max(0, min(lower_idx, values.size - 2))
-        upper_idx = max(lower_idx + 1, min(upper_idx, values.size))
-
-        if upper_idx - lower_idx <= 0:
-            return None
-
-        lower_value = values[lower_idx]
-        upper_value = values[min(upper_idx - 1, values.size - 1)]
-        normalized_width = round(abs(upper_value - lower_value) / 2.0, 1)
-        return lower_idx, upper_idx, normalized_width
+        return AverageAxis(variables).bounds(center, width)
 
     @classmethod
     def _normalize_selection(
