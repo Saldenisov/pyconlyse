@@ -90,6 +90,28 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
     )
 
 
+def _scaled_base(base, noise, scale):
+    corrected = base - noise
+    if corrected.dtype == scale.dtype:
+        return np.multiply(corrected, scale[:, None], out=corrected)
+    return corrected * scale[:, None]
+
+
+def _add_matched_pair(summed_abs, summed_base, absorption, base, noise, scale):
+    """Accumulate aligned strips with a common validity mask for both phases."""
+    rows = max(1, 32_768 // noise.shape[1])
+    found = False
+    for start in range(0, len(noise), rows):
+        part = slice(start, start + rows)
+        a = absorption[part] - noise[part]
+        b = _scaled_base(base[part], noise[part], scale[part])
+        valid = np.isfinite(a) & np.isfinite(b)
+        np.add(summed_abs[part], a, out=summed_abs[part], where=valid)
+        np.add(summed_base[part], b, out=summed_base[part], where=valid)
+        found = found or valid.any()
+    return found
+
+
 def _matched_od(
     abs_frames, base_frames, noise, mode, log_ratio, window, frame_stride,
     column_window, *, observe_abs=None, observe_base=None,
@@ -127,23 +149,16 @@ def _matched_od(
         if column_window:
             first, last = column_window
             scale = np.pad(scale, (first, noise.shape[0] - last), mode="edge")
-        a = absorption - noise
-        b = base - noise
-        if b.dtype == scale.dtype:
-            np.multiply(b, scale[:, None], out=b)
-        else:
-            b = b * scale[:, None]
         if individual:
-            od = log_ratio(b, a)
+            od = log_ratio(_scaled_base(base, noise, scale), absorption - noise)
             valid = np.isfinite(od)
             np.add(summed_base, od, out=summed_base, where=valid)
             counts += valid
+            del od, valid
         else:
-            valid = np.isfinite(a) & np.isfinite(b)
-            np.add(summed_abs, a, out=summed_abs, where=valid)
-            np.add(summed_base, b, out=summed_base, where=valid)
-            matched = matched or valid.any()
-        del a, b, base, absorption
+            if _add_matched_pair(summed_abs, summed_base, absorption, base, noise, scale):
+                matched = True
+        del base, absorption
     if individual:
         matched = counts.any()
     if not matched:

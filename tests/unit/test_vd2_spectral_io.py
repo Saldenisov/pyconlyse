@@ -172,3 +172,26 @@ def test_paired_scan_has_bounded_lookahead_and_keeps_unmatched_means(reverse):
     assert observed == set(base_ids)
     assert result.tobytes() == average.tobytes()
     assert matched.tobytes() == expected.tobytes()
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_matched_strips_share_valid_pixels_and_include_the_final_row(dtype):
+    rng = np.random.default_rng(42)
+    noise = rng.normal(size=(151, 509)).astype(dtype)
+    a, b = [rng.normal(size=noise.shape).astype(dtype) for _ in range(2)]
+    a[:65] = np.nan
+    a[128, 12] = np.inf
+    b[99, 14] = -np.inf
+    scale = np.linspace(0.5, 1.5, len(noise), dtype=np.float64)
+    scale[105] = np.nan
+    totals = [np.ones(noise.shape, dtype=np.float64) for _ in range(2)]
+    expected = [data.copy() for data in totals]
+    x, y = a - noise, (b - noise) * scale[:, None]
+    valid = np.isfinite(x) & np.isfinite(y)
+    for result, signal in zip(expected, (x, y)):
+        result[valid] += signal[valid]
+    assert od._add_matched_pair(*totals, a, b, noise, scale)
+    for actual, wanted in zip(totals, expected):
+        np.testing.assert_array_equal(actual, wanted)
+    a.fill(np.nan)
+    assert not od._add_matched_pair(*totals, a, b, noise, scale)
