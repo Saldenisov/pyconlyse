@@ -25,6 +25,7 @@ tests/unit/test_vd2_project_manifest.py
 tests/unit/test_vd2_project_writer.py
 tests/web/test_vd2_manifest_treatment.py
 tests/web/test_vd2_auto_treatment.py
+tests/web/test_vd2_default_od.py
 tests/unit/test_treatment_manifest.py
 tests/unit/test_main_window_components.py
 tests/device_servers/control/laser_pointing
@@ -101,6 +102,7 @@ tests/unit/test_treatment_his_streaming.py
 tests/unit/test_h5_streaming.py
 tests/unit/test_treatment_h5_publication.py
 tests/unit/test_vd2_spectral_od_memory.py
+tests/unit/test_vd2_spectral_io.py
 tests/web/test_vd2_preview_scaling.py
 tests/web/test_vd2_frame_memory.py
 tests/unit/test_hamamatsu_dcam_tango.py

@@ -576,6 +576,35 @@ Read-only checks on `E:/DATA_VD2/20261222_Air_WS10_gratings` used the four canon
 
 The final offline run passed 2,734 main tests in 196.23 s and 459 Web tests in 48.13 s. This includes 28 new selection and I/O cases. The existing pytest isolation and XP receiver warnings remain. No server, site configuration or hardware state was changed.
 
+## Automatic VD2 OD exports and WaveSurfer reads · 30 December 2026
+
+Compared with `39d1baacd`, automatic treatment collects the ordinary means while scanning active ABS and BASE frames for brightness matching. Dim frames still contribute to the ordinary means. Reused references contribute only once. The BASE lookup stores scalar brightness values and smooths selected spectra on demand. It retains up to eight frames with an 8 MiB limit on detector pixels. Longer series can still require additional reads on cache misses. The 5 Hz path preserves the separate-file mean precision. The 10 Hz path uses the recorded phase labels and embedded Bruit.
+
+Adjacent-pair spectral and photodiode corrections share a second detector pass. They retain independent calibrated bands and use the recorded reference window. Automatic exports skip existing results and avoid building Web previews. On an invalid reference or scope record, independent calculations can still publish valid DAT files. This fallback may repeat reads. Interactive and standalone calculations still support individual modes.
+
+| Offline comparison | Before | After |
+|---|---:|---:|
+| Detector frames requested for average and matched spectrum | 139 | 64 |
+| Detector frames requested for paired spectrum and photodiode OD | 128 | 64 |
+| Requested detector pixels across all four modes, MiB | 165.57 | 79.38 |
+| ADC dataset reads for 42 flashes on C1 and C2 | 84 | 8 |
+| WaveSurfer feature extraction for 512 flashes, median ms | 470.19 | 303.08 |
+
+The detector check used the first 16 frames from each of the four paired air recordings in `E:/DATA_VD2/20261222_Air_WS10_gratings`. The two implementations read identical in-memory copies of those excerpts. All four OD results and the pulse features matched byte for byte for each excerpt. Source sizes and modification times were unchanged. The counts measure logical detector requests for 640 × 508 uint16 maps. Physical disk traffic depends on H5 layout and system caches. The short excerpts fit the BASE cache.
+
+WaveSurfer timing checks precede the ADC reads. Each block contains at most 256 flashes and targets 256 KiB for both channels combined, with a minimum of one flash. The 42-flash test read the same 840,168 ADC bytes, including the final partial block. The timing used three alternating trials on a synthetic local H5 with 10,002 samples per channel per flash. Peak traced allocations were 0.61 and 0.60 MiB respectively.
+
+| Paired average and matched OD, synthetic uint16 | Frame requests | Peak traced MiB | Median ms |
+|---|---:|---:|---:|
+| 256 pairs, 640 × 32 | 1,213 → 701 | 2.88 → 1.45 | 231.08 → 233.14 |
+| 20 pairs, 640 × 508 | 91 → 51 | 23.44 → 21.77 | 256.80 → 247.38 |
+
+These paired calculations used a fresh copy of each requested in-memory frame, five alternating timing trials and three independent `tracemalloc` trials. The timing includes conversion of results to bytes. It excludes file I/O and DAT formatting. Peak figures exclude fixtures, native caches and other processes. The short-row case showed no CPU speedup.
+
+Baseline comparisons matched 576 brightness-matching cases and 48 binned-correction cases, including rejected inputs. Twelve DAT files and their treatment provenance matched for masked paired and separate recordings across uint16, float32 and float64. After 32 repeated paired calculations, no returned maps remained reachable through the 64 weak references, and the H5 file handle count returned to zero.
+
+The offline suites passed 2,755 main tests in 378.25 s and 459 additional Web tests in 106.97 s. The main suite now includes 21 more cases. The existing pytest isolation and XP receiver warnings remain. These validation times include unrelated tests and other host activity. No production service or hardware state changed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
