@@ -23,6 +23,7 @@ from treatment_network_path import (
 )
 from treatment_od_inputs import calculate_paired, calculate_separate, open_source
 from treatment_od_stitching import TreatmentODStitching
+from treatment_read_cache import SessionReadCache, stable_source
 from treatment_selection import TreatmentSelection
 from treatment_selection_frames import SelectionFrameCache
 from treatment_spectral_od import SPECTRAL_MODES, log10_ratio
@@ -51,6 +52,7 @@ class TreatmentDataService(
         self._lock = Lock()
         self._cleaning_profiles = CleaningProfileCache()
         self._selection_frames = SelectionFrameCache(max_bytes=16 * 1024 * 1024)
+        self._noise_maps = SessionReadCache()
         self._openers = {
             OpenersTypes.Hamamatsu: HamamatsuFileOpener(logger=self.logger),
             OpenersTypes.ASCII: ASCIIOpener(logger=self.logger),
@@ -67,7 +69,7 @@ class TreatmentDataService(
     @staticmethod
     def _empty_runtime() -> Dict[str, object]:
         return {
-            "noise_average": None,
+            "noise_ready": False,
             "result": None,
             "result_info": None,
             "result_source_path": None,
@@ -96,6 +98,7 @@ class TreatmentDataService(
         with self._lock:
             self._cleaning_profiles.clear(session_id)
             self._selection_frames.clear(session_id)
+            self._noise_maps.clear(session_id)
             if session_id is None:
                 self._runtimes.clear()
                 return
@@ -115,7 +118,7 @@ class TreatmentDataService(
             cleaning_file_path = runtime["cleaning_file_path"]
             cleaning_measurements = runtime["cleaning_measurements"]
             return {
-                "noise_ready": runtime["noise_average"] is not None,
+                "noise_ready": runtime["noise_ready"],
                 "result_ready": result is not None,
                 "result_shape": result_shape,
                 "result_source_path": result_source,
@@ -200,15 +203,50 @@ class TreatmentDataService(
 
 
 
-    def average_noise(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
-        noise_path = self._require_path(session_state, "NOISE")
-        with open_source(self, noise_path) as source:
-            info = source.info
-            noise_average = np.asarray(source.average())
+    def _noise_snapshot(self, session_id, session_state, *, refresh=False):
+        path = self._require_path(session_state, "NOISE")
+        include = bool(session_state.get("include_excluded_maps", False))
 
+        def revision():
+            try:
+                stat = path.stat()
+            except OSError as exc:
+                raise ValueError(f"Could not inspect BRUIT file '{path}'") from exc
+            return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+        before = revision()
         with self._lock:
-            runtime = self._runtimes.setdefault(session_id, self._empty_runtime())
-            runtime["noise_average"] = noise_average
+            owner = self._runtimes.setdefault(session_id, self._empty_runtime())
+            if refresh:
+                self._noise_maps.clear(session_id)
+
+        def load():
+            with open_source(self, path) as source:
+                info = source.info
+                average = np.asarray(source.average(include)).view()
+                average.setflags(write=False)
+                stable = source.handle is None or stable_source(
+                    source.handle, "map_selection", "map_selection/included"
+                )
+            if revision() != before:
+                raise ValueError("BRUIT file changed while averaging")
+            cost = average.nbytes + info.wavelengths.nbytes + info.timedelays.nbytes
+            return (average, info), cost if stable else 0
+
+        # A waiting calculation keeps its own reference even if another tab
+        # selects a different background or the cache evicts this session.
+        key = (path.absolute(), before, include)
+        average, info = self._noise_maps.get(session_id, key, load)
+        with self._lock:
+            if self._runtimes.get(session_id) is not owner:
+                raise ValueError("Treatment session was reset while averaging BRUIT")
+            owner["noise_ready"] = True
+        return average, info, path
+
+    def average_noise(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
+        noise_average, info, noise_path = self._noise_snapshot(
+            session_id, session_state, refresh=True
+        )
 
         return {
             "noise_ready": True,
@@ -405,17 +443,7 @@ class TreatmentDataService(
         if not hasattr(opener, "give_pair_maps"):
             raise ValueError("Selected file type does not support paired HIS maps")
 
-        with self._lock:
-            runtime = self._runtimes.get(session_id)
-            noise_average = None
-            if runtime is not None and runtime["noise_average"] is not None:
-                noise_average = np.array(runtime["noise_average"], copy=True)
-
-        if noise_average is None:
-            self.average_noise(session_id, session_state)
-            with self._lock:
-                runtime = self._runtimes.get(session_id) or self._empty_runtime()
-                noise_average = np.array(runtime["noise_average"], copy=True)
+        noise_average, _, _ = self._noise_snapshot(session_id, session_state)
 
         result = self._compute_his_pair_result(
             opener,

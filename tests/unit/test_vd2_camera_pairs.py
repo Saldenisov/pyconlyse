@@ -1,6 +1,8 @@
 """Keep frame identity and selection independent of the H5 chunk layout."""
 
+import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -261,3 +263,128 @@ def test_paired_external_bruit_reuses_the_signal_handle(
     if mode == "averaged":
         reference = expected(raw, roles, selected, np.full(raw.shape[1:], 2.0), mode)
         assert reference.tobytes() == data.tobytes()
+
+
+def dark_file(path, level, *, status="completed", selected=None):
+    with h5py.File(path, "w") as f:
+        f.create_group("metadata").attrs["status"] = status
+        f["wavelengths"] = np.linspace(600, 400, 4)
+        f["timedelays"] = np.linspace(-1, 1, 3)
+        f["raw_data"] = np.broadcast_to(
+            np.array(level, dtype="u2").reshape(-1, 1, 1), (3, 4, 3)
+        )
+        if selected is not None:
+            f["map_selection/included"] = np.array(selected, dtype=bool)
+
+
+def his_state(service, tmp_path, monkeypatch):
+    signal = tmp_path / "pair.his"
+    signal.touch()
+    original = service._get_opener_and_info
+
+    def pairs(_):
+        yield (
+            SimpleNamespace(data=np.full((4, 3), 5.0)),
+            SimpleNamespace(data=np.full((4, 3), 9.0)),
+        )
+
+    def reader(path):
+        return (
+            (SimpleNamespace(give_pair_maps=pairs), None)
+            if path == signal
+            else original(path)
+        )
+
+    monkeypatch.setattr(service, "_get_opener_and_info", reader)
+    return {
+        "paths": {"ABS+BASE": str(signal), "NOISE": str(tmp_path / "dark.h5")},
+        "exp_type": "HIS+NOISE",
+        "calc_mode": "individual",
+    }
+
+
+def test_his_bruit_same_name_replacement_and_session_reset(
+    service, tmp_path, monkeypatch
+):
+    state = his_state(service, tmp_path, monkeypatch)
+    path, other = tmp_path / "dark.h5", tmp_path / "other.h5"
+    dark_file(path, 1)
+    dark_file(other, 3)
+    stat = path.stat()
+    os.utime(other, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert other.stat().st_size == stat.st_size
+    assert other.stat().st_mtime_ns == stat.st_mtime_ns
+    _, opens = track(monkeypatch)
+    assert service.average_noise("a", state)["noise_ready"]
+    for mode in ("averaged", "individual"):
+        state["calc_mode"] = mode
+        np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(2))
+    assert opens == [path]
+    other.replace(path)
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(3))
+    service.reset_runtime("a")
+    assert not service.runtime_status("a")["noise_ready"]
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(3))
+    assert opens == [path] * 3
+
+
+def test_his_bruit_selection_change_and_active_file(service, tmp_path, monkeypatch):
+    state = his_state(service, tmp_path, monkeypatch)
+    dark, active = tmp_path / "dark.h5", tmp_path / "recording.h5"
+    dark_file(dark, [1, 1, 4], selected=[True, True, False])
+    dark_file(active, 3, status="recording")
+    _, opens = track(monkeypatch)
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(2))
+    state["include_excluded_maps"] = True
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(7 / 3))
+    state["paths"]["NOISE"] = str(active)
+    for _ in range(2):
+        np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(3))
+    assert opens == [dark, dark, active, active]
+
+
+@pytest.mark.parametrize("interrupt", ["reset", "change"])
+def test_his_bruit_interrupted_load_is_not_published(
+    service, tmp_path, monkeypatch, interrupt
+):
+    from treatment_od_inputs import DetectorSource
+
+    state = his_state(service, tmp_path, monkeypatch)
+    path = tmp_path / "dark.h5"
+    dark_file(path, 1)
+    original = DetectorSource.average
+
+    def interrupted(source, include):
+        result = original(source, include)
+        if interrupt == "reset":
+            service.reset_runtime("a")
+        else:
+            stat = path.stat()
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000_000))
+        return result
+
+    _, opens = track(monkeypatch)
+    with monkeypatch.context() as ctx:
+        ctx.setattr(DetectorSource, "average", interrupted)
+        with pytest.raises(
+            ValueError, match="reset while averaging|changed while averaging"
+        ):
+            service.calculate_od("a", state)
+    assert not service.runtime_status("a")["noise_ready"]
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(2))
+    assert opens == [path, path]
+
+
+def test_his_bruit_external_pixels_not_pinned_by_parent_revision(
+    service, tmp_path, monkeypatch
+):
+    state = his_state(service, tmp_path, monkeypatch)
+    path, raw = tmp_path / "dark.h5", tmp_path / "raw.h5"
+    dark_file(raw, 1)
+    dark_file(path, 0)
+    with h5py.File(path, "r+") as f:
+        del f["raw_data"]
+        f["raw_data"] = h5py.ExternalLink(raw.name, "raw_data")
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(2))
+    dark_file(raw, 3)
+    np.testing.assert_allclose(service.calculate_od("a", state)[0], np.log10(3))
