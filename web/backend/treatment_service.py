@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import sys
@@ -6,7 +5,7 @@ import tempfile
 from pathlib import Path
 from threading import Lock
 from types import SimpleNamespace
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 
@@ -21,26 +20,12 @@ from treatment_network_path import (
     copy_local_file_to_smb_atomic,
     is_smb_path,
     smb_join,
-    smb_parent,
 )
+from treatment_od_inputs import calculate_paired, calculate_separate, open_source
 from treatment_od_stitching import TreatmentODStitching
 from treatment_selection import TreatmentSelection
 from treatment_selection_frames import SelectionFrameCache
-from treatment_spectral_od import (
-    SPECTRAL_MODES,
-    has_paired_background,
-    log10_ratio,
-    paired_frames,
-    paired_od,
-    reference_columns,
-    reference_window,
-)
-from treatment_spectral_od import (
-    calculate as spectral_od,
-)
-from treatment_spectral_od import (
-    maps as spectral_maps,
-)
+from treatment_spectral_od import SPECTRAL_MODES, log10_ratio
 from utilities.dataio import (
     OPENER_ACCRODANCE,
     ASCIIOpener,
@@ -51,7 +36,6 @@ from utilities.dataio import (
 from utilities.dataio.detector_dat import DetectorTable
 from utilities.dataio.map_mean import MapMean
 from utilities.dataio.mean_pair_od import MeanPairOD
-from utilities.dataio.vd2_default_od import binned_info
 
 module_logger = logging.getLogger(__name__)
 
@@ -218,8 +202,9 @@ class TreatmentDataService(
 
     def average_noise(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
         noise_path = self._require_path(session_state, "NOISE")
-        opener, info = self._get_opener_and_info(noise_path)
-        noise_average = np.asarray(opener.average_map(noise_path))
+        with open_source(self, noise_path) as source:
+            info = source.info
+            noise_average = np.asarray(source.average())
 
         with self._lock:
             runtime = self._runtimes.setdefault(session_id, self._empty_runtime())
@@ -385,58 +370,13 @@ class TreatmentDataService(
         base_path = self._require_path(session_state, "BASE")
         noise_path = self._require_path(session_state, "NOISE")
 
-        abs_opener, abs_info = self._get_opener_and_info(abs_path)
-        base_opener, base_info = self._get_opener_and_info(base_path)
-        noise_opener, noise_info = self._get_opener_and_info(noise_path)
-
-        include_excluded = bool(session_state.get("include_excluded_maps", False))
-        mode = session_state.get("calc_mode")
-        if mode in SPECTRAL_MODES:
-            source = (session_state.get("path_sources") or {}).get("ABS") or str(abs_path)
-            window = reference_window(session_state.get("spectral_reference"), source)
-            for key in ("wavelengths", "timedelays"):
-                if any(not np.array_equal(getattr(abs_info, key), getattr(other, key))
-                       for other in (base_info, noise_info)):
-                    raise ValueError("ABS, BASE and BRUIT axes do not match")
-            with (spectral_maps(abs_opener, abs_path, abs_info, h5py, include_excluded) as (a_ids, a_read, _),
-                  spectral_maps(base_opener, base_path, base_info, h5py, include_excluded) as (b_ids, b_read, _)):
-                noise = self._spectral_noise(noise_path, include_excluded, abs_info)
-                columns = reference_columns(session_state["spectral_reference"], noise.shape[0])
-                result = spectral_od((a_ids, a_read), (b_ids, b_read), noise, mode,
-                                     self._safe_log10_ratio, window, column_window=columns)
-            return result, abs_info, abs_path
-
-        def average(opener, path):
-            if include_excluded and H5Opener is not None and isinstance(opener, H5Opener):
-                return opener.average_map(path, include_excluded=True)
-            return opener.average_map(path)
-
-        abs_data = np.asarray(average(abs_opener, abs_path), dtype=float)
-        base_data = np.asarray(average(base_opener, base_path), dtype=float)
-        noise_data = np.asarray(average(noise_opener, noise_path), dtype=float)
-
-        if abs_data.shape != base_data.shape or abs_data.shape != noise_data.shape:
-            raise ValueError("ABS, BASE and NOISE shapes do not match")
-
-        result = self._safe_log10_ratio(base_data - noise_data, abs_data - noise_data)
-        return result, abs_info, abs_path
-
-    def _spectral_noise(self, path, include_excluded, signal_info):
-        opener, info = self._get_opener_and_info(path)
-        if any(not np.array_equal(getattr(info, key), getattr(signal_info, key))
-               for key in ("wavelengths", "timedelays")):
-            raise ValueError("BRUIT axes do not match the paired data")
-        with spectral_maps(opener, path, info, h5py, include_excluded) as (indices, read, _):
-            return self._average_spectral_frames(indices, read)
-
-    @staticmethod
-    def _average_spectral_frames(indices, read):
-        if not len(indices):
-            raise ValueError("No active frames in the selected phase")
-        total = np.array(read(indices[0]), dtype=float)
-        for index in indices[1:]:
-            total += read(index)
-        return total / len(indices)
+        with (
+            open_source(self, abs_path) as absorption,
+            open_source(self, base_path) as base,
+            open_source(self, noise_path) as dark,
+        ):
+            result = calculate_separate(absorption, base, dark, session_state)
+            return result, absorption.info, abs_path
 
     def _calc_his(
         self, session_state: Dict[str, object]
@@ -457,47 +397,11 @@ class TreatmentDataService(
         self, session_id: str, session_state: Dict[str, object]
     ) -> Tuple[np.ndarray, object, Path]:
         data_path = self._require_path(session_state, "ABS+BASE")
-        opener, info = self._get_opener_and_info(data_path)
         mode = session_state.get("calc_mode")
-        is_h5 = H5Opener is not None and isinstance(opener, H5Opener)
-        include_excluded = bool(session_state.get("include_excluded_maps", False))
-        if mode in ("paired_spectral", "photodiode_2d"):
-            from utilities.dataio.vd2_photodiode import corrected_od
-            if not is_h5:
-                raise ValueError("This correction requires paired VD2 H5")
-            with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
-                reference = session_state.get("spectral_reference")
-                if reference is not None:
-                    source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
-                    reference_window(reference, source)
-                result, centers, pairs = corrected_od(handle, indices, read, reference,
-                                                       use_diode=mode == "photodiode_2d")
-            return result, binned_info(info, centers, pairs), data_path
-        if is_h5 and mode in ("averaged", "individual", *SPECTRAL_MODES):
-            with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
-                if has_paired_background(handle):
-                    reference = session_state.get("spectral_reference")
-                    if mode in SPECTRAL_MODES and reference is not None:
-                        source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
-                        reference_window(reference, source)
-                    return paired_od(handle, indices, read, mode, reference), info, data_path
-        if mode in SPECTRAL_MODES or (mode == "averaged" and is_h5):
-            with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
-                noise = self._spectral_noise(self._require_path(session_state, "NOISE"), include_excluded, info)
-                first_abs = bool(session_state.get("first_map_with_electrons", True))
-                abs_ids, base_ids = paired_frames(indices, handle, first_abs)
-                if mode == "averaged":
-                    absorption = self._average_spectral_frames(abs_ids, read) - noise
-                    base = self._average_spectral_frames(base_ids, read) - noise
-                    result = self._safe_log10_ratio(base, absorption)
-                else:
-                    source = (session_state.get("path_sources") or {}).get("ABS+BASE") or str(data_path)
-                    reference = session_state.get("spectral_reference")
-                    window = reference_window(reference, source)
-                    result = spectral_od((abs_ids, read), (base_ids, read), noise, mode,
-                                         self._safe_log10_ratio, window, frame_stride=2,
-                                         column_window=reference_columns(reference, noise.shape[0]))
-            return result, info, data_path
+        with open_source(self, data_path) as signal:
+            if signal.handle is not None or mode in (*SPECTRAL_MODES, "paired_spectral", "photodiode_2d"):
+                return calculate_paired(self, signal, session_state)
+            opener, info = signal.opener, signal.info
         if not hasattr(opener, "give_pair_maps"):
             raise ValueError("Selected file type does not support paired HIS maps")
 

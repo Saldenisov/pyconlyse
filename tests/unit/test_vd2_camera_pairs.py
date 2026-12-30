@@ -154,3 +154,110 @@ def test_pair_strips_match_full_frames_with_bad_pixels(dtype):
             acc.add(raw[2 * i + 1], raw[2 * i], dark)
         result = acc.finish()
     assert result.tobytes() == reference.tobytes()
+
+
+@pytest.fixture
+def service(monkeypatch):
+    monkeypatch.syspath_prepend(
+        str(Path(__file__).resolve().parents[2] / "web/backend")
+    )
+    from treatment_service import TreatmentDataService
+
+    return TreatmentDataService()
+
+
+@pytest.mark.parametrize("include", [False, True])
+@pytest.mark.parametrize("mode", ["averaged", "individual", *od.SPECTRAL_MODES])
+def test_web_paired_opens_once_and_releases_source(
+    tmp_path, service, monkeypatch, mode, include
+):
+    path = tmp_path / "camera.h5"
+    recording(path, transpose=True)
+    state = dict(
+        paths={"ABS+BASE": str(path)},
+        exp_type="HIS+NOISE",
+        calc_mode=mode,
+        include_excluded_maps=include,
+    )
+    with h5py.File(path) as h:
+        opener = service._get_opener(path)
+        info = opener.critical_info_from_handle(h, path)
+        ids, read = od.h5_maps(opener, h, info, include)
+        wanted = od.paired_od(h, ids, read, mode)
+    with monkeypatch.context() as patch:
+        _, opens = track(patch)
+        data, info, source = service.calculate_od("paired", state)
+    assert opens == [path] and source == path and data.tobytes() == wanted.tobytes()
+    with h5py.File(path, "r+") as check:
+        assert len(check["raw_data"]) == info.number_maps
+
+
+@pytest.mark.parametrize("mode", ["averaged", *od.SPECTRAL_MODES])
+def test_web_one_open_for_each_separate_input(tmp_path, service, monkeypatch, mode):
+    paths = {}
+    for role, level in (("ABS", 120), ("BASE", 230), ("NOISE", 3)):
+        path = tmp_path / f"{role}.h5"
+        recording(path, embedded=False, dtype="f4")
+        with h5py.File(path, "a") as h:
+            h["raw_data"][:] = np.float32(level)
+        paths[role] = str(path)
+    state = dict(
+        paths=paths,
+        exp_type="ABS+BASE+NOISE",
+        calc_mode=mode,
+        spectral_reference=dict(source=paths["ABS"], start=1, stop=5),
+    )
+    _, opens = track(monkeypatch)
+    data, _, _ = service.calculate_od("separate", state)
+    assert opens == [Path(p) for p in paths.values()]
+    np.testing.assert_allclose(
+        data, np.log10(227) - np.log10(117) if mode == "averaged" else 0, atol=1e-14
+    )
+
+
+def test_separate_averages_refuse_misaligned_h5_before_reading_any_frames(
+    tmp_path, service, monkeypatch
+):
+    paths = {}
+    for role in ("ABS", "BASE", "NOISE"):
+        path = tmp_path / f"{role}.h5"
+        recording(path, embedded=False)
+        paths[role] = str(path)
+    with h5py.File(paths["BASE"], "a") as h:
+        h["wavelengths"][:] = h["wavelengths"][:][::-1]
+    with monkeypatch.context() as patch:
+        reads, opens = track(patch)
+        with pytest.raises(ValueError, match="axes do not match"):
+            service.calc_abs(
+                "bad",
+                dict(paths=paths, exp_type="ABS+BASE+NOISE", calc_mode="averaged"),
+            )
+        assert not reads
+    assert not service.runtime_status("bad")["result_ready"]
+    for path in opens:
+        with h5py.File(path, "r+"):
+            pass
+
+
+@pytest.mark.parametrize("mode", ["averaged", *od.SPECTRAL_MODES])
+def test_paired_external_bruit_reuses_the_signal_handle(
+    tmp_path, service, monkeypatch, mode
+):
+    path = tmp_path / "signal.h5"
+    raw, roles, selected, _ = recording(path, embedded=False)
+    dark = tmp_path / "dark.h5"
+    recording(dark, embedded=False)
+    with h5py.File(dark, "a") as h:
+        h["raw_data"][:] = 2
+    state = dict(
+        paths={"ABS+BASE": str(path), "NOISE": str(dark)},
+        exp_type="HIS+NOISE",
+        calc_mode=mode,
+        spectral_reference=dict(source=str(path), start=1, stop=5),
+    )
+    _, opens = track(monkeypatch)
+    data, _, _ = service.calculate_od("old", state)
+    assert opens == [path, dark]
+    if mode == "averaged":
+        reference = expected(raw, roles, selected, np.full(raw.shape[1:], 2.0), mode)
+        assert reference.tobytes() == data.tobytes()

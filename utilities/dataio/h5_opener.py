@@ -252,23 +252,27 @@ class H5Opener(Opener):
 
         info = self.paths[file_path]
         with h5py.File(file_path, "r") as handle:
-            raw = handle[self._data_key(handle)]
-            original = self._original_measurements(handle)
-            if include_excluded and original is not None and original > len(raw):
-                raise ValueError(
-                    "Legacy H5 does not contain all original maps in raw_data; "
-                    "restore its raw-map selection before uncleaned calculation"
-                )
-            indices = iter(self._active_indices(handle, len(raw), include_excluded))
-            first = next(indices, None)
-            if first is None:
-                raise ValueError("H5 map selection excludes every map")
-            if raw.ndim != 3:
-                raise ValueError("Expected 2D H5 detector maps")
+            return self.average_from_handle(handle, info, include_excluded)
 
-            average = MapMean(raw[int(first)])
-            for index in indices:
-                average.add(raw[int(index)])
+    def average_from_handle(self, handle, info, include_excluded=False):
+        """Reduce maps using the same open H5 revision as the supplied axes."""
+        raw = handle[self._data_key(handle)]
+        original = self._original_measurements(handle)
+        if include_excluded and original is not None and original > len(raw):
+            raise ValueError(
+                "Legacy H5 does not contain all original maps in raw_data; "
+                "restore its raw-map selection before uncleaned calculation"
+            )
+        indices = iter(self._active_indices(handle, len(raw), include_excluded))
+        first = next(indices, None)
+        if first is None:
+            raise ValueError("H5 map selection excludes every map")
+        if raw.ndim != 3:
+            raise ValueError("Expected 2D H5 detector maps")
+
+        average = MapMean(raw[int(first)])
+        for index in indices:
+            average.add(raw[int(index)])
         return self._reorient_data2d(average.mean(), info)
 
     def give_all_maps(
