@@ -633,6 +633,39 @@ Each reduction used three alternating timing trials and three allocation trials 
 
 Across 45 synthetic HIS sequences, the updated and baseline readers agreed on single maps, sequential and paired frames, averages, axes, writability and timestamps. The comparison covered signed 8-, 16- and 32-bit pixels, three geometries and five frame counts. The offline suites passed 2,796 main tests in 290.25 s and 459 additional Web tests in 69.85 s. The main suite now includes 41 additional cases. The existing pytest isolation and XP receiver warnings remain. No production service, site configuration or hardware state changed.
 
+## VD2 automatic OD and fluorescence exports · 30 December 2026
+
+Compared with `93e5786b4`, the four automatic paired outputs share camera reads. The ordinary average includes all selected frames. The matched spectral sum searches the same ±20-pair window by brightness. The two binned modes use only complete consecutive pairs and the recorded phase labels. A bad photodiode trace can fail its own output while leaving the other three available.
+
+The scan retains up to 21 pending pairs of reduced BASE spectra. If these spectra would exceed 8 MiB, the binned modes use a separate pass. The independent raw BASE cache still holds at most eight frames and 8 MiB of detector pixels. A cache miss can reread a matched frame. Matched sums use strips of up to 32,768 pixels or one full row, whichever is larger. Both sums use the same finite-pixel mask.
+
+| Four-output calculation | Baseline | Updated |
+|---|---:|---:|
+| Reads of camera frames, four archived excerpts | 128 | 64 |
+| Reads of camera frames, 44 synthetic pairs | 208 | 120 |
+| Reads of camera frames, same series with exclusions | 148 | 96 |
+| Median peak traced allocations, 44 pairs, MiB | 24.24 | 20.48 |
+| Median calculation and comparison time, 44 pairs, ms | 528.94 | 432.21 |
+
+Each archived excerpt contained the first 16 camera frames and corresponding scope traces from one recording in `E:/DATA_VD2/20261222_Air_WS10_gratings`. In-memory replays matched the baseline on all 16 maps, axes, map counts, references and DAT text digests. Source sizes and modification times were unchanged. No H5 file handle remained open after replay. Another 576 synthetic spectral comparisons matched on output bytes or rejection, including ties, masks, reversed columns and nonfinite pixels.
+
+The 44-pair fixture used 640 × 508 uint16 frames, 10,002 samples per scope channel per flash and reference slices `2:30` in time and `208:329` in wavelength. Three alternating timing trials and three allocation trials per version ran on an in-memory H5. Timings include hashing result arrays and exclude DAT formatting. Traced allocations exclude the fixture, untracked native caches and process RSS. Frame reads count application requests. Physical disk traffic depends on compression and caching.
+
+### DAT publication
+
+Private detector results stream through 128 KiB numeric blocks with room for at least one row. Resuming a single missing automatic mode skips the interactive preview. Interactive saves still take a snapshot under the session lock. A local automatic OD export that loses a filename race tries the next numbered name with the same staged bytes. SMB retains its existing publication policy.
+
+On a synthetic 640 × 508 fluorescence map, both versions produced the same 6,576,542-byte DAT. Peak traced allocations for a fresh export fell from 8.16 to 3.42 MiB in one run per version. A retry verified the existing rows against the H5 result and avoided writing another 6,576,542-byte temporary file. The retry still reads the existing DAT. Tests cover altered values, trailing or missing rows, nonfinite results and concurrent publication.
+
+| OD formatting to a digest sink | Median peak traced MiB | Median ms |
+|---|---:|---:|
+| 640 × 508, `%.4f` | 2.524 → 0.259 | 109.69 → 98.95 |
+| 40 × 508, `%.12g` | 0.205 → 0.166 | 10.04 → 9.58 |
+
+Each format used 19 alternating timing trials and three allocation trials per version during the offline suite. The smaller map initially took 1.49 ms longer in a three-trial run. On repeating with the same input, its interquartile ranges overlapped (8.95–11.48 and 8.55–11.71 ms), so the small-map timing difference is inconclusive. Both text digests matched. Formatting measurements exclude filesystem writes and flushes.
+
+The offline suites passed 2,819 main tests in 218.46 s and 459 additional Web tests in 50.88 s. The main suite now covers 23 additional cases. The existing pytest assertion-rewrite warning appeared in both suites and four legacy XP receiver warnings concerned `datetime.utcnow()`. No service was restarted and no hardware commands were issued.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
