@@ -110,3 +110,47 @@ def test_over_budget_pairs_stay_scalar(tmp_path, monkeypatch):
     reads, _ = track(monkeypatch)
     od.read_paired_od(path, "individual")
     assert reads == [0, 1, 6, 7, 10, 11]
+
+
+@pytest.mark.parametrize("count", [1, 255, 256, 257, 65535, 65536])
+def test_accumulator_precision_tracks_complete_pairs(count):
+    from utilities.dataio.mean_pair_od import MeanPairOD
+
+    acc = MeanPairOD((2, 4), pair_limit=count)
+    assert np.iinfo(acc.counts.dtype).max >= count
+    ones = np.ones((2, 4))
+    # Start just below the final pair, including a pixel without valid light.
+    acc.counts[:, :3] = count - 1
+    acc.total[:, :3] = count - 1
+    acc.seen = count - 1
+    base = ones * 10
+    base[:, 3] = 0
+    acc.add(ones, base, None)
+    with pytest.raises(ValueError, match="More camera pairs"):
+        acc.add(ones, base, None)
+    result = acc.finish()
+    np.testing.assert_equal(result[:, :3], 1.0)
+    assert np.isnan(result[:, 3]).all()
+
+
+@pytest.mark.parametrize("dtype", ["f4", "f8", ">u2"])
+def test_pair_strips_match_full_frames_with_bad_pixels(dtype):
+    from utilities.dataio.mean_pair_od import MeanPairOD
+
+    rng = np.random.default_rng(42)
+    raw = rng.integers(10, 3000, (8, 150, 509), dtype="u2").astype(dtype)
+    raw[:, 10, 10] = 0
+    if raw.dtype.kind == "f":
+        raw[1, 64, :3] = [np.nan, np.inf, -np.inf]
+        raw[5, -1, 0] = 0
+    raw = raw[:, :, ::-1]
+    raw.setflags(write=False)
+    dark = rng.uniform(0, 100, raw.shape[1:])
+    roles = np.tile([0, 1], 4)
+    reference = expected(raw, roles, np.ones(len(raw), bool), dark, "individual")
+    acc = MeanPairOD(dark.shape, pair_limit=4)
+    with np.errstate(all="raise"):
+        for i in range(4):
+            acc.add(raw[2 * i + 1], raw[2 * i], dark)
+        result = acc.finish()
+    assert result.tobytes() == reference.tobytes()

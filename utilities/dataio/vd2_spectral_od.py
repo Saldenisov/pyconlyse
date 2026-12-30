@@ -8,6 +8,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from .h5_opener import H5Opener
+from .mean_pair_od import MeanPairOD
 from .vd2_camera_pairs import CameraFrames, average_phases, read_pair
 from .vd2_spectral_match import BaseMatches, ReferenceWindow
 
@@ -271,16 +272,12 @@ def paired_od(handle, indices, read, mode, reference=None):
     _, abs_matches, base_matches = np.intersect1d(abs_ids // 2, base_ids // 2, return_indices=True)
     if not len(abs_matches):
         raise ValueError("No complete active ABS/BASE pairs were found in the paired H5")
-    total = np.zeros_like(noise)
-    counts = np.zeros(noise.shape, dtype=np.int64)
+    average = MeanPairOD(noise.shape, pair_limit=len(abs_matches))
     for a, b in zip(abs_ids[abs_matches], base_ids[base_matches]):
         absorption, base = read_pair(read, a, b)
-        od = log10_ratio(base - noise, absorption - noise)
+        average.add(absorption, base, noise)
         del absorption, base
-        valid = np.isfinite(od)
-        np.add(total, od, out=total, where=valid)
-        counts += valid
-    return np.divide(total, counts, out=np.full_like(total, np.nan), where=counts > 0)
+    return average.finish()
 
 
 def is_paired_h5(path):
