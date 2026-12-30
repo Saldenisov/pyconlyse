@@ -7,12 +7,14 @@ from uuid import uuid4
 import h5py
 import numpy as np
 
+from treatment_network_path import is_smb_path
 from treatment_service import TreatmentDataService
 from treatment_spectral_od import SPECTRAL_SUM, default_reference, paired_reference
 from utilities.dataio.vd2_default_od import binned_exports, standard_exports
 from vd2_sample_notes import export_stem
 from vd2_project_inspection import inspect_export_inputs
 from vd2_project_manifest import record_project_treatment
+from vd2_publication import publish_new
 
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vd2-dat")
@@ -50,6 +52,19 @@ def _available_name(folder, stem):
         name = f"{stem}_{suffix}.dat"
         suffix += 1
     return name
+
+
+def _publish_numbered(staged, destination):
+    """Keep the formatted file and try the next name if another writer won."""
+    candidate = destination
+    suffix = 2
+    while True:
+        try:
+            publish_new(staged, candidate)
+            return candidate
+        except FileExistsError:
+            candidate = destination.with_name(f"{destination.stem}_{suffix}{destination.suffix}")
+            suffix += 1
 
 
 def _prepare_group(mode, pending, paths, paired):
@@ -119,17 +134,18 @@ def _process_default_results(project, sample, report):
                         reference = paired_reference(handle) if paired else default_reference(handle)
                 if reference is not None:
                     reference = {**reference, "source": paths[role]}
+                file_stem = f"{stem}_{suffix}"
+                name = _available_name(destination, file_stem) if is_smb_path(str(destination)) else f"{file_stem}.dat"
                 state = {**procedure, "calc_mode": mode, "spectral_reference": reference,
-                         "save_file_name": _available_name(destination, f"{stem}_{suffix}")}
+                         "save_file_name": name}
                 if mode in prepared:
                     data, info, _ = prepared.pop(mode)
-                    try:
-                        saved = service.save_computed_od(data, info, state)
-                    finally:
-                        del data
                 else:
-                    service.calc_abs(runtime, state)
-                    saved = service.save_result(runtime, state)
+                    data, info, _ = service.calculate_od(runtime, state)
+                try:
+                    saved = service.save_computed_od(data, info, state, publish_local=_publish_numbered)
+                finally:
+                    del data
                 saved_paths[mode] = saved["save_path"]
                 record_project_treatment(
                     {**provenance, "calc_mode": mode,

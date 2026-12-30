@@ -3,6 +3,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
@@ -120,6 +121,12 @@ def test_damaged_reference_still_exports_average(tmp_path, monkeypatch):
 @pytest.mark.parametrize("mode", ["averaged", SPECTRAL_SUM])
 def test_resume_does_not_rebuild_existing_mode(tmp_path, monkeypatch, mode):
     paths = inputs(tmp_path, True)
+
+    def unused(*args, **kwargs):
+        pytest.fail("file-only result created a UI preview or a full DAT snapshot")
+
+    monkeypatch.setattr(TreatmentDataService, "_store_od_result", unused)
+    monkeypatch.setattr(TreatmentDataService, "_build_ascii_export", unused)
     monkeypatch.setattr(
         auto, "standard_exports", lambda *_: pytest.fail("unwanted full export")
     )
@@ -129,3 +136,50 @@ def test_resume_does_not_rebuild_existing_mode(tmp_path, monkeypatch, mode):
     assert result["treatment_status"] == "completed", result
     assert result["dat_paths"][mode] == str(saved)
     assert saved.read_bytes() == b"unchanged"
+
+
+def test_auto_publication_retries_name_without_touching_competing_files(
+    tmp_path, monkeypatch
+):
+    paths = inputs(tmp_path, True)
+    attempts = []
+    real_publish = auto.publish_new
+
+    def race(staged, destination):
+        if not attempts:
+            destination.write_bytes(b"other writer")
+            destination.with_name(destination.stem + "_2.dat").write_bytes(b"previous")
+        attempts.append((staged, destination))
+        real_publish(staged, destination)
+
+    monkeypatch.setattr(auto, "publish_new", race)
+    outcome = publish(tmp_path, paths, monkeypatch)
+    assert outcome["treatment_status"] == "completed", outcome
+    staged, first = attempts[0]
+    assert first.read_bytes() == b"other writer"
+    assert attempts[1][1].read_bytes() == b"previous"
+    assert attempts[1][0] == attempts[2][0] == staged
+    final = first.with_name(first.stem + "_3.dat")
+    assert Path(outcome["dat_paths"]["averaged"]) == final
+    assert np.loadtxt(final).shape == (13, 41)
+    assert not any(path.exists() for path, _ in attempts)
+
+
+@pytest.mark.parametrize("diode,fmt", [(False, "%.4f"), (True, "%.12g")])
+def test_file_only_publication_matches_interactive_dat(tmp_path, diode, fmt):
+    service = TreatmentDataService()
+    info = SimpleNamespace(
+        wavelengths=np.array([401.12345, 445.67891]),
+        timedelays=np.array([[0.00456], [0.998765]]),
+        photodiode=diode,
+    )
+    data = np.array([[0.123456, np.nan], [-0.0, -0.003456789012345]])
+    expected = tmp_path / "interactive.dat"
+    np.savetxt(
+        expected, service._build_ascii_export(data, info), delimiter="\t", fmt=fmt
+    )
+    state = {"save_folder": str(tmp_path), "save_file_name": "auto.dat"}
+    saved = service.save_computed_od(data, info, state)
+    assert Path(saved["save_path"]).read_bytes() == expected.read_bytes()
+    assert saved["bytes"] == expected.stat().st_size
+    assert (saved["rows"], saved["cols"]) == (3, 3)

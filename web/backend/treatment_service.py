@@ -49,6 +49,7 @@ from utilities.dataio import (
     HamamatsuFileOpener,
     OpenersTypes,
 )
+from utilities.dataio.detector_dat import DetectorTable
 from utilities.dataio.map_mean import MapMean
 from utilities.dataio.vd2_default_od import binned_info
 
@@ -230,6 +231,10 @@ class TreatmentDataService(
         }
 
     def calc_abs(self, session_id: str, session_state: Dict[str, object]) -> Dict[str, object]:
+        return self._store_od_result(session_id, *self.calculate_od(session_id, session_state))
+
+    def calculate_od(self, session_id: str, session_state: Dict[str, object]):
+        """Calculate a private map without publishing a preview to the session."""
         exp_type = session_state.get("exp_type")
         if session_state.get("calc_mode") in ("paired_spectral", "photodiode_2d") and exp_type != "HIS+NOISE":
             raise ValueError("This correction requires paired VD2 H5")
@@ -242,7 +247,7 @@ class TreatmentDataService(
         else:
             raise ValueError(f"Unsupported experiment type '{exp_type}'")
 
-        return self._store_od_result(session_id, data, info, source_path)
+        return data, info, source_path
 
     def load_v0_od(self, session_id, file_path, *, recalculate=False):
         if file_path.suffix.lower() == ".dat":
@@ -288,14 +293,28 @@ class TreatmentDataService(
             payload = self._build_ascii_export(runtime["result"], info)
         return self._publish_ascii(payload, info, session_state, before_publish)
 
-    def save_computed_od(self, data, info, session_state):
+    def save_computed_od(self, data, info, session_state, *, publish_local=None):
         """Publish a file-only result without building or retaining a UI preview."""
-        payload = self._build_ascii_export(data, info)
-        return self._publish_ascii(payload, info, session_state)
+        waves = np.asarray(info.wavelengths)
+        delays = np.asarray(info.timedelays).ravel()
+        if waves.ndim == 1 and np.shape(data) == (waves.size, delays.size):
+            payload = DetectorTable(waves, delays, data)
+        else:
+            payload = self._build_ascii_export(data, info)
+        return self._publish_ascii(payload, info, session_state, publish_local=publish_local)
 
     @staticmethod
-    def _publish_ascii(payload, info, session_state, before_publish=None):
+    def _publish_ascii(payload, info, session_state, before_publish=None, *, publish_local=None):
         precision = "%.12g" if getattr(info, "photodiode", False) else "%.4f"
+
+        def write_staged(stream):
+            if isinstance(payload, DetectorTable):
+                payload.write(stream, precision)
+            else:
+                np.savetxt(stream, payload, delimiter="\t", fmt=precision)
+            stream.flush()
+            os.fsync(stream.fileno())
+
         raw_save_folder = str(session_state.get("save_folder") or "").strip()
         save_file_name = Path(str(session_state.get("save_file_name") or "")).name
         if not raw_save_folder:
@@ -315,9 +334,7 @@ class TreatmentDataService(
                     delete=False,
                 ) as temp_file:
                     temp_path = Path(temp_file.name)
-                    np.savetxt(temp_file, payload, delimiter="\t", fmt=precision)
-                    temp_file.flush()
-                    os.fsync(temp_file.fileno())
+                    write_staged(temp_file)
                 bytes_written = copy_local_file_to_smb_atomic(temp_path, save_path)
             finally:
                 if temp_path is not None:
@@ -341,13 +358,14 @@ class TreatmentDataService(
                 delete=False,
             ) as temp_file:
                 temp_path = Path(temp_file.name)
-                np.savetxt(temp_file, payload, delimiter="\t", fmt=precision)
-                temp_file.flush()
-                os.fsync(temp_file.fileno())
+                write_staged(temp_file)
             if before_publish is not None:
                 before_publish(temp_path, {"save_path": str(save_path), "rows": int(payload.shape[0]),
                                            "cols": int(payload.shape[1]), "bytes": temp_path.stat().st_size})
-            os.replace(temp_path, save_path)
+            if publish_local is None:
+                os.replace(temp_path, save_path)
+            else:
+                save_path = publish_local(temp_path, save_path)
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
