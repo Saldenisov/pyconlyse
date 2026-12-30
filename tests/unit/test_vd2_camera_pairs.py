@@ -1,0 +1,112 @@
+"""Keep frame identity and selection independent of the H5 chunk layout."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+h5py = pytest.importorskip("h5py")
+from utilities.dataio import vd2_spectral_od as od
+from utilities.dataio.vd2_camera_pairs import CameraFrames
+
+
+def recording(path, *, depth=2, transpose=False, dtype="u2", embedded=True):
+    rng = np.random.default_rng(42)
+    raw = rng.integers(10, 3000, (14, 23, 37), dtype=np.uint16).astype(dtype)
+    raw[:, 2, :4] = 0
+    roles = np.array([0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1])
+    selected = ~np.isin(np.arange(len(raw)), [2, 5, 8, 9, 13])
+    background = rng.uniform(0, 30, raw.shape[1:])
+    with h5py.File(path, "w") as f:
+        f["wavelengths"] = np.linspace(600, 400, raw.shape[1])
+        f["timedelays"] = np.linspace(-1, 1, raw.shape[2])
+        f.create_group("metadata").attrs["description"] = "run"
+        if embedded:
+            f["background"] = background
+        f["beam_on"] = roles
+        f["map_selection/included"] = selected
+        f.create_dataset(
+            "raw_data",
+            data=raw.transpose(0, 2, 1) if transpose else raw,
+            **({"chunks": (depth, 11, 9), "compression": "gzip"} if depth else {}),
+        )
+    return raw, roles, selected, background
+
+
+def expected(raw, roles, selected, background, mode):
+    if mode == "averaged":
+
+        def mean(role):
+            total = np.zeros_like(background)
+            active = raw[(roles == role) & selected]
+            for frame in active:
+                total += frame
+            return total / len(active) - background
+
+        return od.log10_ratio(mean(0), mean(1))
+    total, valid = np.zeros_like(background), np.zeros_like(background, dtype=int)
+    for i in range(0, len(raw), 2):
+        if selected[i] and selected[i + 1]:
+            a, b = (i, i + 1) if roles[i] else (i + 1, i)
+            result = od.log10_ratio(raw[b] - background, raw[a] - background)
+            finite = np.isfinite(result)
+            np.add(total, result, out=total, where=finite)
+            valid += finite
+    return np.divide(total, valid, out=np.full_like(total, np.nan), where=valid > 0)
+
+
+def track(monkeypatch):
+    reads, opens = [], []
+    getitem = h5py.Dataset.__getitem__
+    original = h5py.File
+
+    def read(ds, index, *args, **kwargs):
+        if ds.name == "/raw_data":
+            reads.append(index)
+        return getitem(ds, index, *args, **kwargs)
+
+    def opened(path, *args, **kwargs):
+        opens.append(Path(path))
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(h5py.Dataset, "__getitem__", read)
+    monkeypatch.setattr(h5py, "File", opened)
+    return reads, opens
+
+
+@pytest.mark.parametrize("transpose", [False, True])
+@pytest.mark.parametrize("depth", [None, 1, 2, 3])
+@pytest.mark.parametrize("mode", ["averaged", "individual"])
+def test_chunk_reads_follow_active_camera_order(
+    tmp_path, monkeypatch, transpose, depth, mode
+):
+    path = tmp_path / "camera.h5"
+    raw, roles, selected, background = recording(path, depth=depth, transpose=transpose)
+    reads, opens = track(monkeypatch)
+    data, info = od.read_paired_od(path, mode)
+    assert opens == [path]
+    assert data.tobytes() == expected(raw, roles, selected, background, mode).tobytes()
+    assert info.number_maps == len(raw)
+    actual = []
+    for index in reads:
+        if isinstance(index, slice):
+            assert index.stop - index.start == 2
+            assert index.start // depth == (index.stop - 1) // depth
+            actual.extend(range(index.start, index.stop))
+        else:
+            actual.append(index)
+    wanted = (
+        selected if mode == "averaged" else np.repeat(selected.reshape(-1, 2).all(1), 2)
+    )
+    assert actual == np.flatnonzero(wanted).tolist()
+    if depth == 2:
+        assert sum(isinstance(i, slice) for i in reads) == 3
+
+
+def test_over_budget_pairs_stay_scalar(tmp_path, monkeypatch):
+    path = tmp_path / "camera.h5"
+    recording(path)
+    monkeypatch.setattr(CameraFrames, "MAX_PAIR_BYTES", 1)
+    reads, _ = track(monkeypatch)
+    od.read_paired_od(path, "individual")
+    assert reads == [0, 1, 6, 7, 10, 11]

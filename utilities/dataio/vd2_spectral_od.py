@@ -8,6 +8,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 from .h5_opener import H5Opener
+from .vd2_camera_pairs import CameraFrames, average_phases, read_pair
 from .vd2_spectral_match import BaseMatches, ReferenceWindow
 
 
@@ -60,7 +61,7 @@ def h5_maps(opener, handle, info, include_excluded=False):
     raw = handle["raw_data"]
     indices = (np.arange(len(raw)) if include_excluded
                else np.flatnonzero(opener._selection_mask(handle, len(raw))))
-    return indices, lambda index: opener._reorient_data2d(raw[index], info)
+    return indices, CameraFrames(opener, raw, info)
 
 
 @contextmanager
@@ -259,13 +260,7 @@ def paired_od(handle, indices, read, mode, reference=None):
     """Calculate OD using the stored beam labels and the recorded mean Bruit."""
     noise, abs_ids, base_ids = paired_inputs(handle, indices)
     if mode == "averaged":
-        def average(ids):
-            total = np.zeros_like(noise)
-            for index in ids:
-                total += read(index)
-            return total / len(ids) - noise
-
-        return log10_ratio(average(base_ids), average(abs_ids))
+        return log10_ratio(*average_phases(abs_ids, base_ids, read, noise))
     if mode in SPECTRAL_MODES:
         reference = paired_reference(handle) if reference is None else reference
         return calculate((abs_ids, read), (base_ids, read), noise, mode, log10_ratio,
@@ -279,7 +274,9 @@ def paired_od(handle, indices, read, mode, reference=None):
     total = np.zeros_like(noise)
     counts = np.zeros(noise.shape, dtype=np.int64)
     for a, b in zip(abs_ids[abs_matches], base_ids[base_matches]):
-        od = log10_ratio(read(b) - noise, read(a) - noise)
+        absorption, base = read_pair(read, a, b)
+        od = log10_ratio(base - noise, absorption - noise)
+        del absorption, base
         valid = np.isfinite(od)
         np.add(total, od, out=total, where=valid)
         counts += valid
@@ -299,6 +296,7 @@ def is_paired_h5(path):
 def read_paired_od(path, mode):
     """Treat a paired acquisition without a Web server or a separate input selection."""
     opener = H5Opener()
-    info = opener.read_critical_info(path)
-    with maps(opener, path, info, h5py) as (indices, read, handle):
+    with h5py.File(path, "r") as handle:
+        info = opener.critical_info_from_handle(handle, path)
+        indices, read = h5_maps(opener, handle, info)
         return paired_od(handle, indices, read, mode), info
