@@ -1,13 +1,13 @@
 """VD2 fluorescence in counts. Keep signal and dark frame counts independent."""
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import h5py
 import numpy as np
 
+from utilities.dataio.detector_dat import DetectorTable
 from utilities.dataio.vd2_frame_sum import frame_mean
 from vd2_sample_notes import export_stem
-from vd2_publication import publish_new
+from vd2_publication import new_artifact
 from vd2_project_manifest import MANIFEST_NAME, artifact_file, load_manifest
 
 
@@ -94,30 +94,31 @@ def export_map(root, sample, source):
             raise ValueError("Expected a fluorescence H5")
         corrected = (handle["fluorescence/corrected"][:] if "fluorescence/corrected" in handle
                      else corrected_map(handle, root)[2])
-        table = np.empty((len(handle["wavelengths"]) + 1, len(handle["timedelays"]) + 1))
-        table[0, 0] = 0
         # Standard fluorescence DAT uses µs, including earlier short sweeps.
         delay = handle["timedelays"]
         unit = str(delay.attrs.get("unit") or handle["metadata"].attrs.get("scaling_yunit") or "").lower()
         factor = {"s": 1e6, "ms": 1e3, "us": 1., "ns": 1e-3, "ps": 1e-6}.get(unit.replace("µ","u").replace("μ","u"))
         if factor is None:
             raise ValueError("Unknown fluorescence time unit")
-        table[0, 1:] = np.asarray(delay[:], dtype=np.float64) * factor
-        table[1:, 0] = handle["wavelengths"][:]
-        table[1:, 1:] = corrected
-    if not np.isfinite(table).all():
-        raise ValueError("Invalid fluorescence values or axes")
-    with NamedTemporaryFile(dir=root, suffix=".tmp", delete=False) as stream:
-        temporary = Path(stream.name)
-    try:
-        np.savetxt(temporary, table, delimiter="\t", fmt="%.17g")
-        if not np.array_equal(np.loadtxt(temporary), table):
-            raise ValueError("Fluorescence DAT verification failed")
-        try:
-            publish_new(temporary, target)
-        except FileExistsError:
-            if target.is_symlink() or not np.array_equal(np.loadtxt(target), table):
-                raise ValueError(f"Different fluorescence result already exists: {target}")
+        table = DetectorTable(
+            handle["wavelengths"][:], np.asarray(delay[:], dtype=np.float64) * factor, corrected,
+        )
+    table.require_finite()
+
+    def check_existing():
+        if target.is_symlink() or not table.matches(target):
+            raise ValueError(f"Different fluorescence result already exists: {target}")
+
+    if target.exists() or target.is_symlink():
+        check_existing()
         return str(target)
-    finally:
-        temporary.unlink(missing_ok=True)
+    try:
+        with new_artifact(target) as temporary:
+            with temporary.open("w", encoding="ascii") as stream:
+                table.write(stream, "%.17g")
+            if not table.matches(temporary):
+                raise ValueError("Fluorescence DAT verification failed")
+    except FileExistsError:
+        # A concurrent export may have won after the initial existence check.
+        check_existing()
+    return str(target)
