@@ -3,9 +3,9 @@
 import json
 from contextlib import nullcontext
 from dataclasses import dataclass
-from hashlib import sha256
 
 import numpy as np
+from treatment_detector_h5 import copy_verified_maps, create_raw_dataset
 from treatment_h5_conversion import _h5_output, _preserve_h5_context, h5py
 
 
@@ -147,23 +147,6 @@ def _legacy_order(source):
     return kept, removed
 
 
-def _raw_dataset(handle, count, shape, dtype=np.float64):
-    if len(shape) != 2 or not all(shape):
-        raise ValueError("Expected nonempty 2D detector maps")
-    height, width = shape
-    # Keep chunks inside one map, so writes never recompress earlier frames.
-    rows = min(height, max(1, 262144 // (np.dtype(dtype).itemsize * width)))
-    return handle.create_dataset(
-        "raw_data",
-        shape=(count, *shape),
-        dtype=dtype,
-        chunks=(1, rows, width),
-        shuffle=True,
-        compression="gzip",
-        compression_opts=4,
-    )
-
-
 def restore_deleted(path, write_selection):
     # The source must close before Windows can replace it.
     with _h5_output(path, guard_source=path) as output, h5py.File(path, "r") as source:
@@ -177,7 +160,7 @@ def restore_deleted(path, write_selection):
         for axis in ("wavelengths", "timedelays"):
             output[axis] = np.asarray(source[axis], dtype=float)
         shape = source["raw_data"].shape[1:]
-        data = _raw_dataset(output, count, shape)
+        data = create_raw_dataset(output, count, shape)
         buffer = np.empty(shape, dtype=np.float64)
         for key, indices in (("raw_data", kept), ("deleted/data", removed)):
             maps = source[key]
@@ -238,32 +221,20 @@ def _write_verified_capture(original, output, indexed_maps, info):
     """Preserve the original detector layout and bytes bound to VD2 frame hashes."""
     from utilities.dataio import H5Opener
 
-    raw = original["raw_data"]
-    count = len(indexed_maps)
-    hashes = original["raw_sha256"]
-    if raw.ndim != 3 or len(raw) != count or hashes.shape != (count,):
-        raise ValueError("VD2 detector maps and frame hashes have different counts")
     _check_axes(original, info)
-    for key in ("wavelengths", "timedelays"):
-        original.copy(key, output)
-    data = _raw_dataset(output, count, raw.shape[1:], dtype=raw.dtype)
-    digests = hashes[:]
     opener = H5Opener()
-    for i in range(count):
-        frame = raw[i]
-        if sha256(frame).hexdigest().encode("ascii") != digests[i]:
-            raise ValueError(f"VD2 frame {i} does not match its stored digest")
+
+    def check(i, frame):
         record = indexed_maps[i]
+        plane = opener._reorient_data2d(frame, info)
         if isinstance(record, H5Profile):
-            matches = record.matches(opener._reorient_data2d(frame, info))
+            matches = record.matches(plane)
         else:
-            matches = np.array_equal(
-                opener._reorient_data2d(frame, info), record.data, equal_nan=True
-            )
+            matches = np.array_equal(plane, record.data, equal_nan=True)
         if not matches:
             raise ValueError(f"VD2 frame {i} changed after SAM analysis")
-        data[i] = frame
-        del frame
+
+    copy_verified_maps(original, output, len(indexed_maps), check=check)
 
 
 def _write_profile_maps(original, output, indexed_maps, info):
@@ -282,7 +253,7 @@ def _write_profile_maps(original, output, indexed_maps, info):
             raise ValueError(f"H5 frame {i} changed after SAM analysis")
         frame = np.ascontiguousarray(plane, dtype=float)
         if not i:
-            data = _raw_dataset(output, len(rows), frame.shape)
+            data = create_raw_dataset(output, len(rows), frame.shape)
         # H5Opener interprets a square detector as time by wavelength.
         data[i] = frame.T if frame.shape[0] == frame.shape[1] else frame
         del frame, plane
@@ -314,7 +285,7 @@ def write_sam_maps(output, source, info, indexed_maps):
     for i in range(count):
         frame = np.asarray(indexed_maps[i].data, dtype=float, order="C")
         if not i:
-            data = _raw_dataset(output, count, frame.shape)
+            data = create_raw_dataset(output, count, frame.shape)
         if frame.shape != data.shape[1:]:
             raise ValueError(f"Map {i + 1} has inconsistent dimensions")
         data[i] = frame
