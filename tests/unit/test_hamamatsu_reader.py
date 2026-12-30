@@ -154,3 +154,49 @@ def test_changing_his_during_averaging_is_never_cached(tmp_path):
     with pytest.raises(ValueError, match="changed"):
         reader.average_map(path, alter)
     np.testing.assert_array_equal(reader.average_map(path), original + 6)
+
+
+@pytest.mark.parametrize("pairs", [True, False])
+def test_one_stream_per_pass_and_independent_frames(tmp_path, monkeypatch, pairs):
+    import builtins
+
+    path = tmp_path / "synthetic.his"
+    original = write_his(path, maps=5)
+    reader = HamamatsuFileOpener()
+    reader.read_critical_info(path)
+    opened = []
+    real_open = builtins.open
+
+    def track(name, *args, **kwargs):
+        stream = real_open(name, *args, **kwargs)
+        if name == path:
+            opened.append(stream)
+        return stream
+
+    monkeypatch.setattr(builtins, "open", track)
+    if pairs:
+        frames = [frame for pair in reader.give_pair_maps(path) for frame in pair]
+    else:
+        frames = list(reader.give_all_maps(path))
+    assert len(opened) == 1
+    assert opened[0].closed
+    assert len(frames) == (6 if pairs else 5)
+    for index, frame in enumerate(frames):
+        np.testing.assert_array_equal(frame.data, original + min(4, index) * 10)
+        frame.data[:] = -1
+    iterator = reader.give_all_maps(path)
+    next(iterator)
+    iterator.close()
+    assert opened[-1].closed
+
+
+def test_truncated_last_frame_aborts_sequential_read(tmp_path):
+    path = tmp_path / "synthetic.his"
+    write_his(path, maps=4)
+    path.write_bytes(path.read_bytes()[:-2])
+    reader = HamamatsuFileOpener()
+    with pytest.raises(ValueError, match="4"):
+        list(reader.give_all_maps(path))
+    assert reader.read_map(path, 3)[0] is False
+    write_his(path, maps=4)
+    assert len(list(reader.give_all_maps(path))) == 4

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+from contextlib import closing
 from multiprocessing import get_context
 from pathlib import Path
 from shutil import copyfileobj
@@ -41,7 +42,7 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
         embed_his_wavelengths,
         time_origin_metadata,
     )
-    from vd2_his_timing import read_frame_timestamps_ms, verify_frame_rate
+    from vd2_his_timing import read_frame_timestamps_ms, validate_frame_rate
 
     source = Path(request.his_path)
     output = source.with_suffix(".h5")
@@ -78,9 +79,9 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
         )
     clock_timestamps = None
     if request.direct_rate_hz is not None:
-        if count > 1:
-            verify_frame_rate(source, count, request.direct_rate_hz)
         clock_timestamps = read_frame_timestamps_ms(source, count)
+        if count > 1:
+            validate_frame_rate(clock_timestamps, request.direct_rate_hz)
 
     def verify(path, start_percent):
         with h5py.File(path, "r") as handle:
@@ -116,19 +117,25 @@ def process_saved_sequence(request: PhaseRequest, progress=None) -> dict:
             ):
                 raise Vd2ProtocolError("Converted frame timestamps differ from HIS; HIS retained")
             total = np.zeros(raw.shape[1:], dtype=np.float64) if request.fluorescence else None
-            for index in range(count):
-                measurement, error = opener.read_map(source, index)
-                if measurement is False or not np.array_equal(
-                    raw[index], measurement.data
-                ):
-                    raise Vd2ProtocolError(
-                        f"H5 frame {index + 1} verification failed: {error}; "
-                        "HIS retained"
-                    )
-                if total is not None:
-                    total += measurement.data
-                report(start_percent + (94 - start_percent) * (index + 1) // count)
-            return total / count if total is not None else None
+            buffer = np.empty(raw.shape[1:], dtype=raw.dtype)
+            verified = 0
+            with closing(opener.give_all_maps(source)) as frames:
+                for index, measurement in enumerate(frames):
+                    if index >= count:
+                        raise Vd2ProtocolError("More HIS frames than expected; HIS retained")
+                    raw.read_direct(buffer, source_sel=np.s_[index, :, :])
+                    if measurement is False or not np.array_equal(buffer, measurement.data):
+                        raise Vd2ProtocolError(f"H5 frame {index + 1} verification failed; HIS retained")
+                    if total is not None:
+                        total += measurement.data
+                    verified += 1
+                    report(start_percent + (94 - start_percent) * verified // count)
+                    del measurement
+            if verified != count:
+                raise Vd2ProtocolError("Incomplete HIS verification; HIS retained")
+            if total is not None:
+                total /= count
+            return total
     def verify_existing():
         try:
             identity = fingerprint(output)

@@ -1,7 +1,7 @@
 """Frame cadence readback from native Hamamatsu HIS headers."""
 import math
-from pathlib import Path
 import struct
+from pathlib import Path
 
 
 def read_frame_timestamps_ms(path, frame_count):
@@ -40,10 +40,19 @@ def read_frame_intervals_ms(path, frame_count):
     return [end - start for start, end in zip(timestamps, timestamps[1:])]
 
 
-def verify_frame_rate(path, frame_count, rate_hz):
-    intervals = read_frame_intervals_ms(path, frame_count)
+def validate_frame_rate(timestamps, rate_hz):
+    """Validate the same timestamp values that will be stored in the H5."""
+    if len(timestamps) < 2:
+        raise ValueError("At least two HIS frames are required to verify cadence")
+    intervals = [end - start for start, end in zip(timestamps, timestamps[1:])]
     expected = 1000.0 / rate_hz
     if any(abs(period - expected) > 5 for period in intervals):
         raise ValueError(
             f"Expected {expected:g} ms between frames; recorded {min(intervals):.3f} to {max(intervals):.3f} ms"
         )
+
+
+def verify_frame_rate(path, frame_count, rate_hz):
+    if frame_count < 2:
+        raise ValueError("At least two HIS frames are required to verify cadence")
+    validate_frame_rate(read_frame_timestamps_ms(path, frame_count), rate_hz)

@@ -5,15 +5,19 @@ Created on 17 avr. 2015
 @author: saldenisov
 """
 
+import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
-import re
-from typing import Union, Tuple
+from typing import Tuple, Union
 
 import numpy as np
 
-from utilities.dataio.opener import Opener, CriticalInfo
-from utilities.datastructures.mes_independent.measurments_dataclass import Measurement, Hamamatsu
+from utilities.dataio.opener import CriticalInfo, Opener
+from utilities.datastructures.mes_independent.measurments_dataclass import (
+    Hamamatsu,
+    Measurement,
+)
 from utilities.errors.myexceptions import NoSuchFileType
 
 
@@ -135,44 +139,37 @@ class HamamatsuFileOpener(Opener):
                                      wavelengths_length=wavelengths_length, timedelays=timedelays,
                                      wavelengths=wavelengths)
 
+    @staticmethod
+    def _frame(stream, info, index, stat):
+        """Decode one signed ITEX image into independent writable storage."""
+        size = info.bytes_per_point * info.timedelays_length * info.wavelengths_length
+        offset = info.data_pos + (64 + size) * index
+        if offset + size > stat.st_size:
+            raise ValueError(f"Truncated HIS frame {index + 1}")
+        stream.seek(offset)
+        data = np.empty(
+            (info.timedelays_length, info.wavelengths_length),
+            dtype=f"<i{info.bytes_per_point}",
+        )
+        if stream.readinto(data) != size:
+            raise ValueError(f"Truncated HIS frame {index + 1}")
+        return Hamamatsu(
+            type=info.file_path.suffix, comments=info.header, author="",
+            timestamp=stat.st_mtime, data=data.T, wavelengths=info.wavelengths,
+            timedelays=info.timedelays, time_scale=info.scaling_yunit,
+        )
+
     def read_map(self, file_path: Path, map_index=0) -> Union[Tuple[Hamamatsu, str], Tuple[bool, str]]:
-        res, comments = self.fill_critical_info(file_path)
-        if res:
-            info: CriticalInfoHamamatsu = self.paths[file_path]
-            size_data_bytes = info.bytes_per_point * info.timedelays_length * info.wavelengths_length
-
-            if (map_index + 1) >= info.number_maps:
-                map_index = info.number_maps - 1
-            elif map_index < 0:
-                map_index = 0
-
-            with open(file_path, 'rb') as file:
-                file.seek(info.data_pos + 64 * map_index + map_index * size_data_bytes, 0)  # Shift pos
-                data_bytearray = bytearray(file.read(size_data_bytes))
-
-            # Data double array
-            if info.bytes_per_point == 4:
-                number_type = "<i4"
-            elif info.bytes_per_point == 2:
-                number_type = "<i2"
-            elif info.bytes_per_point == 1:
-                number_type = np.int8
-            else:
-                e = Exception(f'func: read_map Wrong bytes_per_point {info.bytes_per_point}')
-                self.logger.error(e)
-                raise e
-            try:
-                data_array = np.frombuffer(data_bytearray, dtype=number_type)
-            except Exception as e:
-                return False, str(e)
-            data = data_array.reshape(info.timedelays_length, info.wavelengths_length)
-            data = np.transpose(data)
-            return Hamamatsu(type=file_path.suffix, comments=info.header, author='',
-                             timestamp=file_path.stat().st_mtime,
-                             data=data, wavelengths=info.wavelengths, timedelays=info.timedelays,
-                             time_scale=info.scaling_yunit), ''
-        else:
+        ok, comments = self.fill_critical_info(file_path)
+        if not ok:
             return False, comments
+        info = self.paths[file_path]
+        index = max(0, min(map_index, info.number_maps - 1))
+        with open(file_path, "rb") as stream:
+            try:
+                return self._frame(stream, info, index, os.fstat(stream.fileno())), ""
+            except ValueError as exc:
+                return False, str(exc)
 
     def get_timedelays_stat(self, filepath: Path, header: str,
                             timedelays_length,
@@ -224,23 +221,33 @@ class HamamatsuFileOpener(Opener):
             self.logger.error(f'get_image_type func: {e}')
             return 'Normal'
 
+    def _stream(self, file_path, *, paired):
+        revision = _revision(file_path)
+        ok, comments = self.fill_critical_info(file_path)
+        if not ok:
+            raise ValueError(comments)
+        info = self.paths[file_path]
+        with open(file_path, "rb") as stream:
+            stat = os.fstat(stream.fileno())
+            if (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns) != revision[1:5]:
+                raise ValueError("HIS changed before reading frames")
+            for index in range(0, info.number_maps, 2 if paired else 1):
+                first = self._frame(stream, info, index, stat)
+                if paired:
+                    # Historical odd-length sequences clamp the final index.
+                    second = min(index + 1, info.number_maps - 1)
+                    yield first, self._frame(stream, info, second, stat)
+                else:
+                    yield first
+                del first
+        if _revision(file_path) != revision:
+            raise ValueError("HIS changed while reading frames")
+
     def give_all_maps(self, file_path) -> Union[Measurement, Tuple[bool, str]]:
-        res, comments = self.fill_critical_info(file_path)
-        if res:
-            info: CriticalInfoHamamatsu = self.paths[file_path]
-            for map_index in range(info.number_maps):
-                yield self.read_map(file_path, map_index)[0]
-        else:
-            return res, comments
+        yield from self._stream(file_path, paired=False)
 
     def give_pair_maps(self, filepath) -> Union[Tuple[Measurement], Tuple[bool, str]]:
-        res, comments = self.fill_critical_info(filepath)
-        if res:
-            info: CriticalInfoHamamatsu = self.paths[filepath]
-            for map_index in range(0, info.number_maps, 2):
-                yield (self.read_map(filepath, map_index)[0], self.read_map(filepath, map_index + 1)[0])
-        else:
-            return res, comments
+        yield from self._stream(filepath, paired=True)
 
     def set_scales_param(self, header: str):
         scalingxscale = np.double(header.split("ScalingXScale=")[1].split(",")[0])

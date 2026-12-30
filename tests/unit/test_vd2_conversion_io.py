@@ -75,3 +75,44 @@ def test_sync_failure_leaves_only_the_original_his(tmp_path, monkeypatch):
         processing.process_saved_sequence(request)
     assert list(tmp_path.iterdir()) == [source]
     assert source.read_bytes() == before
+
+
+@pytest.mark.parametrize("period", [200., 207.])
+def test_one_clock_scan_supplies_validation_and_h5(tmp_path, monkeypatch, period):
+    import struct
+    from dataclasses import replace
+
+    import h5py
+    import vd2_his_timing
+
+    request = replace(request_file(tmp_path), direct_rate_hz=5)
+    source = Path(request.his_path)
+    binary = bytearray(source.read_bytes())
+    header = bytearray(binary[:64])
+    header[:2] = b"IM"
+    position = 0
+    for i in range(3):
+        if i:
+            header[2:4] = bytes(2)
+        struct.pack_into("<d", header, 22, i * period)
+        binary[position : position + 64] = header
+        position += 64 + int.from_bytes(header[2:4], "little") + 12
+    source.write_bytes(binary)
+    reads = []
+    read = vd2_his_timing.read_frame_timestamps_ms
+
+    def track(path, count):
+        reads.append(count)
+        return read(path, count)
+
+    monkeypatch.setattr(vd2_his_timing, "read_frame_timestamps_ms", track)
+    if period == 200:
+        result = processing.process_saved_sequence(request)
+        with h5py.File(result["h5_path"]) as handle:
+            assert handle["camera_timestamp_ms"][:].tolist() == [0, 200, 400]
+    else:
+        with pytest.raises(ValueError, match="Expected 200 ms"):
+            processing.process_saved_sequence(request)
+        assert not source.with_suffix(".h5").exists()
+    assert reads == [3]
+    assert source.exists()
