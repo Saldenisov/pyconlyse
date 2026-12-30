@@ -2,8 +2,10 @@
 
 from collections import Counter
 
+import h5py
 import numpy as np
 import pytest
+from utilities.dataio import vd2_photodiode as pd
 from utilities.dataio import vd2_spectral_match as match
 from utilities.dataio import vd2_spectral_od as od
 
@@ -58,3 +60,69 @@ def test_unused_bases_do_not_require_smoothed_spectra(monkeypatch):
     )
     np.testing.assert_array_equal(result, 0)
     assert len(filters) == 2
+
+
+def make_scope(handle, count, samples=10002):
+    group = handle.create_group("oscilloscope")
+    t = np.arange(count, dtype=float) / 10
+    handle["camera_sequence"] = np.arange(count)
+    handle["camera_timestamp_ms"] = t * 1000
+    handle["raw_data"] = np.ones((count, 2, 4), dtype=np.uint16)
+    group["timestamp_s"] = t + 3
+    group["pc_request_time_s"] = t - 0.01
+    group["pc_response_time_s"] = t + 0.01
+    for name in ("C1", "C2"):
+        ch = group.create_group(name)
+        adc = np.zeros((count, samples), dtype="i1")
+        if name == "C1":
+            adc[:, 740:] = 50
+        else:
+            adc[:] = (np.arange(count) % 40 + 10)[:, None]
+            ch["baseline_v"] = np.linspace(0.1, 0.3, count)
+        ch["adc"] = adc
+        for key, value in zip(pd.TRACE_FIELDS, (-1.48e-6, 2e-9, 0.04, 0, 119)):
+            ch[key] = np.full(count, value, dtype=float)
+    return group
+
+
+def test_scope_batches_are_bounded_and_keep_per_trace_calibration(
+    tmp_path, monkeypatch
+):
+    sizes = []
+    original = h5py.Dataset.__getitem__
+
+    def observe(dataset, *args, **kwargs):
+        out = original(dataset, *args, **kwargs)
+        if dataset.name.endswith("/adc"):
+            sizes.append(out.nbytes)
+        return out
+
+    with h5py.File(tmp_path / "scope.h5", "w") as handle:
+        g = make_scope(handle, 42)
+        g["C2/gain_v"][17] = 0.03
+        values = []
+        for i in range(42):
+            traces = [
+                (g[ch]["adc"][i], *(g[ch][key][i] for key in pd.TRACE_FIELDS))
+                for ch in ("C1", "C2")
+            ]
+            values.append(pd.pulse(*traces, g["C2/baseline_v"][i]))
+        monkeypatch.setattr(h5py.Dataset, "__getitem__", observe)
+        np.testing.assert_array_equal(pd.pulse_features(handle), values)
+        assert len(sizes) == 8
+        assert max(sizes) * 2 <= pd._TRACE_BLOCK_BYTES
+        assert sum(sizes) == 2 * 42 * 10002
+
+        sizes.clear()
+        g["timestamp_s"][-1] = g["timestamp_s"][0]
+        with pytest.raises(ValueError, match="synchronized"):
+            pd.pulse_features(handle)
+        assert not sizes
+
+
+def test_scope_detects_bad_last_flash_in_short_block(tmp_path):
+    with h5py.File(tmp_path / "scope.h5", "w") as handle:
+        group = make_scope(handle, 14)
+        group["C2/adc"][-1, -1] = 120
+        with pytest.raises(ValueError, match="Clipped C2"):
+            pd.pulse_features(handle)

@@ -15,6 +15,10 @@ PROFILES = Path(__file__).with_name("vd2_diode_profiles.json")
 BASELINE_V = 0.012720574904814234  # C2 at -15 to -9 us relative to E, 183 flashes
 WIDTH = 16
 REFERENCE = 30
+_TRACE_BLOCK_BYTES = 256 * 1024
+_TIME_US = np.arange(-1.4, 18.4, .005)
+_BINS = np.arange(-.95, 14, .1)
+_AMPLITUDE_US = _BINS[(_BINS >= 1.2) & (_BINS < 2.4)]
 
 
 def profile_for(machine, settings, saved=None):
@@ -61,23 +65,29 @@ def pulse(c1, c2, baseline):
     crossings = np.flatnonzero(a * gain - offset > 1.3)
     if not len(crossings) or abs(edge := (t0 + crossings[0] * dt) * 1e6) > .2:
         raise ValueError("Missing or displaced C1 rising edge")
+    del crossings
     dx = step * 1e6
     origin = start * 1e6 - edge
     if (not .00199 < dx < .00201 or abs(origin + 1.48) > .15 or len(b) < 9900
             or b.max() >= ceiling or b.min() <= -ceiling):
         raise ValueError("Clipped C2 or incompatible WaveSurfer timebase")
-    x = np.arange(-1.4, 18.4, .005)
-    raw = b.astype(float) * scale - zero - baseline
+    raw = b.astype(float)
+    raw *= scale
+    raw -= zero
+    raw -= baseline
     volts = uniform_filter1d(raw, max(1, round(.005 / dx)))
-    y = np.interp((x - origin) / dx, np.arange(len(b)), volts)
-    bins = np.arange(-.95, 14, .1)
-    q = np.interp(bins[(bins >= 1.2) & (bins < 2.4)], x, uniform_filter1d(y, 20)).mean()
+    y = np.interp((_TIME_US - origin) / dx, np.arange(len(b), dtype=float), volts)
+    del volts
+    q = np.interp(_AMPLITUDE_US, _TIME_US, uniform_filter1d(y, 20)).mean()
     if not np.isfinite(q) or q <= 0:
         raise ValueError("Nonpositive photodiode intensity")
     bounds = np.ceil((np.asarray(DECAY_US) - origin) / dx).astype(int)
     if bounds[-1] > len(raw):
         raise ValueError("Incomplete C2 decay")
-    levels = np.diff(np.r_[0., raw.cumsum()][bounds]) / np.diff(bounds)
+    cumulative = np.empty(len(raw) + 1)
+    cumulative[0] = 0
+    raw.cumsum(out=cumulative[1:])
+    levels = np.diff(cumulative[bounds]) / np.diff(bounds)
     if not np.all(np.isfinite(levels) & (levels > 0)):
         raise ValueError("Missing or nonpositive C2 decay")
     return np.r_[q, levels / q]
@@ -129,13 +139,28 @@ def validate_waveform_timing(h, *, prefix=None, allow_unpaired_tail=False, spars
 
 
 def pulse_features(h):
-    validate_waveform_timing(h)
+    """Validate all timestamps before reading bounded blocks of adjacent traces."""
+    n = validate_waveform_timing(h)
     g = h["oscilloscope"]
-    names = TRACE_FIELDS
-    params = [np.column_stack([g[ch][key][:] for key in names]) for ch in ("C1", "C2")]
-    raw = [g[ch]["adc"] for ch in ("C1", "C2")]
-    return np.array([pulse((raw[0][i], *params[0][i]), (raw[1][i], *params[1][i]), base)
-                     for i, base in enumerate(g["C2/baseline_v"][:])])
+    channels = (g["C1"], g["C2"])
+    fields = [[ch[name] for name in TRACE_FIELDS] for ch in channels]
+    raw = [ch["adc"] for ch in channels]
+    if any(ds.ndim != 2 or not ds.shape[1] for ds in raw):
+        raise ValueError("Invalid WaveSurfer trace shape")
+    row_bytes = sum(ds.shape[1] * ds.dtype.itemsize for ds in raw)
+    block_size = min(256, max(1, _TRACE_BLOCK_BYTES // row_bytes))
+    baseline = g["C2/baseline_v"]
+    result = np.empty((n, len(DECAY_US)))
+    for start in range(0, n, block_size):
+        rows = slice(start, min(start + block_size, n))
+        params = [np.column_stack([field[rows] for field in ch]) for ch in fields]
+        a, b = (ds[rows] for ds in raw)
+        for i, base in enumerate(baseline[rows]):
+            result[start + i] = pulse(
+                (a[i], *params[0][i]), (b[i], *params[1][i]), base
+            )
+        del a, b
+    return result
 
 
 def intensities(h):
