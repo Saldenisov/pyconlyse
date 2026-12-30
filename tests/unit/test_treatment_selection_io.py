@@ -434,3 +434,83 @@ def test_export_kinetics_skips_empty_intervals_in_descending_dat(tmp_path):
 def test_selection_rejects_ambiguous_axes(variables):
     with pytest.raises(ValueError, match="axis"):
         TreatmentDataService._resolve_average_range_bounds(variables, 2, 0.2)
+
+
+def test_selection_exports_reuse_preview_and_refresh_replaced_frame(tmp_path, frames):
+    path = tmp_path / "input.h5"
+    state = _h5(path, reverse=True)
+    service = TreatmentDataService()
+    service.get_selection_view(state, "s")
+    kinetics = service.export_selection_average(
+        state, "kinetics", "620 0", session_id="s"
+    )
+    spectra = service.export_selection_average(state, "spectra", "0 0", session_id="s")
+    assert frames == [0]
+    np.testing.assert_equal(np.loadtxt(kinetics["output_path"])[1:, 1], [3, 4, 5])
+    np.testing.assert_equal(np.loadtxt(spectra["output_path"])[1:, 1], [1, 4, 7, 10])
+    newer = tmp_path / "next.h5"
+    _h5(newer, offset=100)
+    newer.replace(path)
+    service.export_selection_average(state, "kinetics", "620 0", session_id="s")
+    assert frames == [0, 0]
+    np.testing.assert_equal(np.loadtxt(kinetics["output_path"])[1:, 1], [103, 104, 105])
+
+
+def test_export_uses_selected_od_without_opening_raw_or_another_session(
+    tmp_path, frames
+):
+    path = tmp_path / "sample.h5"
+    state = _h5(path)
+    state.update(active_data_type="OD", map_index=2)
+    service = TreatmentDataService()
+    info = service._get_opener_and_info(path)[1]
+    result = np.arange(12, dtype=float).reshape(4, 3) / 1000
+    service._store_od_result("od", result, info, path)
+    preview = service.get_selection_view(state, "od")
+    assert preview["active_data_type"] == "OD"
+    response = service.export_selection_average(
+        state, "kinetics", "620 0", session_id="od"
+    )
+    assert response["active_data_type"] == "OD" and response["map_index"] == 0
+    np.testing.assert_equal(np.loadtxt(response["output_path"])[1:, 1], result[1])
+    with pytest.raises(ValueError, match="No calculated OD"):
+        service.export_selection_average(state, "kinetics", "620 0", session_id="other")
+    assert frames == []
+
+
+@pytest.mark.parametrize("stage", ["format", "flush", "replace"])
+def test_failed_range_export_retains_previous_text_file(tmp_path, monkeypatch, stage):
+    import treatment_selection as selection
+
+    path = tmp_path / "input.dat"
+    _dat(path)
+    target = tmp_path / "input_spectra.txt"
+    target.write_bytes(b"previous")
+    state = {"active_data_type": "DAT", "dat_preview_path": str(path)}
+
+    def fail(*args, **kwargs):
+        if stage == "format":
+            args[0].write("partial")
+        raise OSError("test failure")
+
+    if stage == "format":
+        monkeypatch.setattr(selection.np, "savetxt", fail)
+    else:
+        monkeypatch.setattr(
+            selection.os, "fsync" if stage == "flush" else "replace", fail
+        )
+    with pytest.raises(ValueError, match="Could not save selection"):
+        TreatmentDataService().export_selection_average(
+            state, "spectra", "0 0", session_id="s"
+        )
+    assert target.read_bytes() == b"previous"
+    assert set(tmp_path.iterdir()) == {path, target}
+
+
+def test_invalid_range_needs_no_frame_read(tmp_path, frames):
+    state = _h5(tmp_path / "input.h5")
+    with pytest.raises(ValueError, match="Invalid range"):
+        TreatmentDataService().export_selection_average(
+            state, "spectra", "bad range format", session_id="s"
+        )
+    assert frames == []

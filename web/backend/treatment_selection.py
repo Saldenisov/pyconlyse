@@ -1,6 +1,9 @@
 """Treatment selection previews, averaged exports and bounds."""
 
+import os
 import re
+import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -9,6 +12,35 @@ from treatment_preview_ranges import resolve_locked_ranges
 from treatment_selection_averages import AverageAxis, average_table
 from treatment_selection_frames import check_index
 from utilities.dataio import ASCIIOpener, H5Opener
+
+
+@dataclass(frozen=True)
+class _Selection:
+    role: str
+    path: Path
+    index: int
+    info: object
+    data: np.ndarray
+    axes: object
+    is_abs: bool = False
+    calculated: bool = False
+
+
+def _publish_average(path, payload):
+    """Keep the previous text file visible until its replacement is complete."""
+    staged = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, mode="w", prefix=".selection-", suffix=".tmp", delete=False
+        ) as stream:
+            staged = Path(stream.name)
+            np.savetxt(stream, payload, delimiter="\t", fmt="%1.3f")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(staged, path)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
 
 
 class TreatmentSelection:
@@ -40,6 +72,40 @@ class TreatmentSelection:
             raise ValueError(comments or "Could not read selected map")
         return info, measurement.data, measurement, is_abs
 
+    def _selection_source(self, session_id, session_state, *, for_export=False):
+        """Use the displayed detector map or the session's calculated OD map."""
+        active_data_type = str(session_state.get("active_data_type") or "").strip()
+        if active_data_type == "OD":
+            with self._lock:
+                runtime = self._runtimes.get(session_id) if session_id else None
+                if runtime and runtime["result"] is not None and runtime["result_info"] is not None:
+                    source = runtime["result_source_path"]
+                    if for_export and not source:
+                        raise ValueError("No source path is available for the calculated OD result")
+                    info = runtime["result_info"]
+                    return _Selection(
+                        "OD", Path(str(source or "calculated_od.dat")), 0, info,
+                        np.asarray(runtime["result"], dtype=float), info, calculated=True,
+                    )
+            if for_export:
+                raise ValueError("No calculated OD result is available to export")
+
+        preview_state = session_state
+        if active_data_type == "DAT" and session_state.get("dat_preview_path"):
+            preview_state = {**session_state, "paths": {"DAT": session_state["dat_preview_path"]}}
+        resolved_active_data_type, file_path = self._resolve_active_path(preview_state)
+        map_index = int(session_state.get("map_index") or 0)
+        first_abs = None
+        if resolved_active_data_type == "ABS+BASE":
+            first_abs = bool(session_state.get("first_map_with_electrons", True))
+        info, pixels, axes, is_abs = self._selection_frame(
+            session_id, file_path, map_index, first_abs
+        )
+        return _Selection(
+            resolved_active_data_type, file_path, map_index, info,
+            np.asarray(pixels, dtype=float), axes, is_abs,
+        )
+
     def get_selection_view(
         self,
         session_state: Dict[str, object],
@@ -47,56 +113,27 @@ class TreatmentSelection:
         *,
         locked_ranges: Optional[Dict[str, object]] = None,
     ) -> Dict[str, object]:
-        active_data_type = str(session_state.get("active_data_type") or "").strip()
-        is_abs = False
-        result_payload = None
-        if active_data_type == "OD" and session_id:
-            with self._lock:
-                runtime = self._runtimes.get(session_id)
-                if runtime and runtime["result"] is not None and runtime["result_info"] is not None:
-                    result_payload = (
-                        np.asarray(runtime["result"], dtype=float),
-                        runtime["result_info"],
-                        Path(str(runtime["result_source_path"] or "calculated_od.dat")),
-                    )
-
-        if result_payload is not None:
-            data, info, file_path = result_payload
-            map_index = 0
-            wavelengths = np.asarray(info.wavelengths, dtype=float)
-            timedelays = np.asarray(info.timedelays, dtype=float)
-            time_scale = getattr(info, "scaling_yunit", "") or ""
-            file_info = self._format_file_info(file_path, info, data.shape)
+        selected = self._selection_source(session_id, session_state)
+        resolved_active_data_type = selected.role
+        file_path, map_index = selected.path, selected.index
+        data, info, axes = selected.data, selected.info, selected.axes
+        wavelengths = np.asarray(axes.wavelengths, dtype=float)
+        timedelays = np.asarray(axes.timedelays, dtype=float)
+        time_scale = getattr(axes, "time_scale", getattr(info, "scaling_yunit", "")) or ""
+        file_info = self._format_file_info(file_path, info, data.shape)
+        if selected.calculated:
             file_info["number_maps"] = 1
-            resolved_active_data_type = "OD"
-        else:
-            preview_state = session_state
-            if active_data_type == "DAT" and session_state.get("dat_preview_path"):
-                preview_state = {**session_state, "paths": {"DAT": session_state["dat_preview_path"]}}
-            resolved_active_data_type, file_path = self._resolve_active_path(preview_state)
-            map_index = int(session_state.get("map_index") or 0)
-            first_abs = None
-            if resolved_active_data_type == "ABS+BASE":
-                first_abs = bool(session_state.get("first_map_with_electrons", True))
-            info, pixels, axes, is_abs = self._selection_frame(
-                session_id, file_path, map_index, first_abs
-            )
-            data = np.asarray(pixels, dtype=float)
-            wavelengths = np.asarray(axes.wavelengths, dtype=float)
-            timedelays = np.asarray(axes.timedelays, dtype=float)
-            time_scale = getattr(axes, "time_scale", getattr(info, "scaling_yunit", ""))
-            file_info = self._format_file_info(file_path, info, data.shape)
-            # VD2 fluorescence exports keep the calibrated direct-recording axis in µs.
-            if resolved_active_data_type == "DAT" and re.search(r"_(?:fluo|fluorescence(?:_v\d+)?)\.dat$", file_path.name, re.I):
-                time_scale = "us"
-                file_info["measurement_type"] = "fluorescence"
-                file_info["signal_unit"] = "counts"
+        # VD2 fluorescence exports keep the calibrated direct-recording axis in µs.
+        if resolved_active_data_type == "DAT" and re.search(r"_(?:fluo|fluorescence(?:_v\d+)?)\.dat$", file_path.name, re.I):
+            time_scale = "us"
+            file_info["measurement_type"] = "fluorescence"
+            file_info["signal_unit"] = "counts"
         paths = session_state.get("paths") or {}
         sources = session_state.get("path_sources") or {}
         reference_source = None
         if resolved_active_data_type == "ABS":
             reference_source = sources.get("ABS") or paths.get("ABS")
-        elif resolved_active_data_type == "ABS+BASE" and is_abs:
+        elif resolved_active_data_type == "ABS+BASE" and selected.is_abs:
             reference_source = sources.get("ABS+BASE") or paths.get("ABS+BASE")
         selection_state = session_state.get("selection")
         lock_status = None
@@ -124,9 +161,9 @@ class TreatmentSelection:
             for data_type, assigned_path in (session_state.get("paths") or {}).items()
             if assigned_path
         ]
-        if result_payload is not None and session_state.get("v0_preview"):
+        if selected.calculated and session_state.get("v0_preview"):
             assigned_data_types = ["OD"]
-        elif result_payload is not None:
+        elif selected.calculated:
             assigned_data_types = ["OD", *assigned_data_types]
         if session_state.get("dat_preview_path"):
             assigned_data_types = ["DAT", *assigned_data_types]
@@ -171,21 +208,9 @@ class TreatmentSelection:
         session_state: Dict[str, object],
         user_type: str,
         ranges_text: str,
+        *,
+        session_id: Optional[str] = None,
     ) -> Dict[str, object]:
-        preview_state = session_state
-        if session_state.get("active_data_type") == "DAT" and session_state.get("dat_preview_path"):
-            preview_state = {**session_state, "paths": {"DAT": session_state["dat_preview_path"]}}
-        active_data_type, file_path = self._resolve_active_path(preview_state)
-        opener, info = self._get_opener_and_info(file_path)
-
-        map_index = int(session_state.get("map_index") or 0)
-        if map_index < 0 or map_index >= int(info.number_maps):
-            raise ValueError("Selected map index is outside the available range")
-
-        measurement, comments = opener.read_map(file_path, map_index)
-        if measurement is False:
-            raise ValueError(comments or "Could not read selected map")
-
         parsed_ranges = self._parse_average_ranges(ranges_text)
         if not parsed_ranges:
             raise ValueError(
@@ -193,27 +218,32 @@ class TreatmentSelection:
                 'for example: "500+-10; 600+-5".'
             )
 
-        if user_type == "kinetics":
-            variables = np.asarray(info.wavelengths, dtype=float)
-            x_values = np.asarray(info.timedelays, dtype=float)
-            axis = 0
-            output_path = file_path.parent / f"{file_path.stem}_kinetics.txt"
-        elif user_type == "spectra":
-            variables = np.asarray(info.timedelays, dtype=float)
-            x_values = np.asarray(info.wavelengths, dtype=float)
-            axis = 1
-            output_path = file_path.parent / f"{file_path.stem}_spectra.txt"
-        else:
+        if user_type not in ("kinetics", "spectra"):
             raise ValueError(f"Unsupported user_type '{user_type}'")
 
-        data = np.asarray(measurement.data, dtype=float)
-        payload, normalized_ranges = average_table(data, variables, x_values, axis, parsed_ranges)
-        np.savetxt(str(output_path), payload, delimiter="\t", fmt="%1.3f")
+        selected = self._selection_source(session_id, session_state, for_export=True)
+        file_path, axes = selected.path, selected.axes
+        if user_type == "kinetics":
+            variables = np.asarray(axes.wavelengths, dtype=float)
+            x_values = np.asarray(axes.timedelays, dtype=float)
+            axis = 0
+            output_path = file_path.parent / f"{file_path.stem}_kinetics.txt"
+        else:
+            variables = np.asarray(axes.timedelays, dtype=float)
+            x_values = np.asarray(axes.wavelengths, dtype=float)
+            axis = 1
+            output_path = file_path.parent / f"{file_path.stem}_spectra.txt"
+
+        payload, normalized_ranges = average_table(selected.data, variables, x_values, axis, parsed_ranges)
+        try:
+            _publish_average(output_path, payload)
+        except OSError as exc:
+            raise ValueError(f"Could not save selection to '{output_path}': {exc}") from exc
 
         return {
             "user_type": user_type,
-            "active_data_type": active_data_type,
-            "map_index": map_index,
+            "active_data_type": selected.role,
+            "map_index": selected.index,
             "file_path": str(file_path),
             "output_path": str(output_path),
             "rows": int(payload.shape[0]),

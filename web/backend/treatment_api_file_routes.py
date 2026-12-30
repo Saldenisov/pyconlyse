@@ -401,6 +401,7 @@ def bind(api):
                 api.session_store.snapshot(session_id),
                 user_type,
                 ranges_text,
+                session_id=session_id,
             )
         except ValueError as exc:
             return api._error(str(exc), session_id)
