@@ -115,7 +115,9 @@ class TreatmentDataService(
             if session_id is None:
                 self._runtimes.clear()
                 return
-            self._runtimes[session_id] = self._empty_runtime()
+            # Queue jobs use a fresh id for every run. Readers treat an absent
+            # runtime as empty, so completed jobs must not retain an entry.
+            self._runtimes.pop(session_id, None)
 
     def runtime_status(self, session_id: str):
         with self._lock:

@@ -514,3 +514,26 @@ def test_invalid_range_needs_no_frame_read(tmp_path, frames):
             state, "spectra", "bad range format", session_id="s"
         )
     assert frames == []
+
+
+def test_reset_drops_completed_jobs_and_preserves_other_sessions(tmp_path):
+    service = TreatmentDataService()
+    path = tmp_path / "input.h5"
+    state = _h5(path)
+    service.get_selection_view(state, "active")
+    info = service._get_opener_and_info(path)[1]
+    result = np.ones((4, 3))
+    service._store_od_result("active", result, info, path)
+    empty = service.runtime_status("new")
+    for i in range(128):
+        job = f"job-{i}"
+        if i % 2:
+            service._store_od_result(job, result, info, path)
+        service.reset_runtime(job)
+        service.reset_runtime(job)
+        assert service.runtime_status(job) == empty
+    assert list(service._runtimes) == ["active"]
+    assert service.runtime_status("active")["result_ready"]
+    assert set(service._selection_frames._entries) == {"active"}
+    service.reset_runtime()
+    assert not service._runtimes and not service._selection_frames._entries
