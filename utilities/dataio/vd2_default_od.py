@@ -19,7 +19,7 @@ class _Phase:
         self.total = np.zeros_like(noise) if paired else None
         self.mean = None
 
-    def add(self, frame):
+    def add(self, index, frame):
         if self.total is not None:
             self.total += frame
         elif self.mean is None:

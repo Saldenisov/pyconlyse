@@ -109,10 +109,10 @@ def _matched_od(
     else:
         summed_abs = np.zeros_like(summed_base)
         matched = False
-    for index in a_ids:
+    for index in matches.scan(a_ids):
         absorption = read_abs(index)
         if observe_abs is not None:
-            observe_abs(absorption)
+            observe_abs(index, absorption)
         raw_spectrum = reference.spectrum(absorption)
         intensity = raw_spectrum.sum()
         if not np.isfinite(intensity) or intensity <= 0:

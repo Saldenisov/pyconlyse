@@ -126,3 +126,49 @@ def test_scope_detects_bad_last_flash_in_short_block(tmp_path):
         group["C2/adc"][-1, -1] = 120
         with pytest.raises(ValueError, match="Clipped C2"):
             pd.pulse_features(handle)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_paired_scan_has_bounded_lookahead_and_keeps_unmatched_means(reverse):
+    from utilities.dataio.vd2_default_od import combined_od
+
+    rng = np.random.default_rng(411)
+    raw = rng.integers(10, 300, size=(198, 17, 38), dtype=np.uint16)
+    raw[13:17] = 0
+    raw[38:44] = raw[37]  # Ties across a window boundary.
+    dark = np.full((17, 38), 3.0)
+    ids = np.arange(len(raw))
+    abs_ids = ids[(ids % 2 == int(reverse)) & (ids < 138) & (ids % 7 != 3)]
+    base_ids = ids[(ids % 2 != int(reverse)) & (ids % 5 != 2)]
+    expected = od.calculate(
+        (abs_ids, raw.__getitem__),
+        (base_ids, raw.__getitem__),
+        dark,
+        od.SPECTRAL_SUM,
+        od.log10_ratio,
+        (1, 21),
+        2,
+    )
+    average = od.log10_ratio(
+        raw[base_ids].mean(axis=0) - dark, raw[abs_ids].mean(axis=0) - dark
+    )
+    observed = set()
+
+    def read_base(index):
+        observed.add(index)
+        return raw[index]
+
+    def read_abs(index):
+        assert observed == set(base_ids[base_ids <= index + od.MATCH_WINDOW * 2])
+        return raw[index]
+
+    result, matched = combined_od(
+        (abs_ids, read_abs),
+        (base_ids, read_base),
+        dark,
+        {"start": 1, "stop": 21},
+        paired=True,
+    )
+    assert observed == set(base_ids)
+    assert result.tobytes() == average.tobytes()
+    assert matched.tobytes() == expected.tobytes()
