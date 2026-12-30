@@ -285,8 +285,16 @@ class TreatmentDataService(
             # runtime lock, then format and publish after releasing it.
             info = runtime["result_info"]
             payload = self._build_ascii_export(runtime["result"], info)
-            precision = "%.12g" if getattr(info, "photodiode", False) else "%.4f"
+        return self._publish_ascii(payload, info, session_state, before_publish)
 
+    def save_computed_od(self, data, info, session_state):
+        """Publish a file-only result without building or retaining a UI preview."""
+        payload = self._build_ascii_export(data, info)
+        return self._publish_ascii(payload, info, session_state)
+
+    @staticmethod
+    def _publish_ascii(payload, info, session_state, before_publish=None):
+        precision = "%.12g" if getattr(info, "photodiode", False) else "%.4f"
         raw_save_folder = str(session_state.get("save_folder") or "").strip()
         save_file_name = Path(str(session_state.get("save_file_name") or "")).name
         if not raw_save_folder:

@@ -9,6 +9,7 @@ import numpy as np
 
 from treatment_service import TreatmentDataService
 from treatment_spectral_od import SPECTRAL_SUM, default_reference, paired_reference
+from utilities.dataio.vd2_default_od import standard_exports
 from vd2_sample_notes import export_stem
 from vd2_project_inspection import inspect_export_inputs
 from vd2_project_manifest import record_project_treatment
@@ -77,25 +78,45 @@ def _process_default_results(project, sample, report):
         modes = [("averaged", "average"), (SPECTRAL_SUM, "spectral")]
         if paired and sample.get("photodiode_mode") == "correct":
             modes.extend([("paired_spectral", "paired_spectral"), ("photodiode_2d", "photodiode_2d")])
+        pending = {}
         for mode, suffix in modes:
             existing = sample["result_paths"].get(mode)
             if existing and Path(existing).parent == destination:
                 saved_paths[mode] = existing
-                continue
+            else:
+                pending[mode] = suffix
+        prepared = {}
+        if "averaged" in pending and SPECTRAL_SUM in pending:
+            try:
+                prepared = standard_exports(paths, paired)
+            except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):
+                # Retry independently so a bad reference cannot suppress a valid average.
+                pass
+        for mode, suffix in pending.items():
             reference = None
             try:
-                if mode in ("paired_spectral", "photodiode_2d"):
+                if mode in prepared:
+                    reference = prepared[mode][2]
+                elif mode in ("paired_spectral", "photodiode_2d"):
                     from utilities.dataio.vd2_photodiode import reference_region
                     with h5py.File(source, "r") as handle:
-                        reference = {**reference_region(handle), "source": paths[role]}
+                        reference = reference_region(handle)
                 elif mode == SPECTRAL_SUM:
                     with h5py.File(source, "r") as handle:
                         reference = paired_reference(handle) if paired else default_reference(handle)
+                if reference is not None:
                     reference = {**reference, "source": paths[role]}
                 state = {**procedure, "calc_mode": mode, "spectral_reference": reference,
                          "save_file_name": _available_name(destination, f"{stem}_{suffix}")}
-                service.calc_abs(runtime, state)
-                saved = service.save_result(runtime, state)
+                if mode in prepared:
+                    data, info, _ = prepared.pop(mode)
+                    try:
+                        saved = service.save_computed_od(data, info, state)
+                    finally:
+                        del data
+                else:
+                    service.calc_abs(runtime, state)
+                    saved = service.save_result(runtime, state)
                 saved_paths[mode] = saved["save_path"]
                 record_project_treatment(
                     {**provenance, "calc_mode": mode,

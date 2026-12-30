@@ -55,14 +55,19 @@ def recorded_paired_reference(metadata, height, width):
     return {**value, "start": start, "stop": stop} if reference_columns(value, width) else {"start": start, "stop": stop}
 
 
+def h5_maps(opener, handle, info, include_excluded=False):
+    """Return the active frame IDs and a reader valid while handle is open."""
+    raw = handle["raw_data"]
+    indices = (np.arange(len(raw)) if include_excluded
+               else np.flatnonzero(opener._selection_mask(handle, len(raw))))
+    return indices, lambda index: opener._reorient_data2d(raw[index], info)
+
+
 @contextmanager
 def maps(opener, path, info, h5py, include_excluded=False):
     if H5Opener is not None and isinstance(opener, H5Opener):
         with h5py.File(path, "r") as handle:
-            raw = handle["raw_data"]
-            mask = opener._selection_mask(handle, len(raw))
-            indices = np.flatnonzero(mask) if not include_excluded else np.arange(len(raw))
-            yield indices, lambda index: opener._reorient_data2d(raw[index], info), handle
+            yield (*h5_maps(opener, handle, info, include_excluded), handle)
         return
 
     def read(index):
@@ -79,13 +84,24 @@ def maps(opener, path, info, h5py, include_excluded=False):
 
 def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_stride=None, column_window=None):
     """The ABS frames only receive the common BRUIT subtraction."""
+    return _matched_od(
+        abs_frames, base_frames, noise, mode, log_ratio, window,
+        frame_stride, column_window,
+    )
+
+
+def _matched_od(
+    abs_frames, base_frames, noise, mode, log_ratio, window, frame_stride,
+    column_window, *, observe_abs=None, observe_base=None,
+):
+    """Observe each active map once, before brightness rejection or matching."""
     a_ids, read_abs = abs_frames
     b_ids, read_base = base_frames
     if not len(a_ids) or not len(b_ids):
         raise ValueError("Brightness matching requires active ABS and BASE frames")
     reference = ReferenceWindow(noise, window, column_window)
     radius = None if frame_stride is None else MATCH_WINDOW * frame_stride
-    matches = BaseMatches((b_ids, read_base), reference, radius)
+    matches = BaseMatches((b_ids, read_base), reference, radius, observe_base)
     individual = mode == SPECTRAL_INDIVIDUAL
     summed_base = np.zeros_like(noise, dtype=float)
     if individual:
@@ -95,6 +111,8 @@ def calculate(abs_frames, base_frames, noise, mode, log_ratio, window, frame_str
         matched = False
     for index in a_ids:
         absorption = read_abs(index)
+        if observe_abs is not None:
+            observe_abs(absorption)
         raw_spectrum = reference.spectrum(absorption)
         intensity = raw_spectrum.sum()
         if not np.isfinite(intensity) or intensity <= 0:
@@ -210,8 +228,8 @@ def paired_reference(handle):
     return reference if reference is not None else default_reference(handle)
 
 
-def paired_od(handle, indices, read, mode, reference=None):
-    """Calculate OD using the stored beam labels and the recorded mean Bruit."""
+def paired_inputs(handle, indices):
+    """Check the embedded background and phase labels for a paired recording."""
     noise = np.asarray(handle["background"], dtype=float)
     shape = (len(handle["wavelengths"]), len(handle["timedelays"]))
     if noise.shape != shape or not np.isfinite(noise).all():
@@ -219,6 +237,12 @@ def paired_od(handle, indices, read, mode, reference=None):
     abs_ids, base_ids = paired_frames(indices, handle, True)
     if not len(abs_ids) or not len(base_ids):
         raise ValueError("Paired H5 requires active ABS and BASE frames")
+    return noise, abs_ids, base_ids
+
+
+def paired_od(handle, indices, read, mode, reference=None):
+    """Calculate OD using the stored beam labels and the recorded mean Bruit."""
+    noise, abs_ids, base_ids = paired_inputs(handle, indices)
     if mode == "averaged":
         def average(ids):
             total = np.zeros_like(noise)
