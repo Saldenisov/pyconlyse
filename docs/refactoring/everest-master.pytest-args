@@ -34,6 +34,9 @@ tests/unit/test_vd2_coordinator.py
 tests/web/test_vd2_coordinator_preview.py
 tests/web/test_vd2_prepare_idempotence.py
 tests/unit/test_vd2_sequence_processing.py
+tests/unit/test_vd2_conversion_io.py
+tests/unit/test_vd2_frame_sum.py
+tests/unit/test_hamamatsu_reader.py
 tests/unit/test_tango_declarations.py
 tests/web/test_vd2_dg645_timing.py
 tests/device_servers/instruments/test_dg645_recovery.py

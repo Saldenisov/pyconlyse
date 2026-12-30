@@ -605,6 +605,34 @@ Baseline comparisons matched 576 brightness-matching cases and 48 binned-correct
 
 The offline suites passed 2,755 main tests in 378.25 s and 459 additional Web tests in 106.97 s. The main suite now includes 21 more cases. The existing pytest isolation and XP receiver warnings remain. These validation times include unrelated tests and other host activity. No production service or hardware state changed.
 
+## Hamamatsu acquisition files and detector means · 30 December 2026
+
+The comparison starts at `54ccfcd20`. During conversion the previous VD2 worker wrote a private H5, verified its contents, then copied the entire file into the destination directory. The worker now verifies a temporary sibling and publishes that file directly. It still compares every converted map with an independent HIS read, checks both fingerprints, flushes the file and rejects replacement of an existing result. A competing writer's output must pass verification. Source retirement still requires a separate check after the manifest update.
+
+| Local HIS comparison | Before | After |
+|---|---:|---:|
+| Complete H5 size, bytes | 9,249,340 | 6,390,494 |
+| Median conversion and verification time, ms | 951.9 | 652.6 |
+| Opens per 32-frame scan with a warm header | 32 | 1 |
+| Median scan time, ms | 6.43 | 1.67 |
+| Readers still reachable after discarding 32 readers | 32 | 0 |
+| Traced allocations remaining after collection, MiB | 8.213 | 0.003 |
+
+The local conversion used 12 synthetic signed 16-bit frames of 640 × 508 pixels, with counts from 10 to 2,999. Three trials per version produced identical raw values and metadata. The new converter reuses the input buffer and shuffles bytes before gzip level 4. Both versions use float64 detector storage and one frame per chunk in the acquisition dimension. Eliminating the publication copy saves one full read and one full write of the completed container. File sizes and application requests do not measure physical disk traffic.
+
+The scan used seven trials per version on 32 synthetic 256 × 128 frames. The retention check averaged the same input with 32 separate readers, then dropped the readers and results before garbage collection. An opener can now retain one private mean up to 8 MiB. File identity, size and timestamps determine reuse. Callers receive independent, writable maps. Tests cover same-size replacements, progress callbacks, truncation, signed pixel formats, the legacy mean offset and the final duplicated frame for odd-length pair iteration.
+
+The archive check used the first four signal frames and nine Bruit frames from each of four air runs in `E:/DATA_VD2/20261222_Air_WS10_gratings`. Repacking these 52 maps in memory with the two HIS compression settings changed the raw dataset payload from 23,261,574 to 17,183,683 bytes (−26.1%). Pixel values and grouped means matched. The originals were opened read-only. This comparison excludes metadata and does not change the live paired writer.
+
+| Reduction on 13 synthetic 640 × 508 float64 frames | Peak traced MiB | Median ms |
+|---|---:|---:|
+| Bruit and recovery, groups of four | 14.95 → 6.46 | 120.11 → 123.93 |
+| Fluorescence, groups of eight | 24.87 → 7.01 | 115.40 → 116.74 |
+
+Each reduction used three alternating timing trials and three allocation trials on an in-memory H5 with shuffled, gzip-compressed 1 × 128 × 128 chunks. The reduction reads complete rows of chunks within each group. This preserves summation order at each pixel and avoids splitting a chunk between row reads. The 2 MiB target applies to the input strip. One chunk row can exceed it. Contiguous sequences keep reads up to 16 MiB together. The small increase in median time accompanied the reduction in peak temporary allocations. These measurements exclude native caches and process RSS.
+
+Across 45 synthetic HIS sequences, the updated and baseline readers agreed on single maps, sequential and paired frames, averages, axes, writability and timestamps. The comparison covered signed 8-, 16- and 32-bit pixels, three geometries and five frame counts. The offline suites passed 2,796 main tests in 290.25 s and 459 additional Web tests in 69.85 s. The main suite now includes 41 additional cases. The existing pytest isolation and XP receiver warnings remain. No production service, site configuration or hardware state changed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.
