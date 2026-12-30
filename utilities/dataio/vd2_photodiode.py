@@ -195,15 +195,7 @@ def calibrated_response(profile, times, wavelengths):
     return columns, beta @ basis(times).astype(float).T
 
 
-def corrected_od(h, indices, read, reference=None, *, use_diode=True):
-    """Pool adjacent pairs with the same spectral normalization in both modes."""
-    if not all(key in h for key in ("background", "beam_on", "raw_data", "metadata")):
-        raise ValueError("Select paired VD2 H5 with a recorded Bruit")
-    region = reference_region(h, reference)
-    rows = slice(region["start"], region["stop"])
-    times, wave = h["timedelays"][:], h["wavelengths"][:]
-    left, right = reference_columns(region, len(wave)) or (0, len(wave))
-    machine = json.loads(h["metadata"].attrs.get("machine_before", "{}"))
+def _band_limits(h, machine, times, wave, rows, use_diode):
     if use_diode:
         features = pulse_features(h)
         g = h["oscilloscope"]
@@ -212,50 +204,103 @@ def corrected_od(h, indices, read, reference=None, *, use_diode=True):
         columns, response = calibrated_response(profile, times, wave)
         # Re-anchor the trained profile at the current operator-selected rows.
         response -= response[:, :, rows].mean(axis=-1, keepdims=True)
-    else:
-        valid = machine.get("spectral_valid_columns") or machine.get("spectral_calibration", {}).get("valid_columns")
-        first, end = valid if valid is not None else (0, len(wave)-1)
-        columns = slice(((first + WIDTH - 1) // WIDTH) * WIDTH, ((end + 1) // WIDTH) * WIDTH)
-        if columns.stop <= columns.start:
-            raise ValueError("No calibrated 16-column band in this recording")
-    # Edge bands use only the operator-selected pixels, never light outside the box.
-    pixels = np.arange(columns.start, columns.stop).reshape(-1, WIDTH)
-    weights = ((pixels >= left) & (pixels < right)).astype(float)
-    used = weights.any(1)
-    if not used.any():
-        raise ValueError("Spectral reference does not overlap the calibrated detector bands")
-    weights /= np.maximum(1, weights.sum(1, keepdims=True))
-    centers = (wave[pixels] * weights).sum(1)[used]
-    dark = h["background"][columns].astype(float)
+        return columns, features, response
+
+    valid = machine.get("spectral_valid_columns") or machine.get(
+        "spectral_calibration", {}
+    ).get("valid_columns")
+    first, end = valid if valid is not None else (0, len(wave) - 1)
+    columns = slice(
+        ((first + WIDTH - 1) // WIDTH) * WIDTH, ((end + 1) // WIDTH) * WIDTH
+    )
+    if columns.stop <= columns.start:
+        raise ValueError("No calibrated 16-column band in this recording")
+    return columns, None, None
+
+
+class _BandOD:
+    """One correction's calibrated band, dark pixels and accumulated pair totals."""
+
+    def __init__(self, h, machine, region, use_diode):
+        self.rows = slice(region["start"], region["stop"])
+        times, wave = h["timedelays"][:], h["wavelengths"][:]
+        left, right = reference_columns(region, len(wave)) or (0, len(wave))
+        columns, self.features, self.response = _band_limits(
+            h, machine, times, wave, self.rows, use_diode
+        )
+        # The operator's range intersects a contiguous set of complete bands.
+        # Keep partially covered edge bands, weighting only their selected pixels.
+        pixels = np.arange(columns.start, columns.stop).reshape(-1, WIDTH)
+        weights = ((pixels >= left) & (pixels < right)).astype(float)
+        used = weights.any(1)
+        if not used.any():
+            raise ValueError("Spectral reference does not overlap the calibrated detector bands")
+        weights /= np.maximum(1, weights.sum(1, keepdims=True))
+        self.centers = (wave[pixels] * weights).sum(1)[used]
+        self.used = used
+        self.weights = weights[used]
+        self.columns = slice(pixels[used][0, 0], pixels[used][-1, -1] + 1)
+        self.dark = h["background"][self.columns].astype(float, copy=False)
+        self.total_a = np.zeros((len(self.centers), len(times)))
+        self.total_b = np.zeros_like(self.total_a)
+
+    def spectrum(self, frame):
+        image = (frame[self.columns] - self.dark).reshape(
+            len(self.centers), WIDTH, self.total_a.shape[1]
+        )
+        data = np.einsum("ij,ijk->ik", self.weights, image)
+        if not np.all(data[:, self.rows].sum(1) > 0):
+            raise ValueError("Insufficient light in the selected spectral reference")
+        return data
+
+    def accumulate(self, ia, ib, a, b):
+        b *= a[:, self.rows].sum(1, keepdims=True) / b[:, self.rows].sum(1, keepdims=True)
+        if self.features is not None:
+            delta = np.log(self.features[ia] / self.features[ib])
+            b *= np.exp(np.einsum("i,ijk->jk", delta, self.response)[self.used])
+        self.total_a += a
+        self.total_b += b
+
+    def result(self, count):
+        a, b = self.total_a, self.total_b
+        if not count or not np.all((a > 0) & (b > 0) & np.isfinite(a) & np.isfinite(b)):
+            raise ValueError("No complete active pairs or insufficient light for spectral correction")
+        return np.log10(b / a), self.centers, count
+
+
+def _corrections(h, indices, read, reference, modes):
+    if not all(key in h for key in ("background", "beam_on", "raw_data", "metadata")):
+        raise ValueError("Select paired VD2 H5 with a recorded Bruit")
+    region = reference_region(h, reference)
+    machine = json.loads(h["metadata"].attrs.get("machine_before", "{}"))
+    bands = [_BandOD(h, machine, region, use_diode) for use_diode in modes]
     roles = h["beam_on"][:]
     if len(roles) != len(h["raw_data"]):
         raise ValueError("Missing ABS/BASE labels")
     selected = set(indices)
-    total_a = np.zeros((len(centers), len(times)))
-    total_b = np.zeros_like(total_a)
 
-    def spectrum(i):
-        image = (read(i)[columns] - dark).reshape(len(pixels), WIDTH, len(times))
-        data = np.einsum("ij,ijk->ik", weights, image)[used]
-        if not np.all(data[:, rows].sum(1) > 0):
-            raise ValueError("Insufficient light in the selected spectral reference")
-        return data
+    def spectra(index):
+        frame = read(index)
+        return [band.spectrum(frame) for band in bands]
 
     count = 0
-    for i in range(0, len(roles)-1, 2):
+    for i in range(0, len(roles) - 1, 2):
         if i not in selected or i + 1 not in selected:
             continue
-        if sorted(roles[i:i+2]) != [0, 1]:
+        if sorted(roles[i:i + 2]) != [0, 1]:
             raise ValueError("Missing ABS/BASE labels")
-        ia, ib = (i, i+1) if roles[i] else (i+1, i)
-        a, b = spectrum(ia), spectrum(ib)
-        b *= a[:, rows].sum(1, keepdims=True) / b[:, rows].sum(1, keepdims=True)
-        if use_diode:
-            delta = np.log(features[ia] / features[ib])
-            b *= np.exp(np.einsum("i,ijk->jk", delta, response)[used])
-        total_a += a
-        total_b += b
+        ia, ib = (i, i + 1) if roles[i] else (i + 1, i)
+        for band, a, b in zip(bands, spectra(ia), spectra(ib)):
+            band.accumulate(ia, ib, a, b)
         count += 1
-    if not count or not np.all((total_a > 0) & (total_b > 0) & np.isfinite(total_a) & np.isfinite(total_b)):
-        raise ValueError("No complete active pairs or insufficient light for spectral correction")
-    return np.log10(total_b / total_a), centers, count
+    return tuple(band.result(count) for band in bands)
+
+
+def corrected_od(h, indices, read, reference=None, *, use_diode=True):
+    """Pool adjacent pairs with the same spectral normalization in both modes."""
+    return _corrections(h, indices, read, reference, (use_diode,))[0]
+
+
+def corrected_od_both(h, indices, read, reference=None):
+    """Return paired spectral and diode-corrected maps in one camera pass."""
+    return _corrections(h, indices, read, reference, (False, True))

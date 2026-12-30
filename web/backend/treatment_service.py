@@ -50,6 +50,7 @@ from utilities.dataio import (
     OpenersTypes,
 )
 from utilities.dataio.map_mean import MapMean
+from utilities.dataio.vd2_default_od import binned_info
 
 module_logger = logging.getLogger(__name__)
 
@@ -451,10 +452,7 @@ class TreatmentDataService(
                     reference_window(reference, source)
                 result, centers, pairs = corrected_od(handle, indices, read, reference,
                                                        use_diode=mode == "photodiode_2d")
-            binned = SimpleNamespace(wavelengths=centers, wavelengths_length=len(centers),
-                                     timedelays=info.timedelays, timedelays_length=info.timedelays_length,
-                                     scaling_yunit=info.scaling_yunit, number_maps=pairs * 2, photodiode=True)
-            return result, binned, data_path
+            return result, binned_info(info, centers, pairs), data_path
         if is_h5 and mode in ("averaged", "individual", *SPECTRAL_MODES):
             with spectral_maps(opener, data_path, info, h5py, include_excluded) as (indices, read, handle):
                 if has_paired_background(handle):

@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 from pathlib import Path
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
@@ -123,4 +124,33 @@ def standard_exports(paths, paired):
     return {
         "averaged": (averaged, info, None),
         od.SPECTRAL_SUM: (matched, info, reference),
+    }
+
+
+def binned_info(info, centers, pairs):
+    """Axes and formatting for the 16-pixel spectral and photodiode results."""
+    return SimpleNamespace(
+        wavelengths=centers,
+        wavelengths_length=len(centers),
+        timedelays=info.timedelays,
+        timedelays_length=info.timedelays_length,
+        scaling_yunit=info.scaling_yunit,
+        number_maps=pairs * 2,
+        photodiode=True,
+    )
+
+
+def binned_exports(path):
+    """Compute adjacent-pair corrections after releasing the standard OD maps."""
+    from .vd2_photodiode import BASIC, MODE, corrected_od_both, reference_region
+
+    opener = H5Opener()
+    with h5py.File(path, "r") as handle:
+        info = opener.critical_info_from_handle(handle, path)
+        indices, read = od.h5_maps(opener, handle, info)
+        reference = reference_region(handle)
+        results = corrected_od_both(handle, indices, read, reference)
+    return {
+        mode: (data, binned_info(info, centers, pairs), reference)
+        for mode, (data, centers, pairs) in zip((BASIC, MODE), results)
     }

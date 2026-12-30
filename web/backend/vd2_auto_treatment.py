@@ -9,7 +9,7 @@ import numpy as np
 
 from treatment_service import TreatmentDataService
 from treatment_spectral_od import SPECTRAL_SUM, default_reference, paired_reference
-from utilities.dataio.vd2_default_od import standard_exports
+from utilities.dataio.vd2_default_od import binned_exports, standard_exports
 from vd2_sample_notes import export_stem
 from vd2_project_inspection import inspect_export_inputs
 from vd2_project_manifest import record_project_treatment
@@ -52,6 +52,19 @@ def _available_name(folder, stem):
     return name
 
 
+def _prepare_group(mode, pending, paths, paired):
+    """Share a pass only when both outputs in a group are missing."""
+    try:
+        if mode == "averaged" and SPECTRAL_SUM in pending:
+            return standard_exports(paths, paired)
+        if mode == "paired_spectral" and "photodiode_2d" in pending:
+            return binned_exports(Path(paths["ABS+BASE"]))
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):
+        # Recalculate separately so a bad reference or scope cannot hide a valid DAT.
+        pass
+    return {}
+
+
 def _process_default_results(project, sample, report):
     service = TreatmentDataService()
     runtime = uuid4().hex
@@ -86,15 +99,11 @@ def _process_default_results(project, sample, report):
             else:
                 pending[mode] = suffix
         prepared = {}
-        if "averaged" in pending and SPECTRAL_SUM in pending:
-            try:
-                prepared = standard_exports(paths, paired)
-            except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):
-                # Retry independently so a bad reference cannot suppress a valid average.
-                pass
         for mode, suffix in pending.items():
             reference = None
             try:
+                if mode not in prepared:
+                    prepared = _prepare_group(mode, pending, paths, paired)
                 if mode in prepared:
                     reference = prepared[mode][2]
                 elif mode in ("paired_spectral", "photodiode_2d"):

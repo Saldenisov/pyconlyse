@@ -192,3 +192,76 @@ def test_reanchor_and_check_operator_region(capture):
         corrected_od(h, [0, 1], read, dict(start=0, stop=30, column_start=10, column_stop=20))
     with pytest.raises(ValueError, match="reference rows"):
         corrected_od(h, [0, 1], read, dict(start=10, stop=10))
+
+
+def test_two_calibrations_reuse_each_detector_frame(capture):
+    from utilities.dataio.vd2_photodiode import corrected_od_both
+
+    h, ws = capture
+    ws.group["C2/adc"][0, 3000:3700] = 18
+    h["raw_data"][1, 242:250, 40:70] = 405
+    h["beam_on"][:] = [0, 1]
+    ref = dict(start=10, stop=20, column_start=231, column_stop=275)
+    calls = []
+
+    def read(index):
+        calls.append(index)
+        return h["raw_data"][index]
+
+    output = corrected_od_both(h, [0, 1], read, ref)
+    assert calls == [1, 0]
+    assert [len(centers) for _, centers, _ in output] == [4, 3]
+    for use_diode, (result, centers, count) in zip((False, True), output):
+        expected, waves, pairs = corrected_od(h, [0, 1], read, ref, use_diode=use_diode)
+        assert count == pairs == 1
+        np.testing.assert_array_equal(result, expected)
+        np.testing.assert_array_equal(centers, waves)
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_auto_export_of_both_corrections_with_independent_failures(
+    capture, tmp_path, monkeypatch, damaged,
+):
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "web/backend"))
+    import vd2_auto_treatment as auto
+
+    h, ws = capture
+    h["metadata"].attrs["spectral_reference"] = json.dumps(
+        dict(start=3, stop=18, column_start=245, column_stop=284)
+    )
+    ws.group["C2/adc"][0, 3000:3700] = 18
+    if damaged:
+        ws.group["C2/adc"][1, 10] = 119
+    h.flush()
+    outcome = {}
+    provenance = []
+    project = dict(project_folder=tmp_path, manifest_path="unused", project_id="project")
+    sample = dict(name="air", inputs={"ABS+BASE": h.filename}, artifact_ids={},
+                  paired=True, photodiode_mode="correct", result_paths={})
+    monkeypatch.setattr(auto, "record_project_treatment", lambda meta, *_: provenance.append(meta))
+    reads = []
+    raw_read = h5py.Dataset.__getitem__
+
+    def observe(dataset, index):
+        if dataset.name == "/raw_data":
+            reads.append(int(index))
+        return raw_read(dataset, index)
+
+    monkeypatch.setattr(h5py.Dataset, "__getitem__", observe)
+    auto._process_default_results(project, sample, outcome.update)
+    assert outcome["treatment_status"] == ("partial" if damaged else "completed"), outcome
+    paths = outcome["dat_paths"]
+    assert {"averaged", "matched_spectral_sum", "paired_spectral"} <= paths.keys()
+    assert {meta["calc_mode"] for meta in provenance} == paths.keys()
+    assert provenance[-1]["spectral_reference"]["start"] == 3
+    if damaged:
+        assert "Clipped" in outcome["treatment_warning"]
+        assert "photodiode_2d" not in paths
+    else:
+        assert len(paths) == 4
+        assert sorted(reads) == [0, 0, 1, 1]
+        expected = calculate(h)
+        actual = np.loadtxt(paths["photodiode_2d"])[1:, 1:]
+        np.testing.assert_allclose(actual, expected, rtol=5e-12, atol=1e-18)
