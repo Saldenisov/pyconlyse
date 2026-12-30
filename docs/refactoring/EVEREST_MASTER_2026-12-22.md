@@ -666,6 +666,46 @@ Each format used 19 alternating timing trials and three allocation trials per ve
 
 The offline suites passed 2,819 main tests in 218.46 s and 459 additional Web tests in 50.88 s. The main suite now covers 23 additional cases. The existing pytest assertion-rewrite warning appeared in both suites and four legacy XP receiver warnings concerned `datetime.utcnow()`. No service was restarted and no hardware commands were issued.
 
+## Detector conversion and selection exports · 30 December 2026
+
+Compared with `b9e791ad4`, the H5 converter opens its source once instead of four times. It reads axes, selection and camera data from that handle, closes it before replacement and checks the source revision before publishing. Previously a VD2 copy could retain the original hashes after casting the detector data to float64. None of the 12 hashes in the synthetic conversion below matched the copied bytes. The new converter checks all 12 against the source, including excluded frames, and preserves the original type, byte order and layout. All 12 hashes matched after reopening. An in-place request on an already canonical file still returns immediately without scanning its pixels.
+
+SAM and conversion use the same copy routine. Each job reuses a native frame buffer and reads up to 1,024 digests per block. Legacy H5 maps still use float64 output. HDF5 converts integer counts of up to 32 bits exactly, and other casts follow NumPy in chunk-aligned strips. Square maps keep the time-first storage convention across round trips. DAT conversion borrows the read-only numeric table, even when it exceeds the reader cache.
+
+| Conversion of 12 synthetic 640 × 508 uint16 frames | Baseline | Updated |
+|---|---:|---:|
+| Legacy H5 file, bytes | 9,617,850 | 6,326,830 |
+| Legacy H5 peak traced allocations, MiB | 3.142 | 0.668 |
+| H5 with frame digests, bytes | 9,618,618 | 5,964,438 |
+| H5 with frame digests peak traced allocations, MiB | 3.145 | 0.668 |
+
+The fixture used seed 42, counts from 10 to 2,999, shuffled gzip level 4 and 1 × 128 × 128 input chunks. Each allocation result covers one conversion and excludes the fixture, untracked native allocations and process RSS. All decoded counts matched in both versions. Tests also cover a 1,025-frame big-endian sequence, cancellation, altered source revision, mismatched dimensions, invalid selection length and corrupt digests. Failed conversions retained the previous destination.
+
+The first four frames of each of the four air recordings in `E:/DATA_VD2/20261222_Air_WS10_gratings` were converted from temporary excerpts with original axes, phase labels and mean Bruit. These legacy recordings have no frame hashes. Stored raw dataset bytes across the four converted excerpts fell from 9,536,461 to 6,374,262. Ordinary and brightness-matched OD maps matched the inputs byte for byte in all eight comparisons. The read-only originals retained their sizes and modification times. No H5 handle remained open after replay.
+
+### Kinetics and spectra
+
+The Web preview and both exports share the selected frame when its revision is stable. A preview followed by both exports on a completed local H5 used one open and one frame read instead of five opens and three frame reads. Both output files matched the baseline. The counters measure application requests. Physical disk traffic also depends on the filesystem cache. Selecting a calculated OD result exports that session's map. An unavailable OD result now blocks the export to prevent a silent fallback to a raw file. Text publication stages the complete output before replacing an earlier result.
+
+Range lookup searches a monotonic axis in either direction and returns offsets in the original detector order. Endpoints are included. Empty intervals are skipped and an all-empty request fails without replacing a previous result. For example, 570 ± 12 nm on [390, 520, 535, 620, 680] nm has no sample. Previously the next bin at 620 nm could be selected. Nonfinite or nonmonotonic search axes are rejected.
+
+On 128 wavelength ranges of a synthetic 640 × 508 float64 map, median calculation time fell from 11.62 to 4.54 ms over seven alternating trials. Median peak traced allocations fell from 2.079 to 1.102 MiB over three trials. Both measurements exclude reading, text formatting and publication. On 2,343 populated intervals across nonuniform ascending axes, values and range metadata matched the baseline exactly. Reversing both the axis and its pixels preserved values within absolute and relative tolerances of 1e-14.
+
+### Windows process I/O and cleanup
+
+An independent run compared `psutil.Process().io_counters()` before and after each operation in a separate Python process. The local input used the same 12 synthetic frames as above, wavelengths from 350 to 760 nm, delays from −0.2 to 1.3 and no frame hashes. The selection workload previewed frame index 2, then exported kinetics for `400 5; 550 4; 625 1` and spectra for `0.1 0.03; 0.4 0.08` in the same session. Each version had a warm-up followed by three trials with a session reset before each. All three returned identical counts within a version. Conversion was measured once per version.
+
+| Operation | Baseline bytes read | Updated bytes read | Baseline bytes written | Updated bytes written |
+|---|---:|---:|---:|---:|
+| Legacy H5 conversion | 6,113,853 | 6,093,370 | 9,616,802 | 6,326,998 |
+| Preview and two exports | 1,597,497 | 527,683 | 45,936 | 45,936 |
+
+The Windows counters include cached I/O. They measure bytes requested by the process. The storage device can see different traffic.
+
+Resetting 10,000 distinct job IDs previously retained 10,000 empty runtime entries and 5.14 MiB of traced allocations after collection. Reset now removes the entry, and the same loop retained zero entries. A separate replay of 32 preview, export and reset cycles read one frame per cycle. The final state contained no runtime entries, cached selections, open H5 handles or temporary exports. The regression test keeps an independent viewer active while repeatedly resetting finished jobs.
+
+The final offline run passed 2,865 main tests in 223.34 s and 459 additional Web tests in 51.11 s. The main suite now includes 46 additional cases. The existing assertion-rewrite warning appeared in both suites, with four further warnings about the legacy XP receivers' use of `datetime.utcnow()`. Tests used no instrument commands. No production service or site configuration changed.
+
 ## Next reviewable changes
 
 Follow dependency order within a row. Work on unrelated rows can proceed independently. Each change should leave the old entry point callable, include its offline regression case and fit in one revertible commit.

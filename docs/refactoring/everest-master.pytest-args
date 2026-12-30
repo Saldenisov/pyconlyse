@@ -105,6 +105,7 @@ tests/device_servers/motion/test_ps90_startup_availability.py
 tests/unit/test_treatment_his_streaming.py
 tests/unit/test_h5_streaming.py
 tests/unit/test_treatment_h5_publication.py
+tests/unit/test_treatment_detector_h5.py
 tests/unit/test_vd2_spectral_od_memory.py
 tests/unit/test_vd2_spectral_io.py
 tests/web/test_vd2_preview_scaling.py
