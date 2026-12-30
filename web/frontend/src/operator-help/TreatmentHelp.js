@@ -70,7 +70,7 @@ export default function TreatmentHelp() {
     </div>
     <div id="treatment-calculate">
       <h3>3 · Calculate optical density</h3>
-      <GuideEntry title="Choose the OD calculation and mark the pre-pulse reference" open>
+      <GuideEntry id="treatment-reference" title="Choose the OD calculation and mark the pre-pulse reference" open>
         <dl className="experiment-help-options">
           <dt>Matched BASE + spectral correction · OD of sums</dt><dd>Match the BASE brightness, correct the spectrum
             and combine intensities before taking the logarithm.</dd>
@@ -104,26 +104,30 @@ export default function TreatmentHelp() {
     </div>
     <div id="treatment-problems">
       <h3>Data Treatment troubleshooting</h3>
-      <GuideEntry title="The path is outside the allowed treatment roots">
+      <GuideEntry id="treatment-access" title="The server rejected the request (HTTP 401)">
+        <p>Keep this page open. Check the Web address and ask the operator to verify the server access mode.
+          If a calculation was in progress, check the job list before submitting it again.</p>
+      </GuideEntry>
+      <GuideEntry id="treatment-path" title="The path is outside the allowed treatment roots">
         <p>Use the server folder tree or the manifest browser. A path on a remote browser’s own computer may not exist
           on Everest. Verify the VD2 profile and the project root. If access is still denied, ask the operator
           to check the configured roots for the project.</p>
       </GuideEntry>
-      <GuideEntry title="A sample is disabled or a manifest input changed">
+      <GuideEntry id="treatment-input" title="A sample is disabled or a manifest input changed">
         <p>Return to Previous measurements. Wait for conversion and verification. Check the sample’s ABS/BASE and
           compatible Bruit. Refresh the tree and reopen the manifest. If an input was replaced, recheck the sample
           and reference before resubmitting. Keep the original data when verification fails.</p>
       </GuideEntry>
-      <GuideEntry title="Calculate OD is disabled or the cleaning preview is stale">
+      <GuideEntry id="treatment-cleaning" title="Calculate OD is disabled or the cleaning preview is stale">
         <p>Check the assigned inputs and the queue. Apply or reset any pending cleaning preview.
           After changing thresholds, preview again. For a matched mode, mark the pre-pulse window on the ABS image.</p>
       </GuideEntry>
-      <GuideEntry title="OD has the wrong sign, gaps or unexpected noise">
+      <GuideEntry id="treatment-signal" title="OD has the wrong sign, gaps or unexpected noise">
         <p>Check ABS and BASE assignments, the paired trigger phase, the dark background and the reference interval.
           Inspect the raw signal for saturation or near-zero intensities. A missing value does not mean zero absorption.
           Compare retained map counts and keep the original result under a different name when testing changes.</p>
       </GuideEntry>
-      <GuideEntry title="The DAT file is missing after calculation">
+      <GuideEntry id="treatment-output" title="The DAT file is missing after calculation">
         <p>For a single calculation, click Save Result and verify the destination. For a queued job, expand Queue
           and check the sample status and output path. A skipped existing result may already be on disk.
           Refresh the tree before repeating a job.</p>

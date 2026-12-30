@@ -1,3 +1,4 @@
+import HelpLink from '../operator-help/HelpLink';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createExperimentFolder, listExperimentFolders } from '../experimentFolders';
 import { cleanServerPath, serverPathParent } from '../serverPaths';
@@ -60,7 +61,7 @@ export default function VD2FolderPicker({value,onChange,disabled=false,kind='fol
           <button type="button" disabled={busy||!listing?.parent} onClick={()=>load(listing.parent)}>Up</button>
           <button type="button" disabled={busy} onClick={()=>load('')}>Data root</button>
         </form>
-        {busy&&<p role="status">Loading folders…</p>}{error&&<p role="alert">{error}</p>}
+        {busy&&<p role="status">Loading folders…</p>}{error&&<p role="alert">{error}<HelpLink topic={manifest ? 'treatment-path' : experiment === 'v0' ? 'v0-folder-check' : 'vd2-folder-check'} /></p>}
         {listing?.missing&&!manifest&&<div role="status">
           <p>Folder does not exist. Create {listing.folder} or choose an existing folder.</p>
           <button type="button" disabled={disabled||busy} onClick={create}>Create folder</button>

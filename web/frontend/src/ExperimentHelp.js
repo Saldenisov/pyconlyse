@@ -32,7 +32,7 @@ const chapters = [
     ['general-login', 'Sign in'], ['general-password', 'Change password'],
     ['general-navigation', 'Find a tool'], ['general-problems', 'Account problems'],
   ]],
-  ['help-prepare', 'Prepare Experiment', [['prepare-select', 'Choose the instrument']]],
+  ['help-prepare', 'Prepare Experiment', [['prepare-select', 'Choose the instrument'], ['measurement-review', 'Before measurement']]],
   ['help-vd2', 'VD2', [
     ['vd2-practice', 'Practice recording'], ['vd2-start', 'Start VD2'], ['vd2-lamp', 'Flash and continuous lamps'],
     ['vd2-record', 'Record a sample'], ['vd2-fluorescence', 'Fluorescence'], ['vd2-photodiode', 'Photodiode'],
@@ -87,8 +87,8 @@ function GuideImage({ src, alt, markers = [], children }) {
   </figure>;
 }
 
-function GuideStep({ title, children, open }) {
-  return <details className="experiment-help-step" open={open}>
+function GuideStep({ id, title, children, open }) {
+  return <details id={id} className="experiment-help-step" open={open}>
     <summary>{title}</summary>
     <div>{children}</div>
   </details>;
@@ -185,8 +185,18 @@ export default function ExperimentHelp({ offline = false }) {
   }
   useEffect(() => {
     // The browser may have tried to resolve a bookmarked fragment before React mounted.
-    const target = document.getElementById(window.location.hash.slice(1));
-    if (target && guide.current.contains(target)) target.scrollIntoView?.({ block: 'start' });
+    const showSection = () => {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (!target || !guide.current?.contains(target)) return;
+      if (target.matches('details.experiment-help-step')) {
+        target.open = true;
+        target.querySelector('summary')?.focus({ preventScroll: true });
+      }
+      target.scrollIntoView?.({ block: 'start' });
+    };
+    showSection();
+    window.addEventListener('hashchange', showSection);
+    return () => window.removeEventListener('hashchange', showSection);
   }, []);
 
   return <main className="experiment-help">
@@ -214,6 +224,17 @@ export default function ExperimentHelp({ offline = false }) {
         </p>
         <GeneralHelp />
         <PreparationGuide />
+        <div id="measurement-review">
+          <h3>Before measurement</h3>
+          <GuideStep title="How to read the pre-measurement checklist">
+            <p>Expand <strong>Before measurement</strong> in Acquisition. A check mark describes the current
+              form or reported status. An amber mark points to a setting to review. Follow the adjacent Help
+              link to open the matching procedure in another tab.</p>
+            <p>The checks update as you edit. They do not start a run, test the physical beam path or
+              verify folder permissions. The server still checks the requested operation at launch.
+              For a saved plan, verify its own rows in the plan editor.</p>
+          </GuideStep>
+        </div>
         <section id="help-vd2" aria-labelledby="help-vd2-title">
           <h2 id="help-vd2-title">Pump-Probe VD2</h2>
           {!offline && <ExperimentLinks experiment="VD2" />}
@@ -351,7 +372,7 @@ export default function ExperimentHelp({ offline = false }) {
               <a href="#vd2-fluorescence">Fluorescence</a><a href="#vd2-photodiode">Photodiode</a>
               <a href="#vd2-faults">Troubleshooting</a><a href="#help-start">Search all topics</a>
             </div>
-            <GuideStep title="Set the folder, sample and analysis region">
+            <GuideStep id="vd2-folder-check" title="Set the folder, sample and analysis region">
               <p>In <strong>Acquisition</strong>, select <strong>10 Hz · paired ABS/BASE</strong> for paired recording.
                 Choose the <strong>Everest folder</strong> and enter <strong>Sample name</strong>.
                 In the compact <strong>Sample stage</strong> field, enter the target in millimetres and press
@@ -368,8 +389,10 @@ export default function ExperimentHelp({ offline = false }) {
                 5 Hz accelerator trigger. Check the <strong>Burst</strong> indicator when 10 Hz Live is running
                 and during the 10 Hz recording.</p>
             </GuideStep>
-            <GuideStep title="Record at 5 Hz or 10 Hz">
+            <GuideStep id="vd2-phases" title="Record at 5 Hz or 10 Hz">
               <p><strong>5 Hz.</strong> Record <strong>Bruit</strong>, <strong>Base</strong> and <strong>Absorption</strong> separately.
+                Check <strong>Frames / HIS</strong> before each phase. Enter a whole number from 1 to 100000.
+                Wait for any pending camera operation to finish and check the conversion queue before retrying.
                 Confirm the required Faraday position for each phase. Web blocks flash pulses for Bruit.</p>
               <GuideImage src={fiveHz} alt="VD2 Acquisition at 5 Hz with separate Bruit, Base and Absorption controls">
                 Select <strong>5 Hz · separate ABS and BASE</strong> and use the three phase buttons in the recording panel.
@@ -433,11 +456,34 @@ export default function ExperimentHelp({ offline = false }) {
 
           <div id="vd2-faults">
             <h3>VD2 troubleshooting</h3>
-            <GuideStep title="The power-up or DG645 wait is still running">
+            <GuideStep id="vd2-timing" title="The power-up or DG645 wait is still running">
               <p>Check whether the current stage timer and check count are updating. Leave the existing operation running while Web
                 verifies the device. If it reports a transport error, read the failed device entry in <strong>Last operation</strong>.</p>
             </GuideStep>
-            <GuideStep title="Prepare stays on Initializing Kymera" open>
+            <GuideStep id="vd2-connection" title="Camera status unavailable or VD2 Tango disconnected">
+              <p>Check the timestamp in the error tray. If a request timed out, check the operation status first.
+                Open <strong>Hardware setup</strong> and inspect the affected device. When the instrument is idle,
+                its connection indicator offers <strong>Reconnect</strong> on right-click where supported.
+                Wait for a new readback before repeating any operation.</p>
+            </GuideStep>
+            <GuideStep id="vd2-background" title="Bruit missing or incompatible with this measurement">
+              <p>Check the sample and project folder. At 10 Hz, select <strong>Measure Bruit</strong> to record
+                a new background. With reuse selected, the server verifies the background when starting.
+                At 5 Hz, check <strong>Noise Source</strong> and the completed Bruit for this sample before Base or Absorption.</p>
+            </GuideStep>
+            <GuideStep id="vd2-reference-check" title="No spectral reference for the current setup">
+              <p>In <strong>Spectral reference</strong>, review the pre-pulse region on a calibrated image
+                and confirm the reference for the current settings. Check the grating, central wavelength,
+                time range and timing against the reference you intend to use. A single paired measurement
+                needs a confirmed reference. Fluorescence uses a dark background instead.</p>
+            </GuideStep>
+            <GuideStep id="vd2-plan-check" title="Plan interrupted or settings changed">
+              <p>Check the last completed sample and the current operation before restarting.
+                In <strong>Plan Measurement</strong>, check holder positions, gains, counts and Bruit selection.
+                Verify the optics and sweep, then apply the reviewed rows. A plan uses its saved sample rows.
+                Right-click <strong>Do Measurement</strong> to open the plan menu.</p>
+            </GuideStep>
+            <GuideStep id="vd2-kymera" title="Prepare stays on Initializing Kymera" open>
               <p>Expand the failed stage or check the current timer. Check the Kymera device state and USB connection.
                 Ensure a separate HPD-TA session has released the spectrograph before retrying Prepare.</p>
               <GuideImage src={preparationFault} alt="Expanded failed VD2 preparation with Kymera shutter readback error">
@@ -445,13 +491,13 @@ export default function ExperimentHelp({ offline = false }) {
                 the specific instrument and readback.
               </GuideImage>
             </GuideStep>
-            <GuideStep title="Preparation failed at shutter closure or Focus">
+            <GuideStep id="vd2-shutter" title="Preparation failed at shutter closure or Focus">
               <p>In <strong>Prepare Experiment → Last operation</strong>, expand the failed check to see which instrument
                 needs attention. In <strong>Hardware setup</strong>, check the camera and Kymera connections,
                 both shutter readbacks and the streak camera <strong>Mode</strong>.
                 Retry <strong>Prepare VD2</strong> after the device responds and confirms its state.</p>
             </GuideStep>
-            <GuideStep title="Flash permit unavailable or simmer unconfirmed">
+            <GuideStep id="vd2-simmer" title="Flash permit unavailable or simmer unconfirmed">
               <p>Open <strong>Hardware setup → Arduino → Check status</strong>. An unavailable controller indicates a connection problem.
                 On A0, <strong>Monitor only</strong> means the firmware blocks ARM even when a voltage is present.
                 Min and max describe recent samples. The controller checks the current input. A recovered signal
@@ -461,18 +507,18 @@ export default function ExperimentHelp({ offline = false }) {
                 readings before retrying flash permission.
               </GuideImage>
             </GuideStep>
-            <GuideStep title="Lamp flashes but the camera image is dark">
+            <GuideStep id="vd2-dark-image" title="Lamp flashes but the camera image is dark">
               <p>Verify the flash-lamp position, camera <strong>Operate</strong> mode, both shutters and DG645 output.
                 If Live is waiting for frames, check the selected trigger source. If frames arrive without light, verify the timing
                 profile for the current time range before adjusting gain.</p>
             </GuideStep>
-            <GuideStep title="Mirror move was not confirmed or the wrong lamp source is shown">
+            <GuideStep id="vd2-mirror" title="Mirror move was not confirmed or the wrong lamp source is shown">
               <p>Open <strong>Delay Lines → Zaber mirror</strong>. Check <strong>State</strong>, <strong>Position</strong> and
                 <strong> Source</strong>. If it is moving, wait for the position and source to agree.
                 If it is idle between presets, select the preset for the current time range. If a device error remains,
                 read the stage error before continuing to Live.</p>
             </GuideStep>
-            <GuideStep title="Do Measurement is disabled">
+            <GuideStep id="vd2-disabled" title="Do Measurement is disabled">
               <p>Pause over <strong>Do Measurement</strong> to see which check is blocking a single recording.
                 For a saved plan, right-click the button or focus it and press <kbd>Shift+F10</kbd>.
                 Check the message below <strong>Start measurement according to plan</strong>.
@@ -481,7 +527,7 @@ export default function ExperimentHelp({ offline = false }) {
                 In Target error mode, check the selected analysis region and reference settings. Wait for any other recording,
                 save or reference operation to finish.</p>
             </GuideStep>
-            <GuideStep title="Unprepare reports an error or retains power">
+            <GuideStep id="vd2-unprepare" title="Unprepare reports an error or retains power">
               <p>Read the failed check in <strong>Last operation</strong>. Wait for any recording or save to finish.
                 Leave retained supplies powered until the reported check can be completed.</p>
             </GuideStep>
@@ -511,14 +557,14 @@ export default function ExperimentHelp({ offline = false }) {
           </div>
           <div id="v0-record">
             <h3>Run a scan</h3>
-            <GuideStep title="Inspect a saved recording without interrupting the scan">
+            <GuideStep id="v0-resume" title="Inspect a saved recording without interrupting the scan">
               <p>Choose an earlier recording and select <strong>File OD</strong> to review the heatmap, kinetics
                 and spectrum. Check the source in the heatmap title. Select <strong>Live OD</strong> to follow
                 the running scan again. The display selection leaves acquisition running.</p>
               <p>If a scan was interrupted, first verify its sample and delay plan. Use <strong>Continue</strong>
                 when the controller offers it. <strong>Start</strong> requests a new scan.</p>
             </GuideStep>
-            <GuideStep title="Set the sample, delays and count, then click Start" open>
+            <GuideStep id="v0-folder-check" title="Set the sample, delays and count, then click Start" open>
               <ol>
                 <li>In <strong>Acquisition</strong>, choose the folder and enter <strong>Sample name</strong>.
                   Set the <strong>Sample translation stage</strong> target or click a saved position. If you enter a target,
@@ -553,7 +599,14 @@ export default function ExperimentHelp({ offline = false }) {
           </div>
           <div id="v0-faults">
             <h3>V0 troubleshooting</h3>
-            <GuideStep title="Andor or DG645 is unavailable, or Start is refused" open>
+            <GuideStep id="v0-scan-check" title="Check the delay plan, quality filter or BG_level">
+              <p>Review the point count, first and last delays, Real zero and pulses per point.
+                If the preview differs from the requested plan, check the imported delay list and configuration.
+                A dark test cannot use the quality filter. For a filtered scan, the threshold must be positive
+                and no greater than 1000 mOD. If the Andor RAW profile reports an unverified BG_level,
+                ask the instrument operator to verify the readout profile before recording.</p>
+            </GuideStep>
+            <GuideStep id="v0-hardware" title="Andor or DG645 is unavailable, or Start is refused" open>
               <p>Read the failed check in <strong>Last operation</strong>, then verify the device in <strong>Hardware</strong>.
                 If Andor is ready but Live has no spectra, verify the external triggers. If the delay plan is rejected,
                 check Real zero and the calculated stage positions before retrying.</p>
@@ -562,7 +615,7 @@ export default function ExperimentHelp({ offline = false }) {
                 and <strong>DG645</strong> under their own panels.
               </GuideImage>
             </GuideStep>
-            <GuideStep title="OWIS is locked or the delay axis did not park">
+            <GuideStep id="v0-owis" title="OWIS is locked or the delay axis did not park">
               <p>Let the client that owns the movement finish and release the axis. Repeat <strong>Unprepare V0</strong>
                 after the stage is idle. Leave OWIS powered while the result is unverified.</p>
               <GuideImage src={v0OwisLock} alt="Expanded V0 Unprepare warning about OWIS ownership lock and retained power">

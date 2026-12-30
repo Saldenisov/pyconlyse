@@ -23,6 +23,7 @@ test('a failed operation retains passed stages and exposes the original failed c
   expect(screen.getByText('Stages completed: 1 / 3')).toBeInTheDocument();
   expect(screen.getByText('1 failed checks')).toBeInTheDocument();
   expect(screen.getByText('Output 2 remains OFF')).toBeInTheDocument();
+  expect(screen.getByText('Help')).toHaveAttribute('href', '/help#v0-hardware');
 });
 
 test('legacy completed jobs with failed checks never acquire green checkmarks', () => {

@@ -1,3 +1,5 @@
+import HelpLink from '../operator-help/HelpLink';
+import MeasurementChecklist from '../operator-help/MeasurementChecklist';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmExperimentFolder } from '../experimentFolders';
@@ -103,7 +105,7 @@ function Editor({config, plan, save, cancel, title, storedError}) {
   return <Modal title="Plan Measurement" cancel={cancel}>
     <p>{title}</p>
     <small>{sampleMap.folder}</small>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}<HelpLink area="vd2" message={error} fallback="vd2-plan-check" /></p>}
     {!key && !error && <p>Loading samples…</p>}
     {key && <>
       {(available || cherenkov) && <div className="vd2-plan-bruit">
@@ -112,7 +114,7 @@ function Editor({config, plan, save, cancel, title, storedError}) {
         {cherenkov && <small>Flash blocked · Gain 20–30 · ≥40 rows before pulse
           {mode !== 'fluorescence' && ' · 30 correction rows · Auto targets P99 >10,000 counts'}</small>}
       </div>}
-      {!timingOk && <small role="alert">Check 5 Hz external sync, flash sweep ≤5 µs and II-Gain limit ≥20.</small>}
+      {!timingOk && <small role="alert">Check 5 Hz external sync, flash sweep ≤5 µs and II-Gain limit ≥20.<HelpLink topic="vd2-plan-check" /></small>}
       <div className="vd2-plan-bruit">
         <label>Bruit <select value={source} onChange={e => setSource(e.target.value)}>
           <option value="shared">{cherenkov ? 'Shared per sweep and gain' : 'Shared per gain'}</option>
@@ -124,9 +126,9 @@ function Editor({config, plan, save, cancel, title, storedError}) {
             aria-invalid={!validNoise(sharedFrames)} onChange={e => setSharedFrames(e.target.value)} />
         </label>}
       </div>
-      {!gainsOk && <small role="alert">Enter a whole II-Gain from 0 to {maxGain}.</small>}
+      {!gainsOk && <small role="alert">Enter a whole II-Gain from 0 to {maxGain}.<HelpLink topic="vd2-plan-check" /></small>}
       {!noiseOk && <small role="alert">{source === 'reuse' ? 'Missing project Bruit for a selected gain. Choose Shared per gain.'
-        : 'Enter a whole number of Bruit frames from ' + minimum + ' to 65535.'}</small>}
+        : 'Enter a whole number of Bruit frames from ' + minimum + ' to 65535.'}<HelpLink topic={mode === 'fluorescence' ? 'vd2-fluo-bruit' : 'vd2-background'} /></small>}
       <div className="vd2-plan-table"><table>
         <thead><tr><th><input type="checkbox" aria-label="Select all samples" checked={selected.length === rows.length}
           onChange={e => setRows(rows.map(r => ({...r, selected:e.target.checked})))} /></th>
@@ -165,6 +167,21 @@ function Editor({config, plan, save, cancel, title, storedError}) {
           : [...gains].map(g => 'Gain ' + g + ' × ' + sharedFrames).join(' · '))}</small>}
       <p>{selected.length} selected · {selected.every(valid) ? total + ' ' + unit.toLowerCase() +
         (mode === 'fluorescence' ? '' : ' · ' + total * 2 + ' frames') : 'Enter a whole number from 1 to ' + max + '.'}</p>
+      <MeasurementChecklist mode="VD2 · measurement plan" checks={[
+        { label: 'Selection', issue: !selected.length && 'Select one or more sample rows.',
+          value: selected.length + ' rows', topic: 'vd2-plan-check' },
+        selected.length > 0 && { label: unit, issue: !selected.every(valid) && 'Review the count on each selected row.',
+          value: total + ' across selected rows', topic: 'vd2-plan-check' },
+        { label: 'Timing', issue: !timingOk && 'Check sync and permitted sweeps.',
+          value: cherenkov ? 'Per row' : 'Current sweep', topic: 'vd2-plan-check' },
+        { label: 'II-Gain', issue: !gainsOk && 'Review the gain in each row.',
+          value: 'Within the configured limits', topic: 'vd2-plan-check' },
+        { label: 'Bruit', issue: !noiseOk && 'Check background availability or frame counts.',
+          value: source === 'reuse' ? 'Reuse requested' : perSample ? 'Per measurement' : 'Shared per gain',
+          topic: mode === 'fluorescence' ? 'vd2-fluo-bruit' : 'vd2-background' },
+      ]}>
+        Verify the row order, stage positions, grating and wavelength before starting the plan.
+      </MeasurementChecklist>
     </>}
     <small>Saved in this browser for this project. Right-click Do Measurement to start the plan.</small>
     <footer>{(plan || storedError) && <button type="button" data-help="Delete this saved plan from this browser. Recorded files stay in the project." onClick={() => apply(null)}>Clear plan</button>}
@@ -324,7 +341,7 @@ export default function useMeasurementPlan(config) {
       <small>{title}</small>
       {row && <h3>{status.index + 1} / {plan.rows.length} · {row.name} · {row.mm} mm · {plan.cherenkov && (row.sweep ?? status.initialSweep) + ' · '}
         II-Gain {plan.cherenkov && row.automatic ? 'Auto' : row.gain}</h3>}
-      <p role={status.error ? 'alert' : 'status'}>{status.message}</p>
+      <p role={status.error ? 'alert' : 'status'}>{status.message}{status.error && <HelpLink area="vd2" message={status.message} fallback="vd2-plan-check" />}</p>
       <footer>{status.done ? <>{recheckButton}<button type="button" onClick={() => setStatus(null)}>Done</button></> : <>
         <button type="button" className="stop" disabled={status.stopping} onClick={stop}>Stop plan</button>
         {status.button && <button type="button" className="primary" onClick={confirm}>{status.button}</button>}

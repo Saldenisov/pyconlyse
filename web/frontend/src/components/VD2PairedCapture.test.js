@@ -183,6 +183,8 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
 
 test('guided fixed count requires a reference and can reuse one without Live', () => {
   const view = render(<VD2PairedCapture {...props} directTango referenceConfirmed={false} />);
+  fireEvent.click(screen.getByText('Before measurement'));
+  expect(screen.getByRole('link', {name:'Help for Spectral reference'})).toHaveAttribute('href','/help#vd2-reference-check');
   const start = screen.getByRole('button', { name: 'Do Measurement' });
   expect(start.closest('[data-help]')).toHaveAttribute('data-help', expect.stringContaining('Set a spectral reference'));
   const condition = screen.getByLabelText('Stop condition');
@@ -196,6 +198,7 @@ test('guided fixed count requires a reference and can reuse one without Live', (
   expect(screen.getByLabelText('Start delay')).toBeVisible();
   fireEvent.change(condition, { target: { value: 'fixed' } });
   view.rerender(<VD2PairedCapture {...props} directTango />);
+  expect(screen.queryByText('Help for Spectral reference')).toBeNull();
   expect(start).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Edit reference' })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import HelpLink from '../operator-help/HelpLink';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AcquisitionCommands, {useAcquisitionConnection, useSupervisionVICommand, useSupervisionVISequence} from '../AcquisitionCommands';
@@ -98,7 +99,7 @@ function Steps({telemetry, onClose, sending, setSending}) {
           <Indicator red={state.returns?.[i]} /></div>)}
     </li>)}</ol>
     <p className="elyse-start-boundary">This procedure ends at RELAIS HT. Door checks, HT supply, voltage and pulses remain separate.</p>
-    {error ? <p role="alert">{error} Check the console before reopening.</p> :
+    {error ? <p role="alert">{error} Check the console before reopening.<HelpLink area="elyse" message={error} /></p> :
       <div role="status">{!checked ? 'Checking STOP ELYSE…' : sending ? 'Checking and sending…' :
         sent && !confirmed ? state.session !== sent.session ? 'Telemetry lost or restarted. Check the console.' :
         'Waiting for SuperVision confirmation · ' + startupStages[sent.next][0] :

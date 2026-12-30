@@ -107,6 +107,9 @@ test('loading saved scan settings restores the sample and XGBoost threshold with
   expect(screen.getByLabelText('Pulses / point')).toHaveValue(3);
   expect(screen.getByRole('checkbox', { name: 'Filter pulses (XGBoost)' })).toBeChecked();
   expect(screen.getByLabelText('Max predicted SD (mOD)')).toHaveValue(8);
+  fireEvent.click(screen.getByText('Before measurement'));
+  expect(screen.getByText('V0 · new scan').closest('details')).toHaveTextContent('Pulses per point · 3');
+  expect(screen.getByText('V0 · new scan').closest('details')).toHaveTextContent('Quality filter · 8 mOD');
   expect(requests('/run')).toHaveLength(0);
 });
 

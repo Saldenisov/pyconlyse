@@ -1,0 +1,46 @@
+a.operator-help-link, a.operator-help-link:visited {
+  display: inline-block;
+  margin-inline-start: .55em;
+  font: 600 12px/1.5 'Segoe UI', sans-serif;
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.vd2-phase-protocol a.operator-help-link { color: inherit; }
+a.operator-help-link > span { display: inline; }
+.operator-help-link:focus-visible, .operator-checklist > summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+details.operator-checklist {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 4px 0;
+  padding: 0;
+  border: 1px solid #8797aa70;
+  border-radius: 5px;
+  background: #7794b010;
+  color: inherit;
+  text-align: left;
+  font: 13px/1.45 'Segoe UI', sans-serif;
+}
+.operator-checklist > summary { padding: 5px 8px; cursor: pointer; overflow-wrap: anywhere; }
+.operator-checklist > summary > span { display: inline; margin-inline-start: .75em; font-size: 12px; }
+.operator-checklist .has-issues { font-weight: 600; }
+.operator-checklist > summary .has-issues { border-bottom: 2px solid #e59c28; }
+.operator-check-body { padding: 4px 9px 8px; overflow-wrap: anywhere; }
+.operator-check-body ul { list-style: none; padding: 0; margin: 4px 0; }
+.operator-check-body li {
+  display: grid;
+  grid-template-columns: 1.15em minmax(0, 1fr);
+  gap: 5px;
+  padding: 3px 0;
+  border-top: 1px solid #8797aa40;
+}
+.operator-check-mark { text-align: center; font-weight: 700; }
+.has-issues > .operator-check-mark { background: #edb04d; color: #201807; border-radius: 3px; align-self: start; }
+.operator-check-note { border-top: 1px solid #8797aa60; padding-top: 6px; font-size: 12px; }

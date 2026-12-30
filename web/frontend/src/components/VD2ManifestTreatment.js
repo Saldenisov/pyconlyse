@@ -1,3 +1,4 @@
+import HelpLink from '../operator-help/HelpLink';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchTreatmentQueue, postTreatment } from '../api/treatmentClient';
 import { namespaceToken } from '../browserWorkspaceIdentity';
@@ -128,8 +129,8 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
         onChange={value=>{setPath(value);setPlan(null);setSelected([]);}} onChoose={value=>load(value)} /></div>
       <button type="button" data-help="Read sample names, backgrounds and readiness from the selected project manifest." disabled={busy || !path.trim()} onClick={()=>load(path)}>Load manifest</button>
     </div>}
-    {error && <p role="alert">{error}</p>}
-    {queueError&&<p role="alert">{queueError}</p>}
+    {error && <p role="alert">{error}<HelpLink area="treatment" message={error} fallback="treatment-input" /></p>}
+    {queueError&&<p role="alert">{queueError}<HelpLink area="treatment" message={queueError} fallback="treatment-input" /></p>}
     {notice && <p role="status">{notice}</p>}
     {plan && <>
       <div className="vd2-manifest-samples">
@@ -146,6 +147,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
             <strong>{label}</strong>{!sample.ready && ` · ${sample.error}`}
             {sample.description && <small>{sample.description}</small>}
           </label>
+            {!sample.ready && <HelpLink area="treatment" message={sample.error} fallback="treatment-input" />}
             {usesReference && sample.ready && selected.includes(id) && <button type="button"
               disabled={busy || queue?.running} onClick={() => previewAbs(sample)}>
               {reference ? 'Edit ABS window' : 'Draw ABS window'} · {label}
@@ -187,7 +189,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
     </>}
     {queue?.jobs?.length > 0 && <ul aria-label="Manifest treatment jobs">
       {queue.jobs.map(job => <li key={job.job_id}>{job.label || job.recipe?.label} · {job.status} · {job.phase}
-        {job.error && <strong role="alert"> · {job.error}</strong>}
+        {job.error && <strong role="alert"> · {job.error}<HelpLink area="treatment" message={job.error} fallback="treatment-input" /></strong>}
         {job.saved?.save_path && <span> · {job.saved.save_path}</span>}
         {Object.entries(job.preparation?.cleaned || {}).map(([role, summary]) => (
           <small key={role}> · {role}: {summary.cleaned_measurements}/{summary.source_measurements} kept</small>

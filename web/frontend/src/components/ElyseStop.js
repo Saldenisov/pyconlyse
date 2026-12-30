@@ -1,3 +1,4 @@
+import HelpLink from '../operator-help/HelpLink';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchWithHardwareApproval } from '../api/csrfRequest';
@@ -92,7 +93,7 @@ export default function ElyseStop({ onClose }) {
         {job.status !== 'idle' && <strong>{job.status} · {job.operator}</strong>}
         {job.detail && <div>{job.detail}</div>}
       </div>
-      {job.error && <p role="alert">{job.error}</p>}
+      {job.error && <p role="alert">{job.error}<HelpLink area="elyse" message={job.error} /></p>}
       {running ? <>
         <p>Hiding this window leaves the sequence running. Cancelling stops further commands and keeps current settings.</p>
         <div className="elyse-stop-buttons">
@@ -119,7 +120,7 @@ export default function ElyseStop({ onClose }) {
       </>}
     </>}
     {!job && !error && <p>Reading shutdown status…</p>}
-    {error && <p role="alert">{error} <button type="button" disabled={busy}
+    {error && <p role="alert">{error}<HelpLink area="elyse" message={error} /> <button type="button" disabled={busy}
       onClick={() => { setError(''); setJob(null); generation.current += 1; setRefresh(n => n + 1); }}>Check status</button></p>}
   </dialog>, document.body);
 }

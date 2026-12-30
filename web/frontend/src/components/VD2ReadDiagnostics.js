@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import HelpLink from '../operator-help/HelpLink';
 
 export const DEFERRED_ACQUISITION_READ = 'VD2 operation in progress; acquisition status not queried';
 
@@ -40,7 +41,7 @@ export default function VD2ReadDiagnostics({ issues }) {
               {' · '}{entry.label}{' · '}
               {entry.resolvedAt ? <>Resolved at <time dateTime={new Date(entry.resolvedAt).toISOString()}>{new Date(entry.resolvedAt).toLocaleTimeString()}</time></> : 'Active'}
             </div>
-            <pre>{entry.message}</pre>
+            <pre>{entry.message}<HelpLink area="vd2" message={entry.label + ' ' + entry.message} fallback="vd2-connection" /></pre>
           </li>
         ))}
       </ol>

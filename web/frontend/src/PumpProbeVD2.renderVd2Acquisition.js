@@ -15,6 +15,7 @@ import { hasVd2Preview } from './vd2AlignmentMath';
 import VD2AcquisitionReference from './components/VD2AcquisitionReference';
 import VD2PairedCapture from './components/VD2PairedCapture';
 import PumpProbeHelp from './components/PumpProbeHelp';
+import HelpLink from './operator-help/HelpLink';
 import VD2AcquisitionProfiles from './components/VD2AcquisitionProfiles';
 import VD2AcquisitionSection from './components/VD2AcquisitionSection';
 import VD2AutomaticReference from './components/VD2AutomaticReference';
@@ -69,6 +70,12 @@ export function renderVd2Acquisition({
   const acquisitionTab = activeTab === 'acquisition';
   const roiView = liveTab || acquisitionTab;
   const directTango = state?.readout_backend === 'tango';
+  const hardwareCheck = {
+    label: 'Camera link', value: directTango ? 'VD2 reports prepared' : 'Camera application connected',
+    issue: !state?.connected || !state.application_running || acquisitionReadError ? 'Check the latest camera status.'
+      : directTango && (!state.coordinator?.prepared || state.coordinator.dark_checkout) ? 'Check preparation and dark checkout.' : '',
+    topic: 'vd2-connection',
+  };
   const lima = directTango && state.coordinator?.camera_backend === 'lima';
   const pairedActive = Boolean(protocol?.paired?.active);
   const measurement = protocol?.paired_measurement;
@@ -367,14 +374,14 @@ export function renderVd2Acquisition({
         onClear={clearErrors}
       />
 
-      {state?.status && <div className="vd2-startup-error" role="alert">{state.status}</div>}
+      {state?.status && <div className="vd2-startup-error" role="alert">{state.status}<HelpLink area="vd2" message={state.status} /></div>}
       {acquisitionReadError && (acquisitionReadDeferred
         ? <div className="vd2-read-deferred" role="status">Acquisition status check deferred: another VD2 operation is in progress.</div>
-        : <div className="vd2-startup-error" role="alert">Acquisition status unavailable: {acquisitionReadError}</div>)}
+        : <div className="vd2-startup-error" role="alert">Acquisition status unavailable: {acquisitionReadError}<HelpLink area="vd2" message={acquisitionReadError} fallback="vd2-connection" /></div>)}
       {state && !awaitingCameraState && !state.connected && (!directTango || !state.status) &&
         <div className="vd2-startup-error" role="alert">{directTango
           ? 'VD2 Tango coordinator is unavailable. Refresh to check the camera state.'
-          : 'RemoteEx control link is disconnected. HPD-TA may still be running; its acquisition state is unknown. Reconnect before sending camera commands.'}</div>}
+          : 'RemoteEx control link is disconnected. HPD-TA may still be running; its acquisition state is unknown. Reconnect before sending camera commands.'}<HelpLink topic="vd2-connection" /></div>}
       <VD2ReadDiagnostics issues={readIssues} />
       {(alignmentMemoryError||roiMemoryError)&&<small role="alert">{alignmentMemoryError||roiMemoryError}</small>}
 
@@ -488,6 +495,7 @@ export function renderVd2Acquisition({
             </div>}
             <Vd2PhaseProtocol
               pairedMode={pairedMode}
+              hardwareCheck={hardwareCheck}
               fluorescence={fluorescence ? {
                 sampleMap, values: acquisitionValues,
                 output: <VD2Dg645Output compact {...manualOutput} />,
@@ -520,6 +528,7 @@ export function renderVd2Acquisition({
               sampleHolder={!pairedMode && <VD2SampleHolder sampleMap={sampleMap} disabled={stageLocked} measurement mirror sweepLamp={sweepLamp} />}
             />
             {pairedMode && <VD2PairedCapture sampleMap={sampleMap} available={protocol?.paired_available} run={protocol?.paired} settings={protocolSettings}
+              hardwareCheck={hardwareCheck}
               directTango={directTango} mode={pairedStopMode} onModeChange={setPairedStopMode}
               protocol={protocol} onBruit={() => prepareProtocolPhase('BRUIT')}
               onBruitFrames={value => updateProtocolSetting('framesPerHis', value)}

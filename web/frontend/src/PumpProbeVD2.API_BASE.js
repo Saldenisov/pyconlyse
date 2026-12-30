@@ -1,3 +1,5 @@
+import MeasurementChecklist, { destinationChecks } from './operator-help/MeasurementChecklist';
+import HelpLink from './operator-help/HelpLink';
 import { useVD2Links } from './components/VD2Reconnect';
 import useMeasurementPlan from './components/VD2MeasurementPlan';
 import VD2MeasurementDemo from './components/VD2MeasurementDemo';
@@ -372,7 +374,7 @@ function fluorescenceBruit(project, sample, values, plannedGain) {
   return options.filter(matches).sort((a,b) => (b.completed_at || '').localeCompare(a.completed_at || ''))[0];
 }
 
-function FluorescenceControls({ controls, protocol, settings, disabled, onChange, bruit, projectBruit, project, sampleHolder }) {
+function FluorescenceControls({ hardwareCheck, controls, protocol, settings, disabled, onChange, bruit, projectBruit, project, sampleHolder }) {
   const [noiseFrames, setNoiseFrames] = useState('100');
   const [measureBruit, setMeasureBruit] = useState(true);
   const [sequence, setSequence] = useState(null);
@@ -431,6 +433,21 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
       <label className="vd2-paired-check" data-help="Record a fresh dark background. Clear this to reuse a compatible completed Bruit in this project."><input type="checkbox" checked={measureBruit} disabled={locked || waiting}
         onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>
     </div>
+    {!busy && !waiting && !batch.running && <MeasurementChecklist mode="5 Hz · fluorescence" checks={[
+      hardwareCheck,
+      ...destinationChecks(settings.outputRoot, settings.runName, 'vd2-folder-check'),
+      { label: 'Fluorescence', issue: !ready && 'Check mode, external sync and availability.',
+        value: 'Operate · 5 Hz', topic: 'vd2-fluo-record' },
+      { label: 'Integrations', issue: !valid(settings.framesPerHis) && 'Use 1 to 65535 signal frames.',
+        value: settings.framesPerHis, topic: 'vd2-fluo-record' },
+      { label: 'Bruit', issue: measureBruit ? !valid(noiseFrames) && 'Use 1 to 65535 dark frames.'
+          : !bruit && 'Record a new background for these settings.',
+        value: measureBruit ? 'New · ' + noiseFrames + ' dark frames' : 'Reuse · ' + bruit?.sample, topic: 'vd2-fluo-bruit' },
+      batch.unresolved && { label: 'Plan', issue: 'Review the interrupted run.', topic: 'vd2-plan-check' },
+      (locked || settings.noteBusy) && { label: 'Recording', issue: 'Check pending work and the start button.', topic: 'vd2-disabled' },
+    ]}>
+      Verify the sample position. Check Faraday at the apparatus before confirming each prompt.
+    </MeasurementChecklist>}
     <div className="vd2-paired-live">{batch.button}
       <VD2MeasurementDemo disabled={unavailable || Boolean(invalid)} onStart={begin}
         disabledReason={invalid || (settings.noteBusy ? 'Wait for the sample note to finish saving.'
@@ -442,7 +459,7 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
         plan={batch.menu} planBlocked={unavailable ? 'Check fluorescence readiness and the project folder.' : ''}
         onStartPlan={() => batch.menu.start()} />
     </div>
-    {batch.warning && <small role="alert">{batch.warning}</small>}
+    {batch.warning && <small role="alert">{batch.warning}<HelpLink topic="vd2-plan-check" /></small>}
     {busy && protocol.phase_stop_available && <button type="button" className="vd2-stop"
       disabled={protocol.stop_requested || protocol.status === 'saving'} onClick={controls.stop}>
       {protocol.stop_requested ? 'Stopping…' : 'Stop measurement'}</button>}
@@ -454,7 +471,10 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
       : sameSample && protocol.phase === 'FLUORESCENCE' && protocol.status === 'completed'
         ? protocol.frame_count + ' frames saved · ' + protocol.h5_path
         : measureBruit ? 'Close Faraday before Do Measurement. Bruit is recorded first.'
-        : 'Using Bruit from ' + bruit?.sample + '.')}</small>
+        : 'Using Bruit from ' + bruit?.sample + '.')}
+      {(!ready || (!progress && (invalid || (sameSample && protocol.status === 'failed')))) &&
+        <HelpLink area="vd2" message={ready ? invalid || protocol.error : ''} fallback="vd2-fluo-record" />}
+    </small>
     {sameSample && protocol.phase === 'FLUORESCENCE' && protocol.status === 'completed' && !protocol.treatment_warning &&
       fluorescenceTreatmentUrl(protocol.h5_path, protocol.dat_paths?.fluorescence) && <a target="_blank" rel="noopener noreferrer"
         href={fluorescenceTreatmentUrl(protocol.h5_path, protocol.dat_paths?.fluorescence)}>Open fluorescence DAT in Data Treatment ↗</a>}
@@ -476,7 +496,7 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
   </>;
 }
 
-export function Vd2PhaseProtocol({ pairedMode = false, fluorescence, showNoiseSource = true, triggerRate = 5, protocol, settings, disabled, settingsDisabled=disabled, onChange, onPhaseClick, onPhaseDoubleClick, project, flashLamp, sampleHolder, serverWorkspace }) {
+export function Vd2PhaseProtocol({ hardwareCheck, pairedMode = false, fluorescence, showNoiseSource = true, triggerRate = 5, protocol, settings, disabled, settingsDisabled=disabled, onChange, onPhaseClick, onPhaseDoubleClick, project, flashLamp, sampleHolder, serverWorkspace }) {
   const desk = useContext(VD2WorkspaceContext);
   const [moreSample, setMoreSample] = useState(false);
   const foldSample = Boolean(desk);
@@ -532,7 +552,7 @@ export function Vd2PhaseProtocol({ pairedMode = false, fluorescence, showNoiseSo
       <div id={projectSettingsId} className={desk ? 'vd2-desk-project-body' : undefined} hidden={!desk && pairedMode && !projectExpanded}>
         {serverWorkspace&&<div className="vd2-server-workspace" hidden={foldSample && !serverWorkspace.error}>
           {!desk && <ServerSessionPicker load={serverWorkspace.history} onRestore={serverWorkspace.restore} disabled={settingsDisabled||active} />}
-          {serverWorkspace.error?<small role="alert">{serverWorkspace.error}</small>:<small role="status">{serverWorkspace.message||'This window has its own session.'}</small>}
+          {serverWorkspace.error?<small role="alert">{serverWorkspace.error}<HelpLink area="vd2" message={serverWorkspace.error} /></small>:<small role="status">{serverWorkspace.message||'This window has its own session.'}</small>}
         </div>}
         <div className="vd2-protocol-settings vd2-desk-project-fields">
           <div className="vd2-project-folder" onContextMenu={event => openFolderMenu(event, plannedRunFolder(settings))}>
@@ -570,10 +590,24 @@ export function Vd2PhaseProtocol({ pairedMode = false, fluorescence, showNoiseSo
           <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory(open => !open)}>History &amp; files</button>
         </div>}
       </div>
-      {fluorescence && <FluorescenceControls controls={fluorescence} protocol={protocol} settings={settings}
+      {fluorescence && <FluorescenceControls hardwareCheck={hardwareCheck} controls={fluorescence} protocol={protocol} settings={settings}
         onChange={onChange} disabled={disabled || settingsDisabled} sampleHolder={sampleHolder}
           project={project} projectBruit={fluorescenceBruit(project, null, fluorescence.values)}
         bruit={fluorescenceBruit(project, sampleRecord, fluorescence.values)} />}
+      {!pairedMode && !fluorescence && !active && <MeasurementChecklist mode={triggerRate + ' Hz · manual phases'} checks={[
+        hardwareCheck,
+        ...destinationChecks(settings.outputRoot, settings.runName, 'vd2-folder-check'),
+        { label: 'Frames per HIS', issue: !(Number.isInteger(Number(settings.framesPerHis)) &&
+            settings.framesPerHis >= 1 && settings.framesPerHis <= 100000) && 'Use 1 to 100000 frames.',
+          value: settings.framesPerHis, topic: 'vd2-phases' },
+        { label: 'Bruit source', issue: needsSampleBruit ? 'Record a sample background before Base or Absorption.'
+            : explicitSource && !selectedSource && 'Review the selected background.',
+          value: selectedSource?.sample || boundSource?.sample || 'Latest requested · check project', topic: 'vd2-background' },
+        (disabled || protocol?.queue_full || settings.noteBusy) &&
+          { label: 'Recording', issue: 'Check the camera and pending work.', topic: 'vd2-phases' },
+      ]}>
+        Verify the stage position and select each phase separately. Check the background before recording Base or Absorption.
+      </MeasurementChecklist>}
       {!pairedMode && !fluorescence && <div className="vd2-phase-buttons">
         {Object.entries(PHASE_PROTOCOLS).map(([phase, definition]) => {
           const latest = protocol?.phase === phase && protocol.sample_name === settings.runName ? protocol
@@ -620,7 +654,7 @@ export function Vd2PhaseProtocol({ pairedMode = false, fluorescence, showNoiseSo
             }}>
             <strong>{PHASE_PROTOCOLS[item.phase]?.label||item.phase}</strong> · {item.status} · {item.frames} frames
             {item.recorded_at&&<small> · {new Date(item.recorded_at).toLocaleString()}</small>}{!item.selected&&<small> · previous version</small>}
-            {item.error&&<span role="alert"> · {item.error}</span>}
+            {item.error&&<span role="alert"> · {item.error}<HelpLink area="treatment" message={item.error} /></span>}
           </div>)}
           {(sample.paired_runs || []).map(item => <div key={item.job_id}>
             <strong>Paired ABS/BASE</strong> · {item.status} · {item.pairs_recorded} pairs
@@ -640,10 +674,10 @@ export function Vd2PhaseProtocol({ pairedMode = false, fluorescence, showNoiseSo
                 : protocol.source_his_retained === true ? ' · HIS retained' : ''}</span>}
           {protocol.manifest_path && <a target="_blank" rel="noopener noreferrer" href={manifestTreatmentUrl(protocol.manifest_path)}>Project manifest ↗</a>}
           <details><summary>Files</summary>{protocol.source_his_retained !== false && <span>{protocol.his_path}</span>}{protocol.h5_path && <span>{protocol.h5_path}</span>}</details>
-          {protocol.error && <strong>{protocol.error}</strong>}
-          {protocol.cleanup_warning && <strong role="alert">{protocol.cleanup_warning}</strong>}
+          {protocol.error && <strong>{protocol.error}<HelpLink area="vd2" message={protocol.error} /></strong>}
+          {protocol.cleanup_warning && <strong role="alert">{protocol.cleanup_warning}<HelpLink area="treatment" message={protocol.cleanup_warning} /></strong>}
           {protocol.treatment_status === 'processing' && <span>Calculating DAT files…</span>}
-          {protocol.treatment_warning && <strong role="alert">{protocol.treatment_warning}</strong>}
+          {protocol.treatment_warning && <strong role="alert">{protocol.treatment_warning}<HelpLink area="treatment" message={protocol.treatment_warning} /></strong>}
         </footer>
       )}
       {folderMenu && <div className="vd2-folder-menu" role="menu" style={{ left: folderMenu.x, top: folderMenu.y }}>

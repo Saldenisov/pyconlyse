@@ -17,7 +17,7 @@ export function PreparationGuide() {
           <a href="#vd2-stop">Stop VD2</a><a href="#v0-stop">Stop V0</a>
         </div>
       </GuideEntry>
-      <GuideEntry title="A previous operation failed or the progress bar appears stuck">
+      <GuideEntry id="prepare-failed" title="A previous operation failed or the progress bar appears stuck">
         <p>Check the experiment, operation and timestamp first. Expand the failed stage and note the first
           device error. A previous failure can remain visible after a page reload. If the current operation
           is still running or its status is unknown, check its progress before submitting another request.</p>
@@ -31,7 +31,7 @@ export function RecordingReference() {
   return <>
     <div id="vd2-fluorescence">
       <h3>Fluorescence at 5 Hz</h3>
-      <GuideEntry title="Record fluorescence and subtract the dark background" open>
+      <GuideEntry id="vd2-fluo-record" title="Record fluorescence and subtract the dark background" open>
         <ol>
           <li>In <strong>Acquisition</strong>, select <strong>Fluorescence</strong>. Check the project folder,
             sample name and stage readback. The recording panel reports whether the camera is ready.</li>
@@ -46,7 +46,7 @@ export function RecordingReference() {
             Keep the H5 and the referenced background for later checks.</li>
         </ol>
       </GuideEntry>
-      <GuideEntry title="No matching project Bruit. Select Measure Bruit.">
+      <GuideEntry id="vd2-fluo-bruit" title="No matching project Bruit. Select Measure Bruit.">
         <p>Clearing <strong>Measure Bruit</strong> requests a compatible completed background from this project.
           Check the gain, time range, gate mode, grating and wavelength against the saved background.
           If no match is available, select <strong>Measure Bruit</strong> and enter a new frame count.</p>
@@ -54,7 +54,7 @@ export function RecordingReference() {
     </div>
     <div id="vd2-photodiode">
       <h3>WaveSurfer and photodiode data</h3>
-      <GuideEntry title="Choose a photodiode mode for a 10 Hz flash recording">
+      <GuideEntry id="vd2-photodiode-check" title="Choose a photodiode mode for a 10 Hz flash recording">
         <p>In <strong>Acquisition</strong>, find <strong>Photodiode</strong> in the paired recording panel.
           C1 records the DG645 E timing signal. C2 records the lamp intensity at the photodiode.</p>
         <dl className="experiment-help-options">
@@ -76,7 +76,7 @@ export function ElyseGuide() {
     <h2 id="help-elyse-title">ELYSE</h2>
     <div id="elyse-status">
       <h3>Check the source of a reading</h3>
-      <GuideEntry title="Telemetry is stale or a value appears frozen" open>
+      <GuideEntry id="elyse-telemetry" title="Telemetry is stale or a value appears frozen" open>
         <ol>
           <li>Read the mode banner. <strong>Lecture seule</strong> means read-only. A replay or a
             <strong> NOT_EXECUTED</strong> preview cannot confirm a hardware change.</li>
@@ -87,7 +87,12 @@ export function ElyseGuide() {
             watchdog status. Note the time, device and exact message for the operator.</li>
         </ol>
       </GuideEntry>
-      <GuideEntry title="Missing ACK or no confirmation after a command">
+      <GuideEntry id="elyse-ledger" title="SuperVision command history full · VI_COMMAND_LEDGER_FULL">
+        <p>Check the command journal and record the time and last confirmed operation.
+          Leave unresolved commands to the SuperVision operator. Verify the bridge session and actual
+          equipment state before any new request. Repeated clicks cannot clear the command history.</p>
+      </GuideEntry>
+      <GuideEntry id="elyse-ack" title="Missing ACK or no confirmation after a command">
         <p>A missing acknowledgement leaves the outcome unknown. Check the journal and the independent readback.
           Do not repeat a command solely because the browser timed out. Ask the operator to resolve any
           discrepancy before continuing.</p>

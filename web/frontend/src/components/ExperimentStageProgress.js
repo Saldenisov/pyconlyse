@@ -1,4 +1,5 @@
 import React from 'react';
+import HelpLink from '../operator-help/HelpLink';
 
 const LABELS = {
   V0: ['Power supplies', 'Controllers and axes', 'Newton / Shamrock and synchronization'],
@@ -44,7 +45,10 @@ export default function ExperimentStageProgress({ job, experiment }) {
     {failedChecks.length > 0 && <details className="experiment-failed-checks">
       <summary>{failedChecks.length} failed checks</summary>
       <ul>{failedChecks.map((check, index) => <li key={index}><strong>{check.step || check.label}</strong>
-        <div>{check.detail || check.status}</div></li>)}</ul>
+        <div>{check.detail || check.status}
+          <HelpLink area={experiment.toLowerCase()} message={[check.step, check.label, check.detail].join(' ')}
+            fallback="prepare-failed" />
+        </div></li>)}</ul>
     </details>}
   </section>;
 }

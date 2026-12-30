@@ -586,6 +586,8 @@ test('per-sample Bruit already saved to the queue allows Base before its H5 is r
     onChange={jest.fn()} onPhaseClick={jest.fn()} onPhaseDoubleClick={jest.fn()}
     protocol={{status:'processing',acquisition_active:false,acquisition_phase:'idle'}}
     project={{samples:[{name:'dark',bruit_reference:'saved-noise'}],bruit_options:[{id:'saved-noise',sample:'dark',status:'processing'}]}} />);
+  fireEvent.click(screen.getByText('Before measurement'));
+  expect(screen.getByText('5 Hz · manual phases').closest('details')).toHaveTextContent('Bruit source · dark');
   expect(screen.getByRole('button',{name:'Base',exact:true})).toBeEnabled();
   expect(screen.getByRole('button',{name:'Absorption',exact:true})).toBeEnabled();
 });

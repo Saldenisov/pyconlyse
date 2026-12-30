@@ -1,3 +1,4 @@
+import HelpLink from './operator-help/HelpLink';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import './AcquisitionCommands.css';
 import { CIRCULATION_CONFIRMATION, validCommandValue, sameCommandValue, describeCommandValue } from './acquisitionCommandValue';
@@ -314,11 +315,12 @@ export default function AcquisitionCommands({ client, children, onVICommand }) {
   const waterValue = { incident_ids: waterCandidates.map((item) => item.incident_id) };
   return <Context.Provider value={{ view, fresh, pending, choose, invalidateValue, permitted, supervisionSequence }}>
     {supported && view?.supervision_access?.unlocked && view?.capabilities?.['magnets.deviated.0.increase']?.reason === 'VI_COMMAND_LEDGER_FULL' &&
-      <div role="alert" className="acq-command-status">SuperVision command history full · VI_COMMAND_LEDGER_FULL. Commands blocked until a new bridge session.</div>}
+      <div role="alert" className="acq-command-status">SuperVision command history full · VI_COMMAND_LEDGER_FULL. Commands blocked until a new bridge session.<HelpLink topic="elyse-ledger" label="Aide" /></div>}
     {supported && showAlerts && <div className="acq-command-status" aria-label="Alertes commandes Acquisition">
-      {failure && <span role="alert">{failure}</span>}
+      {failure && <span role="alert">{failure}<HelpLink area="elyse" message={failure} label="Aide" /></span>}
       {last && <span>{priorLast ? 'Historique · ancienne session : ' : ''}{last.operation} : {last.outcome}{last.error ? ` · ${last.error}` : ''}
-        {last.outcome === 'INDETERMINATE' ? ' · Ne pas renvoyer la commande.' : ''}</span>}
+        {last.outcome === 'INDETERMINATE' ? <> · Ne pas renvoyer la commande.<HelpLink topic="elyse-ack" label="Aide" /></>
+          : last.error && <HelpLink area="elyse" message={last.error} label="Aide" />}</span>}
       {priorLast && unseenPrior.length > 0 && <button type="button" className="historical-notice-ack"
         aria-label="Marquer les anciennes commandes comme vues"
         title="Masquer les anciens messages sur ce navigateur. Le journal serveur et les résultats d’arrêt sont conservés."
@@ -329,7 +331,7 @@ export default function AcquisitionCommands({ client, children, onVICommand }) {
       {ledgerWarning && <span role="alert">{ledger.error || 'Intention non résolue : nouvelles commandes bloquées, sauf Arrêt General autorisé sans arrêt déjà non résolu.'}
         {ledger.intents.map((intent) => ` · ${intent.operation}${describeCommandValue(intent.operation, intent.value) ? ` = ${describeCommandValue(intent.operation, intent.value)}` : ''} · ${intent.command_id}`).join('')}
         {ledger.stop_intent && ` · Arrêt General non résolu : ${ledger.stop_intent.command_id}. Aucun second envoi ; vérifier localement si un arrêt est nécessaire.`}
-        {' '}Un historique vide ou un nouveau démarrage du serveur ne vaut pas réconciliation.</span>}
+        {' '}Un historique vide ou un nouveau démarrage du serveur ne vaut pas réconciliation.<HelpLink topic="elyse-ack" label="Aide" /></span>}
     </div>}
     {supported && waterCandidates.length > 0 && <section role="alert" aria-label="Confirmer la circulation physique de l’eau" className="acq-command-status">
       <strong>Vérifier la circulation d’eau maintenant</strong>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import HelpLink from '../operator-help/HelpLink';
 import './VD2Reconnect.css';
 
 const labels = {spectrograph:'Kymera', camera:'Streak camera', timing:'DG645', arduino:'Arduino'};
@@ -186,6 +187,7 @@ export default function VD2Reconnect({onReconnect, disabled, live, lima, coordin
   return <Links.Provider value={onReconnect ? {bind,status,setArduino} : null}>
     {onReconnect && (pending || notice) && <div className="vd2-link-feedback" role={notice?.warning ? 'alert' : 'status'}>
       {pending ? busyText[pending] : notice.text}
+      {!pending && notice?.warning && <HelpLink area="vd2" message={notice.text} fallback="vd2-connection" />}
       {!pending && <button type="button" aria-label="Dismiss connection message" onClick={() => setNotice(null)}>×</button>}
     </div>}
     {children}

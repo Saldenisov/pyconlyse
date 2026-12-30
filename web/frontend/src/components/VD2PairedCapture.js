@@ -1,4 +1,6 @@
 import useMeasurementPlan from './VD2MeasurementPlan';
+import MeasurementChecklist, { destinationChecks } from '../operator-help/MeasurementChecklist';
+import HelpLink, { errorTopic } from '../operator-help/HelpLink';
 import { confirmExperimentFolder } from '../experimentFolders';
 import { useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -66,7 +68,7 @@ function measurementProgress(measurement, protocol, run, pending) {
 }
 
 export default function VD2PairedCapture({
-  available, sampleMap, directTango = false, mode, onModeChange, run, settings, disabled, roi, preview, protocol, onUpdate, onStop, onBruit,
+  available, sampleMap, directTango = false, mode, onModeChange, run, settings, disabled, roi, preview, protocol, onUpdate, onStop, onBruit, hardwareCheck,
   cameraIdle, live, liveStarting, liveBlocked, onLive, flashLamp, dg645, sampleHolder, instrumentSettings,
   correction, correctionRange, correctionFixed,
   referenceConfirmed, canFixCorrection, canConfirmReference,
@@ -324,6 +326,22 @@ export default function VD2PairedCapture({
           </select>
         </label>}
       </div>}
+      {!active && !guidedActive && !plan.running && <MeasurementChecklist mode="10 Hz · single ABS/BASE recording" checks={[
+        hardwareCheck,
+        ...destinationChecks(settings.outputRoot, settings.runName, 'vd2-folder-check'),
+        {label:'Acquisition', issue:acquisitionReason, value:'No pending operation or analysis blocker',
+          topic:errorTopic('vd2', acquisitionReason, 'vd2-disabled')},
+        {label:mode === 'precision' ? 'Pair limit' : 'Pairs', issue:!validLimit && 'Use a whole number from 1 to 10000.',
+          value:pairLimit === null ? 'No limit set' : `${pairLimit} pairs · ${2 * pairLimit} frames`, topic:'vd2-disabled'},
+        directTango && {label:'Bruit', issue:!validBruit && `Use ${mode === 'precision' ? 8 : 2} to 65535 dark frames.`,
+          value:measureBruit ? `New background · ${bruitFrames} frames` : 'Reuse requested. Compatibility checked at launch.', topic:'vd2-background'},
+        {label:'Spectral reference', issue:!hasReference && 'Confirm the pre-pulse region for these settings.',
+          value:'Reference confirmed', topic:'vd2-reference-check'},
+      ]}>
+        Verify the sample position and first-frame choice. {first ? 'First frame marked ABS.' : 'First frame marked BASE.'}
+        {directTango && <> Photodiode mode: {photodiode}. <HelpLink topic="vd2-photodiode-check" label="Scope modes" /></>}
+        {plan.menu?.count > 0 && <> For a saved plan, check the rows in Plan Measurement.</>}
+      </MeasurementChecklist>}
       <div className="vd2-paired-live" role="group" aria-label="Paired acquisition actions">
         {desk?.liveSlot ? createPortal(liveButton, desk.liveSlot) : liveButton}
         {!desk && switches}
@@ -333,7 +351,7 @@ export default function VD2PairedCapture({
           {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}
         </VD2MeasurementDemo>}
       </div>
-      {plan.warning && <small role="alert">{plan.warning}</small>}
+      {plan.warning && <small role="alert">{plan.warning}<HelpLink topic="vd2-plan-check" /></small>}
       {measurement?.status === 'stopped' && !measurement.close_faraday && !active &&
         <small role="status">Stopped. Check the sample and Faraday, then use Do Measurement for a fresh run.</small>}
       {progress && <small className="vd2-measure-status" role="status">{progress.label}</small>}
@@ -406,11 +424,11 @@ export default function VD2PairedCapture({
         {targetMet && <strong className="vd2-precision-met"> · Target met at {run.precision_first_met_pair} pairs</strong>}
       </div>}
       {!showOperatorPrompt && (error || measurement?.error || (!guidedActive && run?.error))
-        && <small role="alert">{error || measurement?.error || run?.error}</small>}
-      {run?.manifest_warning && <small role="alert">{run.manifest_warning}</small>}
-      {run?.export_warning && <small role="alert">{run.export_warning}</small>}
+        && <small role="alert">{error || measurement?.error || run?.error}<HelpLink area="vd2" message={error || measurement?.error || run?.error} /></small>}
+      {run?.manifest_warning && <small role="alert">{run.manifest_warning}<HelpLink topic="treatment-input" /></small>}
+      {run?.export_warning && <small role="alert">{run.export_warning}<HelpLink topic="treatment-output" /></small>}
       {run?.treatment_status === 'processing' && <small role="status">Calculating DAT files…</small>}
-      {run?.treatment_warning && <small role="alert">{run.treatment_warning}</small>}
+      {run?.treatment_warning && <small role="alert">{run.treatment_warning}<HelpLink area="treatment" message={run.treatment_warning} /></small>}
       {!plan.running && showOperatorPrompt && <div className="vd2-modal-backdrop">
         <section className="vd2-phase-dialog" role="dialog" aria-modal="true" aria-label={operatorTitle}>
           <header><h2>{operatorTitle}</h2></header>
@@ -418,7 +436,7 @@ export default function VD2PairedCapture({
             : waitingForFaraday ? <p>{lightBlockRequired ? 'Bruit saved. Remove the physical light block.'
               : measurement.bruit_frames ? 'Bruit saved.' : 'Using the project Bruit.'} Open Faraday and confirm to start ABS/BASE.</p>
             : <p>{measurement.status === 'completed' && 'ABS/BASE recorded. '}Close Faraday when ready, or leave it open.</p>}
-          {(error || measurement.error) && <p role="alert">{error || measurement.error}</p>}
+          {(error || measurement.error) && <p role="alert">{error || measurement.error}<HelpLink area="vd2" message={error || measurement.error} /></p>}
           <footer>
             <button type="button" disabled={pending} onClick={() => send('measurement/acknowledge', {
               job_id: measurement.job_id, action: measurement.close_faraday ? 'left_open' : 'cancel',

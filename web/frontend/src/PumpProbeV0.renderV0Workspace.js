@@ -5,7 +5,9 @@ import AlignmentPanel from './pump-probe-v0/AlignmentPanel';
 import V0AlignmentTabs from './pump-probe-v0/V0AlignmentTabs';
 import AlignmentOdPanel from './pump-probe-v0/AlignmentOdPanel';
 import AlignmentSampleStage from './pump-probe-v0/AlignmentSampleStage';
-import QualityFilterControls from './pump-probe-v0/QualityFilterControls';
+import MeasurementChecklist, { destinationChecks } from './operator-help/MeasurementChecklist';
+import HelpLink from './operator-help/HelpLink';
+import QualityFilterControls, { qualityThreshold } from './pump-probe-v0/QualityFilterControls';
 import { phaseSpectra } from './pump-probe-v0/phaseSpectra';
 import { acquisitionWavelengthLayout } from './pump-probe-v0/acquisitionWavelength';
 import V0HardwareControls from './pump-probe-v0/V0HardwareControls';
@@ -220,10 +222,10 @@ export function renderV0Workspace({
         <div><span>run</span>{backendState?.run?.status || 'idle'}</div>
       </section>}
       {[...new Set([configurationError, actionError, backendError].filter(Boolean))].map((message) => (
-        <div className="pp-api-error" role="alert" key={message}>{message}</div>
+        <div className="pp-api-error" role="alert" key={message}>{message}<HelpLink area="v0" message={message} /></div>
       ))}
-      {delayImportError ? <div className="pp-api-error" role="alert">{delayImportError}</div> : null}
-      {backendState?.hardware_error ? <div className="pp-api-error">{backendState.hardware_error}</div> : null}
+      {delayImportError ? <div className="pp-api-error" role="alert">{delayImportError}<HelpLink topic="v0-scan-check" /></div> : null}
+      {backendState?.hardware_error ? <div className="pp-api-error">{backendState.hardware_error}<HelpLink area="v0" message={backendState.hardware_error} fallback="v0-hardware" /></div> : null}
       {activeControlMode === 'tango' && tangoRunPreview ? (
         <div className="pp-run-profile" role="status">
           RAW: track 1 → I, track 2 → II; BG_level = {tangoRunPreview.plan?.profile?.background_level};
@@ -259,7 +261,7 @@ export function renderV0Workspace({
               <div key={`${check.label}-${check.device || check.axis || check.output_id || ''}`} className={check.ok ? 'pp-hw-check-ok' : 'pp-hw-check-fail'}>
                 <b>{check.ok ? 'OK' : 'ERR'}</b>
                 <span>{check.label}</span>
-                <small>{check.detail}</small>
+                <small>{check.detail}{!check.ok && <HelpLink area="v0" message={check.label + ' ' + check.detail} fallback="v0-hardware" />}</small>
               </div>
             ))}
           </div>
@@ -294,6 +296,27 @@ export function renderV0Workspace({
               onMarkerMove={setSampleMarker}
               onOpenConfig={setDeviceConfigKey}
             />
+            {activeTab === 'acquisition' && !running && <MeasurementChecklist
+              mode={diagnosticDark ? 'V0 · dark checkout' : 'V0 · new scan'} checks={[
+                ...destinationChecks(dataFolderName, sampleName, 'v0-folder-check'),
+                { label: 'Hardware', issue: (!ready || !hardwareConfigReady || runBusy || !tangoMode ||
+                    backendState?.control_mode !== 'tango' || backendError) && 'Check preparation and Tango status.',
+                  value: 'Preparation reported ready', topic: 'v0-hardware' },
+                { label: 'Stages', issue: (sampleMoving || delayMoving || !sampleAvailable || !delayAvailable || !tangoMode)
+                    && 'Check both positions and wait for motion to finish.',
+                  value: 'Position readbacks available', topic: 'v0-owis' },
+                { label: 'Delays', issue: (delayImportError || !delayStats.pointCount || delayStats.pointCount !== delays.length)
+                    && 'Review the delay points and any import error.',
+                  value: delayStats.pointCount + ' points', topic: 'v0-scan-check' },
+                { label: 'Pulses per point', issue: (!Number.isInteger(settings.pulsesPerPoint) || settings.pulsesPerPoint < 1)
+                    && 'Use a positive whole number.', value: settings.pulsesPerPoint, topic: 'v0-scan-check' },
+                qualityFilter?.enabled && { label: 'Quality filter', issue: diagnosticDark ? 'Disable filtering for a dark checkout.'
+                    : !qualityAvailable ? 'Check filter availability.'
+                    : qualityThreshold(qualityFilter) === null && 'Choose a threshold above 0 and up to 1000 mOD.',
+                  value: qualityFilter.maxMod + ' mOD', topic: 'v0-scan-check' },
+              ]}>
+              Check the sample position, Real Zero and the full travel range. Continue uses the settings saved with the interrupted scan.
+            </MeasurementChecklist>}
           </section>
           {activeTab === 'acquisition' && <SettingsPanel
             runControls={runControls}

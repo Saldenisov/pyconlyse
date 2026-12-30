@@ -31,8 +31,8 @@ export function Instruction({ title, children, action, onAction, disabled, alter
   </>;
 }
 
-export function GuideEntry({ title, children, open }) {
-  return <details className="experiment-help-step" open={open}>
+export function GuideEntry({ id, title, children, open }) {
+  return <details id={id} className="experiment-help-step" open={open}>
     <summary>{title}</summary><div>{children}</div>
   </details>;
 }

@@ -37,6 +37,7 @@ afterEach(() => jest.restoreAllMocks());
 async function apply(label = 'Pairs') {
   fireEvent.click(screen.getByText('Plan Measurement'));
   fireEvent.change(await screen.findByLabelText(label + ' for A'), {target:{value:'71'}});
+  expect(screen.getByText('VD2 · measurement plan').closest('details')).not.toHaveAttribute('open');
   fireEvent.click(screen.getByText('Apply plan'));
   expect(screen.getByText('Plan Measurement (1)')).toBeInTheDocument();
 }
@@ -123,6 +124,10 @@ test('fluorescence has separate single and planned actions with keyboard access'
   const onRecord = jest.fn();
   render(<Vd2PhaseProtocol settings={settings} protocol={{status:'idle',fluorescence_available:true}}
     onChange={jest.fn()} fluorescence={{ready:true,sampleMap:map,values,onRecord,panels:()=>null}} />);
+  fireEvent.click(screen.getByText('Before measurement'));
+  expect(screen.getByText('5 Hz · fluorescence')).toBeVisible();
+  expect(screen.getByText(/New · 100 dark frames/)).toBeVisible();
+  expect(onRecord).not.toHaveBeenCalled();
   await apply('Integrations');
   fireEvent.click(command());
   expect(onRecord).toHaveBeenCalledWith('FLUORESCENCE_BRUIT', expect.objectContaining({frames:'100'}));

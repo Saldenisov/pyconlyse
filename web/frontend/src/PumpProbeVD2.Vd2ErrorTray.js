@@ -1,3 +1,5 @@
+import HelpLink from './operator-help/HelpLink';
+
 function Vd2ErrorTray({ errors, activeErrorId, onPrevious, onNext, onCopy, onDismiss, onClear }) {
   if (!errors.length) return null;
   const activeIndex = Math.max(0, errors.findIndex((entry) => entry.id === activeErrorId));
@@ -11,6 +13,7 @@ function Vd2ErrorTray({ errors, activeErrorId, onPrevious, onNext, onCopy, onDis
       </div>
       <pre>{entry.message}</pre>
       <div className="vd2-error-tray-actions">
+        <HelpLink area="vd2" message={entry.message} />
         <button type="button" onClick={onPrevious} disabled={errors.length < 2} title="Previous error" aria-label="Previous error">&lt;</button>
         <button type="button" onClick={onNext} disabled={errors.length < 2} title="Next error" aria-label="Next error">&gt;</button>
         <button type="button" onClick={() => onCopy(entry.message)} title="Copy error" aria-label="Copy error">Copy</button>

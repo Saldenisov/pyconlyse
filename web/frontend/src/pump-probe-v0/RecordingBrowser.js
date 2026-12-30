@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE, displayPathTail, pumpProbeRequest } from './shared';
 import RecordingSummary from './RecordingSummary';
+import HelpLink from '../operator-help/HelpLink';
 
 const activeStatuses = new Set(['preparing', 'running', 'stopping']);
 const soundSource = `${API_BASE}/data/completion-sound`;
@@ -151,7 +152,9 @@ export default function RecordingBrowser({
       </button>
       <input type="search" aria-label="Filter recordings" placeholder="Find sample" value={search}
         onChange={event => setSearch(event.target.value)} />
-      {error || openError ? <small role="alert">{error || openError}</small> : null}
+      {error || openError ? <small role="alert">{error || openError}
+        <HelpLink area="v0" message={error || openError} fallback="v0-resume" />
+      </small> : null}
       {opening && <small role="status">Opening recording…</small>}
       <ul className="pp-recording-list">
         {entries.map(entry => <li key={entry.path}>

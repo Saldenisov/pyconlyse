@@ -1,3 +1,4 @@
+import HelpLink from './operator-help/HelpLink';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -379,6 +380,8 @@ const ExperimentPreparation = () => {
     : job?.status === 'completed' ? [job.result?.message || job.phase || 'Operation completed.', ...warnings].join(' ')
     : 'Ready. Select Prepare or Unprepare.');
   const failed = Boolean(connectionError || error);
+  const relatedHelp = (failed || warnings.length > 0) && <HelpLink area={experiment.toLowerCase()} message={message}
+    fallback={operation === 'shutdown' && experiment === 'VD2' ? 'vd2-unprepare' : 'prepare-failed'} />;
   const historical = restored && job?.status !== 'running' && !restoring;
   const previousFailure = historical && !connectionError && ['failed', 'interrupted'].includes(job?.status);
   const completedAt = previousFailure && Number.isFinite(job?.updated_at) ? new Date(job.updated_at * 1000) : null;
@@ -432,13 +435,13 @@ const ExperimentPreparation = () => {
                 </time></>}
               </span>
             </summary>
-            <p>{message}</p>
+            <p>{message}{relatedHelp}</p>
             {stageProgress}
           </details>
         ) : <>
           <p className={`experiment-current-action${failed ? ' is-error' : warnings.length ? ' is-warning' : ''}`}
             role={failed ? 'alert' : 'status'} aria-live="polite" aria-atomic="true">
-            {historical && <span className="experiment-history-label">Last operation · </span>}{message}
+            {historical && <span className="experiment-history-label">Last operation · </span>}{message}{relatedHelp}
             {job?.status === 'running' && !starting ? <span role="timer" aria-label="Operation elapsed time" aria-live="off"> · {preparationElapsed(job, serverNow)}</span> : null}
             {running && job?.wait_until && !failed ? <span role="timer" aria-label="Power-up wait"> · {remaining > 0 ? `${remaining} s remaining` : 'Checking power-up completion…'}</span> : null}
           </p>
