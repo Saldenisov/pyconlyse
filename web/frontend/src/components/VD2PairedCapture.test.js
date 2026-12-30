@@ -184,6 +184,7 @@ test.each([true, false])('guided 10 Hz requires physical light blocking only whe
 test('guided fixed count requires a reference and can reuse one without Live', () => {
   const view = render(<VD2PairedCapture {...props} directTango referenceConfirmed={false} />);
   const start = screen.getByRole('button', { name: 'Do Measurement' });
+  expect(start.closest('[data-help]')).toHaveAttribute('data-help', expect.stringContaining('Set a spectral reference'));
   const condition = screen.getByLabelText('Stop condition');
   expect(start).toBeDisabled();
   expect(screen.getByLabelText('Center (nm)')).toBeVisible();

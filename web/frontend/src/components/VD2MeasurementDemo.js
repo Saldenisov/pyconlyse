@@ -44,7 +44,7 @@ function Walkthrough({ onClose }) {
   </dialog>, document.body);
 }
 
-export default function VD2MeasurementDemo({ disabled, onStart, plan, planBlocked, onStartPlan, children }) {
+export default function VD2MeasurementDemo({ disabled, disabledReason, onStart, plan, planBlocked, onStartPlan, children }) {
   const trigger = useRef(null);
   const group = useRef(null);
   const menu = useRef(null);
@@ -74,8 +74,10 @@ export default function VD2MeasurementDemo({ disabled, onStart, plan, planBlocke
 
   return <span ref={group} className="vd2-measure-action" role="group" aria-label="Measurement controls"
     tabIndex={disabled ? 0 : undefined} aria-keyshortcuts={disabled ? "Shift+F10" : undefined}
-    data-help={plan ? "Left-click for one measurement. Right-click to run a saved plan or watch the walkthrough."
-      : "Start one measurement. Right-click for the video walkthrough."}
+    data-help={menuOpen || demoOpen ? undefined : disabled && disabledReason
+      ? `${disabledReason} Right-click or press Shift+F10 for more options.`
+      : plan ? "Click for one measurement. Right-click or press Shift+F10 for a saved plan or the walkthrough."
+      : "Start one measurement. Right-click or press Shift+F10 for the walkthrough."}
     onContextMenu={openMenu} onKeyDown={event => {
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openMenu(event);
       if (menuOpen && ['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
@@ -105,14 +107,18 @@ export default function VD2MeasurementDemo({ disabled, onStart, plan, planBlocke
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
       {plan && <>
         <button type="button" role="menuitem" disabled={!canStartPlan}
+          data-help={canStartPlan ? 'Review the saved rows and current instrument settings before confirming the plan.'
+            : plan.warning || (!plan.count ? 'Create a plan first.' : planBlocked || 'Finish the current operation before starting the plan.')}
           onClick={() => { setMenuOpen(false); onStartPlan(); }}>Start measurement according to plan</button>
         <small>{plan.warning || (!plan.count ? 'Create a plan first.' :
           plan.count + (plan.count === 1 ? ' measurement' : ' measurements') + ' · ' + plan.title)}</small>
         {plan.count > 0 && !plan.warning && planBlocked && <small>{planBlocked}</small>}
         <button type="button" role="menuitem" disabled={plan.blocked}
+          data-help="Review the samples, positions and frame counts saved in this browser."
           onClick={() => { setMenuOpen(false); plan.edit(); }}>{plan.count ? 'Edit plan' : 'Plan Measurement'}</button>
       </>}
       <button type="button" role="menuitem"
+        data-help="Watch the recording procedure without sending any commands."
         onClick={() => { setMenuOpen(false); setDemoOpen(true); }}>Show step-by-step demo</button>
     </span>}
     {demoOpen && <Walkthrough onClose={() => {

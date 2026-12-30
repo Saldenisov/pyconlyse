@@ -378,6 +378,9 @@ export default function Elyse({ client = elyseSupervisionClient, persistUi = cli
       minutes={displayHistory.minutes} videoClient={videoClient} />}
     <main className={`elyse-workspace${telemetryView ? ' elyse-workspace--telemetry' : ''}${liveView ? ' elyse-workspace--live' : ''}`}><nav className="elyse-primary-tabs" role="tablist" aria-label="Pages SuperVision">
       {TABS.map(([id, label]) => <button type="button" role="tab" aria-label={label} aria-selected={activeTab === id}
+        data-help={id === 'journal' ? 'Consulter les erreurs et les informations du watchdog. Vérifier la date du dernier événement.'
+          : id === 'telemetry' ? 'Vérifier la source et la fraîcheur des données reçues depuis Acquisition.'
+          : id === 'diagnostics' ? 'Ouvrir les vues de diagnostic. Vérifier le mode affiché avant toute intervention.' : undefined}
         className={`${activeTab === id ? 'is-active' : ''}${id === 'business' ? ' elyse-business-tab' : ''}${id === 'telemetry' ? ' elyse-telemetry-tab' : ''}`}
         onClick={() => setActiveTab(id)} key={id}><Lamp /><span>{id === 'diagnostics' ? 'Contrôle / Diag / FISO' : label}</span></button>)}
     </nav><section className="elyse-primary-view" role="tabpanel" aria-label={TABS.find(([id]) => id === activeTab)[1]}>

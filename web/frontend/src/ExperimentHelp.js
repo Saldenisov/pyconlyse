@@ -5,6 +5,7 @@ import GeneralHelp from './operator-help/GeneralHelp';
 import Vd2Practice from './operator-help/Vd2Practice';
 import TreatmentHelp from './operator-help/TreatmentHelp';
 import GuideVideos from './operator-help/GuideVideos';
+import { ElyseGuide, PreparationGuide, RecordingReference } from './operator-help/OperatorReference';
 import streakCamera from './assets/experiment-help/streak-camera.jpeg';
 import prepareChoice from './assets/experiment-help/vd2-prepare-current.jpg';
 import powerUpWait from './assets/experiment-help/vd2-power-up-wait.jpg';
@@ -31,14 +32,17 @@ const chapters = [
     ['general-login', 'Sign in'], ['general-password', 'Change password'],
     ['general-navigation', 'Find a tool'], ['general-problems', 'Account problems'],
   ]],
+  ['help-prepare', 'Prepare Experiment', [['prepare-select', 'Choose the instrument']]],
   ['help-vd2', 'VD2', [
     ['vd2-practice', 'Practice recording'], ['vd2-start', 'Start VD2'], ['vd2-lamp', 'Flash and continuous lamps'],
-    ['vd2-record', 'Record a sample'], ['vd2-stop', 'Stop VD2'], ['vd2-faults', 'Troubleshoot VD2'],
+    ['vd2-record', 'Record a sample'], ['vd2-fluorescence', 'Fluorescence'], ['vd2-photodiode', 'Photodiode'],
+    ['vd2-stop', 'Stop VD2'], ['vd2-faults', 'Troubleshoot VD2'],
   ]],
   ['help-treatment', 'Data Treatment', [
     ['treatment-lab', 'Practice analysis'], ['treatment-load', 'Open data'], ['treatment-clean', 'Clean frames'],
     ['treatment-calculate', 'Calculate OD'], ['treatment-save', 'Save results'], ['treatment-problems', 'Troubleshoot analysis'],
   ]],
+  ['help-elyse', 'ELYSE', [['elyse-status', 'Telemetry and ACK']]],
   ['help-v0', 'V0', [
     ['v0-start', 'Start V0'], ['v0-record', 'Run a scan'], ['v0-stop', 'Stop V0'], ['v0-faults', 'Troubleshoot V0'],
   ]],
@@ -90,24 +94,35 @@ function GuideStep({ title, children, open }) {
   </details>;
 }
 
+function searchable(text) {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
 function HelpSearch({ guide }) {
   const [search, setSearch] = useState({ query: '', results: [] });
 
   function updateSearch(event) {
     const query = event.target.value;
-    const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const phrase = searchable(query);
+    const words = phrase.split(' ').filter(Boolean);
+    // Short instrument terms such as ACK must not match the middle of "background".
+    const matches = text => words.every(word => word.length <= 3 && /^[a-z]+$/.test(word)
+      ? ` ${text} `.includes(` ${word} `) : text.includes(word));
     const results = words.length ? Array.from(guide.current.querySelectorAll('.experiment-help-step, #general-practice, #vd2-recording-demo, #treatment-lab'))
       .map(step => {
         const summary = step.querySelector(':scope > summary');
         const experiment = step.closest('section[id^="help-"]')?.querySelector('h2')?.textContent || 'Practice';
         const topic = step.parentElement.querySelector('h3')?.textContent || 'Interactive example';
         const title = summary?.textContent || step.getAttribute('aria-label') || topic;
-        return { step, summary, title, topic, experiment };
+        const heading = searchable(title);
+        const rank = heading === phrase ? 0 : heading.includes(phrase) ? 1 : matches(heading) ? 2 : 3;
+        return { step, summary, title, topic, experiment, rank };
       })
       .filter(({ step, topic, experiment }) => {
-        const text = `${experiment} ${topic} ${step.textContent}`.toLowerCase();
-        return words.every(word => text.includes(word));
-      }) : [];
+        return matches(searchable(`${experiment} ${topic} ${step.textContent}`));
+      })
+      .sort((a, b) => a.rank - b.rank) : [];
     setSearch({ query, results });
   }
 
@@ -122,11 +137,11 @@ function HelpSearch({ guide }) {
   return <section className="experiment-help-search" role="search" aria-label="Experiment help">
     <label htmlFor="experiment-help-query">Search steps and errors</label>
     <input id="experiment-help-query" type="search" value={search.query} onChange={updateSearch}
-      placeholder="Try password, Kymera, Bruit or cleaning" />
+      placeholder="Try Bruit, fluorescence, WaveSurfer, ACK or cleaning" />
     {search.query.trim() && <>
       <p role="status">{search.results.length
         ? `${search.results.length} matching ${search.results.length === 1 ? 'step' : 'steps'}`
-        : 'No matching steps'}</p>
+        : 'No matching steps. Try a device name or a shorter part of the message.'}</p>
       {search.results.length > 0 && <ul>
         {search.results.map((result, index) => <li key={index}>
           <button type="button" onClick={() => openResult(result)}>
@@ -190,11 +205,15 @@ export default function ExperimentHelp({ offline = false }) {
         <h1 id="help-start">Pyconlyse Web help</h1>
         {offline && <p className="guide-offline">Offline edition · Practice only. Open Pyconlyse Web separately for your account or experiment.</p>}
         <HelpSearch guide={guide} />
+        <p>Pause over a control or use <kbd>Tab</kbd> to focus it. Where a hint is available, it appears
+          after a short delay. Press <kbd>Esc</kbd> to dismiss it. On recording pages, <strong>Help ↗</strong>
+          opens the relevant guide in a separate tab.</p>
         <GuideVideos />
         <p className="experiment-help-screenshot-note">
           Click a screenshot to open it at full size. Some device readings and camera frames are simulated examples.
         </p>
         <GeneralHelp />
+        <PreparationGuide />
         <section id="help-vd2" aria-labelledby="help-vd2-title">
           <h2 id="help-vd2-title">Pump-Probe VD2</h2>
           {!offline && <ExperimentLinks experiment="VD2" />}
@@ -328,10 +347,16 @@ export default function ExperimentHelp({ offline = false }) {
 
           <div id="vd2-record">
             <h3>Record a sample</h3>
+            <div className="experiment-help-links">
+              <a href="#vd2-fluorescence">Fluorescence</a><a href="#vd2-photodiode">Photodiode</a>
+              <a href="#vd2-faults">Troubleshooting</a><a href="#help-start">Search all topics</a>
+            </div>
             <GuideStep title="Set the folder, sample and analysis region">
               <p>In <strong>Acquisition</strong>, select <strong>10 Hz · paired ABS/BASE</strong> for paired recording.
                 Choose the <strong>Everest folder</strong> and enter <strong>Sample name</strong>.
-                If changing samples, set the target in millimetres, click <strong>Move to Position</strong> and check the readback.
+                In the compact <strong>Sample stage</strong> field, enter the target in millimetres and press
+                <kbd> Enter</kbd>. Right-click the target for saved samples where available. In a separate stage
+                panel use <strong>Move</strong>. Check the position readback before recording.
                 Click <strong>Live</strong> in the <strong>Paired ABS/BASE · 10 Hz</strong> panel and confirm
                 <strong> Open shutters and start Live</strong>. Select <strong>Rectangle</strong> and drag across the useful signal region.</p>
               <GuideImage src={acquisitionLive} markers={[[40, 64.3], [15, 24.6], [45.25, 64.3]]}
@@ -387,6 +412,7 @@ export default function ExperimentHelp({ offline = false }) {
             </GuideStep>
           </div>
 
+          <RecordingReference />
           <div id="vd2-stop">
             <h3>Stop VD2</h3>
             <GuideStep title="Unprepare and check the result" open>
@@ -447,6 +473,10 @@ export default function ExperimentHelp({ offline = false }) {
                 read the stage error before continuing to Live.</p>
             </GuideStep>
             <GuideStep title="Do Measurement is disabled">
+              <p>Pause over <strong>Do Measurement</strong> to see which check is blocking a single recording.
+                For a saved plan, right-click the button or focus it and press <kbd>Shift+F10</kbd>.
+                Check the message below <strong>Start measurement according to plan</strong>.
+                The plan uses its own sample rows and frame counts.</p>
               <p>Verify that VD2 is prepared, the folder and sample are set, and the 10 Hz stop condition is valid.
                 In Target error mode, check the selected analysis region and reference settings. Wait for any other recording,
                 save or reference operation to finish.</p>
@@ -459,6 +489,7 @@ export default function ExperimentHelp({ offline = false }) {
         </section>
 
         <TreatmentHelp />
+        <ElyseGuide />
         <section id="help-v0" aria-labelledby="help-v0-title">
           <h2 id="help-v0-title">Pump-Probe V0</h2>
           {!offline && <ExperimentLinks experiment="V0" />}
@@ -480,6 +511,13 @@ export default function ExperimentHelp({ offline = false }) {
           </div>
           <div id="v0-record">
             <h3>Run a scan</h3>
+            <GuideStep title="Inspect a saved recording without interrupting the scan">
+              <p>Choose an earlier recording and select <strong>File OD</strong> to review the heatmap, kinetics
+                and spectrum. Check the source in the heatmap title. Select <strong>Live OD</strong> to follow
+                the running scan again. The display selection leaves acquisition running.</p>
+              <p>If a scan was interrupted, first verify its sample and delay plan. Use <strong>Continue</strong>
+                when the controller offers it. <strong>Start</strong> requests a new scan.</p>
+            </GuideStep>
             <GuideStep title="Set the sample, delays and count, then click Start" open>
               <ol>
                 <li>In <strong>Acquisition</strong>, choose the folder and enter <strong>Sample name</strong>.

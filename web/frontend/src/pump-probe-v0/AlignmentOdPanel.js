@@ -130,7 +130,7 @@ export default function AlignmentOdPanel({ data, live, status, layout, chartConf
           cycles
         </label>
         {qualityControls}
-        <button type="button" aria-expanded={editAxes} onClick={() => setEditAxes(!editAxes)}>Axes</button>
+        <button type="button" data-help="Set the wavelength and OD ranges separately. Enable Auto on either axis to follow incoming data." aria-expanded={editAxes} onClick={() => setEditAxes(!editAxes)}>Axes</button>
       </div>
     }>
       {editAxes && <div className="pp-alignment-od-axes">

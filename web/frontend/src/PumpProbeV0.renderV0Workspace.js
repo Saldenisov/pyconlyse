@@ -145,14 +145,15 @@ export function renderV0Workspace({
       </button>
       {realZeroControl}
       {!running && backendState?.run?.resume_available && (
-        <button type="button" disabled={!hardwareConfigReady || runBusy} onClick={() => handleRun('continue')}>Continue</button>
+        <button type="button" data-help="Resume the interrupted scan. Verify the sample, scan plan and completed points first." disabled={!hardwareConfigReady || runBusy} onClick={() => handleRun('continue')}>Continue</button>
       )}
       {(running || backendState?.run?.resume_available) && (
-        <button type="button" onClick={() => postAndRefresh('/run', { running: false, run_action: 'cancel' })}>Cancel run</button>
+        <button type="button" data-help="Cancel the current run. Use Continue to resume an interrupted scan instead." onClick={() => postAndRefresh('/run', { running: false, run_action: 'cancel' })}>Cancel run</button>
       )}
       <button
         type="button"
         className={faradayClosed ? 'pp-action-ok' : 'pp-action-warn'}
+        data-help="This control requests a physical change of Faraday position. Verify the actual position independently."
         onClick={() => {
           const nextClosed = !faradayClosed;
           setLocalFaradayClosed(nextClosed);
@@ -162,11 +163,12 @@ export function renderV0Workspace({
       >
         Faraday {faradayClosed ? 'closed' : 'open'}
       </button>
-      <button type="button" onClick={() => postAndRefresh('/crystal/move')}>
+      <button type="button" data-help="Request a physical move of the crystal." onClick={() => postAndRefresh('/crystal/move')}>
         Move Crystal
       </button>
       <button
         type="button"
+        data-help="Reset the scan position index and request a controller reset."
         onClick={() => {
           setLocalIndex(0);
           setLocalElectronState('OFF');
@@ -341,6 +343,8 @@ export function renderV0Workspace({
             <div className="pp-panel-toggle">
               {['live', 'file'].map((owner) => (
                 <button key={owner} type="button"
+                  data-help={owner === 'live' ? 'Follow incoming OD data in the heatmap and traces.'
+                    : loadedOdDataset ? 'Inspect the selected recording while acquisition continues.' : 'Select a saved recording to inspect its OD map.'}
                   aria-pressed={odDisplayOwner === owner}
                   className={odDisplayOwner === owner ? 'pp-panel-toggle-active' : ''}
                   disabled={owner === 'file' && !loadedOdDataset}
@@ -349,6 +353,7 @@ export function renderV0Workspace({
                 </button>
               ))}
               <button type="button" className="pp-icon-button" disabled={!fileOdLoaded || !sourceOdDataset}
+                data-help={fileOdLoaded && sourceOdDataset ? 'Review corrections for the selected file.' : 'Open a recording and select File OD to review corrections.'}
                 onClick={() => setTreatmentOpen(true)}>Corrections</button>
             </div>
           )}>

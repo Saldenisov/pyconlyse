@@ -424,15 +424,21 @@ function FluorescenceControls({ controls, protocol, settings, disabled, onChange
       {sampleHolder}
     </fieldset>}
     <div className="vd2-protocol-settings vd2-paired-settings">
-      <label><span>Integrations</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting}
+      <label data-help="Number of fluorescence frames to average. Each integration adds one signal frame."><span>Integrations</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting}
         value={settings.framesPerHis} onChange={event => onChange('framesPerHis', event.target.value)} /></label>
-      <label><span>Bruit frames</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting || !measureBruit}
+      <label data-help="Number of dark frames to average and subtract from the mean signal."><span>Bruit frames</span><input type="number" min="1" max="65535" step="1" disabled={locked || waiting || !measureBruit}
         value={noiseFrames} onChange={event => setNoiseFrames(event.target.value)} /></label>
-      <label className="vd2-paired-check"><input type="checkbox" checked={measureBruit} disabled={locked || waiting}
+      <label className="vd2-paired-check" data-help="Record a fresh dark background. Clear this to reuse a compatible completed Bruit in this project."><input type="checkbox" checked={measureBruit} disabled={locked || waiting}
         onChange={event => setMeasureBruit(event.target.checked)} /> Measure Bruit</label>
     </div>
     <div className="vd2-paired-live">{batch.button}
       <VD2MeasurementDemo disabled={unavailable || Boolean(invalid)} onStart={begin}
+        disabledReason={invalid || (settings.noteBusy ? 'Wait for the sample note to finish saving.'
+          : batch.unresolved ? 'Review the interrupted plan.'
+          : waiting ? 'Check the current recording step for a prompt or processing status.'
+          : !protocol?.fluorescence_available ? 'Check fluorescence availability in the recording panel.'
+          : !controls.ready ? 'Check Operate mode and 5 Hz external synchronization.'
+          : 'Check the current operation in the recording panel.')}
         plan={batch.menu} planBlocked={unavailable ? 'Check fluorescence readiness and the project folder.' : ''}
         onStartPlan={() => batch.menu.start()} />
     </div>

@@ -44,6 +44,7 @@ export function renderTreatmentSources({
       {treeFirst && isV0Profile && dataLocation}
       <div className="folder-selection-header">
         <button type="button" onClick={handleFolderTreeOpen}
+          data-help="Browse the data folders on the server. Select a folder to inspect its recordings."
           disabled={!explorerRoot || (treeFirst && folderNavigationBusy)}
           aria-pressed={treeFirst ? isSelectingFolderRoot : undefined}>
           Select Folder

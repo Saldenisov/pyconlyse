@@ -64,6 +64,11 @@ export function renderTreatmentWorkspace({
       </label>
     </div>
   );
+  const calculationHint = isBusy ? 'Wait for the current operation to finish.'
+    : pendingCleaningPreview ? 'Apply the cleaning mask to H5 or reset the preview before calculating.'
+    : !session.ready_for_calc ? 'Assign the required sample and background files first.'
+    : missingReference ? 'Draw the pre-pulse reference on the ABS preview.'
+    : 'Calculate optical density from the selected inputs and current cleaning selection.';
   return (
     <div className={`tabs-control${treeFirst ? ' treatment-tree-first' : ''}`}>
       {treeFirst && <div className="treatment-tree-and-preview" style={{ '--tree-width': `${filesLayout.tree}px` }}>
@@ -78,6 +83,7 @@ export function renderTreatmentWorkspace({
         sessionId={treatmentSessionId} onClose={() => setDetailFile(null)} busy={isBusy || treatmentQueue?.running} />}
       {isV0Profile && <div className="tabs">
         <button type="button" onClick={handleCalcAbs}
+          data-help="Select a V0 H5 recording to recalculate OD from the raw cycles."
           disabled={isBusy || !/\.h(?:5|df5)$/i.test(session.v0_preview?.source || '')}>
           Calculate OD
         </button>
@@ -107,11 +113,13 @@ export function renderTreatmentWorkspace({
           {treeFirst && odModePicker}
           {treeFirst && missingReference && session.ready_for_calc && <small>Draw a pre-pulse window on the ABS preview.</small>}
           {treeFirst && <button type="button" onClick={handleCalcAbs}
+            data-help={isQueueLoading || treatmentQueue?.running ? 'Wait for the current queue operation to finish.' : calculationHint}
             disabled={isBusy || isQueueLoading || treatmentQueue?.running || !session.ready_for_calc || missingReference || Boolean(pendingCleaningPreview)}>
             Calculate OD
           </button>}
           <button
             className={activeTab === 'cleaning' ? 'is-active' : ''}
+            data-help="Review frame quality and preview excluded maps before applying a selection."
             onClick={() => setActiveTab(treeFirst && activeTab === 'cleaning' ? 'files' : 'cleaning')}
             aria-pressed={activeTab === 'cleaning'}
             disabled={isBusy || (treeFirst && treatmentQueue?.running)}
@@ -211,7 +219,7 @@ export function renderTreatmentWorkspace({
                     <h3>3 Calculate</h3>
                     {phaseOption}
                     {odModePicker}
-                    <button onClick={handleCalcAbs} disabled={isBusy || !session.ready_for_calc || missingReference || Boolean(pendingCleaningPreview)}>
+                    <button onClick={handleCalcAbs} data-help={calculationHint} disabled={isBusy || !session.ready_for_calc || missingReference || Boolean(pendingCleaningPreview)}>
                       Calculate OD
                     </button>
                     <span>{session.result_ready ? 'Result ready to save' : session.ready_for_calc ? vd2OdLabels[session.calc_mode] : 'Assign the required input files'}</span>
@@ -477,10 +485,10 @@ export function renderTreatmentWorkspace({
                       Clean session
                     </button>
                   )}
-                  <button onClick={() => handleCleaningAction('analyze')} disabled={isBusy || !cleaningActiveDataType}>
+                  <button data-help="Preview which maps pass the current thresholds. The saved H5 selection stays unchanged." onClick={() => handleCleaningAction('analyze')} disabled={isBusy || !cleaningActiveDataType}>
                     Preview cleaning
                   </button>
-                  <button onClick={() => handleCleaningAction('reset')} disabled={isBusy}>
+                  <button data-help="Discard the pending preview and return to the saved selection." onClick={() => handleCleaningAction('reset')} disabled={isBusy}>
                     Reset preview
                   </button>
                   <details className="treatment-advanced-settings">
@@ -491,6 +499,8 @@ export function renderTreatmentWorkspace({
                   </details>
                   <button
                     onClick={() => handleCleaningAction('save')}
+                    data-help={canApplyCleaningPreview ? 'Write this selection to H5 for subsequent calculations. Raw frames are retained.'
+                      : 'Preview cleaning with the current thresholds before saving the mask.'}
                     disabled={
                       isBusy ||
                       !canApplyCleaningPreview

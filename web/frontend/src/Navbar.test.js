@@ -5,13 +5,26 @@ import Navbar from './Navbar';
 const originalFetch = global.fetch;
 const originalLocation = Object.getOwnPropertyDescriptor(window, 'location');
 
-function showNavbar() {
+function showNavbar(path = '/') {
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Navbar />
     </MemoryRouter>
   );
 }
+
+test.each([
+  ['/pump-probe-vd2', 'vd2-record'], ['/pump-probe-v0', 'v0-record'],
+  ['/experiment-preparation', 'help-prepare'], ['/elyse', 'help-elyse'],
+  ['/datatreatment', 'treatment-load'],
+])('Help keeps the workspace open for %s', async (path, topic) => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: false });
+  showNavbar(path);
+  const help = screen.getByRole('link', { name: 'Help' });
+  expect(help).toHaveAttribute('href', '/help#' + topic);
+  expect(help).toHaveAttribute('target', '_blank');
+  expect(help).toHaveAttribute('rel', 'noopener noreferrer');
+});
 
 afterEach(() => {
   global.fetch = originalFetch;

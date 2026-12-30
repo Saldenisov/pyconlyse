@@ -417,7 +417,6 @@ function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measure
       <div className="motion-row">
       <input ref={inputRef} id="vd2-inline-sample-target" type="number" step="any" placeholder="Target"
         aria-label={measurement ? 'Sample stage target (mm)' : undefined}
-        title={sampleMap?'Right-click for samples and step. Enter a position in mm and press Enter.':undefined}
         onContextMenu={jog.open} aria-haspopup="menu"
         disabled={measurement && (!ready || mapLocked)} onKeyDown={event => {
           jog.targetKeyDown(event);
@@ -426,12 +425,13 @@ function OwisSampleControl({ stage, refresh, sampleMap, compact = false, measure
             if (!event.repeat && !event.nativeEvent.isComposing && event.currentTarget.reportValidity()) move(event);
           }
         }}
-        data-help="Enter the assigned OWIS sample-holder position in millimetres."
+        data-help={(sampleMap ? 'Right-click for saved samples and the jog step. ' : '') +
+          (measurement ? 'Enter a target in mm and press Enter to move the stage.' : 'Enter a target in mm and choose Move to move the stage.')}
         value={target} onChange={event => setTarget(event.target.value)}
         min={stage?.minimum_mm ?? undefined} max={stage?.maximum_mm ?? undefined} />
       {jog.controls}
       {!measurement && <button type="submit" disabled={!ready || busy} aria-label="Move to Position">Move</button>}
-      <button type="button" className="motion-stop" disabled={!moving && !busy} onClick={stop}>Stop</button>
+      <button type="button" className="motion-stop" data-help="Request a stop for the sample stage. Verify the final position in the readback." disabled={!moving && !busy} onClick={stop}>Stop</button>
       </div>
       {!measurement && <output aria-label="OWIS current position" title={stage?.axis_state || 'UNKNOWN'}>
         {!unavailable && Number.isFinite(stage?.position_mm) ? stage.position_mm.toFixed(4)+' mm' : 'Unavailable'}

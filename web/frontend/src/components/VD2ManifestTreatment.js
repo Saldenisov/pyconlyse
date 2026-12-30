@@ -126,7 +126,7 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
     {(!plan || !dialog) && <div role="group" aria-label="Load VD2 manifest" className="vd2-manifest-path">
       <div><span>Manifest JSON path</span><VD2FolderPicker kind="manifest" value={path} disabled={busy}
         onChange={value=>{setPath(value);setPlan(null);setSelected([]);}} onChoose={value=>load(value)} /></div>
-      <button type="button" disabled={busy || !path.trim()} onClick={()=>load(path)}>Load manifest</button>
+      <button type="button" data-help="Read sample names, backgrounds and readiness from the selected project manifest." disabled={busy || !path.trim()} onClick={()=>load(path)}>Load manifest</button>
     </div>}
     {error && <p role="alert">{error}</p>}
     {queueError&&<p role="alert">{queueError}</p>}
@@ -172,8 +172,8 @@ export default function VD2ManifestTreatment({ initialManifest = '', initialSamp
             ))}
           </select>
         </label>
-        <button type="button" disabled={busy || !selected.length || queue?.running || needsReference('new')} onClick={() => calculate('new')}>Calculate new only</button>
-        <button type="button" disabled={busy || !selected.length || queue?.running || needsReference('all')} onClick={() => calculate('all')}>Recalculate all</button>
+        <button type="button" data-help="Queue selected measurements that still need a result." disabled={busy || !selected.length || queue?.running || needsReference('new')} onClick={() => calculate('new')}>Calculate new only</button>
+        <button type="button" data-help="Queue all selected measurements, including those with existing results." disabled={busy || !selected.length || queue?.running || needsReference('all')} onClick={() => calculate('all')}>Recalculate all</button>
         <label><input type="checkbox" checked={clean} onChange={event => setClean(event.target.checked)} disabled={busy || queue?.running || !plan.samples.some(sample => !sample.paired && selected.includes(sampleKey(sample)))} /> SAM cleaning for separate ABS/BASE</label>
         <details className="treatment-advanced-settings">
         <summary>Cleaning settings</summary>

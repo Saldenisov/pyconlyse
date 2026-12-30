@@ -4,6 +4,41 @@ import PumpProbeHelp from './PumpProbeHelp';
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
+test('one site hint covers a disabled button inside a nested instrument page', () => {
+  const action = jest.fn();
+  render(<PumpProbeHelp as="div"><PumpProbeHelp>
+    <button disabled data-help="Wait for saving." onClick={action}>Start</button>
+  </PumpProbeHelp></PumpProbeHelp>);
+  const button = screen.getByRole('button');
+  fireEvent.pointerOver(button);
+  act(() => jest.advanceTimersByTime(900));
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Wait for saving.');
+  expect(action).not.toHaveBeenCalled();
+  fireEvent.scroll(window);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+test('a pending hint can be cancelled before it appears', () => {
+  render(<PumpProbeHelp><button data-help="Inspect a file.">Open</button></PumpProbeHelp>);
+  fireEvent.pointerOver(screen.getByRole('button'));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  act(() => jest.advanceTimersByTime(900));
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+test('a removed button leaves no hint and unrelated descriptions survive', async () => {
+  const { rerender } = render(<PumpProbeHelp>
+    <button aria-describedby="reason" data-help="Inspect a file.">Open</button>
+  </PumpProbeHelp>);
+  const button = screen.getByRole('button');
+  fireEvent.focus(button);
+  act(() => jest.advanceTimersByTime(900));
+  expect(button.getAttribute('aria-describedby').split(' ')).toContain(screen.getByRole('tooltip').id);
+  await act(async () => rerender(<PumpProbeHelp><p>Another page</p></PumpProbeHelp>));
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  expect(button).toHaveAttribute('aria-describedby', 'reason');
+});
+
 test('shows hovering help after a deliberate pause and cancels it on exit', () => {
   render(<PumpProbeHelp><button data-help="Inspect the detector signal.">Live</button></PumpProbeHelp>);
   const control = screen.getByRole('button', { name: 'Live' });

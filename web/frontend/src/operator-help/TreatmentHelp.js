@@ -10,6 +10,14 @@ export default function TreatmentHelp() {
     <TreatmentPractice />
     <div id="treatment-load">
       <h3>1 · Load a project or sample</h3>
+      <GuideEntry title="Check a fluorescence DAT or H5 before analysis">
+        <p>In the VD2 recording result choose <strong>Open fluorescence DAT in Data Treatment</strong>.
+          Alternatively, select the saved file in the project tree. Check the sample name and the
+          <strong> Fluorescence · mean − Bruit (counts)</strong> label on the fluorescence preview.</p>
+        <p>The corrected signal already includes background subtraction. Inspect the corresponding H5 to
+          check the acquisition details. For an unexpected baseline, compare the gain and sweep with
+          the referenced <a href="#vd2-fluorescence">Bruit recording</a> before interpreting the map.</p>
+      </GuideEntry>
       <GuideEntry title="Open a VD2 manifest and select samples" open>
         <ol>
           <li>In VD2, check <strong>History &amp; files → Previous measurements</strong> when the history is collapsed.

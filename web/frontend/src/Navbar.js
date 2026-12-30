@@ -1,9 +1,20 @@
 // Navbar.js
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import AccountAppearance from './components/AccountAppearance';
 
+const guideTopics = {
+  '/pump-probe-vd2': ['vd2-record', 'VD2 recording'],
+  '/pump-probe-vd2/arduino': ['vd2-faults', 'VD2 troubleshooting'],
+  '/pump-probe-v0': ['v0-record', 'V0 scans'],
+  '/experiment-preparation': ['help-prepare', 'experiment preparation'],
+  '/datatreatment': ['treatment-load', 'Data Treatment'],
+  '/elyse': ['help-elyse', 'ELYSE status'],
+};
+
 const Navbar = () => {
+  const { pathname } = useLocation();
+  const topic = guideTopics[pathname];
   const [account, setAccount] = useState(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
@@ -46,18 +57,21 @@ const Navbar = () => {
     <nav className="navbar-container" aria-label="Main navigation">
       <ul className="navbar-list">
         <li><Link to="/">Home</Link></li>
-        <li><Link to="/equipment">Equipment</Link></li>
-        <li><Link to="/elyse">Elyse</Link></li>
-        <li><Link to="/datatreatment">Data Treatment</Link></li>
-        <li><Link to="/pump-probe-v0">Pump-Probe V0</Link></li>
-        <li><Link to="/pump-probe-vd2">Pump-Probe VD2</Link></li>
-        <li><Link to="/experiment-preparation">Prepare Experiment</Link></li>
-        <li><Link to="/help">Help</Link></li>
+        <li><Link to="/equipment" data-help="Find individual device controls and inspect their connection status.">Equipment</Link></li>
+        <li><Link to="/elyse" data-help="View accelerator telemetry and the journal. Check the displayed source and data age.">Elyse</Link></li>
+        <li><Link to="/datatreatment" data-help="Open saved recordings, review cleaning and calculate or export results.">Data Treatment</Link></li>
+        <li><Link to="/pump-probe-v0" data-help="Open the direct-line spectrometer workspace for alignment and delay scans.">Pump-Probe V0</Link></li>
+        <li><Link to="/pump-probe-vd2" data-help="Open the streak-camera workspace for Live, alignment and sample recording.">Pump-Probe VD2</Link></li>
+        <li><Link to="/experiment-preparation" data-help="Choose an experiment and review startup, shutdown and device checks.">Prepare Experiment</Link></li>
+        <li>{topic
+          ? <Link to={`/help#${topic[0]}`} target="_blank" rel="noopener noreferrer"
+              data-help={`Open the ${topic[1]} guide in a new tab. Your current workspace stays open.`}>Help<span aria-hidden="true"> ↗</span></Link>
+          : <Link to="/help" data-help="Search procedures and error messages or try a practice recording.">Help</Link>}</li>
       </ul>
       {account && (
         <div className="navbar-account">
           <AccountAppearance account={account} />
-          <button type="button" onClick={signOut} disabled={signingOut}>Sign out</button>
+          <button type="button" data-help="End your Web session and return to the sign-in page." onClick={signOut} disabled={signingOut}>Sign out</button>
           {signOutError && <span className="navbar-account-error" role="alert">{signOutError}</span>}
         </div>
       )}

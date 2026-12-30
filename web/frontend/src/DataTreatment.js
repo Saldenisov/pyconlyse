@@ -108,6 +108,7 @@ const DataTreatmentWindow = ({windowId}) => {
         <div className="treatment-profile-switch" role="group" aria-label="Treatment profile">
           <button
             id="button-vd2"
+            data-help="Work with streak-camera files, VD2 project manifests and fluorescence data."
             className={activeProfile === 'VD2' ? 'is-active' : ''}
             aria-pressed={activeProfile === 'VD2'}
             onClick={() => setActiveProfile('VD2')}
@@ -116,6 +117,7 @@ const DataTreatmentWindow = ({windowId}) => {
           </button>
           <button
             id="button-v0"
+            data-help="Inspect a direct-line delay scan and its spectra, kinetics and OD map."
             className={activeProfile === 'V0' ? 'is-active' : ''}
             aria-pressed={activeProfile === 'V0'}
             onClick={() => setActiveProfile('V0')}
@@ -127,7 +129,7 @@ const DataTreatmentWindow = ({windowId}) => {
           <label>Workspace <select value={workspace.active} onChange={e => selectWorkspace(e.target.value)}>
             {workspace.items.map(w => <option key={w.id} value={w.id}>{w.label}</option>)}
           </select></label>
-          <button type="button" onClick={addWorkspace} aria-label="New workspace">+</button>
+          <button type="button" data-help="Open another workspace to compare results without replacing the current selection." onClick={addWorkspace} aria-label="New workspace">+</button>
           <button type="button" onClick={removeWorkspace} aria-label="Close workspace"
             title="Close this workspace; saved files and server sessions remain available in Restore."
             disabled={workspace.items.length <= 1}>×</button>

@@ -436,13 +436,15 @@ export function renderVd2Acquisition({
             {!lima && protocol?.paired_available && (desk
               ? <div className="vd2-desk-rates" role="group" aria-label="Measurement rate">
                 {['10', '5'].map(rate => <button key={rate} type="button" aria-pressed={selectedMode === rate}
+                  data-help={rate === '10' ? 'Record alternating ABS and BASE frames. Two frames make one pair.' : 'Record Bruit, ABS and BASE in separate phases at 5 Hz.'}
                   disabled={busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase || repeatConflict)}
                   onClick={() => changeMeasurementRate(rate)}>{rate} Hz <span>{rate === '10' ? 'Paired' : 'Manual'}</span></button>)}
                 {directTango && <button type="button" aria-pressed={fluorescence}
+                  data-help="Record fluorescence at 5 Hz. Choose integrations and a background. The result is in counts."
                   disabled={busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase || repeatConflict || guidedPaired)}
                   onClick={() => changeMeasurementRate('fluorescence')}>Fluorescence</button>}
               </div> : <label className="vd2-control-strip vd2-measurement-rate"
-              data-help="Choose separate ABS and BASE recording at 5 Hz or alternating ABS/BASE pairs at 10 Hz.">
+              data-help={directTango ? "Choose 10 Hz pairs, separate 5 Hz phases or 5 Hz fluorescence." : "Choose separate ABS and BASE recording at 5 Hz or alternating ABS/BASE pairs at 10 Hz."}>
               <span>Measurement rate</span>
               <select value={selectedMode} disabled={busy || protocolStarting || protocolHardwareActive || Boolean(preparedPhase || repeatConflict)}
                 onChange={event => changeMeasurementRate(event.target.value)}>

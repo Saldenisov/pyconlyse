@@ -21,6 +21,12 @@ test.each([
   ['Too many login attempts', 'Getting started'],
   ['Do Measurement is disabled', 'Pump-Probe VD2'],
   ['cleaning preview is stale', 'Data Treatment'],
+  ['No matching project Bruit', 'Pump-Probe VD2'],
+  ['Choose a photodiode mode', 'Pump-Probe VD2'],
+  ['Missing ACK', 'ELYSE'],
+  ['Check a fluorescence DAT', 'Data Treatment'],
+  ['Inspect a saved recording', 'Pump-Probe V0'],
+  ['A previous operation failed', 'Prepare Experiment'],
 ])('search opens the relevant recovery steps for %s', (query, topic) => {
   openGuide();
   const search = within(screen.getByRole('search'));
@@ -30,6 +36,16 @@ test.each([
   const step = chapter.getByText(new RegExp(query, 'i'), { selector: 'summary' });
   expect(step).toHaveFocus();
   expect(step).toBeVisible();
+});
+
+test('short error codes do not match substrings and French accents are optional', () => {
+  openGuide();
+  const search = within(screen.getByRole('search'));
+  fireEvent.change(search.getByRole('searchbox'), {target:{value:'ACK'}});
+  expect(search.getAllByRole('button')[0]).toHaveTextContent('Missing ACK');
+  expect(search.queryByText(/wrong sign, gaps/)).toBeNull();
+  fireEvent.change(search.getByRole('searchbox'), {target:{value:'telemetrie'}});
+  expect(search.getAllByRole('button')[0]).toHaveTextContent('Telemetry is stale');
 });
 
 test('videos are opt-in, can seek to chapters and provide a fallback', () => {

@@ -36,7 +36,7 @@ import './components/NeutralDensityFilter.css';
 import './components/VD2AlignmentControls.css';
 import './components/VD2ServerActions.css';
 import './components/VD2PDUControl.css';
-import './components/PumpProbeHelp.css';
+import PumpProbeHelp from './components/PumpProbeHelp';
 import './pump-probe-v0/TreatmentPanel.css';
 import './pump-probe-v0/RealZeroCalibration.css';
 import './css/PumpProbeV0.css';
@@ -74,7 +74,7 @@ const PumpProbeV0 = deferredPage('Pump-Probe V0', () => import(/* webpackChunkNa
 function App() {
   return (
     <Router>
-      <div>
+      <PumpProbeHelp as="div">
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />
@@ -104,7 +104,7 @@ function App() {
           {/* Fallback route */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
-      </div>
+      </PumpProbeHelp>
     </Router>
   );
 }

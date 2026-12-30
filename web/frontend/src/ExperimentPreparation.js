@@ -389,28 +389,35 @@ const ExperimentPreparation = () => {
       <section className="experiment-preparation-shell" aria-label="Experiment preparation">
         <header className="experiment-preparation-header">
           <h1>Prepare experiment</h1>
-          <label className="experiment-preparation-selector">Experiment
+          <label className="experiment-preparation-selector" data-help="Choose V0 for the direct line or VD2 for the streak camera. Check the selected name before starting.">Experiment
             <select aria-label="Experiment" value={experiment} disabled={locked} onChange={event => selectExperiment(event.target.value)}>
               <option value="V0">V0</option><option value="VD2">VD2</option>
             </select>
           </label>
         </header>
         <div className="experiment-preparation-actions">
-          <button type="button" className="experiment-prepare-button" disabled={locked} onClick={() => experiment === 'VD2' ? setPrepareChoice(true) : run('prepare')}>
+          <button type="button" className="experiment-prepare-button" disabled={locked}
+            data-help={locked ? 'Check the current operation or open dialog before starting another operation.'
+              : experiment === 'VD2' ? 'Choose how to prepare VD2, then follow each device check in the progress panel.'
+              : 'Start V0 preparation. Follow the device checks until preparation completes.'}
+            onClick={() => experiment === 'VD2' ? setPrepareChoice(true) : run('prepare')}>
             {running && operation === 'prepare' ? `Preparing ${experiment}...` : `Prepare ${experiment}`}
           </button>
           <button type="button" className="experiment-shutdown-button" disabled={locked}
+            data-help={`Review shutdown for ${experiment}. Wait for recording and saving to finish before confirming.`}
             onClick={() => setShutdownConfirmation(true)}>
             {running && operation === 'shutdown' ? `Unpreparing ${experiment}...` : `Unprepare ${experiment}`}
           </button>
-          {experiment === 'VD2' && <Link className="experiment-control-link" to="/pump-probe-vd2?readout=dcam">DCAM dark readout</Link>}
-          <Link className="experiment-control-link" to={EXPERIMENTS[experiment].controlPath + (experiment === 'VD2' && job?.status === 'completed' && job.result?.restored
+          {experiment === 'VD2' && <Link className="experiment-control-link" data-help="Open the camera dark-readout diagnostic. Use Open VD2 controls for a sample recording." to="/pump-probe-vd2?readout=dcam">DCAM dark readout</Link>}
+          <Link className="experiment-control-link" data-help={`Open the ${experiment} workspace. This link does not start preparation.`} to={EXPERIMENTS[experiment].controlPath + (experiment === 'VD2' && job?.status === 'completed' && job.result?.restored
             ? `?tab=${job.result.restored.ui?.tab === 'alignment' ? 'alignment' : 'acquisition'}&restore_job=${encodeURIComponent(job.job_id)}` : '')}>Open {experiment} controls</Link>
         </div>
         <div className="elyse-stop-entry">
           <button type="button" className="experiment-prepare-button" disabled={locked}
+            data-help="Open accelerator startup controls for SuperVision operators. Use Prepare for the selected experiment."
             onClick={() => setStartOpen(true)}>START ELYSE</button>
           <button type="button" className="experiment-shutdown-button" disabled={running || restoring || prepareChoice || shutdownConfirmation || startOpen}
+            data-help="Open accelerator shutdown controls for SuperVision operators. Use Unprepare to shut down only the selected experiment."
             onClick={() => setStopOpen(true)}>STOP ELYSE</button>
           <span>Accelerator controls · SuperVision operators only</span>
         </div>

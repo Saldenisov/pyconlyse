@@ -167,9 +167,10 @@ function Editor({config, plan, save, cancel, title, storedError}) {
         (mode === 'fluorescence' ? '' : ' · ' + total * 2 + ' frames') : 'Enter a whole number from 1 to ' + max + '.'}</p>
     </>}
     <small>Saved in this browser for this project. Right-click Do Measurement to start the plan.</small>
-    <footer>{(plan || storedError) && <button type="button" onClick={() => apply(null)}>Clear plan</button>}
+    <footer>{(plan || storedError) && <button type="button" data-help="Delete this saved plan from this browser. Recorded files stay in the project." onClick={() => apply(null)}>Clear plan</button>}
       <button type="button" onClick={cancel}>Cancel</button>
       <button type="button" className="primary" disabled={!enabled}
+        data-help="Save the selected rows without starting a recording. Right-click Do Measurement to start the plan."
         onClick={() => apply({rows:selected, source, sharedFrames, key, cherenkov,
           signature:setup(config,cherenkov).signature})}>Apply plan</button></footer>
   </Modal>;

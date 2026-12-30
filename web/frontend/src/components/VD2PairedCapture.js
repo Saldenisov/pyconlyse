@@ -226,12 +226,21 @@ export default function VD2PairedCapture({
   const validBruit = !directTango || !measureBruit
     || (Number.isInteger(bruitFrames) && bruitFrames >= (mode === 'precision' ? 8 : 2) && bruitFrames <= 65535);
   const hasReference = Boolean(band && referenceConfirmed && (directTango ? referenceCalibrationKey : correctionFixed));
-  const acquisitionBlocked = locked || plan.unresolved || settings.noteBusy || Boolean(referenceRun) || (!cameraIdle && !(directTango && live))
-    || (measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100))
-    || (mode === 'precision' && !validTarget) || (corrected && !validDelay);
-  const cannotStart = acquisitionBlocked || !settings.runName?.trim() || !validLimit || !validBruit || !hasReference;
-  const planBlocked = acquisitionBlocked ? 'Check acquisition readiness and analysis settings.'
-    : !hasReference && !plan.cherenkov ? 'Set a spectral reference for these settings first.' : '';
+  const acquisitionReason = plan.unresolved ? 'Review the interrupted plan before starting another run.'
+    : settings.noteBusy ? 'Wait for the sample note to finish saving.'
+    : referenceRun ? 'Wait for the reference operation to finish.'
+    : locked ? 'Check the current operation and acquisition readiness.'
+    : !cameraIdle && !(directTango && live) ? 'Wait for the current camera operation to finish.'
+    : measurementMethod.startsWith('sam_') && !(Number(samSurface) > 0 && Number(samSurface) <= 100)
+      ? 'Set the SAM surface threshold above 0 and at most 100%.'
+    : mode === 'precision' && !validTarget ? 'Check the target error for this stop condition.'
+    : corrected && !validDelay ? 'Check the analysis delay range.' : '';
+  const startReason = acquisitionReason || (!settings.runName?.trim() ? 'Enter a sample name.'
+    : !validLimit ? 'Set a whole number of pairs between 1 and 10000.'
+    : !validBruit ? `Set Bruit frames between ${mode === 'precision' ? 8 : 2} and 65535.`
+    : !hasReference ? 'Set a spectral reference for these settings first.' : '');
+  const cannotStart = Boolean(startReason);
+  const planBlocked = acquisitionReason || (!hasReference && !plan.cherenkov ? 'Set a spectral reference for these settings first.' : '');
   const progress = directTango ? measurementProgress(measurement, protocol, run, pending) : null;
   const confirmOperatorStep = () => {
     const job_id = measurement.job_id;
@@ -244,7 +253,7 @@ export default function VD2PairedCapture({
     disabled={locked || flashLamp.disabled} enableBlocked={(!dg645 && !live) || flashLamp.enableBlocked} />;
   const liveButton = <button type="button" className={desk ? 'vd2-desk-live' : undefined}
     aria-pressed={live} disabled={locked || liveBlocked || (!live && !cameraIdle)}
-    data-help="Preview the streak image for signal and region selection before recording."
+    data-help={live ? 'Stop the live preview.' : 'Preview the streak image for signal and region selection before recording.'}
     onClick={onLive}>{desk && <DeskIcon name={live ? 'stop' : 'play'} />}
     {liveStarting ? 'Starting Live…' : desk && live ? 'Stop Live' : 'Live'}</button>;
   const switches = dg645 ? <VD2Dg645Output {...dg645} compact outputLast={!desk} lamp={lampControl} secondaryTarget={timingSlot}
@@ -319,7 +328,7 @@ export default function VD2PairedCapture({
         {desk?.liveSlot ? createPortal(liveButton, desk.liveSlot) : liveButton}
         {!desk && switches}
         {plan.button}
-        {directTango && <VD2MeasurementDemo disabled={cannotStart} onStart={start}
+        {directTango && <VD2MeasurementDemo disabled={cannotStart} disabledReason={startReason} onStart={start}
           plan={plan.menu} planBlocked={planBlocked} onStartPlan={() => plan.menu.start(buildBody(settings.outputRoot))}>
           {progress && <progress aria-label={progress.label} value={progress.value} max={progress.max ?? 1} />}
         </VD2MeasurementDemo>}
